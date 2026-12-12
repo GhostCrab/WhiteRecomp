@@ -670,7 +670,7 @@ archive_entry :: proc(af: ^os.File, parts: []string) -> (data: []u8, ok: bool) {
 	if !read_full_at(af, raw, i64(pos) * 0x800) {return}
 	if cs == us {return raw, true}
 	buf := make([dynamic]u8, context.temp_allocator)
-	if deflate.inflate_zlib(&buf, raw, int(us), allocator = context.temp_allocator) != nil || len(buf) != int(us) {return}
+	if deflate.decompress_zlib(&buf, raw, int(us), allocator = context.temp_allocator) != nil || len(buf) != int(us) {return}
 	return buf[:], true
 }
 

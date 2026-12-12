@@ -208,7 +208,7 @@ filelist_read :: proc(d: []u8) -> (fl: Filelist, ok: bool) {
 		us, cs, off := int(le(d, ci + 12 * c)), int(le(d, ci + 12 * c + 4)), int(le(d, ci + 12 * c + 8))
 		if cd + off + cs > len(d) {return}
 		buf := make([dynamic]u8, context.temp_allocator)
-		if deflate.inflate_zlib(&buf, d[cd + off:][:cs], us, allocator = context.temp_allocator) != nil || len(buf) != us {return}
+		if deflate.decompress_zlib(&buf, d[cd + off:][:cs], us, allocator = context.temp_allocator) != nil || len(buf) != us {return}
 		texts[c], fl.chunks[c], fl.usizes[c] = buf[:], d[cd + off:][:cs], us
 		end = max(end, cd + off + cs)
 	}
