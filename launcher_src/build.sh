@@ -94,6 +94,13 @@ for T in $TARGETS; do
 			third_party/appimage/runtime-x86_64 third_party/appimage/runtime-aarch64; do
 			[ -f "$f" ] || { echo "launcher: $f is missing (build it first)"; exit 1; }
 		done
+		# (the APK template: aapt2's compiled manifest, resource table and icons, nothing else -- 12-13: AlbaRecomp v18 had
+		# packed a text manifest and a test APK's leftovers, and phones called every APK damaged, its issue #28)
+		APKT=build/android_sysroot/apk
+		[ "$(od -An -tx1 -N2 $APKT/AndroidManifest.xml | tr -d ' ')" = 0300 ] && [ -f $APKT/resources.arsc ] && [ -d $APKT/res ] ||
+			{ echo "launcher: $APKT is not the APK template (a text manifest, or no resources.arsc / res): sh tools/android_sysroot.sh"; exit 1; }
+		x=$(ls $APKT | grep -v '^AndroidManifest.xml$\|^resources.arsc$\|^res$' || true)
+		[ -z "$x" ] || { echo "launcher: $APKT has more than the APK template ($x)"; exit 1; }
 		BLK="$STAGE/bundle_blocks"
 		# (iOS, the Cross-Compile tab's iOS / iPadOS: MoltenVK and the app's icons as cross/ios_arm64/ -- launcher/ios_build.odin --
 		# when tools/ios_toolchain.sh has put MoltenVK in build/ios_tools; the icons made here once, from the game's)
@@ -121,6 +128,7 @@ for T in $TARGETS; do
 			"$(M build/bink2mp4.exe)=tools/bink2mp4.exe" "$(M build/steamhelper.exe)=tools/steamhelper.exe" "$(M build/steamhelper_linux_x64)=tools/steamhelper_linux_x64" \
 			"$(M build/arm64_tools/sysroot_min)=cross/linux_arm64/sysroot" \
 			"$(M third_party/ffmpeg/lib/linux_arm64)=cross/linux_arm64/ffmpeg/lib" \
+			"$(M third_party/sdl2/windows_arm64/libSDL2.a)=cross/windows_arm64/sdl2/libSDL2.a" "$(M third_party/sdl2/windows_arm64/SOURCE.txt)=cross/windows_arm64/sdl2/SOURCE.txt" "$(M third_party/sdl2/windows_arm64/README-SDL.txt)=cross/windows_arm64/sdl2/README-SDL.txt" \
 			"$(M build/android_sysroot/sysroot)=cross/android_arm64/sysroot" "$(M build/android_sysroot/apk)=cross/android_arm64/apk" \
 			${IOSD:+"$(M "$IOSD/MoltenVK.framework")=cross/ios_arm64/MoltenVK.framework" "$(M "$IOSD/LICENSE")=cross/ios_arm64/MoltenVK-LICENSE.txt" "$(M build/ios_icons)=cross/ios_arm64/icons"} \
 			${FFEXE:+"$(M $FFEXE/ffmpeg.exe)=$FFDST/ffmpeg.exe" "$(M $FFEXE/LICENSE)=$FFDST/ffmpeg-LICENSE.txt" "$(M $FFEXE/README.txt)=$FFDST/ffmpeg-README.txt"} \

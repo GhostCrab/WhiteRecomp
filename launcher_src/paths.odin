@@ -189,6 +189,7 @@ Settings :: struct {
 	                       // field's centred menus and prompts; read live, no Build). Also in the game's F1 menu
 	fov:              int, // Options > Display > Field of View, 80..150 % (100: the game's own, XRC_FOV not written): every 3D camera's own fov scaled (hle_d3d9.c fov_frame, ultrawide.s c_fovv), live
 	mouse_sens:       int, // Options > Audio & Controls > Mouse Sensitivity, percent 20..400 (100: the game's own): XRC_MOUSE_SENS (xrc_rt.c; Android: the touch camera)
+	menu_combo:       u8, // Input Map > Options Menu: 0 Start + Select (default), 1 LB + RB (XIII-2: held 600 ms) -- XRC_MENU_COMBO
 	pad_map:          [16]u8, // Input Map > Controller: the game's input k from the controller's button pad_map[k] - 1 (0: its own; inputmap.odin)
 	key_map:          [256]u8, // Input Map > Keyboard: the key p (SDL scancode) acts as the game's key key_map[p] (0: itself)
 	hard:             [8]u8, // Features & Mods > Hard Mode: each option's choice (mods.odin HARD_MODS; 0 Off)
@@ -313,6 +314,8 @@ load_settings :: proc() {
 			if n_ok && n >= 50 && n <= 150 {settings.game_contrast = n}
 		case "game_saturation":
 			if n_ok && n >= 0 && n <= 200 {settings.game_saturation = n}
+		case "menu_combo":
+			settings.menu_combo = v == "1" ? 1 : 0
 		case "pad_map":
 			pad_map_parse(v)
 		case "key_map":
@@ -470,6 +473,7 @@ settings_text :: proc() -> string {
 	fmt.sbprintf(&b, "paradigm_tune %d\n", settings.paradigm_tune ? 1 : 0)
 	fmt.sbprintf(&b, "accessorize %d\n", settings.accessorize ? 1 : 0)
 	fmt.sbprintf(&b, "airship %d\n", settings.airship ? 1 : 0)
+	if settings.menu_combo != 0 {fmt.sbprintf(&b, "menu_combo %d\n", settings.menu_combo)}
 	if t := pad_map_text(settings); t != "" {fmt.sbprintf(&b, "pad_map %s\n", t)}
 	if t := key_map_text(settings); t != "" {fmt.sbprintf(&b, "key_map %s\n", t)}
 	fmt.sbprintf(&b, "pad_once %d\n", settings.pad_once ? 1 : 0)
