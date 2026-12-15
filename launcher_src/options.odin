@@ -422,6 +422,23 @@ cfg_import :: proc() {
 	if v, ok := kv["XRC_CUTSCENE_BLUR"]; ok {settings.cutscene_blur = v != "0"}
 	if v, ok := kv["XRC_PAD_ONCE"]; ok {settings.pad_once = flag(v)}
 	if v, ok := kv["XRC_SAVE_PER_ACCOUNT"]; ok {settings.saves_per_account = flag(v)}
+	// (12-14: the keys RecompLauncher's game page has since -- WhiteRecomp #72: no Boosters there)
+	if v, ok := kv["XRC_BOOST"]; ok {settings.boost = flag(v)}
+	if v, ok := kv["XRC_VOICE"]; ok {s := strings.trim_space(v); if s == "japanese" || s == "english" {settings.voice_jp = s == "japanese"}} // (WeissRecomp's spelling)
+	if v, ok := kv["XRC_MENU_COMBO"]; ok {s := strings.trim_space(v); if s == "lbrb" {settings.menu_combo = 1} else if s == "startselect" {settings.menu_combo = 0}}
+	if v, ok := kv["XRC_FORCE_BUTTONS"]; ok {s := strings.trim_space(v); for id, i in FORCE_BUTTON_IDS {if s == id {settings.force_buttons = i}}}
+	if v, ok := kv["XRC_LANGUAGE"]; ok && recomplauncher() {
+		if _, tl := tl_chosen(settings); !tl {ids := SUBTITLE_IDS; s := strings.trim_space(v); for id, i in ids {if s == id && subtitle_for_game(i) == id {settings.subs = i}}} // (one this game offers; a translation pack's base language: not the menu's)
+	}
+	if v, ok := kv["XRC_HARD"]; ok { // ("2,1,2,1,0,1,0,0": each Hard Mode option's choice -- RecompLauncher's presets)
+		h: [8]u8
+		parts := strings.split(strings.trim_space(v), ",", context.temp_allocator)
+		if len(parts) == 8 {
+			good := true
+			for p, i in parts {if n, nok := strconv.parse_int(strings.trim_space(p)); nok && n >= 0 && n <= 3 {h[i] = u8(n)} else {good = false}}
+			if good {settings.hard = h}
+		}
+	}
 	if v, ok := kv["XRC_NO_STEAM"]; ok {settings.steam_off = flag(v)} // (these two: RecompLauncher's game page only)
 	if v, ok := kv["XRC_GUEST_2GB"]; ok {settings.memory_2gb = flag(v)}
 	if v, ok := kv["XRC_MOVIE_COLORS"]; ok {s := strings.trim_space(v); settings.movie_colors_orig = s == "original" || s == "0"}

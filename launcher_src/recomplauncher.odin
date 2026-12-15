@@ -189,6 +189,13 @@ rl_cfg_fill :: proc(b: ^strings.Builder, s: Settings) {
 		put(b, "XRC_AIRSHIP", "0")
 	}
 	put(b, "XRC_FOV", "100")
+	put(b, "XRC_BOOST", "0") // (12-14: the game page's rows added for #72 -- Boosters, the picture, the input and save options)
+	put(b, "XRC_GAME_BRIGHTNESS", "100")
+	put(b, "XRC_GAME_CONTRAST", "100")
+	put(b, "XRC_GAME_SATURATION", "100")
+	put(b, "XRC_MOUSE_CONFINE", "0")
+	put(b, "XRC_SAVE_PER_ACCOUNT", "0")
+	put(b, "XRC_FORCE_BUTTONS", "auto")
 	when GAME_NAME == "AlbaRecomp" {put(b, "XRC_DOF", "1")}
 	// anti-aliasing: the four keys together (the menu's way: cfg_import). FXAA at quality 1 is Off (XRC_FXAA=1); the
 	// game's own MSAA is XRC_FXAA empty -- no choice of the page's, shown as it is

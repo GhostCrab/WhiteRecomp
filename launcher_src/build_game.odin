@@ -75,6 +75,7 @@ build_task :: proc(t: ^Task, spec: Build_Spec = {}) {
 		return
 	}
 	cc := x != nil ? spec.cc : dep_get(.Compiler).path
+	if x == nil {cc = compiler_still_there(t, cc)}
 	if cc == "" {
 		log_line(t, "No C compiler that can build the game: install one first.")
 		t.failed = true
@@ -482,6 +483,7 @@ cfg_game_lines :: proc(b: ^strings.Builder, spec: Build_Spec = {}) {
 	{rr := RESOLUTIONS; r := rr[clamp(s.resolution, 0, len(rr) - 1)]; fmt.sbprintf(b, "XRC_RESOLUTION=%dx%d\n", r.w, r.h)} // (the same again, alone: RecompLauncher's game page sets it -- the runtime takes it over the -Width= / -Height= above, hle_kernel32.c)
 	fmt.sbprintf(b, "%s", internal_res_cfg(s)) // (Display > Internal Resolution, with DLSS / FSR: the game drawn at that height, upscaled -- hle_kernel32.c)
 	fmt.sbprintf(b, "XRC_LANGUAGE=%s\n", tl_language(s, subtitle_for_game(s.subs))) // (the text language: Features & Mods > Subtitles & UI, or the Translation's -- translation.odin)
+	fmt.sbprintf(b, "XRC_VOICE=%s\n", s.voice_jp ? "japanese" : "english") // (the same as XRC_GAME_ARGS's -VoiceJPMode, alone: RecompLauncher's game page sets it -- hle_kernel32.c)
 	if len(s.save_dirs) > 0 {fmt.sbprintf(b, "XRC_SAVE_DIRS=%s\n", strings.join(s.save_dirs[:], "|", context.temp_allocator))} // (Features & Mods > Save Folders; "|": in no Windows path)
 	if spec.cross == nil {hd_cfg_line(b)} // (Features & Mods > HD Textures: this computer's folder)
 	if spec.cross == nil {mods_cfg_line(b)} // (Features & Mods > Hard Mode: the changed tables, this computer's -- mods.odin)
@@ -597,7 +599,9 @@ cfg_text :: proc() -> string {
 // language.txt only when it is one of its languages. Everything else in the data folder goes: unpacked sources,
 // objects, tools, an unfinished HD import's work folder, Wine, a player's own ffmpeg/ ... -- and beside the launcher, the files the launcher and
 // the game write there (clear_beside): never anything else of that folder (it is often Downloads, or the player's own).
-DATA_KEEP :: [?]string{"cdrive", "android_key.bin", "android_cert.der", "button_icons", "mod_src", "hd"}
+// (12-14: llvm-mingw is the compiler Install it for me put there -- deleting it left the compiler check green and every
+// file "could not be started"; translations: the player's imported packs; ios_sdk: the SDK the player put there)
+DATA_KEEP :: [?]string{"cdrive", "llvm-mingw", "translations", "ios_sdk", "android_key.bin", "android_cert.der", "button_icons", "mod_src", "hd"}
 
 wipe_settings_ok: bool
 wipe_data_dir :: proc(t: ^Task) -> bool {

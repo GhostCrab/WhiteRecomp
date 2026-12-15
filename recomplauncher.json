@@ -504,6 +504,54 @@
    }
   },
   {
+   "id": "game_brightness",
+   "label": "Brightness",
+   "group": "Display",
+   "help": "The game's picture (not the cutscenes'): 100 is its own; black stays black.",
+   "slider": {
+    "key": "XRC_GAME_BRIGHTNESS",
+    "min": 50,
+    "max": 150,
+    "step": 5,
+    "format": "%d"
+   },
+   "defaults": {
+    "XRC_GAME_BRIGHTNESS": "100"
+   }
+  },
+  {
+   "id": "game_contrast",
+   "label": "Contrast",
+   "group": "Display",
+   "help": "The game's picture (not the cutscenes'): 100 is its own.",
+   "slider": {
+    "key": "XRC_GAME_CONTRAST",
+    "min": 50,
+    "max": 150,
+    "step": 5,
+    "format": "%d"
+   },
+   "defaults": {
+    "XRC_GAME_CONTRAST": "100"
+   }
+  },
+  {
+   "id": "game_saturation",
+   "label": "Saturation",
+   "group": "Display",
+   "help": "The game's picture (not the cutscenes'): 100 is its own, 0 black and white.",
+   "slider": {
+    "key": "XRC_GAME_SATURATION",
+    "min": 0,
+    "max": 200,
+    "step": 5,
+    "format": "%d"
+   },
+   "defaults": {
+    "XRC_GAME_SATURATION": "100"
+   }
+  },
+  {
    "id": "fullscreen",
    "label": "Start Fullscreen",
    "group": "Display",
@@ -801,26 +849,26 @@
    }
   },
   {
-   "id": "checkerboard",
-   "label": "Checkerboard Interlacing (C.I.)",
+   "id": "interlace",
+   "label": "Interlaced 3D",
    "group": "Graphics",
-   "help": "For weak GPUs: the 3D shades half its pixels each frame in a checkerboard, the other half from the frame before. Any resolution. Not with TAA, FSR, DLSS or MSAA.",
+   "help": "For weak GPUs: the 3D drawn in alternate rows each frame, the others from the frame before. Not with TAA or MSAA.",
    "choices": [
     {
      "label": "Off",
      "set": {
-      "XRC_CHECKERBOARD": "0"
+      "XRC_INTERLACE": "0"
      }
     },
     {
      "label": "On",
      "set": {
-      "XRC_CHECKERBOARD": "1"
+      "XRC_INTERLACE": "1"
      }
     }
    ],
    "defaults": {
-    "XRC_CHECKERBOARD": "0"
+    "XRC_INTERLACE": "0"
    }
   },
   {
@@ -918,6 +966,82 @@
    }
   },
   {
+   "id": "voice",
+   "label": "Voice",
+   "group": "Language",
+   "help": "The spoken language, cutscenes included.",
+   "choices": [
+    {
+     "label": "English",
+     "set": {
+      "XRC_VOICE": "english"
+     }
+    },
+    {
+     "label": "Japanese",
+     "set": {
+      "XRC_VOICE": "japanese"
+     }
+    }
+   ],
+   "defaults": {
+    "XRC_VOICE": "english"
+   }
+  },
+  {
+   "id": "subs",
+   "label": "Subtitles & UI",
+   "group": "Language",
+   "help": "The language of subtitles, menus and all other text. (Korean: with the Asian edition, in WhiteRecomp's own launcher.)",
+   "choices": [
+    {
+     "label": "English",
+     "set": {
+      "XRC_LANGUAGE": "english"
+     }
+    },
+    {
+     "label": "Japanese",
+     "set": {
+      "XRC_LANGUAGE": "japanese"
+     }
+    },
+    {
+     "label": "French",
+     "set": {
+      "XRC_LANGUAGE": "french"
+     }
+    },
+    {
+     "label": "German",
+     "set": {
+      "XRC_LANGUAGE": "german"
+     }
+    },
+    {
+     "label": "Italian",
+     "set": {
+      "XRC_LANGUAGE": "italian"
+     }
+    },
+    {
+     "label": "Spanish",
+     "set": {
+      "XRC_LANGUAGE": "spanish"
+     }
+    },
+    {
+     "label": "Traditional Chinese",
+     "set": {
+      "XRC_LANGUAGE": "tchinese"
+     }
+    }
+   ],
+   "defaults": {
+    "XRC_LANGUAGE": "english"
+   }
+  },
+  {
    "id": "sound",
    "label": "Sound",
    "group": "Audio & Controls",
@@ -1001,6 +1125,29 @@
    }
   },
   {
+   "id": "mouse_confine",
+   "label": "Keep Mouse in Window",
+   "group": "Audio & Controls",
+   "help": "The pointer stays inside the game's window.",
+   "choices": [
+    {
+     "label": "Off",
+     "set": {
+      "XRC_MOUSE_CONFINE": "0"
+     }
+    },
+    {
+     "label": "On",
+     "set": {
+      "XRC_MOUSE_CONFINE": "1"
+     }
+    }
+   ],
+   "defaults": {
+    "XRC_MOUSE_CONFINE": "0"
+   }
+  },
+  {
    "id": "vibration",
    "label": "Vibration",
    "group": "Audio & Controls",
@@ -1021,6 +1168,58 @@
    ],
    "defaults": {
     "XRC_VIBRATION": "1"
+   }
+  },
+  {
+   "id": "menu_combo",
+   "label": "Options Menu Buttons",
+   "group": "Audio & Controls",
+   "help": "The controller buttons that open the in-game options menu (F1 on the keyboard).",
+   "choices": [
+    {
+     "label": "Start + Select",
+     "set": {
+      "XRC_MENU_COMBO": "startselect"
+     }
+    },
+    {
+     "label": "LB + RB",
+     "set": {
+      "XRC_MENU_COMBO": "lbrb"
+     }
+    }
+   ],
+   "defaults": {
+    "XRC_MENU_COMBO": "startselect"
+   }
+  },
+  {
+   "id": "force_buttons",
+   "label": "Force Console Buttons",
+   "group": "Audio & Controls",
+   "help": "Auto shows the buttons of the controller in use. PlayStation and Xbox icons need the icons imported in WhiteRecomp's own launcher (without them: the game's own).",
+   "choices": [
+    {
+     "label": "Auto",
+     "set": {
+      "XRC_FORCE_BUTTONS": "auto"
+     }
+    },
+    {
+     "label": "Keyboard",
+     "set": {
+      "XRC_FORCE_BUTTONS": "keyboard"
+     }
+    },
+    {
+     "label": "Generic Buttons",
+     "set": {
+      "XRC_FORCE_BUTTONS": "generic"
+     }
+    }
+   ],
+   "defaults": {
+    "XRC_FORCE_BUTTONS": "auto"
    }
   },
   {
@@ -1116,6 +1315,64 @@
    }
   },
   {
+   "id": "boost",
+   "label": "Boosters",
+   "group": "Gameplay",
+   "help": "Cheats for a faster game, each turned on and off in the game's F1 menu (BOOSTERS) or with F1-F4, F8: game speed, max stats, gil and CP, one-hit kills and more.",
+   "choices": [
+    {
+     "label": "Off",
+     "set": {
+      "XRC_BOOST": "0"
+     }
+    },
+    {
+     "label": "On",
+     "set": {
+      "XRC_BOOST": "1"
+     }
+    }
+   ],
+   "defaults": {
+    "XRC_BOOST": "0"
+   }
+  },
+  {
+   "id": "hard",
+   "label": "Hard Mode",
+   "group": "Gameplay",
+   "help": "What HARD on the title screen changes (it is off until chosen there).",
+   "choices": [
+    {
+     "label": "Harder Normal",
+     "set": {
+      "XRC_HARD": "1,1,1,0,0,0,0,0"
+     }
+    },
+    {
+     "label": "Easy Hard",
+     "set": {
+      "XRC_HARD": "1,1,1,1,0,0,0,0"
+     }
+    },
+    {
+     "label": "Hard",
+     "set": {
+      "XRC_HARD": "2,1,2,1,0,1,0,0"
+     }
+    },
+    {
+     "label": "Everything",
+     "set": {
+      "XRC_HARD": "2,1,2,2,1,1,1,0"
+     }
+    }
+   ],
+   "defaults": {
+    "XRC_HARD": "2,1,2,1,0,1,0,0"
+   }
+  },
+  {
    "id": "hardcore",
    "label": "Hardcore Mode",
    "group": "Gameplay",
@@ -1188,6 +1445,29 @@
    ],
    "defaults": {
     "XRC_NO_STEAM": "0"
+   }
+  },
+  {
+   "id": "saves_per_account",
+   "label": "Saves per Steam Account",
+   "group": "Other",
+   "help": "Each Steam account on this PC keeps its own saves.",
+   "choices": [
+    {
+     "label": "Off",
+     "set": {
+      "XRC_SAVE_PER_ACCOUNT": "0"
+     }
+    },
+    {
+     "label": "On",
+     "set": {
+      "XRC_SAVE_PER_ACCOUNT": "1"
+     }
+    }
+   ],
+   "defaults": {
+    "XRC_SAVE_PER_ACCOUNT": "0"
    }
   },
   {
