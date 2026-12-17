@@ -293,7 +293,7 @@ draw_input_map :: proc(g: ^Gui, r: ui.Rect) {
 		y = oi.y + row
 		separator(g, {oi.x, y, oi.w, 1})
 		if button(g, {oi.x, y + (row_h - px(g, 32)) / 2, bw, px(g, 32)}, "Reset Keyboard", active && len(remapped) > 0) {settings.key_map = {}; im_capture = 0; changed = true}
-		note_text(g, "The game's prompts keep showing its own keys. The Boosters' F-keys, F11 (fullscreen) and F12 stay where they are.", {oi.x + bw + px(g, 16), y, oi.w - bw - px(g, 16), row_h}, DIM)
+		note_text(g, "The game's prompts keep showing its own keys. F1 (the options menu), F5 to F7 (field of view), F11 (fullscreen) and F12 stay where they are.", {oi.x + bw + px(g, 16), y, oi.w - bw - px(g, 16), row_h}, DIM)
 		row += row_h
 	}
 	im_h = row

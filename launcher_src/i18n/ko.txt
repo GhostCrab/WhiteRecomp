@@ -1165,8 +1165,8 @@ DLSS: cannot write %s.
 	DLSS: %s을(를) 쓸 수 없습니다.
 DLSS: cannot read %s.
 	DLSS: %s을(를) 읽을 수 없습니다.
-Game speed: 1x to 8x in steps of 0.25x (F1 opens the menu, F1 again picks the slider, Left / Right change it)
-	게임 속도: 1x~8x, 0.25x 단위 (F1로 메뉴 열기, F1을 다시 누르면 슬라이더 선택, 왼쪽 / 오른쪽으로 변경)
+Game speed: 1x to 8x in steps of 0.25x (a slider in the F1 menu: Left / Right change it)
+	게임 속도: 0.25x 단위로 1x~8x (F1 메뉴의 슬라이더: 왼쪽 / 오른쪽으로 변경)
 Max stats on / off: in battle 99,999 HP and 9,999 Strength and Magic
 	최대 능력치 켬 / 끔: 전투 중 HP 99,999, 물리 공격력과 마법 공격력 9,999
 Max gil on / off: 999,999,999 gil; your own gil comes back when off
@@ -1331,10 +1331,10 @@ Boosters
 	부스터
 Boosters:
 	부스터:
-In the game these keys turn each one on and off (all start off; the state shows at the top left):
-	게임 중 다음 키로 각각 켜고 끕니다(모두 꺼진 상태로 시작, 상태는 왼쪽 위에 표시):
-Off: F1-F4 and F8-F10 do what the game makes them do
-	끔: F1-F4와 F8-F10은 게임 원래 기능을 합니다
+In the game's F1 menu, the Boosters rows turn each one on and off (all start off):
+	게임의 F1 메뉴에서 부스터 행으로 각 기능을 켜고 끕니다 (모두 꺼진 상태로 시작):
+Off: no Boosters rows in the F1 menu
+	끔: F1 메뉴에 부스터 행이 없습니다
 Choose a mod's archive (.zip or .rar)
 	모드 아카이브 선택(.zip 또는 .rar)
 Choose a folder for the game's text (Export Text: a translation pack to start from)
@@ -1609,8 +1609,8 @@ Now press the key of the game that %s is to act as…
 	이제 %s이(가) 대신할 게임 키를 누르세요…
 Reset Keyboard
 	키보드 초기화
-The game's prompts keep showing its own keys. The Boosters' F-keys, F11 (fullscreen) and F12 stay where they are.
-	게임의 키 안내에는 원래 키가 계속 표시됩니다. 부스터의 F 키, F11(전체 화면), F12는 그대로입니다.
+The game's prompts keep showing its own keys. F1 (the options menu), F5 to F7 (field of view), F11 (fullscreen) and F12 stay where they are.
+	게임의 안내는 원래 키를 계속 표시합니다. F1(옵션 메뉴), F5~F7(시야), F11(전체 화면), F12는 그대로입니다.
 Install
 	설치
 Export Text
@@ -2927,3 +2927,97 @@ The compiler found before (%s) is no longer there: looking again.
 	이전에 찾은 컴파일러(%s)가 더 이상 없습니다: 다시 찾는 중입니다.
 Downloading LLVM-MinGW again (the launcher's own compiler, which was deleted).
 	LLVM-MinGW를 다시 다운로드하는 중입니다(삭제된 런처 전용 컴파일러).
+Game in the App:
+	앱에 게임 포함:
+Your game folder goes into the APKs (the app and its data APKs): nothing to copy to the phone
+	게임 폴더가 APK(앱과 데이터 APK)에 들어갑니다: 휴대폰으로 복사할 필요가 없습니다
+Your game folder goes into the app: nothing to copy to the iPhone / iPad
+	게임 폴더가 앱에 들어갑니다: iPhone / iPad로 복사할 필요가 없습니다
+Off: only the program; copy the game folder to the device yourself (README.txt)
+	끄기: 프로그램만. 게임 폴더는 직접 기기에 복사합니다 (README.txt)
+Cutscenes in the App:
+	앱에 컷신 포함:
+Off: no cutscenes (a much smaller app)
+	끄기: 컷신 없음 (앱이 훨씬 작아짐)
+The converted cutscenes (Convert Movies, Home tab: about 15 GB) go in too
+	변환된 컷신(홈 탭의 동영상 변환: 약 15 GB)도 들어갑니다
+The game's own movie files go in whole (about 54 GB)
+	게임 원본 동영상 파일이 통째로 들어갑니다 (약 54 GB)
+Asset Reducer:
+	에셋 축소:
+Textures over 512 pixels (effects over 256) made smaller in the app: a smaller app, the PC's files untouched
+	512픽셀(이펙트는 256)을 넘는 텍스처를 앱 안에서 축소: 앱이 작아지고 PC의 파일은 그대로입니다
+Off: the textures as on the PC
+	끄기: 텍스처는 PC와 같음
+Cannot read %s back.
+	%s을(를) 다시 읽을 수 없습니다.
+%s would pass 4 GB.
+	%s이(가) 4 GB를 넘게 됩니다.
+%s: %.1f of %.1f GB
+	%s: %.1f / %.1f GB
+No APK files for Android in the data folder.
+	데이터 폴더에 Android용 APK 파일이 없습니다.
+This launcher's APK manifest cannot be read (its package and version): no data APKs.
+	이 런처의 APK 매니페스트(패키지와 버전)를 읽을 수 없습니다: 데이터 APK를 만들지 않습니다.
+No converted cutscenes (Convert Movies, Home tab) in the game folder: the app has none.
+	게임 폴더에 변환된 컷신(홈 탭의 동영상 변환)이 없습니다: 앱에 컷신이 없습니다.
+The game's files are as at the last Build: its %d data APK(s) kept.
+	게임 파일이 지난 빌드와 같습니다: 데이터 APK %d개를 그대로 둡니다.
+Writing the game's files into %d data APK(s): %.1f GB%s
+	게임 파일을 데이터 APK %d개에 쓰는 중: %.1f GB%s
+Writing the game into the APKs
+	게임을 APK에 쓰는 중
+(Asset Reducer on)
+	(에셋 축소 켜짐)
+Cannot write %s: %s could not be read, or the disk is full.
+	%s을(를) 쓸 수 없습니다: %s을(를) 읽을 수 없거나 디스크가 가득 찼습니다.
+Writing the .ipa
+	.ipa 쓰는 중
+Signing the game's files
+	게임 파일 서명 중
+The game's files go into the app: %d files, %.1f GB%s%s
+	게임 파일이 앱에 들어갑니다: 파일 %d개, %.1f GB%s%s
+(no cutscenes)
+	(컷신 없음)
+No %s in %s: is the game folder right (Home tab)?
+	%s이(가) %s에 없습니다: 게임 폴더가 맞습니까 (홈 탭)?
+Cannot read the folder %s.
+	폴더 %s을(를) 읽을 수 없습니다.
+Asset Reducer: cannot read %s.
+	에셋 축소: %s을(를) 읽을 수 없습니다.
+Asset Reducer: %s: an entry it cannot read.
+	에셋 축소: %s: 읽을 수 없는 항목이 있습니다.
+Asset Reducer: %s: cannot read %s.
+	에셋 축소: %s: %s을(를) 읽을 수 없습니다.
+Asset Reducer: cannot make %s.
+	에셋 축소: %s을(를) 만들 수 없습니다.
+Asset Reducer: cannot write %s.
+	에셋 축소: %s을(를) 쓸 수 없습니다.
+Asset Reducer: the game's archives are as last time: its %d smaller files kept.
+	에셋 축소: 게임 아카이브가 지난번과 같습니다: 축소된 파일 %d개를 그대로 둡니다.
+Asset Reducer: making the game's textures smaller for the app (the PC's files are only read)
+	에셋 축소: 앱용으로 게임 텍스처를 축소하는 중 (PC의 파일은 읽기만 합니다)
+Asset Reducer: the characters (%s)
+	에셋 축소: 캐릭터 (%s)
+Asset Reducer: %s is not a filelist it knows: left as it is.
+	에셋 축소: %s은(는) 알려진 파일 목록이 아닙니다: 그대로 둡니다.
+Asset Reducer: the new %s could not be made.
+	에셋 축소: 새 %s을(를) 만들 수 없었습니다.
+Asset Reducer: zone %s (%d of %d)
+	에셋 축소: 구역 %s (%d / %d)
+Asset Reducer: %s is not a filelist it knows: zone left as it is.
+	에셋 축소: %s은(는) 알려진 파일 목록이 아닙니다: 구역을 그대로 둡니다.
+Asset Reducer: the main archive (%s)
+	에셋 축소: 메인 아카이브 (%s)
+Asset Reducer: %d textures of %d made smaller (%d of %d model / effect files); their data %.2f GB -> %.2f GB; %d files made
+	에셋 축소: 텍스처 %d / %d개 축소 (모델 / 이펙트 파일 %d / %d개); 데이터 %.2f GB -> %.2f GB; 파일 %d개 생성
+Asset Reducer: kept as they are: %d files with data besides their textures, %d with a shared texture, %d textures of another layout
+	에셋 축소: 그대로 둔 것: 텍스처 외 데이터가 있는 파일 %d개, 공유 텍스처가 있는 것 %d개, 다른 배치의 텍스처 %d개
+Asset Reducer: cannot write in its folder.
+	에셋 축소: 폴더에 쓸 수 없습니다.
+cannot read the game's files (or stopped)
+	게임 파일을 읽을 수 없습니다 (또는 중지됨)
+cannot write _CodeSignature/CodeResources
+	_CodeSignature/CodeResources을(를) 쓸 수 없습니다
+cannot write the .ipa (or stopped)
+	.ipa를 쓸 수 없습니다 (또는 중지됨)

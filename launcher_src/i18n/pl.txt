@@ -1157,8 +1157,8 @@ DLSS: cannot write %s.
 	DLSS: nie można zapisać %s.
 DLSS: cannot read %s.
 	DLSS: nie można odczytać %s.
-Game speed: 1x to 8x in steps of 0.25x (F1 opens the menu, F1 again picks the slider, Left / Right change it)
-	Prędkość gry: od 1x do 8x co 0,25x (F1 otwiera menu, ponowne F1 wybiera suwak, Lewo / Prawo go zmieniają)
+Game speed: 1x to 8x in steps of 0.25x (a slider in the F1 menu: Left / Right change it)
+	Szybkość gry: od 1x do 8x co 0,25x (suwak w menu F1: Lewo / Prawo go zmieniają)
 Max stats on / off: in battle 99,999 HP and 9,999 Strength and Magic
 	Maksymalne statystyki wł. / wył.: w walce 99 999 HP oraz 9999 Siły i Magii
 Max gil on / off: 999,999,999 gil; your own gil comes back when off
@@ -1315,10 +1315,10 @@ Boosters
 	Wzmocnienia
 Boosters:
 	Wzmocnienia:
-In the game these keys turn each one on and off (all start off; the state shows at the top left):
-	W grze te klawisze włączają i wyłączają każde z nich (na starcie wszystkie są wyłączone; stan widać w lewym górnym rogu):
-Off: F1-F4 and F8-F10 do what the game makes them do
-	Wył.: F1-F4 i F8-F10 działają tak, jak przewiduje gra
+In the game's F1 menu, the Boosters rows turn each one on and off (all start off):
+	W menu F1 gry wiersze Wzmocnień włączają i wyłączają każde z nich (wszystkie zaczynają wyłączone):
+Off: no Boosters rows in the F1 menu
+	Wył.: brak wierszy Wzmocnień w menu F1
 Choose a mod's archive (.zip or .rar)
 	Wybierz archiwum moda (.zip lub .rar)
 Choose a folder for the game's text (Export Text: a translation pack to start from)
@@ -1555,8 +1555,8 @@ Now press the key of the game that %s is to act as…
 	Teraz naciśnij klawisz gry, jak który ma działać %s…
 Reset Keyboard
 	Resetuj klawiaturę
-The game's prompts keep showing its own keys. The Boosters' F-keys, F11 (fullscreen) and F12 stay where they are.
-	Podpowiedzi gry nadal pokazują jej własne klawisze. Klawisze F Wzmocnień, F11 (pełny ekran) i F12 pozostają bez zmian.
+The game's prompts keep showing its own keys. F1 (the options menu), F5 to F7 (field of view), F11 (fullscreen) and F12 stay where they are.
+	Podpowiedzi gry nadal pokazują jej własne klawisze. F1 (menu opcji), F5 do F7 (pole widzenia), F11 (pełny ekran) i F12 zostają na swoim miejscu.
 Install
 	Instalacja
 Export Text
@@ -2867,3 +2867,97 @@ The compiler found before (%s) is no longer there: looking again.
 	Wcześniej znaleziony kompilator (%s) już nie istnieje: ponowne wyszukiwanie.
 Downloading LLVM-MinGW again (the launcher's own compiler, which was deleted).
 	Ponowne pobieranie LLVM-MinGW (własnego kompilatora launchera, który został usunięty).
+Game in the App:
+	Gra w aplikacji:
+Your game folder goes into the APKs (the app and its data APKs): nothing to copy to the phone
+	Folder gry trafia do plików APK (aplikacji i jej APK z danymi): nic nie trzeba kopiować na telefon
+Your game folder goes into the app: nothing to copy to the iPhone / iPad
+	Folder gry trafia do aplikacji: nic nie trzeba kopiować na iPhone'a / iPada
+Off: only the program; copy the game folder to the device yourself (README.txt)
+	Wyłączone: tylko program; folder gry skopiuj na urządzenie samodzielnie (README.txt)
+Cutscenes in the App:
+	Przerywniki w aplikacji:
+Off: no cutscenes (a much smaller app)
+	Wyłączone: bez przerywników (znacznie mniejsza aplikacja)
+The converted cutscenes (Convert Movies, Home tab: about 15 GB) go in too
+	Trafiają tam też przekonwertowane przerywniki (Konwertuj filmy, karta Start: około 15 GB)
+The game's own movie files go in whole (about 54 GB)
+	Oryginalne pliki filmów gry trafiają tam w całości (około 54 GB)
+Asset Reducer:
+	Zmniejszanie zasobów:
+Textures over 512 pixels (effects over 256) made smaller in the app: a smaller app, the PC's files untouched
+	Tekstury powyżej 512 pikseli (efekty powyżej 256) zmniejszone w aplikacji: mniejsza aplikacja, pliki na PC bez zmian
+Off: the textures as on the PC
+	Wyłączone: tekstury jak na PC
+Cannot read %s back.
+	Nie można ponownie odczytać %s.
+%s would pass 4 GB.
+	%s przekroczyłby 4 GB.
+%s: %.1f of %.1f GB
+	%s: %.1f z %.1f GB
+No APK files for Android in the data folder.
+	Brak plików APK dla Androida w folderze danych.
+This launcher's APK manifest cannot be read (its package and version): no data APKs.
+	Nie można odczytać manifestu APK tego launchera (pakiet i wersja): brak APK z danymi.
+No converted cutscenes (Convert Movies, Home tab) in the game folder: the app has none.
+	Brak przekonwertowanych przerywników (Konwertuj filmy, karta Start) w folderze gry: aplikacja nie będzie ich mieć.
+The game's files are as at the last Build: its %d data APK(s) kept.
+	Pliki gry są takie jak przy ostatnim budowaniu: zachowano %d APK z danymi.
+Writing the game's files into %d data APK(s): %.1f GB%s
+	Zapisywanie plików gry do %d APK z danymi: %.1f GB%s
+Writing the game into the APKs
+	Zapisywanie gry do plików APK
+(Asset Reducer on)
+	(zmniejszanie zasobów włączone)
+Cannot write %s: %s could not be read, or the disk is full.
+	Nie można zapisać %s: nie da się odczytać %s albo dysk jest pełny.
+Writing the .ipa
+	Zapisywanie pliku .ipa
+Signing the game's files
+	Podpisywanie plików gry
+The game's files go into the app: %d files, %.1f GB%s%s
+	Pliki gry trafiają do aplikacji: plików: %d, %.1f GB%s%s
+(no cutscenes)
+	(bez przerywników)
+No %s in %s: is the game folder right (Home tab)?
+	Brak %s w %s: czy folder gry jest właściwy (karta Start)?
+Cannot read the folder %s.
+	Nie można odczytać folderu %s.
+Asset Reducer: cannot read %s.
+	Zmniejszanie zasobów: nie można odczytać %s.
+Asset Reducer: %s: an entry it cannot read.
+	Zmniejszanie zasobów: %s: wpis, którego nie można odczytać.
+Asset Reducer: %s: cannot read %s.
+	Zmniejszanie zasobów: %s: nie można odczytać %s.
+Asset Reducer: cannot make %s.
+	Zmniejszanie zasobów: nie można utworzyć %s.
+Asset Reducer: cannot write %s.
+	Zmniejszanie zasobów: nie można zapisać %s.
+Asset Reducer: the game's archives are as last time: its %d smaller files kept.
+	Zmniejszanie zasobów: archiwa gry są takie jak ostatnio: zachowano %d zmniejszonych plików.
+Asset Reducer: making the game's textures smaller for the app (the PC's files are only read)
+	Zmniejszanie zasobów: zmniejszanie tekstur gry dla aplikacji (pliki na PC są tylko odczytywane)
+Asset Reducer: the characters (%s)
+	Zmniejszanie zasobów: postacie (%s)
+Asset Reducer: %s is not a filelist it knows: left as it is.
+	Zmniejszanie zasobów: %s to nieznana lista plików: pozostawiona bez zmian.
+Asset Reducer: the new %s could not be made.
+	Zmniejszanie zasobów: nie udało się utworzyć nowego %s.
+Asset Reducer: zone %s (%d of %d)
+	Zmniejszanie zasobów: strefa %s (%d z %d)
+Asset Reducer: %s is not a filelist it knows: zone left as it is.
+	Zmniejszanie zasobów: %s to nieznana lista plików: strefa pozostawiona bez zmian.
+Asset Reducer: the main archive (%s)
+	Zmniejszanie zasobów: główne archiwum (%s)
+Asset Reducer: %d textures of %d made smaller (%d of %d model / effect files); their data %.2f GB -> %.2f GB; %d files made
+	Zmniejszanie zasobów: zmniejszono tekstur: %d z %d (plików modeli / efektów: %d z %d); ich dane %.2f GB -> %.2f GB; utworzono plików: %d
+Asset Reducer: kept as they are: %d files with data besides their textures, %d with a shared texture, %d textures of another layout
+	Zmniejszanie zasobów: pozostawione bez zmian: plików z danymi poza teksturami: %d, ze wspólną teksturą: %d, tekstur o innym układzie: %d
+Asset Reducer: cannot write in its folder.
+	Zmniejszanie zasobów: nie można zapisać w jego folderze.
+cannot read the game's files (or stopped)
+	nie można odczytać plików gry (lub przerwano)
+cannot write _CodeSignature/CodeResources
+	nie można zapisać _CodeSignature/CodeResources
+cannot write the .ipa (or stopped)
+	nie można zapisać pliku .ipa (lub przerwano)

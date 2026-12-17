@@ -1169,8 +1169,8 @@ DLSS: cannot write %s.
 	DLSS: no se puede escribir %s.
 DLSS: cannot read %s.
 	DLSS: no se puede leer %s.
-Game speed: 1x to 8x in steps of 0.25x (F1 opens the menu, F1 again picks the slider, Left / Right change it)
-	Velocidad del juego: de 1x a 8x en pasos de 0,25x (F1 abre el menú, F1 otra vez selecciona el control deslizante, Izquierda / Derecha lo cambian)
+Game speed: 1x to 8x in steps of 0.25x (a slider in the F1 menu: Left / Right change it)
+	Velocidad del juego: de 1x a 8x en pasos de 0,25x (un control deslizante en el menú F1: Izquierda / Derecha lo cambian)
 Max stats on / off: in battle 99,999 HP and 9,999 Strength and Magic
 	Estadísticas al máximo sí / no: en combate, 99.999 PV y 9.999 de Fuerza y Magia
 Max gil on / off: 999,999,999 gil; your own gil comes back when off
@@ -1335,10 +1335,10 @@ Boosters
 	Potenciadores
 Boosters:
 	Potenciadores:
-In the game these keys turn each one on and off (all start off; the state shows at the top left):
-	En el juego, estas teclas activan y desactivan cada uno (todos empiezan desactivados; el estado se muestra arriba a la izquierda):
-Off: F1-F4 and F8-F10 do what the game makes them do
-	Desactivado: F1-F4 y F8-F10 hacen lo que el juego les asigna
+In the game's F1 menu, the Boosters rows turn each one on and off (all start off):
+	En el menú F1 del juego, las filas de Potenciadores activan y desactivan cada uno (todos empiezan desactivados):
+Off: no Boosters rows in the F1 menu
+	Desactivado: sin filas de Potenciadores en el menú F1
 Choose a mod's archive (.zip or .rar)
 	Elige el archivo de un mod (.zip o .rar)
 Choose a folder for the game's text (Export Text: a translation pack to start from)
@@ -1575,8 +1575,8 @@ Now press the key of the game that %s is to act as…
 	Ahora pulsa la tecla del juego como la que debe actuar %s…
 Reset Keyboard
 	Restablecer teclado
-The game's prompts keep showing its own keys. The Boosters' F-keys, F11 (fullscreen) and F12 stay where they are.
-	Los avisos del juego siguen mostrando sus propias teclas. Las teclas F de los Potenciadores, F11 (pantalla completa) y F12 se quedan como están.
+The game's prompts keep showing its own keys. F1 (the options menu), F5 to F7 (field of view), F11 (fullscreen) and F12 stay where they are.
+	Los indicadores del juego siguen mostrando sus propias teclas. F1 (el menú de opciones), F5 a F7 (campo de visión), F11 (pantalla completa) y F12 se quedan como están.
 Install
 	Instalar
 Export Text
@@ -2881,3 +2881,97 @@ The compiler found before (%s) is no longer there: looking again.
 	El compilador encontrado antes (%s) ya no está: buscando de nuevo.
 Downloading LLVM-MinGW again (the launcher's own compiler, which was deleted).
 	Descargando LLVM-MinGW de nuevo (el compilador propio del lanzador, que se eliminó).
+Game in the App:
+	Juego en la app:
+Your game folder goes into the APKs (the app and its data APKs): nothing to copy to the phone
+	Tu carpeta del juego va dentro de los APK (la app y sus APK de datos): no hay que copiar nada al teléfono
+Your game folder goes into the app: nothing to copy to the iPhone / iPad
+	Tu carpeta del juego va dentro de la app: no hay que copiar nada al iPhone / iPad
+Off: only the program; copy the game folder to the device yourself (README.txt)
+	Desactivado: solo el programa; copia tú la carpeta del juego al dispositivo (README.txt)
+Cutscenes in the App:
+	Cinemáticas en la app:
+Off: no cutscenes (a much smaller app)
+	Desactivado: sin cinemáticas (una app mucho más pequeña)
+The converted cutscenes (Convert Movies, Home tab: about 15 GB) go in too
+	Las cinemáticas convertidas (Convertir videos, pestaña Inicio: unos 15 GB) también van dentro
+The game's own movie files go in whole (about 54 GB)
+	Los archivos de video originales del juego van enteros (unos 54 GB)
+Asset Reducer:
+	Reductor de recursos:
+Textures over 512 pixels (effects over 256) made smaller in the app: a smaller app, the PC's files untouched
+	Las texturas de más de 512 píxeles (efectos de más de 256) se reducen en la app: una app más pequeña, los archivos del PC intactos
+Off: the textures as on the PC
+	Desactivado: las texturas como en el PC
+Cannot read %s back.
+	No se puede volver a leer %s.
+%s would pass 4 GB.
+	%s superaría los 4 GB.
+%s: %.1f of %.1f GB
+	%s: %.1f de %.1f GB
+No APK files for Android in the data folder.
+	No hay archivos APK para Android en la carpeta de datos.
+This launcher's APK manifest cannot be read (its package and version): no data APKs.
+	No se puede leer el manifiesto APK de este launcher (paquete y versión): sin APK de datos.
+No converted cutscenes (Convert Movies, Home tab) in the game folder: the app has none.
+	No hay cinemáticas convertidas (Convertir videos, pestaña Inicio) en la carpeta del juego: la app no tendrá.
+The game's files are as at the last Build: its %d data APK(s) kept.
+	Los archivos del juego están como en la última compilación: se conservan sus %d APK de datos.
+Writing the game's files into %d data APK(s): %.1f GB%s
+	Escribiendo los archivos del juego en %d APK de datos: %.1f GB%s
+Writing the game into the APKs
+	Escribiendo el juego en los APK
+(Asset Reducer on)
+	(reductor de recursos activado)
+Cannot write %s: %s could not be read, or the disk is full.
+	No se puede escribir %s: no se pudo leer %s, o el disco está lleno.
+Writing the .ipa
+	Escribiendo el .ipa
+Signing the game's files
+	Firmando los archivos del juego
+The game's files go into the app: %d files, %.1f GB%s%s
+	Los archivos del juego van dentro de la app: %d archivos, %.1f GB%s%s
+(no cutscenes)
+	(sin cinemáticas)
+No %s in %s: is the game folder right (Home tab)?
+	No hay %s en %s: ¿es correcta la carpeta del juego (pestaña Inicio)?
+Cannot read the folder %s.
+	No se puede leer la carpeta %s.
+Asset Reducer: cannot read %s.
+	Reductor de recursos: no se puede leer %s.
+Asset Reducer: %s: an entry it cannot read.
+	Reductor de recursos: %s: una entrada que no se puede leer.
+Asset Reducer: %s: cannot read %s.
+	Reductor de recursos: %s: no se puede leer %s.
+Asset Reducer: cannot make %s.
+	Reductor de recursos: no se puede crear %s.
+Asset Reducer: cannot write %s.
+	Reductor de recursos: no se puede escribir %s.
+Asset Reducer: the game's archives are as last time: its %d smaller files kept.
+	Reductor de recursos: los archivos comprimidos del juego están como la última vez: se conservan sus %d archivos reducidos.
+Asset Reducer: making the game's textures smaller for the app (the PC's files are only read)
+	Reductor de recursos: reduciendo las texturas del juego para la app (los archivos del PC solo se leen)
+Asset Reducer: the characters (%s)
+	Reductor de recursos: los personajes (%s)
+Asset Reducer: %s is not a filelist it knows: left as it is.
+	Reductor de recursos: %s no es una lista de archivos conocida: se deja como está.
+Asset Reducer: the new %s could not be made.
+	Reductor de recursos: no se pudo crear el nuevo %s.
+Asset Reducer: zone %s (%d of %d)
+	Reductor de recursos: zona %s (%d de %d)
+Asset Reducer: %s is not a filelist it knows: zone left as it is.
+	Reductor de recursos: %s no es una lista de archivos conocida: la zona se deja como está.
+Asset Reducer: the main archive (%s)
+	Reductor de recursos: el archivo principal (%s)
+Asset Reducer: %d textures of %d made smaller (%d of %d model / effect files); their data %.2f GB -> %.2f GB; %d files made
+	Reductor de recursos: %d de %d texturas reducidas (%d de %d archivos de modelos / efectos); sus datos %.2f GB -> %.2f GB; %d archivos creados
+Asset Reducer: kept as they are: %d files with data besides their textures, %d with a shared texture, %d textures of another layout
+	Reductor de recursos: se dejan como están: %d archivos con datos además de sus texturas, %d con una textura compartida, %d texturas de otra disposición
+Asset Reducer: cannot write in its folder.
+	Reductor de recursos: no se puede escribir en su carpeta.
+cannot read the game's files (or stopped)
+	no se pueden leer los archivos del juego (o se detuvo)
+cannot write _CodeSignature/CodeResources
+	no se puede escribir _CodeSignature/CodeResources
+cannot write the .ipa (or stopped)
+	no se puede escribir el .ipa (o se detuvo)

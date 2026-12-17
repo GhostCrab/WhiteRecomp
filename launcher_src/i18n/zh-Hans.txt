@@ -1183,8 +1183,8 @@ DLSS: cannot write %s.
 	DLSS：无法写入 %s。
 DLSS: cannot read %s.
 	DLSS：无法读取 %s。
-Game speed: 1x to 8x in steps of 0.25x (F1 opens the menu, F1 again picks the slider, Left / Right change it)
-	游戏速度：1x 至 8x，每档 0.25x（F1 打开菜单，再按 F1 选中滑块，左 / 右 键调整）
+Game speed: 1x to 8x in steps of 0.25x (a slider in the F1 menu: Left / Right change it)
+	游戏速度：1x 至 8x，步长 0.25x（F1 菜单中的滑块：左 / 右调整）
 Max stats on / off: in battle 99,999 HP and 9,999 Strength and Magic
 	最大属性 开 / 关：战斗中 HP 99,999，力量和魔力 9,999
 Max gil on / off: 999,999,999 gil; your own gil comes back when off
@@ -1353,10 +1353,10 @@ Boosters
 	增益功能
 Boosters:
 	增益功能：
-In the game these keys turn each one on and off (all start off; the state shows at the top left):
-	在游戏中，这些按键可分别开关各项功能（初始均为关闭；状态显示在左上角）：
-Off: F1-F4 and F8-F10 do what the game makes them do
-	关闭：F1-F4 和 F8-F10 执行游戏原本的功能
+In the game's F1 menu, the Boosters rows turn each one on and off (all start off):
+	在游戏的 F1 菜单中，增益功能各行可分别开启 / 关闭（开始时全部关闭）：
+Off: no Boosters rows in the F1 menu
+	关闭：F1 菜单中没有增益功能各行
 Choose a mod's archive (.zip or .rar)
 	选择模组的压缩包（.zip 或 .rar）
 Choose a folder for the game's text (Export Text: a translation pack to start from)
@@ -1645,8 +1645,8 @@ Now press the key of the game that %s is to act as…
 	现在按下 %s 要充当的游戏按键…
 Reset Keyboard
 	重置键盘
-The game's prompts keep showing its own keys. The Boosters' F-keys, F11 (fullscreen) and F12 stay where they are.
-	游戏的按键提示仍显示其自身的按键。增益功能的 F 键、F11（全屏）和 F12 保持不变。
+The game's prompts keep showing its own keys. F1 (the options menu), F5 to F7 (field of view), F11 (fullscreen) and F12 stay where they are.
+	游戏内提示仍显示游戏原本的按键。F1（选项菜单）、F5 至 F7（视野）、F11（全屏）和 F12 保持不变。
 Install
 	安装
 Export Text
@@ -2991,3 +2991,97 @@ The compiler found before (%s) is no longer there: looking again.
 	之前找到的编译器(%s)已不存在:正在重新查找。
 Downloading LLVM-MinGW again (the launcher's own compiler, which was deleted).
 	正在重新下载 LLVM-MinGW(启动器自带的编译器,已被删除)。
+Game in the App:
+	游戏内置于 App:
+Your game folder goes into the APKs (the app and its data APKs): nothing to copy to the phone
+	游戏文件夹会放进 APK（App 本体及其数据 APK）：无需再复制到手机
+Your game folder goes into the app: nothing to copy to the iPhone / iPad
+	游戏文件夹会放进 App：无需再复制到 iPhone / iPad
+Off: only the program; copy the game folder to the device yourself (README.txt)
+	关闭：只有程序；游戏文件夹需自行复制到设备（README.txt）
+Cutscenes in the App:
+	过场动画内置于 App:
+Off: no cutscenes (a much smaller app)
+	关闭：没有过场动画（App 小很多）
+The converted cutscenes (Convert Movies, Home tab: about 15 GB) go in too
+	转换后的过场动画（主页标签的“转换视频”：约 15 GB）也会放进去
+The game's own movie files go in whole (about 54 GB)
+	游戏原本的视频文件会整个放进去（约 54 GB）
+Asset Reducer:
+	资源缩减:
+Textures over 512 pixels (effects over 256) made smaller in the app: a smaller app, the PC's files untouched
+	超过 512 像素的贴图（特效超过 256）在 App 里缩小：App 更小，PC 上的文件不变
+Off: the textures as on the PC
+	关闭：贴图与 PC 相同
+Cannot read %s back.
+	无法读回 %s。
+%s would pass 4 GB.
+	%s 会超过 4 GB。
+%s: %.1f of %.1f GB
+	%s：%.1f / %.1f GB
+No APK files for Android in the data folder.
+	数据文件夹中没有 Android 的 APK 文件。
+This launcher's APK manifest cannot be read (its package and version): no data APKs.
+	无法读取此启动器的 APK 清单（包名与版本）：不会生成数据 APK。
+No converted cutscenes (Convert Movies, Home tab) in the game folder: the app has none.
+	游戏文件夹中没有转换后的过场动画（主页标签的“转换视频”）：App 不含过场动画。
+The game's files are as at the last Build: its %d data APK(s) kept.
+	游戏文件与上次构建时相同：保留 %d 个数据 APK。
+Writing the game's files into %d data APK(s): %.1f GB%s
+	正在把游戏文件写入 %d 个数据 APK：%.1f GB%s
+Writing the game into the APKs
+	正在把游戏写入 APK
+(Asset Reducer on)
+	（资源缩减开启）
+Cannot write %s: %s could not be read, or the disk is full.
+	无法写入 %s：无法读取 %s，或磁盘已满。
+Writing the .ipa
+	正在写入 .ipa
+Signing the game's files
+	正在签名游戏文件
+The game's files go into the app: %d files, %.1f GB%s%s
+	游戏文件会放进 App：%d 个文件，%.1f GB%s%s
+(no cutscenes)
+	（无过场动画）
+No %s in %s: is the game folder right (Home tab)?
+	%s 不在 %s 中：游戏文件夹正确吗（主页标签）？
+Cannot read the folder %s.
+	无法读取文件夹 %s。
+Asset Reducer: cannot read %s.
+	资源缩减：无法读取 %s。
+Asset Reducer: %s: an entry it cannot read.
+	资源缩减：%s：有无法读取的条目。
+Asset Reducer: %s: cannot read %s.
+	资源缩减：%s：无法读取 %s。
+Asset Reducer: cannot make %s.
+	资源缩减：无法创建 %s。
+Asset Reducer: cannot write %s.
+	资源缩减：无法写入 %s。
+Asset Reducer: the game's archives are as last time: its %d smaller files kept.
+	资源缩减：游戏归档与上次相同：保留 %d 个缩小后的文件。
+Asset Reducer: making the game's textures smaller for the app (the PC's files are only read)
+	资源缩减：正在为 App 缩小游戏贴图（PC 上的文件只会被读取）
+Asset Reducer: the characters (%s)
+	资源缩减：角色（%s）
+Asset Reducer: %s is not a filelist it knows: left as it is.
+	资源缩减：%s 不是已知的文件列表：保持原样。
+Asset Reducer: the new %s could not be made.
+	资源缩减：无法生成新的 %s。
+Asset Reducer: zone %s (%d of %d)
+	资源缩减：区域 %s（%d / %d）
+Asset Reducer: %s is not a filelist it knows: zone left as it is.
+	资源缩减：%s 不是已知的文件列表：区域保持原样。
+Asset Reducer: the main archive (%s)
+	资源缩减：主归档（%s）
+Asset Reducer: %d textures of %d made smaller (%d of %d model / effect files); their data %.2f GB -> %.2f GB; %d files made
+	资源缩减：已缩小 %d / %d 张贴图（模型 / 特效文件 %d / %d 个）；数据 %.2f GB -> %.2f GB；生成 %d 个文件
+Asset Reducer: kept as they are: %d files with data besides their textures, %d with a shared texture, %d textures of another layout
+	资源缩减：保持原样：含贴图以外数据的文件 %d 个、有共享贴图的 %d 个、其他布局的贴图 %d 张
+Asset Reducer: cannot write in its folder.
+	资源缩减：无法写入其文件夹。
+cannot read the game's files (or stopped)
+	无法读取游戏文件（或已停止）
+cannot write _CodeSignature/CodeResources
+	无法写入 _CodeSignature/CodeResources
+cannot write the .ipa (or stopped)
+	无法写入 .ipa（或已停止）

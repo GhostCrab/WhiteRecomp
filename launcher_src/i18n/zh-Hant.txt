@@ -1183,8 +1183,8 @@ DLSS: cannot write %s.
 	DLSS：無法寫入 %s。
 DLSS: cannot read %s.
 	DLSS：無法讀取 %s。
-Game speed: 1x to 8x in steps of 0.25x (F1 opens the menu, F1 again picks the slider, Left / Right change it)
-	遊戲速度：1x 至 8x，每次 0.25x（F1 開啟選單，再按 F1 選取滑桿，Left / Right 調整）
+Game speed: 1x to 8x in steps of 0.25x (a slider in the F1 menu: Left / Right change it)
+	遊戲速度：1x 至 8x，間隔 0.25x（F1 選單中的滑桿：左 / 右調整）
 Max stats on / off: in battle 99,999 HP and 9,999 Strength and Magic
 	最大能力值 開 / 關：戰鬥中 HP 99,999、力量與魔力 9,999
 Max gil on / off: 999,999,999 gil; your own gil comes back when off
@@ -1353,10 +1353,10 @@ Boosters
 	增強功能
 Boosters:
 	增強功能：
-In the game these keys turn each one on and off (all start off; the state shows at the top left):
-	在遊戲中，以這些按鍵分別開關各項功能（一開始全部關閉；狀態顯示在左上角）：
-Off: F1-F4 and F8-F10 do what the game makes them do
-	關閉：F1-F4 與 F8-F10 維持遊戲原本的功能
+In the game's F1 menu, the Boosters rows turn each one on and off (all start off):
+	在遊戲的 F1 選單中，增強功能各列可分別開啟 / 關閉（開始時全部關閉）：
+Off: no Boosters rows in the F1 menu
+	關閉：F1 選單中沒有增強功能各列
 Choose a mod's archive (.zip or .rar)
 	選擇模組的封存檔（.zip 或 .rar）
 Choose a folder for the game's text (Export Text: a translation pack to start from)
@@ -1639,8 +1639,8 @@ Now press the key of the game that %s is to act as…
 	現在按下 %s 要作為的遊戲按鍵…
 Reset Keyboard
 	重設鍵盤
-The game's prompts keep showing its own keys. The Boosters' F-keys, F11 (fullscreen) and F12 stay where they are.
-	遊戲的按鍵提示仍會顯示其原本的按鍵。增強功能的 F 鍵、F11（全螢幕）與 F12 維持不變。
+The game's prompts keep showing its own keys. F1 (the options menu), F5 to F7 (field of view), F11 (fullscreen) and F12 stay where they are.
+	遊戲內提示仍顯示遊戲原本的按鍵。F1（選項選單）、F5 至 F7（視野）、F11（全螢幕）與 F12 維持不變。
 Install
 	安裝
 Export Text
@@ -2957,3 +2957,97 @@ The compiler found before (%s) is no longer there: looking again.
 	先前找到的編譯器(%s)已不存在:正在重新尋找。
 Downloading LLVM-MinGW again (the launcher's own compiler, which was deleted).
 	正在重新下載 LLVM-MinGW(啟動器自帶的編譯器,已被刪除)。
+Game in the App:
+	遊戲內建於 App:
+Your game folder goes into the APKs (the app and its data APKs): nothing to copy to the phone
+	遊戲資料夾會放進 APK（App 本體與其資料 APK）：不必再複製到手機
+Your game folder goes into the app: nothing to copy to the iPhone / iPad
+	遊戲資料夾會放進 App：不必再複製到 iPhone / iPad
+Off: only the program; copy the game folder to the device yourself (README.txt)
+	關閉：只有程式；遊戲資料夾需自行複製到裝置（README.txt）
+Cutscenes in the App:
+	過場動畫內建於 App:
+Off: no cutscenes (a much smaller app)
+	關閉：沒有過場動畫（App 小很多）
+The converted cutscenes (Convert Movies, Home tab: about 15 GB) go in too
+	轉換後的過場動畫（首頁分頁的「轉換影片」：約 15 GB）也會放進去
+The game's own movie files go in whole (about 54 GB)
+	遊戲原本的影片檔會整個放進去（約 54 GB）
+Asset Reducer:
+	資源縮減:
+Textures over 512 pixels (effects over 256) made smaller in the app: a smaller app, the PC's files untouched
+	超過 512 像素的貼圖（特效超過 256）在 App 裡縮小：App 更小，PC 上的檔案不變
+Off: the textures as on the PC
+	關閉：貼圖與 PC 相同
+Cannot read %s back.
+	無法讀回 %s。
+%s would pass 4 GB.
+	%s 會超過 4 GB。
+%s: %.1f of %.1f GB
+	%s：%.1f / %.1f GB
+No APK files for Android in the data folder.
+	資料夾中沒有 Android 的 APK 檔案。
+This launcher's APK manifest cannot be read (its package and version): no data APKs.
+	無法讀取此啟動器的 APK 資訊清單（套件與版本）：不會產生資料 APK。
+No converted cutscenes (Convert Movies, Home tab) in the game folder: the app has none.
+	遊戲資料夾中沒有轉換後的過場動畫（首頁分頁的「轉換影片」）：App 不含過場動畫。
+The game's files are as at the last Build: its %d data APK(s) kept.
+	遊戲檔案與上次建置時相同：保留 %d 個資料 APK。
+Writing the game's files into %d data APK(s): %.1f GB%s
+	正在把遊戲檔案寫入 %d 個資料 APK：%.1f GB%s
+Writing the game into the APKs
+	正在把遊戲寫入 APK
+(Asset Reducer on)
+	（資源縮減開啟）
+Cannot write %s: %s could not be read, or the disk is full.
+	無法寫入 %s：無法讀取 %s，或磁碟已滿。
+Writing the .ipa
+	正在寫入 .ipa
+Signing the game's files
+	正在簽署遊戲檔案
+The game's files go into the app: %d files, %.1f GB%s%s
+	遊戲檔案會放進 App：%d 個檔案，%.1f GB%s%s
+(no cutscenes)
+	（無過場動畫）
+No %s in %s: is the game folder right (Home tab)?
+	%s 不在 %s 中：遊戲資料夾正確嗎（首頁分頁）？
+Cannot read the folder %s.
+	無法讀取資料夾 %s。
+Asset Reducer: cannot read %s.
+	資源縮減：無法讀取 %s。
+Asset Reducer: %s: an entry it cannot read.
+	資源縮減：%s：有無法讀取的項目。
+Asset Reducer: %s: cannot read %s.
+	資源縮減：%s：無法讀取 %s。
+Asset Reducer: cannot make %s.
+	資源縮減：無法建立 %s。
+Asset Reducer: cannot write %s.
+	資源縮減：無法寫入 %s。
+Asset Reducer: the game's archives are as last time: its %d smaller files kept.
+	資源縮減：遊戲封存檔與上次相同：保留 %d 個縮小後的檔案。
+Asset Reducer: making the game's textures smaller for the app (the PC's files are only read)
+	資源縮減：正在為 App 縮小遊戲貼圖（PC 上的檔案只會被讀取）
+Asset Reducer: the characters (%s)
+	資源縮減：角色（%s）
+Asset Reducer: %s is not a filelist it knows: left as it is.
+	資源縮減：%s 不是已知的檔案清單：維持原樣。
+Asset Reducer: the new %s could not be made.
+	資源縮減：無法產生新的 %s。
+Asset Reducer: zone %s (%d of %d)
+	資源縮減：區域 %s（%d / %d）
+Asset Reducer: %s is not a filelist it knows: zone left as it is.
+	資源縮減：%s 不是已知的檔案清單：區域維持原樣。
+Asset Reducer: the main archive (%s)
+	資源縮減：主封存檔（%s）
+Asset Reducer: %d textures of %d made smaller (%d of %d model / effect files); their data %.2f GB -> %.2f GB; %d files made
+	資源縮減：已縮小 %d / %d 張貼圖（模型 / 特效檔 %d / %d 個）；資料 %.2f GB -> %.2f GB；產生 %d 個檔案
+Asset Reducer: kept as they are: %d files with data besides their textures, %d with a shared texture, %d textures of another layout
+	資源縮減：維持原樣：含貼圖以外資料的檔案 %d 個、有共用貼圖的 %d 個、其他配置的貼圖 %d 張
+Asset Reducer: cannot write in its folder.
+	資源縮減：無法寫入其資料夾。
+cannot read the game's files (or stopped)
+	無法讀取遊戲檔案（或已停止）
+cannot write _CodeSignature/CodeResources
+	無法寫入 _CodeSignature/CodeResources
+cannot write the .ipa (or stopped)
+	無法寫入 .ipa（或已停止）

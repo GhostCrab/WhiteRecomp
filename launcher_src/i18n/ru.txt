@@ -1163,8 +1163,8 @@ DLSS: cannot write %s.
 	DLSS: не удалось записать %s.
 DLSS: cannot read %s.
 	DLSS: не удалось прочитать %s.
-Game speed: 1x to 8x in steps of 0.25x (F1 opens the menu, F1 again picks the slider, Left / Right change it)
-	Скорость игры: от 1x до 8x с шагом 0,25x (F1 открывает меню, повторное F1 выбирает ползунок, Влево / Вправо меняют значение)
+Game speed: 1x to 8x in steps of 0.25x (a slider in the F1 menu: Left / Right change it)
+	Скорость игры: от 1x до 8x с шагом 0,25x (ползунок в меню F1: Влево / Вправо меняют её)
 Max stats on / off: in battle 99,999 HP and 9,999 Strength and Magic
 	Макс. характеристики вкл. / выкл.: в бою 99 999 HP и 9 999 силы и магии
 Max gil on / off: 999,999,999 gil; your own gil comes back when off
@@ -1327,10 +1327,10 @@ Boosters
 	Бустеры
 Boosters:
 	Бустеры:
-In the game these keys turn each one on and off (all start off; the state shows at the top left):
-	В игре эти клавиши включают и выключают каждый из них (изначально все выключены; состояние видно слева вверху):
-Off: F1-F4 and F8-F10 do what the game makes them do
-	Выкл.: F1-F4 и F8-F10 делают то, что задано в игре
+In the game's F1 menu, the Boosters rows turn each one on and off (all start off):
+	В меню F1 игры строки Бустеров включают и выключают каждый из них (все выключены в начале):
+Off: no Boosters rows in the F1 menu
+	Выкл.: в меню F1 нет строк Бустеров
 Choose a mod's archive (.zip or .rar)
 	Выберите архив мода (.zip или .rar)
 Choose a folder for the game's text (Export Text: a translation pack to start from)
@@ -1601,8 +1601,8 @@ Now press the key of the game that %s is to act as…
 	Теперь нажмите клавишу игры, роль которой будет выполнять %s…
 Reset Keyboard
 	Сбросить клавиатуру
-The game's prompts keep showing its own keys. The Boosters' F-keys, F11 (fullscreen) and F12 stay where they are.
-	Подсказки игры по-прежнему показывают её собственные клавиши. F-клавиши бустеров, F11 (полноэкранный режим) и F12 остаются на своих местах.
+The game's prompts keep showing its own keys. F1 (the options menu), F5 to F7 (field of view), F11 (fullscreen) and F12 stay where they are.
+	Подсказки игры по-прежнему показывают её собственные клавиши. F1 (меню настроек), F5–F7 (поле зрения), F11 (полный экран) и F12 остаются на своих местах.
 Install
 	Установка
 Export Text
@@ -2923,3 +2923,97 @@ The compiler found before (%s) is no longer there: looking again.
 	Найденный ранее компилятор (%s) больше не существует: повторный поиск.
 Downloading LLVM-MinGW again (the launcher's own compiler, which was deleted).
 	Повторная загрузка LLVM-MinGW (собственного компилятора лаунчера, который был удалён).
+Game in the App:
+	Игра в приложении:
+Your game folder goes into the APKs (the app and its data APKs): nothing to copy to the phone
+	Папка игры помещается в APK (приложение и его APK с данными): на телефон ничего копировать не нужно
+Your game folder goes into the app: nothing to copy to the iPhone / iPad
+	Папка игры помещается в приложение: на iPhone / iPad ничего копировать не нужно
+Off: only the program; copy the game folder to the device yourself (README.txt)
+	Выкл.: только программа; папку игры скопируйте на устройство сами (README.txt)
+Cutscenes in the App:
+	Ролики в приложении:
+Off: no cutscenes (a much smaller app)
+	Выкл.: без роликов (приложение намного меньше)
+The converted cutscenes (Convert Movies, Home tab: about 15 GB) go in too
+	Конвертированные ролики (Конвертировать видео, вкладка «Главная»: около 15 ГБ) тоже помещаются
+The game's own movie files go in whole (about 54 GB)
+	Собственные видеофайлы игры помещаются целиком (около 54 ГБ)
+Asset Reducer:
+	Уменьшение ресурсов:
+Textures over 512 pixels (effects over 256) made smaller in the app: a smaller app, the PC's files untouched
+	Текстуры больше 512 пикселей (эффекты больше 256) уменьшаются в приложении: приложение меньше, файлы на ПК не меняются
+Off: the textures as on the PC
+	Выкл.: текстуры как на ПК
+Cannot read %s back.
+	Не удаётся прочитать %s обратно.
+%s would pass 4 GB.
+	%s превысил бы 4 ГБ.
+%s: %.1f of %.1f GB
+	%s: %.1f из %.1f ГБ
+No APK files for Android in the data folder.
+	В папке данных нет файлов APK для Android.
+This launcher's APK manifest cannot be read (its package and version): no data APKs.
+	Манифест APK этого лаунчера (пакет и версия) не читается: APK с данными не создаются.
+No converted cutscenes (Convert Movies, Home tab) in the game folder: the app has none.
+	В папке игры нет конвертированных роликов (Конвертировать видео, вкладка «Главная»): в приложении их не будет.
+The game's files are as at the last Build: its %d data APK(s) kept.
+	Файлы игры те же, что при прошлой сборке: APK с данными (%d) сохранены.
+Writing the game's files into %d data APK(s): %.1f GB%s
+	Запись файлов игры в APK с данными (%d): %.1f ГБ%s
+Writing the game into the APKs
+	Запись игры в APK
+(Asset Reducer on)
+	(уменьшение ресурсов вкл.)
+Cannot write %s: %s could not be read, or the disk is full.
+	Не удаётся записать %s: не читается %s, или диск заполнен.
+Writing the .ipa
+	Запись .ipa
+Signing the game's files
+	Подпись файлов игры
+The game's files go into the app: %d files, %.1f GB%s%s
+	Файлы игры помещаются в приложение: файлов — %d, %.1f ГБ%s%s
+(no cutscenes)
+	(без роликов)
+No %s in %s: is the game folder right (Home tab)?
+	Нет %s в %s: правильно ли указана папка игры (вкладка «Главная»)?
+Cannot read the folder %s.
+	Не удаётся прочитать папку %s.
+Asset Reducer: cannot read %s.
+	Уменьшение ресурсов: не удаётся прочитать %s.
+Asset Reducer: %s: an entry it cannot read.
+	Уменьшение ресурсов: %s: запись, которую не удаётся прочитать.
+Asset Reducer: %s: cannot read %s.
+	Уменьшение ресурсов: %s: не удаётся прочитать %s.
+Asset Reducer: cannot make %s.
+	Уменьшение ресурсов: не удаётся создать %s.
+Asset Reducer: cannot write %s.
+	Уменьшение ресурсов: не удаётся записать %s.
+Asset Reducer: the game's archives are as last time: its %d smaller files kept.
+	Уменьшение ресурсов: архивы игры те же, что в прошлый раз: уменьшенные файлы (%d) сохранены.
+Asset Reducer: making the game's textures smaller for the app (the PC's files are only read)
+	Уменьшение ресурсов: текстуры игры уменьшаются для приложения (файлы на ПК только читаются)
+Asset Reducer: the characters (%s)
+	Уменьшение ресурсов: персонажи (%s)
+Asset Reducer: %s is not a filelist it knows: left as it is.
+	Уменьшение ресурсов: %s — незнакомый список файлов: оставлен как есть.
+Asset Reducer: the new %s could not be made.
+	Уменьшение ресурсов: не удалось создать новый %s.
+Asset Reducer: zone %s (%d of %d)
+	Уменьшение ресурсов: зона %s (%d из %d)
+Asset Reducer: %s is not a filelist it knows: zone left as it is.
+	Уменьшение ресурсов: %s — незнакомый список файлов: зона оставлена как есть.
+Asset Reducer: the main archive (%s)
+	Уменьшение ресурсов: основной архив (%s)
+Asset Reducer: %d textures of %d made smaller (%d of %d model / effect files); their data %.2f GB -> %.2f GB; %d files made
+	Уменьшение ресурсов: уменьшено текстур: %d из %d (файлов моделей / эффектов: %d из %d); их данные %.2f ГБ -> %.2f ГБ; создано файлов: %d
+Asset Reducer: kept as they are: %d files with data besides their textures, %d with a shared texture, %d textures of another layout
+	Уменьшение ресурсов: оставлено как есть: файлов с данными помимо текстур — %d, с общей текстурой — %d, текстур другой раскладки — %d
+Asset Reducer: cannot write in its folder.
+	Уменьшение ресурсов: не удаётся записать в свою папку.
+cannot read the game's files (or stopped)
+	не удаётся прочитать файлы игры (или остановлено)
+cannot write _CodeSignature/CodeResources
+	не удаётся записать _CodeSignature/CodeResources
+cannot write the .ipa (or stopped)
+	не удаётся записать .ipa (или остановлено)

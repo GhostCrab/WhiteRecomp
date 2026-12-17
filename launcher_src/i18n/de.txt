@@ -1147,8 +1147,8 @@ DLSS: cannot write %s.
 	DLSS: %s kann nicht geschrieben werden.
 DLSS: cannot read %s.
 	DLSS: %s kann nicht gelesen werden.
-Game speed: 1x to 8x in steps of 0.25x (F1 opens the menu, F1 again picks the slider, Left / Right change it)
-	Spielgeschwindigkeit: 1x bis 8x in Schritten von 0,25x (F1 öffnet das Menü, F1 erneut wählt den Schieberegler, Links / Rechts ändern ihn)
+Game speed: 1x to 8x in steps of 0.25x (a slider in the F1 menu: Left / Right change it)
+	Spielgeschwindigkeit: 1x bis 8x in Schritten von 0,25x (ein Schieberegler im F1-Menü: Links / Rechts ändern ihn)
 Max stats on / off: in battle 99,999 HP and 9,999 Strength and Magic
 	Maximale Werte an / aus: im Kampf 99.999 HP und 9.999 Stärke und Magie
 Max gil on / off: 999,999,999 gil; your own gil comes back when off
@@ -1305,10 +1305,10 @@ Boosters
 	Booster
 Boosters:
 	Booster:
-In the game these keys turn each one on and off (all start off; the state shows at the top left):
-	Im Spiel schalten diese Tasten jeden einzeln ein und aus (alle starten aus; der Zustand wird oben links angezeigt):
-Off: F1-F4 and F8-F10 do what the game makes them do
-	Aus: F1-F4 und F8-F10 tun, was das Spiel vorsieht
+In the game's F1 menu, the Boosters rows turn each one on and off (all start off):
+	Im F1-Menü des Spiels schalten die Booster-Zeilen jeden einzeln ein und aus (alle starten aus):
+Off: no Boosters rows in the F1 menu
+	Aus: keine Booster-Zeilen im F1-Menü
 Choose a mod's archive (.zip or .rar)
 	Archiv einer Mod auswählen (.zip oder .rar)
 Choose a folder for the game's text (Export Text: a translation pack to start from)
@@ -1539,8 +1539,8 @@ Now press the key of the game that %s is to act as…
 	Drücken Sie jetzt die Taste des Spiels, als die %s wirken soll…
 Reset Keyboard
 	Tastatur zurücksetzen
-The game's prompts keep showing its own keys. The Boosters' F-keys, F11 (fullscreen) and F12 stay where they are.
-	Die Tastenhinweise des Spiels zeigen weiterhin seine eigenen Tasten. Die F-Tasten der Booster, F11 (Vollbild) und F12 bleiben, wo sie sind.
+The game's prompts keep showing its own keys. F1 (the options menu), F5 to F7 (field of view), F11 (fullscreen) and F12 stay where they are.
+	Die Tastenhinweise des Spiels zeigen weiterhin seine eigenen Tasten. F1 (das Optionsmenü), F5 bis F7 (Sichtfeld), F11 (Vollbild) und F12 bleiben, wo sie sind.
 Install
 	Installieren
 Export Text
@@ -2837,3 +2837,97 @@ The compiler found before (%s) is no longer there: looking again.
 	Der zuvor gefundene Compiler (%s) ist nicht mehr da: es wird erneut gesucht.
 Downloading LLVM-MinGW again (the launcher's own compiler, which was deleted).
 	LLVM-MinGW wird erneut heruntergeladen (der eigene Compiler des Launchers, der gelöscht wurde).
+Game in the App:
+	Spiel in der App:
+Your game folder goes into the APKs (the app and its data APKs): nothing to copy to the phone
+	Ihr Spielordner kommt in die APKs (die App und ihre Daten-APKs): nichts muss aufs Handy kopiert werden
+Your game folder goes into the app: nothing to copy to the iPhone / iPad
+	Ihr Spielordner kommt in die App: nichts muss aufs iPhone / iPad kopiert werden
+Off: only the program; copy the game folder to the device yourself (README.txt)
+	Aus: nur das Programm; den Spielordner selbst aufs Gerät kopieren (README.txt)
+Cutscenes in the App:
+	Zwischensequenzen in der App:
+Off: no cutscenes (a much smaller app)
+	Aus: keine Zwischensequenzen (eine viel kleinere App)
+The converted cutscenes (Convert Movies, Home tab: about 15 GB) go in too
+	Die konvertierten Zwischensequenzen (Filme konvertieren, Start-Tab: etwa 15 GB) kommen mit hinein
+The game's own movie files go in whole (about 54 GB)
+	Die Filmdateien des Spiels selbst kommen vollständig hinein (etwa 54 GB)
+Asset Reducer:
+	Asset-Verkleinerung:
+Textures over 512 pixels (effects over 256) made smaller in the app: a smaller app, the PC's files untouched
+	Texturen über 512 Pixel (Effekte über 256) werden in der App verkleinert: eine kleinere App, die Dateien auf dem PC bleiben unverändert
+Off: the textures as on the PC
+	Aus: die Texturen wie auf dem PC
+Cannot read %s back.
+	%s kann nicht zurückgelesen werden.
+%s would pass 4 GB.
+	%s würde 4 GB überschreiten.
+%s: %.1f of %.1f GB
+	%s: %.1f von %.1f GB
+No APK files for Android in the data folder.
+	Im Datenordner sind keine APK-Dateien für Android.
+This launcher's APK manifest cannot be read (its package and version): no data APKs.
+	Das APK-Manifest dieses Launchers (Paket und Version) kann nicht gelesen werden: keine Daten-APKs.
+No converted cutscenes (Convert Movies, Home tab) in the game folder: the app has none.
+	Keine konvertierten Zwischensequenzen (Filme konvertieren, Start-Tab) im Spielordner: die App hat keine.
+The game's files are as at the last Build: its %d data APK(s) kept.
+	Die Spieldateien sind wie beim letzten Erstellen: die %d Daten-APK(s) bleiben.
+Writing the game's files into %d data APK(s): %.1f GB%s
+	Die Spieldateien werden in %d Daten-APK(s) geschrieben: %.1f GB%s
+Writing the game into the APKs
+	Das Spiel wird in die APKs geschrieben
+(Asset Reducer on)
+	(Asset-Verkleinerung an)
+Cannot write %s: %s could not be read, or the disk is full.
+	%s kann nicht geschrieben werden: %s ist nicht lesbar, oder der Datenträger ist voll.
+Writing the .ipa
+	.ipa wird geschrieben
+Signing the game's files
+	Die Spieldateien werden signiert
+The game's files go into the app: %d files, %.1f GB%s%s
+	Die Spieldateien kommen in die App: %d Dateien, %.1f GB%s%s
+(no cutscenes)
+	(ohne Zwischensequenzen)
+No %s in %s: is the game folder right (Home tab)?
+	Kein %s in %s: Ist der Spielordner richtig (Start-Tab)?
+Cannot read the folder %s.
+	Der Ordner %s kann nicht gelesen werden.
+Asset Reducer: cannot read %s.
+	Asset-Verkleinerung: %s kann nicht gelesen werden.
+Asset Reducer: %s: an entry it cannot read.
+	Asset-Verkleinerung: %s: ein Eintrag, der nicht lesbar ist.
+Asset Reducer: %s: cannot read %s.
+	Asset-Verkleinerung: %s: %s kann nicht gelesen werden.
+Asset Reducer: cannot make %s.
+	Asset-Verkleinerung: %s kann nicht angelegt werden.
+Asset Reducer: cannot write %s.
+	Asset-Verkleinerung: %s kann nicht geschrieben werden.
+Asset Reducer: the game's archives are as last time: its %d smaller files kept.
+	Asset-Verkleinerung: die Archive des Spiels sind wie beim letzten Mal: ihre %d kleineren Dateien bleiben.
+Asset Reducer: making the game's textures smaller for the app (the PC's files are only read)
+	Asset-Verkleinerung: die Texturen des Spiels werden für die App verkleinert (die Dateien auf dem PC werden nur gelesen)
+Asset Reducer: the characters (%s)
+	Asset-Verkleinerung: die Figuren (%s)
+Asset Reducer: %s is not a filelist it knows: left as it is.
+	Asset-Verkleinerung: %s ist keine bekannte Dateiliste: bleibt, wie sie ist.
+Asset Reducer: the new %s could not be made.
+	Asset-Verkleinerung: die neue %s konnte nicht erstellt werden.
+Asset Reducer: zone %s (%d of %d)
+	Asset-Verkleinerung: Zone %s (%d von %d)
+Asset Reducer: %s is not a filelist it knows: zone left as it is.
+	Asset-Verkleinerung: %s ist keine bekannte Dateiliste: die Zone bleibt, wie sie ist.
+Asset Reducer: the main archive (%s)
+	Asset-Verkleinerung: das Hauptarchiv (%s)
+Asset Reducer: %d textures of %d made smaller (%d of %d model / effect files); their data %.2f GB -> %.2f GB; %d files made
+	Asset-Verkleinerung: %d von %d Texturen verkleinert (%d von %d Modell- / Effektdateien); ihre Daten %.2f GB -> %.2f GB; %d Dateien erstellt
+Asset Reducer: kept as they are: %d files with data besides their textures, %d with a shared texture, %d textures of another layout
+	Asset-Verkleinerung: unverändert: %d Dateien mit Daten neben ihren Texturen, %d mit einer gemeinsamen Textur, %d Texturen mit anderem Aufbau
+Asset Reducer: cannot write in its folder.
+	Asset-Verkleinerung: kann nicht in seinen Ordner schreiben.
+cannot read the game's files (or stopped)
+	die Spieldateien können nicht gelesen werden (oder abgebrochen)
+cannot write _CodeSignature/CodeResources
+	_CodeSignature/CodeResources kann nicht geschrieben werden
+cannot write the .ipa (or stopped)
+	die .ipa kann nicht geschrieben werden (oder abgebrochen)

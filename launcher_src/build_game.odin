@@ -504,7 +504,7 @@ cfg_game_lines :: proc(b: ^strings.Builder, spec: Build_Spec = {}) {
 	if s.game_contrast != 100 {fmt.sbprintf(b, "XRC_GAME_CONTRAST=%d\n", s.game_contrast)}
 	if s.game_saturation != 100 {fmt.sbprintf(b, "XRC_GAME_SATURATION=%d\n", s.game_saturation)}
 	// (Features & Mods > Boosters: read by the game at start -- ovr_game.c)
-	if s.boost {fmt.sbprintf(b, "XRC_BOOST=1\n")} // (Boosters: F1-F4, F8 in the game, ovr_game.c)
+	if s.boost {fmt.sbprintf(b, "XRC_BOOST=1\n")} // (Boosters: the F1 menu's rows in the game, ovr_game.c)
 	if PREVIEW && s.paradigm_tune {fmt.sbprintf(b, "XRC_PARADIGM_TUNE=1\n")} // (Features & Mods > Battle > 13-2 Paradigms: ovr_game.c px_*)
 	if s.accessorize {fmt.sbprintf(b, "XRC_ACCESSORIZE=1\n")} // (Features & Mods > Accessorize: ovr_game.c acz_*)
 	if s.quick_shift {fmt.sbprintf(b, "XRC_QUICK_SHIFT=1\n")} // (Features & Mods > Quick Paradigm Shift: ovr_game.c qs_live)

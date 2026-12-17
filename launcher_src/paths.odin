@@ -202,7 +202,7 @@ Settings :: struct {
 	hdm:              [6]u8, // Features & Mods > HD Models+: each character's model (hdmodels.odin HDM_CHARS[c].opts; 0 Original)
 	hdm_on:           bool, // its switch (the models Apply HD Models made: XRC_MOD_DIR, mods.odin)
 	hdm_hide:         bool, // its Costume Weapons answer: the costumes without the gunblade / spear
-	boost:            bool, // Features & Mods > Boosters: F1-F4, F8 in the game turn each booster on and off (XRC_BOOST=1; ovr_game.c)
+	boost:            bool, // Features & Mods > Boosters: the F1 menu's rows turn each booster on and off (XRC_BOOST=1; ovr_game.c)
 	paradigm_tune:    bool, // Features & Mods > Battle > 13-2 Paradigms: Off (default; On: XRC_PARADIGM_TUNE=1 -- ovr_game.c px_*: XIII-2's Normal / Cross / Wide paradigms)
 	accessorize:      bool, // Features & Mods > Accessorize: Off (default; On: XRC_ACCESSORIZE=1 -- ovr_game.c acz_*: up to 7 accessories, the Equipment screen's second page; issue #58)
 	hardcore:         int, // Features & Mods > Hardcore Mode: 0 Off (default), 1 Leader Dies -> Reset, 2 Any Character Dies -> Reset (XRC_HARDCORE=N -- ovr_game.c hc_*: the game lost goes straight to the title)
@@ -212,9 +212,14 @@ Settings :: struct {
 	cross_cpu:       string, // its CPU (-mcpu=; "": the target's first, generic)
 	appimage:        bool, // Home tab's "As AppImage" (Linux launchers): the game as WhiteRecomp-<arch>.AppImage (appimage.odin)
 	cross_appimage:  bool, // the Cross-Compile tab's, for its Linux targets
+	mobile_game:     bool, // the Cross-Compile tab's Android / iOS "Game in the App": the game folder's files go into the APKs / .app (pack.odin; default on)
+	mobile_movies:   bool, // its "Cutscenes in the App": Android the converted MP4s, iOS the .wmp movies whole (default on)
+	mobile_reduce:   bool, // its "Asset Reducer": textures over 512 (effects over 256) made smaller in the app only (reduce.odin; default off)
 }
 settings := Settings {
 	opt_level       = 1,
+	mobile_game     = true,
+	mobile_movies   = true,
 	audio           = true,
 	cutscene_blur   = true,
 	vibration       = true,
@@ -415,6 +420,12 @@ load_settings :: proc() {
 			settings.cross_cpu = strings.clone(v)
 		case "appimage":
 			settings.appimage = v == "1"
+		case "mobile_game":
+			settings.mobile_game = v == "1"
+		case "mobile_movies":
+			settings.mobile_movies = v == "1"
+		case "mobile_reduce":
+			settings.mobile_reduce = v == "1"
 		case "cross_appimage":
 			settings.cross_appimage = v == "1"
 		case "msaa": // (before version 3: MSAA only; Off kept, any other the new default, FXAA 4x)
@@ -526,6 +537,9 @@ settings_text :: proc() -> string {
 	fmt.sbprintf(&b, "cross_cpu %s\n", settings.cross_cpu)
 	fmt.sbprintf(&b, "appimage %d\n", settings.appimage ? 1 : 0)
 	fmt.sbprintf(&b, "cross_appimage %d\n", settings.cross_appimage ? 1 : 0)
+	fmt.sbprintf(&b, "mobile_game %d\n", settings.mobile_game ? 1 : 0)
+	fmt.sbprintf(&b, "mobile_movies %d\n", settings.mobile_movies ? 1 : 0)
+	fmt.sbprintf(&b, "mobile_reduce %d\n", settings.mobile_reduce ? 1 : 0)
 	return strings.to_string(b)
 }
 

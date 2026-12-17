@@ -1171,8 +1171,8 @@ DLSS: cannot write %s.
 	DLSS：%s を書き込めません。
 DLSS: cannot read %s.
 	DLSS：%s を読み込めません。
-Game speed: 1x to 8x in steps of 0.25x (F1 opens the menu, F1 again picks the slider, Left / Right change it)
-	ゲーム速度：0.25x 刻みで 1x～8x（F1 でメニューを開き、もう一度 F1 でスライダーを選択、左 / 右で変更）
+Game speed: 1x to 8x in steps of 0.25x (a slider in the F1 menu: Left / Right change it)
+	ゲーム速度：0.25x 刻みで 1x～8x（F1 メニューのスライダー。左 / 右で変更）
 Max stats on / off: in battle 99,999 HP and 9,999 Strength and Magic
 	最大ステータス オン / オフ：戦闘中は HP 99,999、物理攻撃力と魔法攻撃力 9,999
 Max gil on / off: 999,999,999 gil; your own gil comes back when off
@@ -1341,10 +1341,10 @@ Boosters
 	ブースター
 Boosters:
 	ブースター：
-In the game these keys turn each one on and off (all start off; the state shows at the top left):
-	ゲーム中、これらのキーで各機能をオン / オフします（すべてオフで開始。状態は左上に表示）：
-Off: F1-F4 and F8-F10 do what the game makes them do
-	オフ：F1～F4 と F8～F10 はゲーム本来の動作をします
+In the game's F1 menu, the Boosters rows turn each one on and off (all start off):
+	ゲームの F1 メニューで、ブースターの各行が各機能をオン / オフします（すべてオフで開始）：
+Off: no Boosters rows in the F1 menu
+	オフ：F1 メニューにブースターの行はありません
 Choose a mod's archive (.zip or .rar)
 	Mod のアーカイブ（.zip または .rar）を選択
 Choose a folder for the game's text (Export Text: a translation pack to start from)
@@ -1631,8 +1631,8 @@ Now press the key of the game that %s is to act as…
 	次に、%s に動作させるゲームのキーを押してください…
 Reset Keyboard
 	キーボードをリセット
-The game's prompts keep showing its own keys. The Boosters' F-keys, F11 (fullscreen) and F12 stay where they are.
-	ゲーム内の表示はゲーム本来のキーのままです。ブースターの F キー、F11（フルスクリーン）、F12 は変わりません。
+The game's prompts keep showing its own keys. F1 (the options menu), F5 to F7 (field of view), F11 (fullscreen) and F12 stay where they are.
+	ゲーム内の表示はゲーム本来のキーのままです。F1（オプションメニュー）、F5～F7（視野）、F11（フルスクリーン）、F12 は変わりません。
 Install
 	インストール
 Export Text
@@ -2955,3 +2955,97 @@ The compiler found before (%s) is no longer there: looking again.
 	以前見つかったコンパイラ(%s)がなくなっています。もう一度探します。
 Downloading LLVM-MinGW again (the launcher's own compiler, which was deleted).
 	LLVM-MinGW を再度ダウンロードしています(削除されたランチャー専用のコンパイラ)。
+Game in the App:
+	ゲームをアプリに同梱:
+Your game folder goes into the APKs (the app and its data APKs): nothing to copy to the phone
+	ゲームフォルダーを APK（アプリ本体とデータ APK）に入れます：スマートフォンへのコピーは不要です
+Your game folder goes into the app: nothing to copy to the iPhone / iPad
+	ゲームフォルダーをアプリに入れます：iPhone / iPad へのコピーは不要です
+Off: only the program; copy the game folder to the device yourself (README.txt)
+	オフ：プログラムのみ。ゲームフォルダーは自分で端末にコピーします（README.txt）
+Cutscenes in the App:
+	カットシーンを同梱:
+Off: no cutscenes (a much smaller app)
+	オフ：カットシーンなし（アプリがかなり小さくなります）
+The converted cutscenes (Convert Movies, Home tab: about 15 GB) go in too
+	変換済みのカットシーン（ホームタブの「ムービーを変換」：約 15 GB）も入れます
+The game's own movie files go in whole (about 54 GB)
+	ゲーム本来のムービーファイルをそのまま入れます（約 54 GB）
+Asset Reducer:
+	アセット縮小:
+Textures over 512 pixels (effects over 256) made smaller in the app: a smaller app, the PC's files untouched
+	512 ピクセルを超えるテクスチャ（エフェクトは 256 超）をアプリ内で縮小：アプリが小さくなり、PC のファイルはそのままです
+Off: the textures as on the PC
+	オフ：テクスチャは PC と同じ
+Cannot read %s back.
+	%s を読み戻せません。
+%s would pass 4 GB.
+	%s が 4 GB を超えてしまいます。
+%s: %.1f of %.1f GB
+	%s：%.1f / %.1f GB
+No APK files for Android in the data folder.
+	データフォルダーに Android 用の APK ファイルがありません。
+This launcher's APK manifest cannot be read (its package and version): no data APKs.
+	このランチャーの APK マニフェスト（パッケージとバージョン）を読み取れません：データ APK は作られません。
+No converted cutscenes (Convert Movies, Home tab) in the game folder: the app has none.
+	ゲームフォルダーに変換済みのカットシーン（ホームタブの「ムービーを変換」）がありません：アプリにはカットシーンが入りません。
+The game's files are as at the last Build: its %d data APK(s) kept.
+	ゲームのファイルは前回のビルドから変わっていません：データ APK %d 個をそのまま使います。
+Writing the game's files into %d data APK(s): %.1f GB%s
+	ゲームのファイルをデータ APK %d 個に書き込み中：%.1f GB%s
+Writing the game into the APKs
+	ゲームを APK に書き込み中
+(Asset Reducer on)
+	（アセット縮小オン）
+Cannot write %s: %s could not be read, or the disk is full.
+	%s を書き込めません：%s を読み取れないか、ディスクがいっぱいです。
+Writing the .ipa
+	.ipa を書き込み中
+Signing the game's files
+	ゲームのファイルに署名中
+The game's files go into the app: %d files, %.1f GB%s%s
+	ゲームのファイルをアプリに入れます：%d 個、%.1f GB%s%s
+(no cutscenes)
+	（カットシーンなし）
+No %s in %s: is the game folder right (Home tab)?
+	%s が %s にありません：ゲームフォルダーは正しいですか（ホームタブ）？
+Cannot read the folder %s.
+	フォルダー %s を読み取れません。
+Asset Reducer: cannot read %s.
+	アセット縮小：%s を読み取れません。
+Asset Reducer: %s: an entry it cannot read.
+	アセット縮小：%s：読み取れない項目があります。
+Asset Reducer: %s: cannot read %s.
+	アセット縮小：%s：%s を読み取れません。
+Asset Reducer: cannot make %s.
+	アセット縮小：%s を作成できません。
+Asset Reducer: cannot write %s.
+	アセット縮小：%s を書き込めません。
+Asset Reducer: the game's archives are as last time: its %d smaller files kept.
+	アセット縮小：ゲームのアーカイブは前回と同じです：縮小済みファイル %d 個をそのまま使います。
+Asset Reducer: making the game's textures smaller for the app (the PC's files are only read)
+	アセット縮小：アプリ用にゲームのテクスチャを縮小中（PC のファイルは読み取るだけです）
+Asset Reducer: the characters (%s)
+	アセット縮小：キャラクター（%s）
+Asset Reducer: %s is not a filelist it knows: left as it is.
+	アセット縮小：%s は既知のファイルリストではありません：そのままにします。
+Asset Reducer: the new %s could not be made.
+	アセット縮小：新しい %s を作成できませんでした。
+Asset Reducer: zone %s (%d of %d)
+	アセット縮小：ゾーン %s（%d / %d）
+Asset Reducer: %s is not a filelist it knows: zone left as it is.
+	アセット縮小：%s は既知のファイルリストではありません：ゾーンはそのままにします。
+Asset Reducer: the main archive (%s)
+	アセット縮小：メインアーカイブ（%s）
+Asset Reducer: %d textures of %d made smaller (%d of %d model / effect files); their data %.2f GB -> %.2f GB; %d files made
+	アセット縮小：テクスチャ %d / %d 個を縮小（モデル / エフェクトファイル %d / %d 個）。データ %.2f GB -> %.2f GB。作成したファイル %d 個
+Asset Reducer: kept as they are: %d files with data besides their textures, %d with a shared texture, %d textures of another layout
+	アセット縮小：そのままにしたもの：テクスチャ以外のデータを含むファイル %d 個、共有テクスチャを持つもの %d 個、別の配置のテクスチャ %d 個
+Asset Reducer: cannot write in its folder.
+	アセット縮小：フォルダーに書き込めません。
+cannot read the game's files (or stopped)
+	ゲームのファイルを読み取れません（または中止されました）
+cannot write _CodeSignature/CodeResources
+	_CodeSignature/CodeResources を書き込めません
+cannot write the .ipa (or stopped)
+	.ipa を書き込めません（または中止されました）

@@ -14,11 +14,11 @@
 //                 retail PC port's limited-range conversion (crushed darks, blown-out brights). XRC_MOVIE_COLORS=original
 //     Brightness, Contrast, Saturation  sliders, percent (100 = as is): XRC_MOVIE_BRIGHTNESS / _CONTRAST / _SATURATION, folded
 //                 into the movie shader's rows when the game starts (hle_d3d9.c movie_shader_colors)
-//   Boosters    one switch: XRC_BOOST=1 (overrides/Final Fantasy XIII/ovr_game.c). In the game, F1-F4 and F8 then turn
-//               each booster on and off (all off at the start; the keys are not the game's then): F1 game speed 1x..8x by 0.25x (an F1 menu slider);
-//               F2 max stats (the party's battle HP, Strength and Magic); F3 max gil (999,999,999, the real gil put
-//               back when off); F4 one-hit kills; F8 max CP (every character at 999,999; the real CP, still
-//               earned, put back when off). Each change shows the boosters' states at the top left for a moment.
+//   Boosters    one switch: XRC_BOOST=1 (overrides/Final Fantasy XIII/ovr_game.c). In the game, the F1 menu's BOOSTERS rows
+//               then turn each booster on and off (all off at the start; since 12-08 no F key changes one -- the F keys stay
+//               the game's): game speed 1x..8x by 0.25x (a slider); max stats (the party's battle HP, Strength and Magic);
+//               max gil (999,999,999, the real gil put back when off); one-hit kills; max CP (every character at 999,999;
+//               the real CP, still earned, put back when off); CP multiplier; item drops.
 package launcher
 
 import "core:fmt"
@@ -30,15 +30,16 @@ import "shared:iv_system/platform"
 import "shared:iv_system/ren"
 import ui "shared:iv_ui"
 
-// the Boosters' keys in the game (ovr_game.c bst_keys), shown under the switch while it is on
+// the Boosters' rows in the game's F1 menu (xrc_menu.c, as the game names them -- not translated there either), shown under
+// the switch while it is on. (Until 12-08 F1-F4, F8-F10 changed them too; WhiteRecomp #72: players still looked for the keys)
 BOOST_KEYS := [7][2]string {
-	{"F1", "Game speed: 1x to 8x in steps of 0.25x (F1 opens the menu, F1 again picks the slider, Left / Right change it)"},
-	{"F2", "Max stats on / off: in battle 99,999 HP and 9,999 Strength and Magic"},
-	{"F3", "Max gil on / off: 999,999,999 gil; your own gil comes back when off"},
-	{"F4", "One-hit kills on / off"},
-	{"F8", "Max CP on / off: every character at 999,999 CP; your own CP (still earned) comes back when off"},
-	{"F9", "CP multiplier: the CP battles give 1x, 2x, 4x, 8x, then back to 1x"},
-	{"F10", "Item drops: default, 100% common, 100% rare (an enemy with no rare item gives its common one)"},
+	{"SPEED", "Game speed: 1x to 8x in steps of 0.25x (a slider in the F1 menu: Left / Right change it)"},
+	{"MAX STATS", "Max stats on / off: in battle 99,999 HP and 9,999 Strength and Magic"},
+	{"MAX GIL", "Max gil on / off: 999,999,999 gil; your own gil comes back when off"},
+	{"ONE-HIT KILLS", "One-hit kills on / off"},
+	{"MAX CP", "Max CP on / off: every character at 999,999 CP; your own CP (still earned) comes back when off"},
+	{"CP MULTIPLIER", "CP multiplier: the CP battles give 1x, 2x, 4x, 8x, then back to 1x"},
+	{"ITEM DROPS", "Item drops: default, 100% common, 100% rare (an enemy with no rare item gives its common one)"},
 }
 
 LANGUAGES :: [2]string{"English", "Japanese"}
@@ -462,10 +463,10 @@ draw_features :: proc(g: ^Gui, w: ^platform.Window, r: ui.Rect) {
 		}
 	}
 	section(g, oi, &row, &first, "Boosters")
-	{ // (for a quicker or easier playthrough: XRC_BOOST=1 in the .cfg; in the game F1-F4 turn each booster on and off -- ovr_game.c)
+	{ // (for a quicker or easier playthrough: XRC_BOOST=1 in the .cfg; in the game the F1 menu's rows turn each one on and off -- ovr_game.c)
 		ctrl, note := next_row(g, oi, &row, &first, row_h, label_w, ctrl_w, "Boosters:")
 		if on, ch := toggle(g, ctrl, settings.boost, active); ch {settings.boost = on; changed = true}
-		note_text(g, settings.boost ? "In the game these keys turn each one on and off (all start off; the state shows at the top left):" : "Off: F1-F4 and F8-F10 do what the game makes them do", note, DIM)
+		note_text(g, settings.boost ? "In the game's F1 menu, the Boosters rows turn each one on and off (all start off):" : "Off: no Boosters rows in the F1 menu", note, DIM)
 		if settings.boost {
 			for k in BOOST_KEYS {
 				kc, kn := next_row(g, oi, &row, &first, row_h, label_w, ctrl_w, k[0])

@@ -132,6 +132,10 @@ common_flags :: proc(spec: Build_Spec = {}) -> []string {
 	return f[:]
 }
 
+// the game's files read from inside the app's APKs: the libc calls that reach them by name, wrapped (src/runtime/xrc_apkfs.c,
+// its header's XRC_APKFS_WRAP: the same list)
+ANDROID_APKFS_WRAP :: "-Wl,--wrap=fopen,--wrap=fopen64,--wrap=stat,--wrap=stat64,--wrap=lstat,--wrap=access,--wrap=opendir,--wrap=readdir,--wrap=readdir64,--wrap=closedir"
+
 // the link's own: LTO (the optimization happens there), no PIE on Linux
 link_option_flags :: proc(spec: Build_Spec = {}) -> []string {
 	f := make([dynamic]string, context.temp_allocator)
@@ -139,7 +143,7 @@ link_option_flags :: proc(spec: Build_Spec = {}) -> []string {
 		// (the app's libmain.so: 16 KB pages, nothing left undefined, the glue's entry kept, symbols stripped; the
 		// libraries -- Clang's runtime among them, by path: build_game.odin -- named outright: no default ones)
 		append(&f, "-shared", "-fuse-ld=lld", fmt.tprintf("--ld-path=%s", spec.lld), "-Wl,-z,max-page-size=16384", "-Wl,--no-undefined",
-		       "-u", "ANativeActivity_onCreate", "-nodefaultlibs", "-s")
+		       "-u", "ANativeActivity_onCreate", "-nodefaultlibs", "-s", ANDROID_APKFS_WRAP)
 		if lto_on(spec) {append(&f, lto_flag(spec), fmt.tprintf("-O%d", clamp(build_settings(spec).opt_level, 0, 3)))}
 		return f[:]
 	}
@@ -252,15 +256,18 @@ Resolution :: struct {w, h: int}
 // 312, 32:9 904 x 254, 48:9 1108 x 208, 16:10 608 x 380, 4:3 554 x 416 -- even sizes, all taken by the game (headless:
 // the back buffer and the runtime's ultrawide / narrower-than-16:9 setup; the runtime's floor is 200 lines). 1280 x 800
 // (the Steam Deck's) too: the game no longer falls back to 1280 x 720 for it.
-RESOLUTIONS :: [61]Resolution{{640, 360}, {854, 480}, {960, 540}, {1280, 720}, {1600, 900}, {1920, 1080}, {2560, 1440}, {3200, 1800}, {3840, 2160}, {5760, 3240}, {7680, 4320},
+// 2026-12-15 (WhiteRecomp #74): the phones' shapes at the head of the ultrawide group -- 19.5:9 1560 x 720 / 2340 x 1080 /
+// 3120 x 1440 and 20:9 2400 x 1080 / 3200 x 1440 (the Hor+ ultrawide path, as 21:9; the HUD 16:9 in the middle)
+RESOLUTIONS :: [66]Resolution{{640, 360}, {854, 480}, {960, 540}, {1280, 720}, {1600, 900}, {1920, 1080}, {2560, 1440}, {3200, 1800}, {3840, 2160}, {5760, 3240}, {7680, 4320},
+	{1560, 720}, {2340, 1080}, {2400, 1080}, {3120, 1440}, {3200, 1440},
 	{740, 312}, {854, 360}, {1024, 432}, {1280, 540}, {2560, 1080}, {3440, 1440}, {3840, 1600}, {5120, 2160}, {5760, 2400}, {7680, 3200},
 	{904, 254}, {1280, 360}, {1920, 540}, {2560, 720}, {3840, 1080}, {5120, 1440}, {5760, 1620}, {7680, 2160},
 	{1108, 208}, {1920, 360}, {2880, 540}, {3840, 720}, {5760, 1080}, {7680, 1440},
 	{608, 380}, {768, 480}, {960, 600}, {1024, 640}, {1152, 720}, {1200, 750}, {1280, 800}, {1440, 900}, {1680, 1050}, {1920, 1200}, {2560, 1600}, {2880, 1800}, {3840, 2400}, {5760, 3600}, {7680, 4800},
 	{554, 416}, {640, 480}, {800, 600}, {960, 720}, {1024, 768}, {1440, 1080}, {1600, 1200}, {1920, 1440}, {2880, 2160}, {4320, 3240}, {5760, 4320}}
-RES_ULTRAWIDE :: 11 // (the first ultrawide one: 21:9, then 32:9, then 48:9)
-RES_16_10 :: 35 // (the first 16:10 one)
-RES_4_3 :: 50 // (the first 4:3 one: as 16:10, the runtime's "narrower than 16:9" -- 3D Vert+, the HUD 16:9 centred, movies letterboxed)
+RES_ULTRAWIDE :: 11 // (the first ultrawide one: the phones' 19.5:9 / 20:9, then 21:9, 32:9, 48:9)
+RES_16_10 :: 40 // (the first 16:10 one)
+RES_4_3 :: 55 // (the first 4:3 one: as 16:10, the runtime's "narrower than 16:9" -- 3D Vert+, the HUD 16:9 centred, movies letterboxed)
 RES_DEFAULT :: 3 // (1280x720)
 
 // Aspect Ratio: the groups of RESOLUTIONS (not saved: the resolution decides it)
@@ -286,10 +293,10 @@ res_for_aspect :: proc(a, cur: int) -> int {
 	if a == ASPECT_16_9 && res[best].h < res[RES_DEFAULT].h {best = RES_DEFAULT}
 	return best < 0 ? RES_DEFAULT : best
 }
-// an ultrawide resolution's shape, for the dropdown: 21:9 (2.33..2.5), 32:9, 48:9
+// an ultrawide resolution's shape, for the dropdown: 19.5:9 / 20:9 (phones: 2.17 / 2.22), 21:9 (2.33..2.5), 32:9, 48:9
 res_wide_name :: proc(r: Resolution) -> string {
 	a := f32(r.w) / f32(r.h)
-	return a < 2.9 ? "21:9" : a < 4.4 ? "32:9" : "48:9"
+	return a < 2.2 ? "19.5:9" : a < 2.3 ? "20:9" : a < 2.9 ? "21:9" : a < 4.4 ? "32:9" : "48:9"
 }
 SHADOW_CHOICES :: [6]int{0, 512, 1024, 2048, 4096, 8192} // (8192: the most the retail launcher offers)
 AA_QUALITIES :: [4]int{1, 2, 4, 8}
