@@ -41,6 +41,21 @@ BOOST_KEYS := [7][2]string {
 	{"CP MULTIPLIER", "CP multiplier: the CP battles give 1x, 2x, 4x, 8x, then back to 1x"},
 	{"ITEM DROPS", "Item drops: default, 100% common, 100% rare (an enemy with no rare item gives its common one)"},
 }
+// the Booster hotkeys (Input Map, inputmap.odin)
+HOT_ROWS := [9]Hot_Row {
+	{10, "Speedhack Button"},
+	{0, "Game Speed Up"},
+	{1, "Game Speed Down"},
+	{4, "Max Stats"},
+	{5, "Max Gil"},
+	{6, "One-Hit Kills"},
+	{7, "Max CP"},
+	{8, "CP Multiplier"},
+	{9, "Item Drops"},
+}
+hot_rows :: proc() -> []Hot_Row {return HOT_ROWS[:]}
+// a BOOST_KEYS row's hotkey (HOT_IDS index; -1 none): row 0 the speed (the F1 menu), then b1, b2, ...
+boost_row_hot :: proc(i: int) -> int {return i == 0 ? -1 : 3 + i}
 
 LANGUAGES :: [2]string{"English", "Japanese"}
 // the text languages: names shown, and Steam's names the game takes (hle_system.c steam_language)
@@ -466,11 +481,13 @@ draw_features :: proc(g: ^Gui, w: ^platform.Window, r: ui.Rect) {
 	{ // (for a quicker or easier playthrough: XRC_BOOST=1 in the .cfg; in the game the F1 menu's rows turn each one on and off -- ovr_game.c)
 		ctrl, note := next_row(g, oi, &row, &first, row_h, label_w, ctrl_w, "Boosters:")
 		if on, ch := toggle(g, ctrl, settings.boost, active); ch {settings.boost = on; changed = true}
-		note_text(g, settings.boost ? "In the game's F1 menu, the Boosters rows turn each one on and off (all start off):" : "Off: no Boosters rows in the F1 menu", note, DIM)
+		note_text(g, settings.boost ? "In the game's F1 menu, the Boosters rows turn each one on and off, as do their hotkeys (Input Map); all start off:" : "Off: no Boosters rows in the F1 menu, and no hotkeys", note, DIM)
 		if settings.boost {
-			for k in BOOST_KEYS {
+			for k, i in BOOST_KEYS {
 				kc, kn := next_row(g, oi, &row, &first, row_h, label_w, ctrl_w, k[0])
-				label(g, g.font, k[1], {kc.x, kc.y, kc.w + kn.w + px(g, 16), kc.h}, TEXT)
+				d := tr(k[1])
+				if h := boost_row_hot(i); h >= 0 {d = fmt.tprintf("%s  [%s]", d, boost_row_key(h))}
+				label(g, g.font, d, {kc.x, kc.y, kc.w + kn.w + px(g, 16), kc.h}, TEXT, raw = true)
 			}
 		}
 	}

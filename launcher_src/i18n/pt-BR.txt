@@ -2717,10 +2717,10 @@ NVIDIA DLSS 4, preset J: the same cost as K, less ghosting in some scenes
 	NVIDIA DLSS 4, preset J: o mesmo custo do K, menos ghosting em algumas cenas
 NVIDIA DLSS 4, preset K: the default DLSS 4, lighter on RTX 20 and 30 GPUs
 	NVIDIA DLSS 4, preset K: o DLSS 4 padrão, mais leve em GPUs RTX 20 e 30
-NVIDIA DLSS 4.5, preset L: the best quality, a little costlier than M
-	NVIDIA DLSS 4.5, preset L: a melhor qualidade, um pouco mais pesado que o M
-NVIDIA DLSS 4.5, preset M: close to L for less, may shimmer in foliage
-	NVIDIA DLSS 4.5, preset M: próximo do L por um custo menor, pode cintilar na vegetação
+NVIDIA DLSS 4.5, preset L: the best quality; on RTX 20 and 30 GPUs far slower than K
+	NVIDIA DLSS 4.5, preset L: a melhor qualidade; em GPUs RTX 20 e 30, bem mais pesado que o K
+NVIDIA DLSS 4.5, preset M: close to L for less; on RTX 20 and 30 GPUs far slower than K
+	NVIDIA DLSS 4.5, preset M: perto do L por menos; em GPUs RTX 20 e 30, bem mais pesado que o K
 cannot read %s
 	não é possível ler %s
 Display:
@@ -2863,8 +2863,8 @@ The compiler found before (%s) is no longer there: looking again.
 	O compilador encontrado antes (%s) não está mais lá: procurando novamente.
 Downloading LLVM-MinGW again (the launcher's own compiler, which was deleted).
 	Baixando o LLVM-MinGW novamente (o compilador do próprio launcher, que foi excluído).
-Game in the App:
-	Jogo no app:
+Game Data in App:
+	Dados do jogo no app:
 Your game folder goes into the APKs (the app and its data APKs): nothing to copy to the phone
 	Sua pasta do jogo vai para os APKs (o app e seus APKs de dados): nada para copiar no celular
 Your game folder goes into the app: nothing to copy to the iPhone / iPad
@@ -2957,3 +2957,13 @@ cannot write _CodeSignature/CodeResources
 	não é possível gravar _CodeSignature/CodeResources
 cannot write the .ipa (or stopped)
 	não é possível gravar o .ipa (ou foi interrompido)
+Turnip Driver:
+	Driver Turnip:
+Mesa's Turnip for Adreno GPUs (Qualcomm, 6xx and newer) in place of the phone's own; other phones keep theirs
+	Turnip do Mesa para GPUs Adreno (Qualcomm, 6xx e mais novas) no lugar do driver do celular; outros celulares mantêm o seu
+Off: the phone's own Vulkan driver
+	Desligado: o driver Vulkan do próprio celular
+Handheld
+	Portátil
+Handheld and tablet screens (3:2, 1:1, 8:7, iPad): the whole screen, the view taller than at 16:9 (the HUD keeps its 16:9 shape; movies letterboxed)
+	Telas de portáteis e tablets (3:2, 1:1, 8:7, iPad): a tela inteira, com a visão mais alta que em 16:9 (o HUD mantém o formato 16:9; os vídeos ficam com faixas pretas)

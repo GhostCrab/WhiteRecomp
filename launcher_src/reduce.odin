@@ -1,4 +1,4 @@
-// The Asset Reducer (the Cross-Compile tab's Android / iOS option, "Game in the App" on): the game's textures made
+// The Asset Reducer (the Cross-Compile tab's Android / iOS option, "Game Data in App" on): the game's textures made
 // smaller for the app -- a model's (.trb) over 512 pixels, an effect's (.xfv) over 256 -- so the APKs / .app are
 // smaller. Only the copies that go into the app: the PC's game folder is read, never changed. (The PS Vita
 // experiment's reducer, ff13_360/tools/vita_reduce, made for the PC's files.)

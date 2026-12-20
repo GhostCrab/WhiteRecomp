@@ -2811,10 +2811,10 @@ NVIDIA DLSS 4, preset J: the same cost as K, less ghosting in some scenes
 	NVIDIA DLSS 4，預設 J：與 K 負擔相同，部分場景殘影較少
 NVIDIA DLSS 4, preset K: the default DLSS 4, lighter on RTX 20 and 30 GPUs
 	NVIDIA DLSS 4，預設 K：預設的 DLSS 4，在 RTX 20 / 30 上較輕
-NVIDIA DLSS 4.5, preset L: the best quality, a little costlier than M
-	NVIDIA DLSS 4.5，預設 L：最佳畫質，比 M 稍重
-NVIDIA DLSS 4.5, preset M: close to L for less, may shimmer in foliage
-	NVIDIA DLSS 4.5，預設 M：接近 L 但負擔較輕，植被可能閃爍
+NVIDIA DLSS 4.5, preset L: the best quality; on RTX 20 and 30 GPUs far slower than K
+	NVIDIA DLSS 4.5，預設 L：最佳畫質；在 RTX 20 / 30 上比 K 重得多
+NVIDIA DLSS 4.5, preset M: close to L for less; on RTX 20 and 30 GPUs far slower than K
+	NVIDIA DLSS 4.5，預設 M：接近 L 但較輕；在 RTX 20 / 30 上比 K 重得多
 cannot read %s
 	無法讀取 %s
 Display:
@@ -2957,8 +2957,8 @@ The compiler found before (%s) is no longer there: looking again.
 	先前找到的編譯器(%s)已不存在:正在重新尋找。
 Downloading LLVM-MinGW again (the launcher's own compiler, which was deleted).
 	正在重新下載 LLVM-MinGW(啟動器自帶的編譯器,已被刪除)。
-Game in the App:
-	遊戲內建於 App:
+Game Data in App:
+	遊戲資料內建於 App:
 Your game folder goes into the APKs (the app and its data APKs): nothing to copy to the phone
 	遊戲資料夾會放進 APK（App 本體與其資料 APK）：不必再複製到手機
 Your game folder goes into the app: nothing to copy to the iPhone / iPad
@@ -3051,3 +3051,13 @@ cannot write _CodeSignature/CodeResources
 	無法寫入 _CodeSignature/CodeResources
 cannot write the .ipa (or stopped)
 	無法寫入 .ipa（或已停止）
+Turnip Driver:
+	Turnip 驅動程式：
+Mesa's Turnip for Adreno GPUs (Qualcomm, 6xx and newer) in place of the phone's own; other phones keep theirs
+	在 Adreno GPU（Qualcomm，6xx 及更新）上以 Mesa 的 Turnip 取代手機自己的驅動程式；其他手機仍用自己的
+Off: the phone's own Vulkan driver
+	關閉：手機自己的 Vulkan 驅動程式
+Handheld
+	掌機
+Handheld and tablet screens (3:2, 1:1, 8:7, iPad): the whole screen, the view taller than at 16:9 (the HUD keeps its 16:9 shape; movies letterboxed)
+	掌機與平板螢幕（3:2、1:1、8:7、iPad）：全螢幕，畫面比 16:9 時更高（HUD 保持 16:9 比例；影片加上黑邊）

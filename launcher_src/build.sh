@@ -90,7 +90,7 @@ for T in $TARGETS; do
 	if [ -z "${LAUNCHER_NO_BUNDLE:-}" ] || [ ! -f "$STAGE/launcher/bundle.bin" ]; then
 		for f in $GEN/xrc_table.c $GEN/match/match_table.c build/bink2mp4.exe build/steamhelper.exe build/steamhelper_linux_x64 third_party/ffmpeg/lib/$FFP/libavcodec.a build/pgo/ff13.profdata \
 			build/arm64_tools/sysroot_min/usr/lib/aarch64-linux-gnu/libc.so third_party/ffmpeg/lib/linux_arm64/libavcodec.a \
-			build/android_sysroot/sysroot/glue/android_native_app_glue.c build/android_sysroot/apk/AndroidManifest.xml \
+			build/android_sysroot/sysroot/glue/android_native_app_glue.c build/turnip_bundle/libvulkan_freedreno.so build/turnip_bundle/libadrenotools.so build/android_sysroot/apk/AndroidManifest.xml \
 			third_party/appimage/runtime-x86_64 third_party/appimage/runtime-aarch64; do
 			[ -f "$f" ] || { echo "launcher: $f is missing (build it first)"; exit 1; }
 		done
@@ -129,7 +129,7 @@ for T in $TARGETS; do
 			"$(M build/arm64_tools/sysroot_min)=cross/linux_arm64/sysroot" \
 			"$(M third_party/ffmpeg/lib/linux_arm64)=cross/linux_arm64/ffmpeg/lib" \
 			"$(M third_party/sdl2/windows_arm64/libSDL2.a)=cross/windows_arm64/sdl2/libSDL2.a" "$(M third_party/sdl2/windows_arm64/SOURCE.txt)=cross/windows_arm64/sdl2/SOURCE.txt" "$(M third_party/sdl2/windows_arm64/README-SDL.txt)=cross/windows_arm64/sdl2/README-SDL.txt" \
-			"$(M build/android_sysroot/sysroot)=cross/android_arm64/sysroot" "$(M build/android_sysroot/apk)=cross/android_arm64/apk" \
+			"$(M build/android_sysroot/sysroot)=cross/android_arm64/sysroot" "$(M build/android_sysroot/apk)=cross/android_arm64/apk" "$(M build/turnip_bundle)=cross/android_arm64/turnip" \
 			${IOSD:+"$(M "$IOSD/MoltenVK.framework")=cross/ios_arm64/MoltenVK.framework" "$(M "$IOSD/LICENSE")=cross/ios_arm64/MoltenVK-LICENSE.txt" "$(M build/ios_icons)=cross/ios_arm64/icons"} \
 			${FFEXE:+"$(M $FFEXE/ffmpeg.exe)=$FFDST/ffmpeg.exe" "$(M $FFEXE/LICENSE)=$FFDST/ffmpeg-LICENSE.txt" "$(M $FFEXE/README.txt)=$FFDST/ffmpeg-README.txt"} \
 			${SDLW:+"$(M $SDLW/libSDL2.a)=sdl2/libSDL2.a" "$(M $SDLW/README-SDL.txt)=sdl2/README-SDL.txt"} || exit 1
@@ -152,6 +152,14 @@ for T in $TARGETS; do
 	[ -x build/bundle_verify.exe ] || sh tools/bundle_verify/build.sh || exit 1
 	NOFF=--no-ffmpeg; [ -n "$FFEXE" ] && NOFF=""
 	./build/bundle_verify.exe "$(M "$STAGE/launcher/bundle.bin")" ${FFEXE:+--require "$FFDST/ffmpeg.exe"} $NOFF || { echo "launcher: the bundle is incomplete (above)"; exit 1; }
+	# and the current sources, byte for byte (launcher/bundle_sources.sh, ff13decomp2's tools/bundle_verify/release_check.sh):
+	# a stale gen, an override routine edited after its gen was made, a source changed under LAUNCHER_NO_BUNDLE -- refused.
+	# The Windows bundle's C is also compiled (every option set a Build can use). Its gen is kept for launcher/publish.sh,
+	# which checks every launcher again before it uploads (2026-12-17: v11 of WeissRecomp shipped a runtime that did not compile)
+	. launcher/bundle_sources.sh
+	CC_CHECK=""; [ "$T" = windows ] && CC_CHECK=--compile
+	bundle_check $CC_CHECK "$STAGE/launcher/bundle.bin" "$GEN" || { echo "launcher: the bundle is not the current sources, or does not compile (above)"; exit 1; }
+	readlink -f "$GEN" > "build/launcher_gen_$T.txt"
 	case $T in
 	windows)
 		(cd "$STAGE" && "$ODIN" build launcher -out:WhiteRecompLauncher_windows.exe -collection:shared=shared -subsystem:windows -resource:launcher/launcher_icon.res -o:speed $VDEF "$@") || exit 1

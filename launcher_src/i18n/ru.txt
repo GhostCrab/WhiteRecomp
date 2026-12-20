@@ -2777,10 +2777,10 @@ NVIDIA DLSS 4, preset J: the same cost as K, less ghosting in some scenes
 	NVIDIA DLSS 4, пресет J: та же нагрузка, что у K, меньше шлейфов в некоторых сценах
 NVIDIA DLSS 4, preset K: the default DLSS 4, lighter on RTX 20 and 30 GPUs
 	NVIDIA DLSS 4, пресет K: DLSS 4 по умолчанию, легче для GPU RTX 20 и 30
-NVIDIA DLSS 4.5, preset L: the best quality, a little costlier than M
-	NVIDIA DLSS 4.5, пресет L: лучшее качество, чуть тяжелее, чем M
-NVIDIA DLSS 4.5, preset M: close to L for less, may shimmer in foliage
-	NVIDIA DLSS 4.5, пресет M: близко к L при меньшей нагрузке, возможно мерцание листвы
+NVIDIA DLSS 4.5, preset L: the best quality; on RTX 20 and 30 GPUs far slower than K
+	NVIDIA DLSS 4.5, пресет L: лучшее качество; на GPU RTX 20 и 30 намного тяжелее, чем K
+NVIDIA DLSS 4.5, preset M: close to L for less; on RTX 20 and 30 GPUs far slower than K
+	NVIDIA DLSS 4.5, пресет M: близко к L, но легче; на GPU RTX 20 и 30 намного тяжелее, чем K
 cannot read %s
 	не удалось прочитать %s
 Display:
@@ -2923,8 +2923,8 @@ The compiler found before (%s) is no longer there: looking again.
 	Найденный ранее компилятор (%s) больше не существует: повторный поиск.
 Downloading LLVM-MinGW again (the launcher's own compiler, which was deleted).
 	Повторная загрузка LLVM-MinGW (собственного компилятора лаунчера, который был удалён).
-Game in the App:
-	Игра в приложении:
+Game Data in App:
+	Данные игры в приложении:
 Your game folder goes into the APKs (the app and its data APKs): nothing to copy to the phone
 	Папка игры помещается в APK (приложение и его APK с данными): на телефон ничего копировать не нужно
 Your game folder goes into the app: nothing to copy to the iPhone / iPad
@@ -3017,3 +3017,13 @@ cannot write _CodeSignature/CodeResources
 	не удаётся записать _CodeSignature/CodeResources
 cannot write the .ipa (or stopped)
 	не удаётся записать .ipa (или остановлено)
+Turnip Driver:
+	Драйвер Turnip:
+Mesa's Turnip for Adreno GPUs (Qualcomm, 6xx and newer) in place of the phone's own; other phones keep theirs
+	Turnip из Mesa для GPU Adreno (Qualcomm, 6xx и новее) вместо драйвера телефона; другие телефоны используют свой
+Off: the phone's own Vulkan driver
+	Выкл.: собственный драйвер Vulkan телефона
+Handheld
+	Портативные
+Handheld and tablet screens (3:2, 1:1, 8:7, iPad): the whole screen, the view taller than at 16:9 (the HUD keeps its 16:9 shape; movies letterboxed)
+	Экраны портативных консолей и планшетов (3:2, 1:1, 8:7, iPad): весь экран, обзор выше, чем при 16:9 (HUD сохраняет пропорции 16:9; у видео полосы сверху и снизу)

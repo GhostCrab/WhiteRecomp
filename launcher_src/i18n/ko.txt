@@ -2781,10 +2781,10 @@ NVIDIA DLSS 4, preset J: the same cost as K, less ghosting in some scenes
 	NVIDIA DLSS 4, 프리셋 J: K와 같은 부담, 일부 장면에서 잔상이 적음
 NVIDIA DLSS 4, preset K: the default DLSS 4, lighter on RTX 20 and 30 GPUs
 	NVIDIA DLSS 4, 프리셋 K: 기본 DLSS 4, RTX 20 및 30 GPU에서 더 가벼움
-NVIDIA DLSS 4.5, preset L: the best quality, a little costlier than M
-	NVIDIA DLSS 4.5, 프리셋 L: 최고 품질, M보다 약간 무거움
-NVIDIA DLSS 4.5, preset M: close to L for less, may shimmer in foliage
-	NVIDIA DLSS 4.5, 프리셋 M: 더 적은 부담으로 L에 가까움, 수풀에서 깜빡일 수 있음
+NVIDIA DLSS 4.5, preset L: the best quality; on RTX 20 and 30 GPUs far slower than K
+	NVIDIA DLSS 4.5, 프리셋 L: 최고 품질, RTX 20 및 30 GPU에서는 K보다 훨씬 무거움
+NVIDIA DLSS 4.5, preset M: close to L for less; on RTX 20 and 30 GPUs far slower than K
+	NVIDIA DLSS 4.5, 프리셋 M: L에 가까운 품질에 더 가벼움, RTX 20 및 30 GPU에서는 K보다 훨씬 무거움
 cannot read %s
 	%s을(를) 읽을 수 없음
 Display:
@@ -2927,8 +2927,8 @@ The compiler found before (%s) is no longer there: looking again.
 	이전에 찾은 컴파일러(%s)가 더 이상 없습니다: 다시 찾는 중입니다.
 Downloading LLVM-MinGW again (the launcher's own compiler, which was deleted).
 	LLVM-MinGW를 다시 다운로드하는 중입니다(삭제된 런처 전용 컴파일러).
-Game in the App:
-	앱에 게임 포함:
+Game Data in App:
+	앱에 게임 데이터 포함:
 Your game folder goes into the APKs (the app and its data APKs): nothing to copy to the phone
 	게임 폴더가 APK(앱과 데이터 APK)에 들어갑니다: 휴대폰으로 복사할 필요가 없습니다
 Your game folder goes into the app: nothing to copy to the iPhone / iPad
@@ -3021,3 +3021,13 @@ cannot write _CodeSignature/CodeResources
 	_CodeSignature/CodeResources을(를) 쓸 수 없습니다
 cannot write the .ipa (or stopped)
 	.ipa를 쓸 수 없습니다 (또는 중지됨)
+Turnip Driver:
+	Turnip 드라이버:
+Mesa's Turnip for Adreno GPUs (Qualcomm, 6xx and newer) in place of the phone's own; other phones keep theirs
+	Adreno GPU(Qualcomm, 6xx 이상)에서는 휴대폰 자체 드라이버 대신 Mesa의 Turnip 사용; 다른 휴대폰은 자체 드라이버 그대로
+Off: the phone's own Vulkan driver
+	끄기: 휴대폰 자체 Vulkan 드라이버
+Handheld
+	휴대용
+Handheld and tablet screens (3:2, 1:1, 8:7, iPad): the whole screen, the view taller than at 16:9 (the HUD keeps its 16:9 shape; movies letterboxed)
+	휴대용 기기·태블릿 화면(3:2, 1:1, 8:7, iPad): 화면 전체 사용, 16:9보다 세로로 넓은 시야(HUD는 16:9 비율 유지, 동영상은 레터박스)

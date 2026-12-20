@@ -2845,10 +2845,10 @@ NVIDIA DLSS 4, preset J: the same cost as K, less ghosting in some scenes
 	NVIDIA DLSS 4，预设 J：开销与 K 相同，某些场景中拖影更少
 NVIDIA DLSS 4, preset K: the default DLSS 4, lighter on RTX 20 and 30 GPUs
 	NVIDIA DLSS 4，预设 K：默认的 DLSS 4，在 RTX 20 和 30 系列 GPU 上更轻量
-NVIDIA DLSS 4.5, preset L: the best quality, a little costlier than M
-	NVIDIA DLSS 4.5，预设 L：画质最佳，开销比 M 略高
-NVIDIA DLSS 4.5, preset M: close to L for less, may shimmer in foliage
-	NVIDIA DLSS 4.5，预设 M：接近 L 但开销更低，植被可能闪烁
+NVIDIA DLSS 4.5, preset L: the best quality; on RTX 20 and 30 GPUs far slower than K
+	NVIDIA DLSS 4.5，预设 L：画质最佳；在 RTX 20 和 30 系列 GPU 上开销远高于 K
+NVIDIA DLSS 4.5, preset M: close to L for less; on RTX 20 and 30 GPUs far slower than K
+	NVIDIA DLSS 4.5，预设 M：接近 L 但开销更低；在 RTX 20 和 30 系列 GPU 上开销远高于 K
 cannot read %s
 	无法读取 %s
 Display:
@@ -2991,8 +2991,8 @@ The compiler found before (%s) is no longer there: looking again.
 	之前找到的编译器(%s)已不存在:正在重新查找。
 Downloading LLVM-MinGW again (the launcher's own compiler, which was deleted).
 	正在重新下载 LLVM-MinGW(启动器自带的编译器,已被删除)。
-Game in the App:
-	游戏内置于 App:
+Game Data in App:
+	游戏数据内置于 App:
 Your game folder goes into the APKs (the app and its data APKs): nothing to copy to the phone
 	游戏文件夹会放进 APK（App 本体及其数据 APK）：无需再复制到手机
 Your game folder goes into the app: nothing to copy to the iPhone / iPad
@@ -3085,3 +3085,13 @@ cannot write _CodeSignature/CodeResources
 	无法写入 _CodeSignature/CodeResources
 cannot write the .ipa (or stopped)
 	无法写入 .ipa（或已停止）
+Turnip Driver:
+	Turnip 驱动：
+Mesa's Turnip for Adreno GPUs (Qualcomm, 6xx and newer) in place of the phone's own; other phones keep theirs
+	在 Adreno GPU（Qualcomm，6xx 及更新）上以 Mesa 的 Turnip 代替手机自己的驱动；其他手机仍用自己的
+Off: the phone's own Vulkan driver
+	关闭：手机自己的 Vulkan 驱动
+Handheld
+	掌机
+Handheld and tablet screens (3:2, 1:1, 8:7, iPad): the whole screen, the view taller than at 16:9 (the HUD keeps its 16:9 shape; movies letterboxed)
+	掌机与平板屏幕（3:2、1:1、8:7、iPad）：全屏，画面比 16:9 时更高（HUD 保持 16:9 比例；视频加黑边）
