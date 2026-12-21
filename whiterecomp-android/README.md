@@ -38,3 +38,5 @@ You need a JDK 17 (`JAVA_HOME`) and an Android SDK (`ANDROID_HOME`). Gradle down
 - A stand-in game library (`device-checks/test_game_library.c`) copied into App storage is started by the stub from the `:game` process.
 
 The script then removes the stand-in library and leaves the App installed. It copies files into the App's private folder with `run-as`, which works only for a debuggable APK (the debug build is one).
+
+A new device check sources `device-checks/adb.sh` for its adb wrapper, PASS/FAIL reporting and the open, log, screen and crash helpers. Its header lists the device and Git Bash problems each helper handles.

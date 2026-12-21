@@ -20,6 +20,7 @@ Tickets under `.scratch/<feature>/issues/` are worked one per session in a fixed
    - Run the `grilling` and `domain-modeling` skills on the open decisions that belong to the owner (CLAUDE.md, "Working constraints"). Update `GLOSSARY.md`, ADRs, the spec and later tickets as answers land.
    - Before turning a decision into a ticket item, check whether the code already behaves that way. If it does, record it as confirmed, not as work.
    - Settle the rest yourself under "Decided without asking".
+   - Append a `### <date>: open decisions settled` entry to the ticket's Comments: each owner answer, marked confirmed (the code already did it) or new work (and where it went), then your own settlements under **Decided without asking**. Step 2's Spec reviewer reads these entries for later tickets.
    - Commit when the frontier is empty. With no owner decisions open, say so and move on.
 4. **Retro.** Prompt the owner to run `/retro`. Apply the changes they accept, then commit.
 5. **Next.**

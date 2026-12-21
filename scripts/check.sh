@@ -29,6 +29,8 @@ ODIN=${ODIN:-odin}
 KNOWN_FAILING="iv_i18n"
 fail=0
 step() { printf '\n== %s\n' "$1"; }
+# (captured before grep reads it: under pipefail, grep -q exiting at its first match would fail the git it cut off)
+staged_files=$([[ $staged == 1 ]] && git diff --cached --name-only)
 
 step "no forbidden files"
 sh scripts/check-no-sources.sh || fail=1
@@ -76,7 +78,7 @@ else
 	echo "ok"
 fi
 
-if [[ $staged == 1 ]] && ! git diff --cached --name-only | grep -q '^launcher_src/'; then
+if [[ $staged == 1 ]] && ! grep -q '^launcher_src/' <<<"$staged_files"; then
 	printf '\n== odin check and tests: skipped (no staged change under launcher_src/)\n'
 else
 	# bundle.odin #loads bundle.bin, which only ff13decomp2's build makes (gitignored)
@@ -97,7 +99,7 @@ else
 	done
 fi
 
-if [[ $staged == 1 ]] && ! git diff --cached --name-only | grep -q '^whiterecomp-android/'; then
+if [[ $staged == 1 ]] && ! grep -q '^whiterecomp-android/' <<<"$staged_files"; then
 	printf '\n== the App (Gradle): skipped (no staged change under whiterecomp-android/)\n'
 else
 	step "the App: core tests, lint and debug APK (Gradle)"

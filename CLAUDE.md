@@ -40,7 +40,7 @@ This fork builds a standalone Android App for FINAL FANTASY XIII on top of the u
 
 ## Checks
 
-`scripts/check.sh` is the source of truth for what "passing" means, and runs everything CI runs (`.github/workflows/checks.yml`): the forbidden-files check, the doc guards (links resolve, backticked paths exist), `odin check` of the launcher for each target, the `shared/` tests, and the App's Gradle build (core tests, lint, debug APK). It needs Odin dev-2026-12 (`odin` on PATH, or `ODIN=`), plus a JDK 17 in `JAVA_HOME` and an Android SDK in `ANDROID_HOME`. The pre-commit hook runs `scripts/check.sh --staged` once a clone has `git config core.hooksPath .githooks`; it skips the Odin steps unless `launcher_src/` changed, and the Gradle step unless `whiterecomp-android/` changed. The App's device checks are separate adb scripts in `whiterecomp-android/device-checks/`. One package's tests, from `launcher_src/shared/`: `odin test <package> -collection:shared=. -define:ODIN_TEST_THREADS=1`.
+`scripts/check.sh` is the source of truth for what "passing" means, and runs everything CI runs. Its header lists the steps, the tools and environment variables each needs, and what `--staged` (the pre-commit hook) skips. The App's device checks are separate adb scripts in `whiterecomp-android/device-checks/`. One package's tests, from `launcher_src/shared/`: `odin test <package> -collection:shared=. -define:ODIN_TEST_THREADS=1`.
 
 A runnable launcher can't be built here: the real `bundle.bin` comes only from ff13decomp2's build, and `build.sh`, `publish.sh` and `release.sh` need its layout and WSL. The script type-checks against an empty placeholder `bundle.bin` instead.
 
