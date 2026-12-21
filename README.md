@@ -168,7 +168,7 @@ Set **Peak Brightness** to your display's peak, and raise or lower **Paper White
 
 #### FPS
 
-The frame rate cap: **30**, **60** (default), **120**, **144**, **165**, **240**, or **Uncapped (VSync)**, which runs at your display's refresh rate. Above 60 the game's logic itself runs at that rate in shorter steps (there are no in-between frames made up), so the game plays at its usual speed and the play time on your save stays real time. Faces in scenes keep their lip sync at any rate. Above 60 needs a display at least that fast, with VSync on: on a 60 Hz display a 120 setting still shows 60. Rates above 60 are new: if something in the game seems to run too fast or too slow, go back to 60 and report it.
+The frame rate cap: **30**, **60** (default), **90**, **120**, **144**, **165**, **240**, or **Uncapped (VSync)**, which runs at your display's refresh rate. Above 60 the game's logic itself runs at that rate in shorter steps (there are no in-between frames made up), so the game plays at its usual speed and the play time on your save stays real time. Faces in scenes keep their lip sync at any rate. Above 60 needs a display at least that fast, with VSync on: on a 60 Hz display a 120 setting still shows 60. Rates above 60 are new: if something in the game seems to run too fast or too slow, go back to 60 and report it.
 
 #### Graphics Driver
 

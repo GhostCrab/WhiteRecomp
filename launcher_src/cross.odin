@@ -191,8 +191,14 @@ cross_toolchain_cached :: proc() -> (cc, lld, why: string) {
 	return ct_cache.cc, ct_cache.lld, ct_cache.why
 }
 
-cross_build_task :: proc(t: ^Task) {
+// (native: the Home tab's Build on a Windows on ARM PC -- the Windows ARM64 target, in the Home folder with the Home .cfg:
+// build_game.odin build_task, game_windows.odin home_arm64)
+cross_build_task :: proc(t: ^Task, native := false) {
 	x := cross_target()
+	if native {
+		for &c in cross_targets {if c.windows {x = &c}}
+		log_line(t, "This PC is Windows on ARM: the game is built for ARM64, to run natively (not emulated as x64).")
+	}
 	cc, lld, why := cross_toolchain()
 	when ODIN_OS == .Windows {
 		if x.windows && cc == "" && why == "" { 	// (no Clang with Windows on ARM's files: the launcher's LLVM-MinGW, installed now -- the Home tab's compiler kept)
@@ -210,11 +216,12 @@ cross_build_task :: proc(t: ^Task) {
 		cross     = x,
 		cc        = cc,
 		lld       = lld,
-		cpu       = cross_cpu(x),
+		cpu       = native && settings.cross_target != x.key ? x.cpus[0].key : cross_cpu(x),
 		sysroot   = pjoin({src, "sysroot"}, context.allocator),
 		ffdir     = pjoin({src, "ffmpeg"}, context.allocator),
 		obj       = data_path(fmt.tprintf("obj-%s", x.key)),
-		out_dir   = cross_out_dir(x),
+		out_dir   = native ? game_out_dir() : cross_out_dir(x),
+		native    = native,
 	}
 	if x.android || x.windows {spec.ffdir = ""}
 	if x.windows {spec.sysroot = ""} // (LLVM-MinGW's Clang finds its own: <root>/aarch64-w64-mingw32)

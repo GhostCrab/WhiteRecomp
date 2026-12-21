@@ -81,7 +81,7 @@ OPT_LEVELS :: [4]string{"0 (Fastest)", "1 (Recommended)", "2", "3 (Slowest)"}
 // (the FPS dropdown: 30 / 60 the build's frame limit; over 60 -- and FPS_VSYNC, the display's rate -- a 60 build with
 // XRC_FPS in the .cfg: ovr_game.c fl_rate)
 FPS_VSYNC :: -1
-FPS_CHOICES :: [7]int{30, 60, FPS_VSYNC, 120, 144, 165, 240}
+FPS_CHOICES :: [8]int{30, 60, FPS_VSYNC, 90, 120, 144, 165, 240} // (90: 2026-12-20)
 
 // Convert Movies' encoder threads: the CPU's threads less one (nproc - 1), at least 1
 convert_threads :: proc() -> int {return max(1, os.get_processor_core_count() - 1)}

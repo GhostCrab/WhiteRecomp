@@ -45,6 +45,7 @@ run_game_wait :: proc(exe, dir: string) -> (code: int, ok: bool) {
 	return st.exit_code, true
 }
 registry_steam_path :: proc() -> string {return ""}
+home_arm64 :: proc() -> bool {return false} // (Windows on ARM only: game_windows.odin)
 registry_steam_active_user :: proc() -> u32 {return 0}
 
 // a web page in the player's browser

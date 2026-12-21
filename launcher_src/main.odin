@@ -157,10 +157,10 @@ build_stale :: proc() -> bool {
 // DLSS picked since and not asked for then (it is compiled in: dlss.odin) -- is built again before it runs (Home: Build
 // to Run). Every other option is a Game Option: in the .cfg, read as the game starts (cfg_game_lines), never a Build.
 opts_sig :: proc() -> string {
-	return fmt.tprintf("options %s|O%d|pgo %v|lto %v|experimental %v|tools %v", settings.compiler, settings.opt_level, settings.pgo, settings.lto, settings.experimental, settings.tools)
+	return fmt.tprintf("options %s|O%d|pgo %v|lto %v|experimental %v|tools %v%s", settings.compiler, settings.opt_level, settings.pgo, settings.lto, settings.experimental, settings.tools, home_arm64() ? "|windows arm64" : "") // (Windows on ARM's native game: game_windows.odin home_arm64)
 }
 opts_dlss_wanted :: proc() -> bool {
-	if !settings.aa_dlss || !DLSS_PLATFORM {return false}
+	if !settings.aa_dlss || !DLSS_PLATFORM || home_arm64() {return false}
 	ok, _ := dlss_buildable({})
 	return ok
 }
@@ -1129,7 +1129,7 @@ draw_options :: proc(g: ^Gui, w: ^platform.Window, r: ui.Rect, build: bool) {
 		{
 			_, ctrl, note := next_row(g, oi, &row, row_h, label_w, ctrl_w, "FPS:")
 			fps := FPS_CHOICES
-			names := []string{"30", "60", "Uncapped (VSync)", "120", "144", "165", "240"}
+			names := []string{"30", "60", "Uncapped (VSync)", "90", "120", "144", "165", "240"}
 			sel := 1
 			for f, k in fps {if settings.fps == f {sel = k}}
 			if n, ch := dropdown(g, "fps", ctrl, names, sel, active = active); ch {settings.fps = fps[n]; changed = true; game_changed = true}

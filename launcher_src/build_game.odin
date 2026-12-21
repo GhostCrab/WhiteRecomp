@@ -32,6 +32,7 @@ Build_Spec :: struct {
 	ffdir:   string, // the target's FFmpeg (lib/)
 	obj:     string,
 	out_dir: string,
+	native:  bool, // (the Windows ARM64 target as the Home tab's game, on a Windows on ARM PC: game_windows.odin home_arm64)
 }
 
 // the target's flags before every other: its architecture (and, cross, the target and its system files)
@@ -57,6 +58,7 @@ mtime :: proc(p: string) -> time.Time {
 }
 
 build_task :: proc(t: ^Task, spec: Build_Spec = {}) {
+	if spec.cross == nil && home_arm64() {cross_build_task(t, native = true); return} // (Windows on ARM: the native game -- game_windows.odin home_arm64)
 	x := spec.cross
 	// (no game folder -- never found, or lost: look for it again, else say so rather than "<exe> cannot be read")
 	if !is_game_dir(settings.game_dir) {
@@ -351,7 +353,7 @@ build_task :: proc(t: ^Task, spec: Build_Spec = {}) {
 	append(&args, ..spec_arch_flags(spec))
 	append(&args, ..link_option_flags(spec))
 	append(&args, "-o", out_exe, strings.concatenate({"@", rsp_file}, context.temp_allocator))
-	if x == nil { 	// (the stamp Run trusts gone until this link succeeds: a killed link can leave a partial exe)
+	if x == nil || spec.native { 	// (the stamp Run trusts gone until this link succeeds: a killed link can leave a partial exe)
 		_ = os.remove(pjoin({gdir, BUILD_ID_FILE}, context.temp_allocator))
 		stale_known = -1
 	}
@@ -382,16 +384,16 @@ build_task :: proc(t: ^Task, spec: Build_Spec = {}) {
 	}
 	// Debug & Profile Tools OFF: nothing is printed (xrc_quiet.h), so no console window either (a GUI program; its
 	// entry point stays main)
-	when ODIN_OS == .Windows {if !settings.tools && x == nil {append(&args, "-Wl,--subsystem,windows")}}
+	when ODIN_OS == .Windows {if !settings.tools && (x == nil || spec.native) {append(&args, "-Wl,--subsystem,windows")}}
 	link_out := strings.builder_make(context.temp_allocator)
 	if code, started := run(t, args[:], capture = &link_out); !started || code != 0 {
 		link_hint(t, strings.to_string(link_out), code, started, cc)
 		log_line(t, "Linking failed.")
-		when ODIN_OS == .Windows {if x == nil {logf(t, "(If WhiteRecomp is running, close it and Build again: Windows cannot replace a running program.)")}}
+		when ODIN_OS == .Windows {if x == nil || spec.native {logf(t, "(If WhiteRecomp is running, close it and Build again: Windows cannot replace a running program.)")}}
 		t.failed = true
 		return
 	}
-	if x != nil { 	// (a cross build: its own .cfg and README.txt; nothing of this computer's)
+	if x != nil && !spec.native { 	// (a cross build: its own .cfg and README.txt; nothing of this computer's)
 		if !cross_write_extras(t, x, gdir, out_exe, appimage) {logf(t, "Cannot write the output in %s.", gdir); t.failed = true; return}
 		if appimage {
 			logf(t, "Built %s: copy it to the %s computer with %s (it says how).", pjoin({gdir, cross_out_file(x)}, context.temp_allocator), x.name, pjoin({gdir, "README.txt"}, context.temp_allocator))
@@ -489,7 +491,7 @@ cfg_game_lines :: proc(b: ^strings.Builder, spec: Build_Spec = {}) {
 	if spec.cross == nil {mods_cfg_line(b)} // (Features & Mods > Hard Mode: the changed tables, this computer's -- mods.odin)
 	if spec.cross == nil {bb_cfg_line(b)} // (Features & Mods > Better Button Icons)
 	force_buttons_cfg_line(b) // (Features & Mods > Force Console Buttons: every build's, cross-compiled too)
-	if movie_files() == .Bink || (spec.cross != nil && spec.cross.windows) {fmt.sbprintf(b, "XRC_MOVIES=bink\n")} // (Cutscene Files: Bink2 -- the game's .wmp files through its translated bink2w32.dll)
+	if movie_files() == .Bink || (spec.cross != nil && spec.cross.windows) || (spec.cross == nil && home_arm64()) {fmt.sbprintf(b, "XRC_MOVIES=bink\n")} // (Cutscene Files: Bink2 -- the game's .wmp files through its translated bink2w32.dll)
 	if s.movie_colors_orig {fmt.sbprintf(b, "XRC_MOVIE_COLORS=original\n")} // (Features & Mods > Cutscene Colors: Original -- the retail limited-range look)
 	if s.vol_music != 100 {fmt.sbprintf(b, "XRC_VOL_MUSIC=%d\n", s.vol_music)} // (Options > Audio & Controls: the volumes, percent; hle_xaudio2.c)
 	if s.vol_sfx != 100 {fmt.sbprintf(b, "XRC_VOL_SFX=%d\n", s.vol_sfx)}
@@ -538,7 +540,8 @@ cfg_game_lines :: proc(b: ^strings.Builder, spec: Build_Spec = {}) {
 	if s.saves_per_account {fmt.sbprintf(b, "XRC_SAVE_PER_ACCOUNT=1\n")} // (Options > Saves > Saves per Steam Account: host_steam.c -- WhiteRecomp #68)
 	if s.tools && s.profiler && !(spec.cross != nil && (spec.cross.android || spec.cross.ios)) {fmt.sbprintf(b, "XRC_PROF=1\n")} // (Options > Profiler: F12 in the game -- a game built with the Debug & Profile Tools)
 	// (TAA / FSR never on Android: a phone build stays as v18 had it -- issue #31; FXAA as set)
-	if s.aa_dlss && DLSS_PLATFORM && spec.cross == nil {fmt.sbprintf(b, "XRC_DLSS=1\nXRC_TAA=1\n%s", dlss_preset_cfg(s))} else if s.aa_fsr4 && FSR4_PLATFORM && spec.cross == nil && fsr4_have() {fmt.sbprintf(b, "XRC_FSR=4\nXRC_FSR4_DLL=%s\nXRC_FSR_DLL=%s\n", fsr4_loader(), data_path("tools", "amd_fidelityfx_vk.dll"))} else if s.aa_fsr && ODIN_OS == .Windows && (spec.cross == nil) {fmt.sbprintf(b, "XRC_FSR=1\nXRC_FSR_DLL=%s\n", data_path("tools", "amd_fidelityfx_vk.dll"))} else if s.aa_fsr && fsr_so_build(spec) {fmt.sbprintf(b, "XRC_FSR=1\n")} else if s.aa_taa && !(spec.cross != nil && (spec.cross.android || spec.cross.ios)) {fmt.sbprintf(b, "XRC_TAA=1\n")} else if s.aa_fxaa && s.aa_quality > 1 {fmt.sbprintf(b, "XRC_FXAA=%d\n", s.aa_quality)}
+	arm := spec.cross == nil && home_arm64() // (Windows on ARM's native game: no DLSS, no FSR -- their DLLs are x64; TAA for them)
+	if arm && (s.aa_dlss || s.aa_fsr4 || s.aa_fsr) {fmt.sbprintf(b, "XRC_TAA=1\n")} else if s.aa_dlss && DLSS_PLATFORM && spec.cross == nil {fmt.sbprintf(b, "XRC_DLSS=1\nXRC_TAA=1\n%s", dlss_preset_cfg(s))} else if s.aa_fsr4 && FSR4_PLATFORM && spec.cross == nil && fsr4_have() {fmt.sbprintf(b, "XRC_FSR=4\nXRC_FSR4_DLL=%s\nXRC_FSR_DLL=%s\n", fsr4_loader(), data_path("tools", "amd_fidelityfx_vk.dll"))} else if s.aa_fsr && ODIN_OS == .Windows && (spec.cross == nil) {fmt.sbprintf(b, "XRC_FSR=1\nXRC_FSR_DLL=%s\n", data_path("tools", "amd_fidelityfx_vk.dll"))} else if s.aa_fsr && fsr_so_build(spec) {fmt.sbprintf(b, "XRC_FSR=1\n")} else if s.aa_taa && !(spec.cross != nil && (spec.cross.android || spec.cross.ios)) {fmt.sbprintf(b, "XRC_TAA=1\n")} else if s.aa_fxaa && s.aa_quality > 1 {fmt.sbprintf(b, "XRC_FXAA=%d\n", s.aa_quality)}
 	if spec.cross != nil && (spec.cross.android || spec.cross.ios) {
 		fmt.sbprintf(b, "XRC_VK_PIPE_THREADS=%d\n", s.pipe_threads)
 		return
