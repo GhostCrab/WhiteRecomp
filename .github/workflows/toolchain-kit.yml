@@ -1,0 +1,214 @@
+# The Toolchain kit (ADR 0003): a self-contained Clang and lld that run on Android ARM64 devices (API 29 and newer)
+# and target aarch64-linux-android29. The App downloads it to Build the game on the device. This workflow
+# cross-compiles LLVM with the Android NDK on GitHub's Linux runners, checks that the result needs nothing beyond
+# Android's own system libraries, and publishes it as a release asset with its SHA-256. Started by hand only.
+# Repo-only: upstream's publish.sh replaces only macos-launcher.yml, so this file survives syncs.
+#
+# The kit, unpacked (one zip, no wrapper folder):
+#   bin/clang, bin/ld.lld     executables with the NDK's libc++ linked in statically. Each needs only libc, libm,
+#                             libdl, libz and liblog, which every Android device has
+#   lib/clang/<major>/include Clang's own headers (stddef.h, arm_neon.h, ...)
+#   KIT.txt                   the LLVM version and source SHA-256, the NDK, the CMake options, the commit and run
+#   LICENSE.TXT               LLVM's license (Apache 2.0 with LLVM Exceptions; the NDK's libc++ is under it too)
+# The sysroot and Clang's runtime (compiler-rt builtins) aren't in the kit: the Bundle brings both
+# (cross/android_arm64/sysroot, its builtins/ named outright on the link line: launcher_src/build_game.odin).
+# LLVM 21 because Upstream's own Linux build machine uses it (launcher_src/build.sh: llvm-*-21). That doesn't prove
+# which LLVM wrote the Bundle's PGO profile: ticket 04 confirms the kit's Clang reads it (build_game.odin pgo_prepare).
+#
+# The shared-library form (ticket 06's option (a): Clang and lld called in-process, since an app targeting API 29+
+# can't run program files from its own storage) comes from the same configuration, with no change to the options
+# below. LLVM_ENABLE_PIC (LLVM's default, stated so it stays on) makes every static library this build makes
+# position-independent, so it can go into a shared library. Ticket 06 adds a fork-owned C++ entry file and a step
+# after the programs. That step compiles the entry file with Clang's driver sources (clang/tools/driver: driver.cpp's
+# clang_main, cc1_main.cpp, cc1as_main.cpp, which are the clang program's own objects, in no archive). It links them
+# into one shared library with this build tree's archives: Clang's libraries, lld's ELF linker (lldELF, lldCommon:
+# lld::lldMain) and the LLVM libraries they need. The library exports a C entry for each, and goes into the same zip.
+# The build tree isn't kept between runs, so that form means a new run, a new kit tag and a new SHA-256 for the App.
+#
+# Verifying on a device: whiterecomp-android/device-checks/toolchain-kit-check.sh (seam 2, over adb).
+name: Toolchain kit
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish the kit under (a new one; an existing kit is never replaced)
+        default: toolchain-kit-v0
+        required: true
+      release:
+        description: "Publish a release (off: the kit stays a workflow artifact for 7 days)"
+        type: boolean
+        default: true
+permissions:
+  contents: write # (gh release create)
+env:
+  LLVM_VERSION: 21.1.8
+  LLVM_SHA256: 4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142 # (llvm-project-21.1.8.src.tar.xz)
+  KIT_API: 29 # (the App's minSdk: whiterecomp-android/app/build.gradle)
+jobs:
+  kit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v5
+      - name: Start time
+        # (the job's minutes for the record: the summary's "Job so far", which leaves out only the publish step.
+        # GitHub bills each job rounded up to the minute)
+        run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+      - name: Release tag is free
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        # (no release and no bare tag: gh release create would reuse an existing tag, ignoring --target, and publish
+        # the kit against another commit)
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
+            || gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
+            echo "::error::$TAG exists: a published kit is never replaced (the App pins its SHA-256). Pick a new tag."
+            exit 1
+          fi
+      - name: LLVM sources
+        run: |
+          tarball=llvm-project-$LLVM_VERSION.src.tar.xz
+          curl -fsSL -o "$RUNNER_TEMP/$tarball" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/$tarball"
+          echo "$LLVM_SHA256  $RUNNER_TEMP/$tarball" | sha256sum -c
+          tar -xJf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP"
+          rm "$RUNNER_TEMP/$tarball" # (disk: the runner has about 14 GB free, and the build tree takes most of it)
+          echo "LLVM_SRC=$RUNNER_TEMP/llvm-project-$LLVM_VERSION.src" >> "$GITHUB_ENV"
+      - name: Android NDK and Ninja
+        # (the NDK the App's own build pins, so the fork has one NDK; sdkmanager checks the download's checksum)
+        run: |
+          ndk=$(sed -n "s/^ *ndkVersion = '\(.*\)'.*/\1/p" whiterecomp-android/app/build.gradle)
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > /dev/null
+          echo "NDK_VERSION=$ndk" >> "$GITHUB_ENV"
+          echo "NDK=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
+          sudo apt-get install -y -qq ninja-build > /dev/null
+      - name: Build Clang and lld
+        # (LLVM builds its own tablegen programs for this machine first: CMAKE_CROSSCOMPILING)
+        run: |
+          kit=$RUNNER_TEMP/kit
+          triple=aarch64-unknown-linux-android$KIT_API
+          opts=(
+            -DCMAKE_BUILD_TYPE=Release
+            -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake
+            -DANDROID_ABI=arm64-v8a
+            -DANDROID_PLATFORM=android-$KIT_API
+            -DANDROID_STL=c++_static
+            -DLLVM_ENABLE_PROJECTS="clang;lld"
+            -DLLVM_TARGETS_TO_BUILD=AArch64
+            -DLLVM_HOST_TRIPLE=$triple
+            -DLLVM_DEFAULT_TARGET_TRIPLE=$triple
+            -DCLANG_DEFAULT_LINKER=lld
+            -DLLVM_ENABLE_PIC=ON
+            -DLLVM_ENABLE_ZLIB=FORCE_ON
+            -DLLVM_ENABLE_ZSTD=OFF
+            -DLLVM_ENABLE_LIBXML2=OFF
+            -DLLVM_ENABLE_LIBEDIT=OFF
+            -DLLVM_ENABLE_LIBPFM=OFF
+            -DLLVM_INCLUDE_TESTS=OFF
+            -DLLVM_INCLUDE_EXAMPLES=OFF
+            -DLLVM_INCLUDE_BENCHMARKS=OFF
+            -DLLVM_INCLUDE_DOCS=OFF
+            -DCLANG_ENABLE_STATIC_ANALYZER=OFF
+            -DCLANG_ENABLE_OBJC_REWRITER=OFF
+            -DCLANG_PLUGIN_SUPPORT=OFF
+            -DLLVM_DISTRIBUTION_COMPONENTS="clang;lld;clang-resource-headers"
+            -DLLVM_PARALLEL_LINK_JOBS=2
+          )
+          # (zlib: Android's own libz.so, so compressed debug sections and profiles read as anywhere else; zstd
+          # and libxml2 aren't on Android)
+          cmake -S "$LLVM_SRC/llvm" -B "$RUNNER_TEMP/build" -G Ninja -DCMAKE_INSTALL_PREFIX="$kit" "${opts[@]}"
+          start=$(date +%s)
+          ninja -C "$RUNNER_TEMP/build" install-distribution-stripped
+          echo "BUILD_MINUTES=$(( ($(date +%s) - start) / 60 ))" >> "$GITHUB_ENV"
+          printf '%s\n' "${opts[@]}" | sed "s#$NDK#<NDK>#" > "$RUNNER_TEMP/cmake-options.txt"
+          echo "KIT=$kit" >> "$GITHUB_ENV"
+      - name: Lay out the kit
+        # (one real file per program, no links: the App unpacks a zip, and lld picks its ELF linker from the name
+        # ld.lld; the C++, MSVC and preprocessor names and the other linkers' names are dropped)
+        run: |
+          cd "$KIT/bin"
+          mv "$(readlink -f clang)" clang.keep
+          mv "$(readlink -f ld.lld)" ld.lld.keep
+          rm -f clang clang-[0-9]* clang++ clang-cl clang-cpp lld ld.lld ld64.lld lld-link wasm-ld
+          mv clang.keep clang
+          mv ld.lld.keep ld.lld
+          cd "$KIT"
+          cp "$LLVM_SRC/llvm/LICENSE.TXT" LICENSE.TXT
+          {
+            echo "WhiteRecomp Toolchain kit"
+            echo "LLVM $LLVM_VERSION: clang and lld (llvm-project-$LLVM_VERSION.src.tar.xz, SHA-256 $LLVM_SHA256)"
+            echo "Runs on Android $KIT_API+ (API level), ARM64. Targets AArch64 only; default target aarch64-unknown-linux-android$KIT_API, default linker lld"
+            echo "Not included: a sysroot and Clang's runtime (compiler-rt builtins): the Bundle brings both"
+            echo "Built with Android NDK $NDK_VERSION (static libc++), commit $GITHUB_SHA"
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "CMake options:"
+            sed 's/^/  /' "$RUNNER_TEMP/cmake-options.txt"
+          } > KIT.txt
+          cat KIT.txt
+      - name: Check the kit
+        # (what can be checked off the device: the layout, ARM64 Android programs, and no library beyond what every
+        # Android device has. Running it is the device check's job)
+        run: |
+          readelf=$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-readelf)
+          cd "$KIT"
+          fail=0
+          programs=$(find bin -mindepth 1 | sort | tr '\n' ' ')
+          [ "$programs" = "bin/clang bin/ld.lld " ] || { echo "bin/ holds '$programs', not exactly clang and ld.lld"; fail=1; }
+          ls -d lib/clang/*/include/stddef.h > /dev/null || { echo "no Clang headers in lib/clang/<major>/include"; fail=1; }
+          for p in bin/clang bin/ld.lld; do
+            [ -f "$p" ] && [ ! -L "$p" ] || { echo "$p is not a plain file"; fail=1; continue; }
+            "$readelf" -h "$p" | grep -q "Machine: *AArch64" || { echo "$p is not an ARM64 program"; fail=1; }
+            "$readelf" -l "$p" | grep -q "/system/bin/linker64" || { echo "$p does not start through Android's linker"; fail=1; }
+            needed=$("$readelf" -d "$p" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | sort | tr '\n' ' ')
+            echo "$p needs: $needed"
+            for lib in $needed; do
+              case "$lib" in libc.so|libm.so|libdl.so|libz.so|liblog.so) ;; *) echo "$p needs $lib, which Android devices don't all have"; fail=1 ;; esac
+            done
+          done
+          exit $fail
+      - name: Zip
+        run: |
+          asset=toolchain-kit-llvm$LLVM_VERSION-android-arm64.zip
+          (cd "$KIT" && zip -q -r -9 -X "$RUNNER_TEMP/$asset" .)
+          (cd "$RUNNER_TEMP" && sha256sum "$asset" > "$asset.sha256")
+          echo "ASSET=$asset" >> "$GITHUB_ENV"
+          zipped=$(stat -c %s "$RUNNER_TEMP/$asset")
+          unpacked=$(du -sb "$KIT" | cut -f1)
+          {
+            echo "## Toolchain kit: LLVM $LLVM_VERSION for Android $KIT_API+ ARM64"
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Asset | \`$asset\` |"
+            echo "| SHA-256 | \`$(cut -d' ' -f1 "$RUNNER_TEMP/$asset.sha256")\` |"
+            echo "| Zipped | $zipped bytes ($((zipped / 1048576)) MB) |"
+            echo "| Unpacked | $unpacked bytes ($((unpacked / 1048576)) MB) |"
+            echo "| bin/clang | $(stat -c %s "$KIT/bin/clang") bytes |"
+            echo "| bin/ld.lld | $(stat -c %s "$KIT/bin/ld.lld") bytes |"
+            echo "| LLVM build | $BUILD_MINUTES minutes |"
+            echo "| Job so far | $(( ($(date +%s) - JOB_START) / 60 )) minutes |"
+            echo
+            echo '```'
+            cat "$KIT/KIT.txt"
+            echo '```'
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the release
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        # (not marked latest: the App's update check reads the fork's releases for App versions, vX.Y.Z)
+        run: |
+          gh release create "$TAG" "$RUNNER_TEMP/$ASSET" "$RUNNER_TEMP/$ASSET.sha256" \
+            -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Toolchain kit $TAG (LLVM $LLVM_VERSION)" --notes-file "$RUNNER_TEMP/notes.md"
+      - name: Keep as a workflow artifact
+        if: ${{ !inputs.release }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: toolchain-kit
+          path: |
+            ${{ runner.temp }}/${{ env.ASSET }}
+            ${{ runner.temp }}/${{ env.ASSET }}.sha256
+          retention-days: 7

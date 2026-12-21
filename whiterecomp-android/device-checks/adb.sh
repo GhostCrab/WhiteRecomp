@@ -8,6 +8,9 @@
 #                     no App, and one opened straight over a just-woken screen can't be read by UI dumps
 #   - screen_has():   retries the UI dump; one taken while the lock screen animates away has no window to read
 #   - no_crash_logged(): a failed log read counts as a failed check, never as "no crash"
+#   - host_path():    with Git Bash's rewriting off (adb() above), a PC path like /tmp/... or /c/... reaches the
+#                     Windows adb untouched and can't be opened: a local file given to adb goes through this
+#   - ndk_prebuilt(): the folder of the NDK app/build.gradle pins, found once for every check that compiles
 # ADB overrides the adb on PATH; ANDROID_SERIAL picks the device when several are connected.
 PKG=io.whiterecomp.android
 ADB=${ADB:-adb}
@@ -16,6 +19,14 @@ failed=0
 # (`command` so an ADB of plain "adb" runs the program, not this function)
 adb() { MSYS_NO_PATHCONV=1 command "$ADB" "$@"; }
 contains() { grep -qF -- "$2" <<<"$1"; } # contains <text> <fixed string>
+host_path() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+ndk_prebuilt() { # the pinned NDK's prebuilt toolchain folder (run from whiterecomp-android/)
+	local version folder
+	version=$(sed -n "s/^ *ndkVersion = '\(.*\)'.*/\1/p" app/build.gradle)
+	folder=$(ls -d "${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}"/ndk/"$version"/toolchains/llvm/prebuilt/* 2>/dev/null | head -1 || true)
+	[[ -n "$folder" ]] || { echo "no NDK $version under $ANDROID_HOME/ndk" >&2; return 1; }
+	printf '%s' "$folder"
+}
 
 check() { # check <description> <command...>; prints PASS or FAIL and sets failed=1 on a FAIL
 	if "${@:2}"; then echo "PASS  $1"; else echo "FAIL  $1"; failed=1; fi

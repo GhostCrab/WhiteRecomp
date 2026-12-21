@@ -13,10 +13,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . device-checks/adb.sh # (adb, check, open_app, screen_has, log_has, ...: the shared helpers)
-: "${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}"
-ndk_version=$(sed -n "s/^ *ndkVersion = '\(.*\)'.*/\1/p" app/build.gradle)
-clang=$(ls "$ANDROID_HOME"/ndk/"$ndk_version"/toolchains/llvm/prebuilt/*/bin/clang{,.exe} 2>/dev/null | head -1 || true)
-[[ -n "$clang" ]] || { echo "no NDK $ndk_version Clang under $ANDROID_HOME/ndk"; exit 1; }
+prebuilt=$(ndk_prebuilt)
+clang=$(ls "$prebuilt"/bin/clang{,.exe} 2>/dev/null | head -1 || true)
+[[ -n "$clang" ]] || { echo "no Clang in $prebuilt/bin"; exit 1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 remove_game_library() { adb shell run-as "$PKG" rm -rf files/game; }

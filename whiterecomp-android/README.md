@@ -39,4 +39,12 @@ You need a JDK 17 (`JAVA_HOME`) and an Android SDK (`ANDROID_HOME`). Gradle down
 
 The script then removes the stand-in library and leaves the App installed. It copies files into the App's private folder with `run-as`, which works only for a debuggable APK (the debug build is one).
 
+`device-checks/toolchain-kit-check.sh [kit.zip]` checks the **Toolchain kit** that `.github/workflows/toolchain-kit.yml` builds. With no zip, it downloads the kit from the fork's release with `gh`. It doesn't touch the App. Through `adb shell`, in `/data/local/tmp/whiterecomp-kit-check`, it checks that:
+
+- the kit's `clang` and `ld.lld` run on the device
+- the kit compiles and links `device-checks/toolchain_kit_test.c` against an Android sysroot (the pinned NDK's, laid out like the **Bundle**'s): once as a shared library with Upstream's link flags for `libmain.so`, once as a program that uses it
+- the program prints the same line as the NDK's Clang build of the same file
+
+At the end it prints the kit's `KIT.txt` and its size, then removes the scratch folder.
+
 A new device check sources `device-checks/adb.sh` for its adb wrapper, PASS/FAIL reporting and the open, log, screen and crash helpers. Its header lists the device and Git Bash problems each helper handles.
