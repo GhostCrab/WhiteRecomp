@@ -16,13 +16,13 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Odin
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download "$ODIN_TAG" -R odin-lang/Odin -p "odin-windows-amd64-$ODIN_TAG.zip" -D "$RUNNER_TEMP"
-          unzip -q "$RUNNER_TEMP/odin-windows-amd64-$ODIN_TAG.zip" -d "$RUNNER_TEMP/odin"
+          7z x -y -bd -o"$RUNNER_TEMP/odin" "$RUNNER_TEMP/odin-windows-amd64-$ODIN_TAG.zip" > /dev/null # (the runner's Git Bash has no unzip)
           # the Linux targets' check wants Odin's stb libraries to exist; a check never links them
           touch "$RUNNER_TEMP/odin/dist/vendor/stb/lib/stb_truetype.a" "$RUNNER_TEMP/odin/dist/vendor/stb/lib/stb_rect_pack.a"
           "$RUNNER_TEMP/odin/dist/odin.exe" version
