@@ -76,3 +76,17 @@
 - The App's C files are allowed past `check-no-sources.sh` by their SPDX first line.
 - Lint runs in `scripts/check.sh` (about 11 s; warnings don't fail it).
 - The device check wakes the screen and dismisses a swipe lock. With a PIN lock it says so and fails the on-screen check.
+
+### 2026-12-21: open decisions settled
+
+**The owner decided**
+
+1. **Backup stays off.** `allowBackup="false"` is kept. Saves reach the cloud only through the App's Steam Cloud sync. Confirmed: the code already does this. Added to the spec's Shape.
+2. **The game is `sensorLandscape`.** Landscape either way up. Confirmed: the code already does this. Added to the spec's Shape.
+3. **The icon goes straight into the game for milestone 0.** A library that fails to load still drops the Player at the home screen, with the reason only in logcat. What the Launcher shows then is left to story 40, which now names "a game library that fails to load" beside a crash.
+
+**Decided without asking**
+
+- Open decision 4 (APK assets) and 5 (Vulkan `uses-feature`) are now checklist items on ticket 05, the first ticket that runs the Runtime.
+- Open decision 6 (`targetSdk`) needs no change: ticket 06 already records the target SDK as one of its consequences.
+- Open decision 7: ADR 0001 now says that under `whiterecomp-android/` the no-sources guard trusts the SPDX line and relies on review.

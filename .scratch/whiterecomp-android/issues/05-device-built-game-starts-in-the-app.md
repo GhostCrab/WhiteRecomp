@@ -11,4 +11,6 @@
 - [ ] The log shows the Runtime found the App's own folder (the `io.whiterecomp.android` package): it doesn't depend on Upstream's package name
 - [ ] Whole `.wmp` cutscenes play when no MP4s are present (or the reason they don't is recorded)
 - [ ] The **Shared save folder** behaviour is observed and recorded: the owner's existing saves are offered or taken in
+- [ ] The APK assets Upstream's Runtime reads through the AssetManager are accounted for: `assets/WhiteRecomp.cfg` and, with Turnip on, `assets/turnip/*` (`launcher_src/apk.odin`). The App's APK carries neither. Record whether the Runtime starts from the App folder's `ff13.cfg` alone, and how Turnip would be supplied
+- [ ] The manifest declares Vulkan as required (`<uses-feature android:name="android.hardware.vulkan.version" …>`, the spec's "Vulkan required")
 - [ ] The steps are scripted, so the check can be rerun (the start of seam 2's smoke test)

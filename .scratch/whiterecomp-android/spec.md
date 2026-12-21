@@ -77,7 +77,7 @@ Upstream's desktop launcher, and every Upstream file, stay unchanged, so the for
 
 38. As a player, I want one big button on Home that always shows the next action (Set up, Download, Build, Play), so that playing is one press once everything's ready.
 39. As a player, I want the game to start straight into full-screen play with my controller, so that it feels like a native game.
-40. As a player, I want a game crash to leave the App running and show what happened, so that I can retry or report it.
+40. As a player, I want a game crash, or a game library that fails to load, to leave the App running and show what happened, so that I can retry or report it.
 41. As a player, I want the game to play offline once it's built, so that I can play anywhere.
 42. As a player, I want Upstream's touch controls and in-game options menu still available, so that I keep everything Upstream already offers.
 43. As a player, I want the game's 35 achievements tracked with in-game pop-ups, so that progress still feels rewarded.
@@ -141,6 +141,8 @@ Upstream's desktop launcher, and every Upstream file, stay unchanged, so the for
 - **The App is its own top-level project** (`whiterecomp-android`), beside the untouched Upstream files. Package `io.whiterecomp.android`, labelled "WhiteRecomp". Java 17, plain Android Views built in code: no Kotlin, Compose or AndroidX. Gradle; arm64-v8a only; minimum API 29; Vulkan required. GPL-3.0-or-later, so code can come from peanuts-native and ff9-recomp-android (both GPL-3.0).
 - **Two layers.** A **core** of plain Java, with no Android classes, makes every decision. A thin **Android shell** (Activities, Views, foreground services, the game Activity, the Dock) renders state and carries out what the core decides.
 - **Two processes.** The Launcher runs in the main process. The game runs in a separate `:game` process, so a crash leaves the Launcher alive.
+- **Android's own backup is off** (`allowBackup="false"`). Saves leave the device only through the App's Steam Cloud sync (stories 48–54), so a second, invisible cloud copy can't restore stale saves over it.
+- **The game is landscape, either way up** (`sensorLandscape`).
 - **The game Activity is a Java subclass of Upstream's NativeActivity.** The Runtime keeps starting through its own NDK glue, and the subclass layers the Dock's Views on top.
 
 ### Core modules and their external interfaces
