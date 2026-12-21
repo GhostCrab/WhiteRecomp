@@ -7,6 +7,14 @@ Read at review time. Mechanical rules live in `scripts/check.sh` instead (forbid
 - A diff that touches a mirrored file (the table in `CLAUDE.md`: `README.md`, `recomplauncher.json`, `THIRD_PARTY_LICENSES.txt`, `launcher_src/`, `macos-launcher.yml`) says so in its description: the change lasts only if offered upstream as an issue with the patch.
 - `recomplauncher.json` and `launcher_src/release/recomplauncher.json` stay identical.
 
+## The Android App (`whiterecomp-android/`)
+
+- **Touchpoints ledger.** A diff that starts relying on an upstream internal (Bundle layout, a compile or link flag, a `.cfg` key, a Runtime symbol or log line, a hook) adds its row to `docs/upstream-touchpoints.md` in the same diff.
+- **Changing Runtime behaviour.** Use fork-owned C files first, link-time wrapping second, and a text patch only when neither reaches (ADR 0002). Upstream files are never edited.
+- **Nothing of upstream's code is shipped.** The Runtime or translated code never goes into an APK, the repo or a release (ADR 0001).
+- **Vocabulary.** Names, log lines and UI text use `GLOSSARY.md`'s terms: **Build**, not "recompile"; **Dock**, not "overlay"; **Bundle**, not "sources".
+- **Platform rules.** The design respects `docs/android-constraints.md`. A diff that leans on a platform behaviour not listed there adds it.
+
 ## Launcher couplings (`launcher_src/`)
 
 - **Window actions and headless flags.** `main.odin` scans `os.args` for flags that run a window action's task without the window (`--build`, `--install`, `--clear-cache`, …). A new or changed action has its matching flag. Arguments that `recomplauncher.json` passes (`--prepare`, `--play`, `--install-compiler`, …) are flags the launcher accepts (`recomplauncher.odin`).

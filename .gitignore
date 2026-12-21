@@ -19,5 +19,3 @@ bundle.bin
 /ffxiiiimg*.exe
 bink2w32.dll
 *.wmp
-# local issue tracker for agent skills (docs/agents/issue-tracker.md)
-/.scratch/

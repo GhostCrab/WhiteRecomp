@@ -1,0 +1,14 @@
+# 05: Device-built game starts in the App
+
+**What to build:** FINAL FANTASY XIII, built on the device, starting inside the fork's own **App**. The game library from 04 goes into the App's storage, along with the game files. They come from the owner's own copy: the PC's Steam install, or the data in Upstream's installed Android build; never downloaded from anywhere else. The App's stub loader (01) starts the game. Seam 2 judges the result by the **Runtime**'s own log.
+
+**Blocked by:** 01 (App skeleton with a game loader), 04 (On-device Build over adb)
+
+**Status:** ready-for-agent
+
+- [ ] The game starts from the App's icon and reaches the title screen with the controller working
+- [ ] The Runtime's `ff13.log` in the App's folder shows the game executable loaded with its translated function count, and a Vulkan swap chain created
+- [ ] The log shows the Runtime found the App's own folder (the `io.whiterecomp.android` package): it doesn't depend on Upstream's package name
+- [ ] Whole `.wmp` cutscenes play when no MP4s are present (or the reason they don't is recorded)
+- [ ] The **Shared save folder** behaviour is observed and recorded: the owner's existing saves are offered or taken in
+- [ ] The steps are scripted, so the check can be rerun (the start of seam 2's smoke test)

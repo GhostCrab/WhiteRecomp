@@ -1,0 +1,226 @@
+# Spec: the WhiteRecomp Android App
+
+Status: ready-for-agent
+
+Vocabulary: `GLOSSARY.md`. Decisions on record: ADR 0001 (the **Bundle** is fetched from **Upstream** on the device), ADR 0002 (Upstream stays untouched: hooks before patches, touchpoints ledger), ADR 0003 (a fork-built **Toolchain kit**). Upstream internals relied on: `docs/upstream-touchpoints.md`. Upstream's mod support: `docs/upstream-mods.md`.
+
+## Problem Statement
+
+I own FINAL FANTASY XIII on Steam and play on Android handhelds (an AYN Thor Max and a Retroid Pocket Nova). Upstream can produce an Android build, but only from a PC. Its desktop **Launcher** cross-compiles the game, writes and signs the APK, and leaves me to get about 15–60 GB of game data onto the device: either split "data APKs" installed with `adb install-multiple`, or the game folder copied over by hand. Nothing on the device helps me install, update, sync saves or change options. In the game, upstream's options menu and touch controls aren't designed for a small handheld screen, and I can't see performance metrics. I want the game to feel like a native Android app on my handheld, built and maintained entirely on the device.
+
+## Solution
+
+A lightweight Android **App** that I install once and that handles everything else on the device:
+
+- I sign in to Steam in the App. It downloads my copy of FINAL FANTASY XIII, fetches Upstream's runtime, **Builds** the game natively for my device, and starts it.
+- The App keeps my saves in sync with Steam Cloud and offers boosters and graphics options before launch.
+- It updates itself from the fork's GitHub releases.
+- In the game, a slide-out **Dock** shows performance metrics and gives quick controls.
+
+Upstream's desktop launcher, and every Upstream file, stay unchanged, so the fork can keep pulling Upstream's improvements.
+
+## User Stories
+
+### Installing and first run
+
+1. As a player, I want to install one small APK, so that the App doesn't take up much space before I've decided to use it.
+2. As a player, I want a guided first-run setup (Welcome → Storage → Steam sign-in → Download → Prepare → Build → Done), so that I'm never left wondering what to do next.
+3. As a player, I want setup to resume at the step I left, so that closing the App or rebooting doesn't start me over.
+4. As a player, I want every setup step to work with my handheld's controller, so that I don't have to touch the screen.
+5. As a player, I want touch to work everywhere too, so that I can set up on a phone.
+6. As a player, I want setup to say before it starts how much space and time it needs, so that I can prepare my device.
+
+### Storage
+
+7. As a player, I want to choose where the game goes (App storage, my SD card, or a folder I pick), with free space shown for each, so that I can put 20–60 GB where I have room.
+8. As a player, I want App storage as the recommended default that needs no special permission, so that the simple path stays simple.
+9. As a player, I want the App to ask for "all files" access only when I pick an SD card or custom folder, so that I'm not asked for a broad permission I don't need.
+10. As a player, I want to be told that App storage is deleted if I uninstall the App, so that I'm not surprised.
+11. As a player, I want to change the storage location later in Settings and have the App offer to move the files, so that my first choice isn't permanent.
+
+### Steam
+
+12. As a player, I want to sign in to Steam by scanning a QR code with the Steam mobile app, so that I never type my password on a handheld.
+13. As a player, I want to sign in with my username and password instead, with Steam Guard (approve in the Steam app, or a typed device or email code), so that I can sign in without a second device.
+14. As a player, I want the App to keep only a sign-in token, never my password, so that my account is safe.
+15. As a player, I want signing in on the App to leave my other Steam sessions signed in, so that I'm not kicked off my PC.
+16. As a player, I want the App to check that I own FINAL FANTASY XIII, so that I get a clear answer instead of a failed download.
+17. As a player who owns only another regional edition, I want a clear "this edition isn't supported" message, so that I know why it won't work.
+18. As a player, I want the App to sign me out cleanly when Steam revokes the token, and ask me to sign in again, so that I'm not stuck.
+
+### Downloading the game
+
+19. As a player, I want the App to download the game from Steam on the device, so that I don't need a PC.
+20. As a player, I want the download to run in the background with progress in a notification, so that I can leave the App.
+21. As a player, I want to pause and continue the download, and have it survive dropped connections and reboots, so that a 20–60 GB download is practical.
+22. As a player, I want a cutscenes switch ("Include cutscenes, +~40 GB"), on by default when there's room, so that I can save space on a small device.
+23. As a player, I want every file checked against Steam's records, so that I never play on corrupt data.
+24. As a player, I want a "Repair from Steam" action that re-downloads only damaged or missing files, so that I can fix problems without starting over.
+25. As a player, I want the download to stop with a clear message when space runs out, so that it doesn't fill my device.
+
+### Preparing and Building
+
+26. As a player, I want the App to fetch Upstream's runtime and the Toolchain kit automatically during setup, so that I don't need to know they exist.
+27. As a player, I want everything the App downloads checked against a known SHA-256, so that a tampered or broken download is never used.
+28. As a player, I want the App to Build the game natively for my device on the device, so that it runs at full speed.
+29. As a player, I want the Build to run in the background with progress, an ETA and a log, so that I can see it's working during a long build.
+30. As a player, I want the Build to pause when the device gets too hot or the battery is low, and resume on its own, so that it doesn't cook my handheld or drain it flat.
+31. As a player, I want the Build to resume from where it stopped after a cancel, crash or reboot, so that I never lose finished work.
+32. As a player, I want to cancel a Build, so that I can use my device for something else.
+33. As a player, I want a builds page with the current Build and a history of past ones (time per step, result), so that I can see what happened.
+34. As a player, I want to share a Build log easily, so that I can report a failed Build.
+35. As a player, I want the App to use as many parallel jobs as my RAM allows and no more, so that the Build doesn't crash from running out of memory.
+36. As a player who knows what they're doing, I want an Advanced section to change the optimization level and switch on link-time optimization, so that I can trade Build time for speed.
+37. As a player, I want the App to tell me when my built game is out of date (after an App update that pins a new Upstream release) and offer to rebuild, so that I'm never on stale code.
+
+### Playing
+
+38. As a player, I want one big button on Home that always shows the next action (Set up, Download, Build, Play), so that playing is one press once everything's ready.
+39. As a player, I want the game to start straight into full-screen play with my controller, so that it feels like a native game.
+40. As a player, I want a game crash to leave the App running and show what happened, so that I can retry or report it.
+41. As a player, I want the game to play offline once it's built, so that I can play anywhere.
+42. As a player, I want Upstream's touch controls and in-game options menu still available, so that I keep everything Upstream already offers.
+43. As a player, I want the game's 35 achievements tracked with in-game pop-ups, so that progress still feels rewarded.
+
+### Options
+
+44. As a player, I want boosters on the options screen, so that I can make the game easier before launching it.
+45. As a player, I want the graphics options Upstream allows on Android (resolution, FPS, shadows and the like), so that I can balance looks against battery.
+46. As a player, I want options I change in the game's own menu to show up in the App's options screen, so that the two never disagree.
+47. As a player, I want options that need a rebuild marked as such, and everything else applied at the next launch, so that I know what a change costs.
+
+### Saves
+
+48. As a player, I want my saves synced with Steam Cloud before I play and after I quit, so that I can carry on from my PC.
+49. As a player, I want a save to be uploaded right after the game writes it, so that a crash or dead battery doesn't lose it from the cloud.
+50. As a player, I want the side that changed to win a sync, and the newer save to win when both changed, so that sync does the obvious thing.
+51. As a player, I want every save the App is about to replace backed up first, so that a bad sync can always be undone.
+52. As a player, I want a "Sync now" action and the last sync time shown, so that I'm in control.
+53. As a player, I want sync skipped quietly when I'm offline and done when I'm back online, so that offline play just works.
+54. As a player who used Upstream's own Android build, I want my existing saves picked up automatically from the shared save folder, so that I can switch to the App without losing progress.
+
+### The Dock
+
+55. As a player, I want to open the Dock with a swipe from the screen edge or a controller button chord, so that I can reach it without leaving the game.
+56. As a player, I want the Dock to show FPS and frame time, so that I can see how the game runs.
+57. As a player, I want the Dock to show battery level and temperature, SoC temperature, CPU clocks, RAM use and power draw, so that I can judge thermals and battery life.
+58. As a player, I want to pause the game, open Upstream's options menu, or quit from the Dock, so that common actions are one gesture away.
+59. As a player, I want the Dock to cost no frame rate while it's closed, so that it never hurts my game.
+60. As a player, I want the Dock sized for a small handheld screen and fully controller-navigable, so that it suits my device.
+
+### Updates
+
+61. As a player, I want the App to check the fork's releases for a new version and offer it, so that I stay current without hunting for APKs.
+62. As a player, I want updates downloaded with resume, checked by size and SHA-256 and only from GitHub's own hosts, so that a bad download is never installed.
+63. As a player, I want updates installed through Android's normal installer, never while a game or Build is running, so that nothing breaks mid-session.
+64. As a player who wants new things early, I want an opt-in beta channel, so that I can test pre-releases.
+65. As the fork owner with a private repo, I want to enter a read-only GitHub token once in Settings, so that updates and Toolchain kit downloads work from private releases.
+
+### The fork owner
+
+66. As the fork owner, I want no Upstream file ever edited, so that pulling a new Upstream release never conflicts.
+67. As the fork owner, I want each App release to pin one Upstream release (recorded with its SHA-256) that I've tested, so that Upstream changes never reach players untested.
+68. As the fork owner, I want every Upstream internal the App relies on listed in the touchpoints ledger, so that I know exactly what to check on an Upstream upgrade.
+69. As the fork owner, I want Runtime changes made with fork-owned C files or link-time wrapping, and text patches only as a last resort, so that hooks survive Upstream edits.
+70. As the fork owner, I want the Toolchain kit built reproducibly in CI and published as a release asset, so that I don't need a Linux machine.
+71. As the fork owner, I want App builds and the core's tests in CI, so that every push is checked.
+72. As the fork owner, I want App versions of their own (`vX.Y.Z`, with pre-release tags for beta), with release notes naming the pinned Upstream release, so that versions never collide with Upstream's.
+73. As the fork owner, I want nothing of Upstream's Runtime or translated code in any APK, repo or release of the fork, so that the fork never redistributes Upstream's unlicensed code.
+74. As the fork owner, I want the App to install beside Upstream's own Android build without conflict, so that I can compare the two.
+
+### Coverage and diagnosis
+
+75. As a Snapdragon 8 Gen 2 handheld owner, I want the App fully supported on my device, so that the main target is solid.
+76. As a player on another chip, I want the App to run where it can and to tell me clearly when my device isn't supported, so that I know where I stand.
+77. As a tester, I want a readiness check (Vulkan, driver, RAM, free space) and an easy way to share logs, so that my reports explain themselves.
+
+## Implementation Decisions
+
+### Shape
+
+- **The App is its own top-level project** (`whiterecomp-android`), beside the untouched Upstream files. Package `io.whiterecomp.android`, labelled "WhiteRecomp". Java 17, plain Android Views built in code: no Kotlin, Compose or AndroidX. Gradle; arm64-v8a only; minimum API 29; Vulkan required. GPL-3.0-or-later, so code can come from peanuts-native and ff9-recomp-android (both GPL-3.0).
+- **Two layers.** A **core** of plain Java, with no Android classes, makes every decision. A thin **Android shell** (Activities, Views, foreground services, the game Activity, the Dock) renders state and carries out what the core decides.
+- **Two processes.** The Launcher runs in the main process. The game runs in a separate `:game` process, so a crash leaves the Launcher alive.
+- **The game Activity is a Java subclass of Upstream's NativeActivity.** The Runtime keeps starting through its own NDK glue, and the subclass layers the Dock's Views on top.
+
+### Core modules and their external interfaces
+
+The core talks to the world only through these **ports** (interfaces the shell implements and tests fake):
+
+- **SteamPort**: sign-in (QR with challenge-URL refresh; password with a Steam Guard callback), sign-in token persistence, ownership check, depot manifest fetch, depot chunk fetch (decrypted and decompressed), cloud file list, download and upload.
+- **HttpPort**: GitHub release metadata and asset downloads with Range resume, with an optional token header.
+- **FileStore**: the files and folders under the chosen storage root and the App's private folder; free space.
+- **ProcessRunner**: runs a program (the Toolchain kit's clang and lld) with arguments and environment, streams its output, and can kill it.
+- **DeviceState**: total and free RAM, core count, thermal status and headroom, battery level and charging state, free space per storage root.
+- **Clock**.
+
+Core modules (deep modules with small interfaces):
+
+- **SetupFlow**: the setup steps as data (Welcome → Storage → Steam sign-in → Download → Prepare → Build → Done). Each step has a completion test against current state. Given the state, it answers "which step now?", so setup resumes anywhere.
+- **StorageChoice**: lists the candidate roots (App storage, SD card when present, a picked folder) with free space, says whether "all files" access is needed, and plans a move between roots.
+- **DepotPlan**: given a manifest, the files already on disk and the cutscenes switch, produces the download plan: files to fetch, files already valid (size and SHA-1 match), skipped cutscene files replaced by Upstream's tiny stand-ins (the file's first 4 KB, as Upstream's packer does), and space needed (plus a 256 MB margin). The same plan drives Repair.
+- **DepotDownloader**: runs a plan through SteamPort with 8 workers, round-robin servers, 10 retries with exponential backoff (up to 30 s), writes at chunk offsets into a partial file, and renames it into place after a SHA-1 check. Pause and resume. Only depot 292122 (North America / Europe) of app 292120.
+- **UpstreamFetch**: knows the pinned Upstream release (tag, asset name, SHA-256), downloads that asset, finds the embedded Bundle in it, and unpacks the Bundle parts the Build needs. A Java port of Upstream's Bundle reader (its `FFBUNDL2` format and LZMA decoder). The asset is the Linux x86-64 release launcher, pending milestone 0's confirmation that its Bundle includes the Android cross files.
+- **ToolchainKitFetch**: downloads the pinned Toolchain kit release asset, verifies its SHA-256 and unpacks it.
+- **BuildPlanner**: from the unpacked Bundle layout and the build options, produces the Build plan: one compile job per translated page and runtime source, mirroring Upstream's Android compile flags, defines (`XRC_FRAME_LIMIT=60`, `XRC_NO_TOOLS`), PGO profile and link line (libraries, the NDK glue, the file-access `--wrap` list, `libmain.so`). Defaults: PGO at `-O2`, no LTO. Parallel jobs = min(cores, free RAM ÷ 512 MB). The plan can pause (too hot, or battery low and not charging) and resume (finished objects are kept and skipped). A Build is stale when its inputs (pinned Upstream release, Toolchain kit, build options) differ from the last successful Build's record.
+- **BuildRunner**: carries out a plan through ProcessRunner. Progress is weighted by time and only moves forward; it keeps a per-step history and the log.
+- **CloudSync**: a three-way sync between the game's own save folder and Steam Cloud, using each file's last-synced SHA-1. A side that changed alone wins; when both changed, the newer timestamp wins; on the very first sync, Steam's copy wins. Every file about to be replaced is backed up first. Triggers: before launch, after the game exits, on a save written during play, and "Sync now". Skipped while offline. The **Shared save folder** is left to the Runtime and isn't part of the sync.
+- **OptionsTable**: the launch options as data (key, label, allowed values, default, needs-rebuild flag). Covers boosters and the graphics options Upstream allows on Android. Writes the Runtime's `.cfg` lines and reads back the in-game menu's changes from the app folder's `ff13.cfg`.
+- **UpdateCheck**: reads release metadata from the configured release source (the fork's repo; a token when private), compares `vX.Y.Z[-pre]` tags numerically, offers pre-releases only with beta on, and requires a size and SHA-256 per release. It refuses to install while a game or Build is running. Downloads are allowed only from GitHub's own hosts.
+- **Readiness**: from DeviceState and probes the shell reports (Vulkan version, driver), says whether the device is supported (Snapdragon 8 Gen 2 or newer), best effort, or unable to run.
+
+### Android shell
+
+- **Launcher UI**: peanuts-native's layout with WhiteRecomp's own colours, icon and name. A Home game card with one state-driven button (Set up / Download / Build / Play); Settings with a sidebar on screens ≥600dp; a Builds page (Now and History). Full controller focus: D-pad, A/B, L1/R1 for tabs.
+- **Foreground services** (data sync type) run the download and the Build, with notification progress, pause and cancel.
+- **Storage picking** uses the system folder picker, converted to a path. "All files" access is requested only for an SD card or custom folder.
+- **A save-file watcher** in the game process tells CloudSync when the game writes a save.
+- **The Dock** is an Android View drawer opened by an edge swipe or a controller chord, closed by default. Its metrics come from Android and sysfs (battery, temperatures, CPU clocks, RAM, power), plus FPS and frame time from the Runtime hook below. Its actions are pause, open Upstream's in-game menu, and quit. It polls every 500 ms only while open.
+
+### Runtime hook (the only change to Runtime behaviour in v1)
+
+- **Frame statistics** (FPS, frame time) are exposed to the Dock through JNI. Per ADR 0002 they come from a fork-owned C file, preferably by link-time wrapping an Upstream function on the frame path. A text patch is used only if wrapping can't reach it. The hook goes in the touchpoints ledger.
+
+### Releases, CI and repo
+
+- The Toolchain kit (a self-contained clang + lld for Android hosts) is built by a GitHub Actions workflow and published as a fork release asset with its SHA-256.
+- App releases are `vX.Y.Z` tags, with pre-release tags for beta, starting at `v0.1.0`. The version code is computed from the tag. Release notes name the pinned Upstream release. Release APKs are built in CI.
+- The repo moves to a new private repo, keeping Upstream as a remote for pulls. Downloads from private releases use a read-only token entered in the App.
+- Nobody contacts Upstream (ps4star) without the fork owner's explicit decision. The App may never be released publicly.
+
+## Testing Decisions
+
+- **A good test checks external behaviour only:** what the core decides or produces, given the state and the ports' answers. It never checks how a module does it, so implementations can be refactored freely.
+- **Seam 1, the core behind its ports (JVM unit tests).** Tests drive each core module through its public interface with fake ports (a scripted SteamPort, an in-memory FileStore, a fake ProcessRunner that records commands and fakes outputs, a settable DeviceState and Clock). Modules covered: SetupFlow, StorageChoice, DepotPlan, DepotDownloader (retries, resume, SHA-1 failures), UpstreamFetch (Bundle parsing against small synthetic bundles; SHA-256 refusal), BuildPlanner (job plan and parallelism from RAM and cores, pause and resume, staleness), BuildRunner (progress, resume after a failure), CloudSync (every branch of the three-way comparison, first sync, backups, offline), OptionsTable (`.cfg` write and read-back), UpdateCheck (version ordering, beta channel, refusing during play or Build, host allowlist), Readiness. They run on the PC through Gradle, and `scripts/check.sh` runs them, so CI covers every push.
+- **Seam 2, the real device judged by the Runtime's log (adb scripts).** They install, unpack the Bundle, Build and launch on a connected handheld. A pass means `libmain.so` was produced and the Runtime's `ff13.log` shows the game executable loaded with its translated function count, plus a Vulkan swap chain. Build time and peak RAM are recorded. This seam covers what fakes can't: the Toolchain kit, the Bundle's sysroot and Upstream's Runtime on real hardware. It starts as milestone 0's spike, and later becomes a smoke test before each release.
+- **The Android shell is tested by hand** on the Thor Max and Nova. It's kept thin enough that this is enough.
+- **Prior art.** No Java tests exist in this repo yet. `scripts/check.sh` and its CI workflow are where they plug in. The external model is peanuts-native's plain-Java logic classes with JVM unit tests, which keep Android classes out of decision logic.
+
+## Out of Scope
+
+- Any change to Upstream's desktop launcher, or edits to any mirrored Upstream file.
+- Translating the game (XRC); the Bundle already carries the translated code.
+- Shipping or publishing Upstream's Runtime or translated code in any form.
+- Mods in v1 (documented in `docs/upstream-mods.md` for later).
+- Second-screen support, changing settings live from the Dock, and metrics drawn inside the game's own frame (all later).
+- Steam achievement sync (achievements stay local through the Runtime).
+- Converting cutscenes to MP4 on the device, and Upstream's Asset Reducer.
+- The Play Store, and any distribution other than the fork's GitHub releases.
+- iOS.
+- Official support for chips other than Snapdragon 8 Gen 2 and newer (best effort only).
+- Contacting ps4star or making the fork public (the owner's decision, outside this work).
+
+## Further Notes
+
+- **Milestone 0 comes first.** It's a throwaway spike on the Retroid Pocket Nova over adb, with no Launcher UI. It must answer these before the core and Launcher work begins:
+  - Can the Toolchain kit Build the whole game on the device? How long does it take, and what are the peak RAM and temperature?
+  - Which Upstream release asset's Bundle includes the Android cross files?
+  - Do whole `.wmp` cutscenes play?
+  - Does the Runtime work under the App's own package name?
+
+  The Runtime log already shows it finds the App's folder at run time, so that last answer is expected to be yes.
+- **Open risk, running the Toolchain kit inside the App.** Since Android 10, apps targeting API 29 or newer can't `exec()` program files from their own writable storage, and that is where the downloaded kit lives. ProcessRunner's "runs a program" may therefore become "calls Clang and lld as in-process libraries in a `:build` process", or the App may target SDK 28. Ticket 06 decides, and ADR 0003 is amended to match. NativeActivity also loads only libraries packaged in the APK, so a small fork-owned stub library in the APK loads the device-built game library from App storage.
+- **Device facts (Nova).** Android 13 (API 33), QCS8550 (Snapdragon 8 Gen 2), Adreno 740, about 7 GB RAM (about 4.3 GB free), 32 GB free internal storage, an SD card present. Upstream's own Android build is installed with its game data in 4 data APKs (14.7 GB, cutscenes as MP4s). The player's two saves are in the Shared save folder.
+- **Sizes.** The game is about 19 GB without cutscenes, about 40 GB more with them. The Build compiles about 230 objects, at roughly 200–400 MB of RAM each.
+- **Reference code.** Steam sign-in, depot download and cloud sync come from ff9-recomp-android (JavaSteam with its permissive dependencies). Setup steps, BuildService, the updater, the side panel, overlay metrics and readiness come from peanuts-native. Check peanuts-native's companion runtime folder before reusing it: its `AGENTS.md` says that part is meant to stay private.
+- **Touchpoints ledger.** Every new reliance on an Upstream internal (Bundle layout, link flags, `.cfg` keys, Runtime log lines, the hook) gets a row in `docs/upstream-touchpoints.md` in the same change.

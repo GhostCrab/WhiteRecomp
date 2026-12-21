@@ -1,0 +1,31 @@
+# 07: Spike report and go/no-go
+
+**What to build:** Milestone 0's conclusion. The findings from 04, 05 and 06 are written up in the fork's docs, the design records are brought up to date, and the fork owner gets a clear go/no-go for v1, with the v1 tickets ready to write.
+
+**Blocked by:** 04 (On-device Build over adb), 05 (Device-built game starts in the App), 06 (The Toolchain kit runs inside the App)
+
+**Status:** ready-for-agent
+
+- [ ] A milestone 0 report in the fork's docs, with:
+  - Build time
+  - peak RAM and temperature
+  - which Upstream asset carries the Android cross files
+  - `.wmp` playback
+  - package-name independence
+  - shared save folder behaviour
+  - which way of running Clang in the App works
+- [ ] `docs/upstream-touchpoints.md` reflects everything the spike relied on
+- [ ] ADR 0003 is amended, or superseded by a new ADR, for how the Toolchain kit runs inside the App
+- [ ] The spec at `.scratch/whiterecomp-android/spec.md` is corrected where the spike disproved an assumption
+- [ ] A go/no-go is put to the owner, along with the v1 slices to ticket next:
+  - setup flow and storage step with Home's state-driven button
+  - Steam sign-in
+  - depot download, repair and the cutscenes switch
+  - Prepare (bundle and kit fetch in the App)
+  - the Build service and builds page
+  - Play from Home with crash handling
+  - the options table (`.cfg` write and read-back)
+  - cloud save sync
+  - Dock v1 with the frame-stats hook
+  - the updater with release source and token
+  - readiness check and log sharing
