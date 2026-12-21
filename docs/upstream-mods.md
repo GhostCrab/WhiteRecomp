@@ -1,0 +1,30 @@
+# Upstream's mod support, and what it means for the App
+
+Upstream's desktop **Launcher** (`launcher_src/`, Features & Mods) integrates several mods. None reach Android today. **Decision (2026-12-21): v1 of the App ships no mod support; this records what exists, so a later version can add it.**
+
+## How upstream applies mods
+
+The install is never changed. The Launcher prepares files in its data folder, and a `.cfg` key points the runtime at them:
+
+| `.cfg` key | What the runtime does with it |
+|---|---|
+| `XRC_MOD_DIR` | Overlay for the game's archives: changed table and text entries are read as if appended to `white_img*.win32.bin`, with a swapped filelist (`mods.odin`; runtime `hle_kernel32_io.c`) |
+| `XRC_HD_DIR` | Reads HD Textures' rebuilt archive copies instead of the install's (`hd.odin`) |
+| `XRC_BUTTON_ICONS` | A folder with the button-prompt textures (`buttons.odin`; runtime `hle_d3d9.c`) |
+| `XRC_FORCE_BUTTONS` | Forces console button prompts; no files needed |
+
+For cross builds, which include Android, upstream writes only `XRC_FORCE_BUTTONS`. It leaves the other three out because their paths point into the PC's data folder (`build_game.odin` `cfg_game_lines`), not because the runtime lacks them. **[inferred]** The runtime mechanism is the same on every platform, so an App that prepares the files on the device and writes device paths should work. Confirm this before building on it.
+
+## The mods
+
+| Mod | Where upstream does the work | Path to Android |
+|---|---|---|
+| Hard Mode options (`XRC_HARD`) and their tables | Native Odin (`mods.odin`) → `XRC_MOD_DIR` | Port the table editing, or run it off the device |
+| Randomizer (seed + options) | Native Odin (`rando.odin`) → `XRC_MOD_DIR` | Same as Hard Mode |
+| Translation packs | Native Odin (`translation.odin`, `ztr.odin`) → `XRC_MOD_DIR` | Same as Hard Mode |
+| Seventh Ark data fixes | Native Odin (`ark.odin`) → `XRC_MOD_DIR` | Same as Hard Mode |
+| Better Button Icons (Nexus 60, the player's ZIP) | Native: cuts one texture into `.dds` files (`buttons.odin`) | Easy: small native step, then `XRC_BUTTON_ICONS` |
+| HD Textures (HD Project, Nexus 17, the player's ZIP) | The mod's own **Windows `.exe` tools** (ff13tool, FFXIII_HDProject), through Wine off Windows (`hd.odin`) | Hard: no Wine on Android; build the archives on a PC and copy them over, or reimplement the tools |
+| HD Models+ (Nexus 11) / Body Sculpting (Nexus 19) | The mods' **Windows `.exe` tools** (`hdmodels.odin`, `sculpt.odin`) → `XRC_MOD_DIR` | Hard, as for HD Textures |
+
+All of this lives in upstream files. Porting any of it is new fork code that follows upstream's file formats, so record each port in the upstream touchpoints ledger.

@@ -1,0 +1,45 @@
+# WhiteRecomp Android
+
+A fork of WhiteRecomp whose goal is a first-class Android **App** for FINAL FANTASY XIII, built beside the unchanged **Upstream** project.
+
+## Language
+
+**Upstream**:
+The original project, `ps4star/WhiteRecomp`, and the release launchers it publishes; this fork pulls from it and never edits its files.
+_Avoid_: original repo, mainline, the mirror
+
+**Bundle**:
+The packed **Runtime** and translated game code that each **Upstream** release launcher carries; the **App** fetches it from an **Upstream** release on the device and never redistributes it.
+_Avoid_: bundle.bin (the file), sources, the package
+
+**Runtime**:
+**Upstream**'s closed C code the translated game runs on: graphics, sound, files, input and the Android glue; it reaches the device only inside the **Bundle**.
+_Avoid_: engine, host, emulator
+
+**Toolchain kit**:
+The fork's own build of Clang and its linker for Android, published on the fork's releases and downloaded by the **App** to **Build** on the device.
+_Avoid_: compiler (alone), NDK
+
+**Translate**:
+Turning the game's x86 executable into C with XRC; done by **Upstream**, never by this fork.
+_Avoid_: recompile, decompile
+
+**Build**:
+Compiling the translated C and its runtime into the native game for one device; the only step of making the game that happens on the device.
+_Avoid_: recompile, compile (alone), install
+
+**App**:
+The installed Android application as a whole: the **Launcher**, the game and the **Dock**.
+_Avoid_: APK (the file, not the application), launcher (for the whole)
+
+**Launcher**:
+The **App**'s screens before the game runs: Steam, download, **Build**, options and saves.
+_Avoid_: frontend, setup (for the whole)
+
+**Shared save folder**:
+`WhiteRecomp Saves` at the top of the device's storage, where the **Runtime** copies every save and from which it takes in newer ones; shared by every app built on the Runtime. Steam Cloud sync uses the game's own save folder, not this one.
+_Avoid_: cloud folder, backup folder
+
+**Dock**:
+The in-game slide-out drawer of metrics and live controls.
+_Avoid_: overlay, side panel, quick menu, HUD
