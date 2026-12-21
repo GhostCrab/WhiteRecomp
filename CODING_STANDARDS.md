@@ -1,0 +1,22 @@
+# Coding standards
+
+Read at review time. Mechanical rules live in `scripts/check.sh` instead (forbidden files, type checks, tests); these are the judgement calls no check can make. Apply every rule to the diff.
+
+## Mirrored files
+
+- A diff that touches a mirrored file (the table in `CLAUDE.md`: `README.md`, `recomplauncher.json`, `THIRD_PARTY_LICENSES.txt`, `launcher_src/`, `macos-launcher.yml`) says so in its description: the change lasts only if offered upstream as an issue with the patch.
+- `recomplauncher.json` and `launcher_src/release/recomplauncher.json` stay identical.
+
+## Launcher couplings (`launcher_src/`)
+
+- **Window actions and headless flags.** `main.odin` scans `os.args` for flags that run a window action's task without the window (`--build`, `--install`, `--clear-cache`, …). A new or changed action has its matching flag. Arguments that `recomplauncher.json` passes (`--prepare`, `--play`, `--install-compiler`, …) are flags the launcher accepts (`recomplauncher.odin`).
+- **English text is the translation key.** `tr(s)` looks up the English string itself, and the text widgets call it, so call sites pass plain English literals and translate a format string, not its output: `fmt.tprintf(tr("%d of %d"), a, b)`. A changed user-facing string orphans its translations in `i18n/*.txt`: the review says which.
+- **Background work is a task.** Long work runs as a `proc(t: ^Task)` (`task.odin`), and the programs it starts are registered as its children so Cancel can kill them.
+- **`shared/` is project-agnostic.** The `iv_*` libraries know nothing about WhiteRecomp: game- or launcher-specific code stays in `package launcher`.
+- **Platform code.** Small differences are `when ODIN_OS` branches in place; a procedure with a separate implementation per OS goes in suffixed files (`_windows`, `_darwin`, `_linux`) or files with a `#+build` line (`_posix` is `linux, darwin`; `_other` is every OS but the named one), defined once per OS.
+
+## Style
+
+- Comments are full prose that say *why* and cross-reference the files involved, e.g. `(launcher/wine.odin)`: match the surrounding comments. A file's header comment changes with its behaviour.
+- `README.md` is the player's manual, with a section per launcher option. A new or changed option updates its section.
+- Commits: a release commit is `vX.Y.Z: feature, feature, fix (#issue)`; others start with their area (`launcher: …`, `README: …`, `macOS workflow: …`).

@@ -1,0 +1,30 @@
+# The fork's checks (scripts/check.sh): no forbidden files, the launcher type-checked for every target, the shared/
+# libraries' tests. Repo-only: upstream's publish.sh replaces only macos-launcher.yml, so this file survives syncs.
+name: Checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  ODIN_TAG: dev-2026-12 # (commit 709b1cf: the ODIN_COMMIT macos-launcher.yml pins)
+jobs:
+  check:
+    runs-on: windows-latest # (MSVC for odin test's link; iv_system/platform's tests are Windows-only)
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Odin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$ODIN_TAG" -R odin-lang/Odin -p "odin-windows-amd64-$ODIN_TAG.zip" -D "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/odin-windows-amd64-$ODIN_TAG.zip" -d "$RUNNER_TEMP/odin"
+          # the Linux targets' check wants Odin's stb libraries to exist; a check never links them
+          touch "$RUNNER_TEMP/odin/dist/vendor/stb/lib/stb_truetype.a" "$RUNNER_TEMP/odin/dist/vendor/stb/lib/stb_rect_pack.a"
+          "$RUNNER_TEMP/odin/dist/odin.exe" version
+      - name: Checks
+        run: ODIN="$RUNNER_TEMP/odin/dist/odin.exe" sh scripts/check.sh
