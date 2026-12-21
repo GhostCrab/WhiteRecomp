@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Plugin versions for both modules (core/build.gradle, app/build.gradle).
+plugins {
+    id 'com.android.application' version '9.5.3' apply false
+}

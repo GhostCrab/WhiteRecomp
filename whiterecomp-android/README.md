@@ -1,0 +1,40 @@
+# whiterecomp-android
+
+The fork's Android **App** for FINAL FANTASY XIII (`GLOSSARY.md` at the repo root has the terms). The design is in `.scratch/whiterecomp-android/spec.md`, and the decisions on record are in `docs/adr/`. This folder is the fork's own: no **Upstream** file is edited (ADR 0002), and nothing of Upstream's **Runtime** or translated code is ever put here (ADR 0001).
+
+Licensed under the GNU General Public License, version 3 or later (`LICENSE`). Every source file opens with `SPDX-License-Identifier: GPL-3.0-or-later`. For C files, `scripts/check-no-sources.sh` requires that line as the first line, because it refuses every other C file in the repo.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `core/` | Plain Java with no Android classes. It makes the App's decisions, and its JVM tests run on the PC (the spec's seam 1). |
+| `app/` | The Android shell: the APK `io.whiterecomp.android`, labelled "WhiteRecomp". Java 17, plain Views, arm64-v8a, Android 10 (API 29) and newer. |
+| `app/src/main/jni/` | The stub game loader, the APK's only native library (built with ndk-build). |
+| `device-checks/` | adb scripts that check the App on a connected handheld (the spec's seam 2). |
+
+## How the game starts
+
+1. The App's icon opens `LauncherActivity` in the main process. It asks the core's `GameLibrary` whether a game library is in the App's private folder, `files/game/libmain.so`.
+2. If there isn't one, it shows "no game built yet".
+3. If there is, it starts `GameActivity` in a separate `:game` process, so a game crash leaves the main process alive.
+4. `GameActivity` is a `NativeActivity`, Android's built-in Activity for apps written in C. NativeActivity loads only a library packaged in the APK, so it loads the stub `libgameloader.so`. The stub asks `GameActivity` for the game library's path, loads that library and passes NativeActivity's startup call on to it.
+
+The game library must sit in the App's internal private folder. Shared storage, `Android/data` included, doesn't allow running code from it.
+
+## Building
+
+You need a JDK 17 (`JAVA_HOME`) and an Android SDK (`ANDROID_HOME`). Gradle downloads the SDK packages it lacks, including the NDK version that `app/build.gradle` pins.
+
+```sh
+./gradlew test lintDebug assembleDebug    # what scripts/check.sh runs; the APK lands in app/build/outputs/apk/debug/
+```
+
+## Device checks
+
+`device-checks/loader-check.sh` installs the debug APK on the connected device and checks two things:
+
+- With no game library, the App shows "no game built yet".
+- A stand-in game library (`device-checks/test_game_library.c`) copied into App storage is started by the stub from the `:game` process.
+
+The script then removes the stand-in library and leaves the App installed. It copies files into the App's private folder with `run-as`, which works only for a debuggable APK (the debug build is one).

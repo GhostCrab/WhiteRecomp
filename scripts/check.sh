@@ -3,18 +3,21 @@
 #
 #   scripts/check.sh            everything (what CI runs)
 #   scripts/check.sh --staged   what the staged change needs (the pre-commit hook): forbidden files and the doc
-#                               guards always; the Odin checks only when staged files touch launcher_src/
+#                               guards always; the Odin checks only when staged files touch launcher_src/, the
+#                               App's Gradle build only when they touch whiterecomp-android/
 #
 # Steps:
 #   1. no forbidden files in git's index (scripts/check-no-sources.sh)
 #   2. relative links in the agent docs resolve, and backticked paths they name exist
 #   3. the launcher type-checked for every target it ships on (odin check: no link, so a placeholder bundle.bin does)
 #   4. the tests of the shared/ libraries (odin test)
-# (The App's Gradle build and tests join here once the App's project exists: spec ticket 01.)
+#   5. the Android App (whiterecomp-android/, Gradle): the core's JVM tests, Android lint and the debug APK
 #
 # Env: ODIN (default: odin on PATH; use Odin dev-2026-12, the commit macos-launcher.yml pins as ODIN_COMMIT).
 # Linux targets need Odin's stb libraries to exist (vendor/stb/lib/stb_truetype.a, stb_rect_pack.a); a check never
 # links them, so CI puts empty placeholders there. Locally they are skipped when missing.
+# The App's build needs JAVA_HOME at a JDK 17 and ANDROID_HOME at an Android SDK; Gradle fetches the SDK packages it
+# lacks, the NDK among them (whiterecomp-android/README.md).
 # Enable the hook once per clone: git config core.hooksPath .githooks
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -50,11 +53,11 @@ fi
 
 step "paths named in agent docs exist"
 # A backticked path (ending in / or a source extension) resolves from the repo root, from the doc's folder, or as the
-# tail of a tracked file's path. Named but not expected to exist here: the App's project until ticket 01 creates it,
-# paths in Upstream's private ff13decomp2 project (launcher/...), folders inside the Bundle (gen/, runtime/, include/,
-# pgo/, cross/...), a multi-context repo's map and an issue map.
+# tail of a tracked file's path. Named but not expected to exist here: paths in Upstream's private ff13decomp2
+# project (launcher/...), folders inside the Bundle (gen/, runtime/, include/, pgo/, cross/...), a multi-context repo's
+# map and an issue map.
 all_files=$(git ls-files --cached --others --exclude-standard)
-named_only='^(whiterecomp-android/|launcher/|(gen|runtime|include|pgo|cross)/|GLOSSARY-MAP\.md$|map\.md$)'
+named_only='^(launcher/|(gen|runtime|include|pgo|cross)/|GLOSSARY-MAP\.md$|map\.md$)'
 stale=""
 while IFS= read -r doc; do
 	dir=$(dirname "$doc")
@@ -92,6 +95,13 @@ else
 			if [[ " $KNOWN_FAILING " == *" $p "* ]]; then echo "(known upstream failure: $p; not fatal)"; else fail=1; fi
 		fi
 	done
+fi
+
+if [[ $staged == 1 ]] && ! git diff --cached --name-only | grep -q '^whiterecomp-android/'; then
+	printf '\n== the App (Gradle): skipped (no staged change under whiterecomp-android/)\n'
+else
+	step "the App: core tests, lint and debug APK (Gradle)"
+	(cd whiterecomp-android && ./gradlew --quiet test lintDebug assembleDebug) || fail=1
 fi
 
 if [[ $fail -ne 0 ]]; then

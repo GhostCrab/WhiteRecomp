@@ -19,3 +19,11 @@ bundle.bin
 /ffxiiiimg*.exe
 bink2w32.dll
 *.wmp
+# the Android App's own C files (fork-owned, GPL: scripts/check-no-sources.sh allows them only with their SPDX line)
+!/whiterecomp-android/**/*.c
+!/whiterecomp-android/**/*.h
+# the App's Gradle build outputs and local settings
+/whiterecomp-android/.gradle/
+/whiterecomp-android/**/build/
+/whiterecomp-android/**/.cxx/
+/whiterecomp-android/local.properties

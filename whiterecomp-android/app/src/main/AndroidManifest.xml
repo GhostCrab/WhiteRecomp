@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Two processes (spec, "Shape"): the Launcher in the main process, the game in ":game", so a game crash leaves
+     the Launcher alive. The game Activity is a NativeActivity whose native library is the stub loader
+     (src/main/jni/game_loader.c, "libgameloader.so"); the stub loads the device-built game library from the App's
+     private folder and hands NativeActivity's startup to it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:label="WhiteRecomp"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+
+        <activity
+            android:name=".LauncherActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- (the configChanges NativeActivity handles itself, so a rotation or a controller plugged in never
+             restarts the game; landscape like the game) -->
+        <activity
+            android:name=".GameActivity"
+            android:process=":game"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="gameloader" />
+        </activity>
+    </application>
+</manifest>

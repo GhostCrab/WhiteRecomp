@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The stub game loader: the APK's only native library (libgameloader.so, Android.mk). NativeActivity loads just the
+// library its manifest entry names, and only from the APK, but the game library is Built on the device into the
+// App's private folder. So GameActivity (java/.../GameActivity.java) names this stub, and its startup entry loads the
+// real game library from there and calls the game's own entry with the same arguments. From then on NativeActivity
+// talks to the game through the callbacks the game's glue sets in the ANativeActivity, as if it had loaded the game
+// itself. The game library is Upstream's libmain.so, linked to keep its glue's ANativeActivity_onCreate and to leave
+// nothing undefined (docs/upstream-touchpoints.md, "Game library entry"), so it loads on its own.
+//
+// Nothing here is unloaded: NativeActivity never dlcloses the library it loaded, and the game stays loaded for the
+// life of the ":game" process, as in Upstream's APK.
+#include <android/log.h>
+#include <android/native_activity.h>
+#include <dlfcn.h>
+#include <jni.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define TAG "WhiteRecomp"
+
+typedef void (*Native_Activity_Entry)(ANativeActivity *activity, void *saved_state, size_t saved_state_size);
+
+// The game library's path from GameActivity.gameLibraryPath() (the core's GameLibrary decides it), malloc'd; NULL
+// when there is none. activity->clazz is the GameActivity object itself (the NDK's name for it is historical).
+static char *game_library_path(ANativeActivity *activity) {
+	JNIEnv *env = activity->env;
+	jclass cls = (*env)->GetObjectClass(env, activity->clazz);
+	jmethodID method = (*env)->GetMethodID(env, cls, "gameLibraryPath", "()Ljava/lang/String;");
+	(*env)->DeleteLocalRef(env, cls);
+	if (method == NULL) {
+		(*env)->ExceptionClear(env);
+		__android_log_print(ANDROID_LOG_ERROR, TAG, "the game Activity has no gameLibraryPath() for the stub loader");
+		return NULL;
+	}
+	jstring jpath = (jstring)(*env)->CallObjectMethod(env, activity->clazz, method);
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionDescribe(env);
+		(*env)->ExceptionClear(env);
+		return NULL;
+	}
+	if (jpath == NULL) return NULL;
+	const char *chars = (*env)->GetStringUTFChars(env, jpath, NULL);
+	char *path = NULL;
+	if (chars != NULL) {
+		path = strdup(chars);
+		(*env)->ReleaseStringUTFChars(env, jpath, chars);
+	} else {
+		(*env)->ExceptionClear(env); // (an OutOfMemoryError: left pending, the next JNI call would abort)
+	}
+	(*env)->DeleteLocalRef(env, jpath);
+	return path;
+}
+
+// NativeActivity's startup call. Every failure is logged and closes the game Activity, never crashes: the
+// Launcher, in the main process, is unaffected either way.
+JNIEXPORT void ANativeActivity_onCreate(ANativeActivity *activity, void *saved_state, size_t saved_state_size) {
+	char *path = game_library_path(activity);
+	if (path == NULL) {
+		__android_log_print(ANDROID_LOG_WARN, TAG, "no game built yet: no game library in %s", activity->internalDataPath);
+		ANativeActivity_finish(activity);
+		return;
+	}
+	void *game = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+	if (game == NULL) {
+		__android_log_print(ANDROID_LOG_ERROR, TAG, "cannot load the game library %s: %s", path, dlerror());
+		free(path);
+		ANativeActivity_finish(activity);
+		return;
+	}
+	Native_Activity_Entry entry = (Native_Activity_Entry)dlsym(game, "ANativeActivity_onCreate");
+	if (entry == NULL) {
+		__android_log_print(ANDROID_LOG_ERROR, TAG, "the game library %s has no ANativeActivity_onCreate", path);
+		free(path);
+		ANativeActivity_finish(activity);
+		return;
+	}
+	__android_log_print(ANDROID_LOG_INFO, TAG, "starting the game library %s", path);
+	free(path);
+	entry(activity, saved_state, saved_state_size);
+}

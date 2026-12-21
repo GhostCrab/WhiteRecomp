@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The App's Gradle build (README.md): the core (core/, plain Java, JVM tests) and the Android shell (app/), which
+// packages the core with its Activities and the stub game loader. scripts/check.sh at the repo root runs it.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'whiterecomp-android'
+include ':core', ':app'

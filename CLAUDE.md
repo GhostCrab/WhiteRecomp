@@ -18,7 +18,7 @@ WhiteRecomp builds a native port of FINAL FANTASY XIII on the player's machine f
 
 Everything else (`whiterecomp-android/`, `GLOSSARY.md`, `.scratch/`, `CLAUDE.md`, `CODING_STANDARDS.md`, `scripts/`, `.githooks/`, `.github/workflows/checks.yml`, `docs/`, `.recomp.json`, `.gitignore`, `.gitattributes`, `assets/`) is the fork's own. Upstream syncs rewrite the mirrored files wholesale, so local edits to them conflict on every sync and must be offered upstream to last. Upstream has never taken a pull request and has no license for its own code: changes go to it as an issue on `ps4star/WhiteRecomp` with the patch attached.
 
-The game's translated C code ships only inside the launcher executables. `scripts/check-no-sources.sh` refuses C sources, `bundle.bin` and game files in git's index (it runs in `scripts/check.sh`).
+The game's translated C code ships only inside the launcher executables. `scripts/check-no-sources.sh` refuses C sources, `bundle.bin` and game files in git's index (it runs in `scripts/check.sh`). The one exception is the App's own C files under `whiterecomp-android/`: the check lets them through when their first line is `// SPDX-License-Identifier: GPL-3.0-or-later`.
 
 ## Working constraints
 
@@ -40,7 +40,7 @@ This fork builds a standalone Android App for FINAL FANTASY XIII on top of the u
 
 ## Checks
 
-`scripts/check.sh` is the source of truth for what "passing" means, and runs everything CI runs (`.github/workflows/checks.yml`): the forbidden-files check, the doc guards (links resolve, backticked paths exist), `odin check` of the launcher for each target, and the `shared/` tests. It needs Odin dev-2026-12 (`odin` on PATH, or `ODIN=`). The pre-commit hook runs `scripts/check.sh --staged` once a clone has `git config core.hooksPath .githooks`; it skips the Odin steps unless `launcher_src/` changed. One package's tests, from `launcher_src/shared/`: `odin test <package> -collection:shared=. -define:ODIN_TEST_THREADS=1`.
+`scripts/check.sh` is the source of truth for what "passing" means, and runs everything CI runs (`.github/workflows/checks.yml`): the forbidden-files check, the doc guards (links resolve, backticked paths exist), `odin check` of the launcher for each target, the `shared/` tests, and the App's Gradle build (core tests, lint, debug APK). It needs Odin dev-2026-12 (`odin` on PATH, or `ODIN=`), plus a JDK 17 in `JAVA_HOME` and an Android SDK in `ANDROID_HOME`. The pre-commit hook runs `scripts/check.sh --staged` once a clone has `git config core.hooksPath .githooks`; it skips the Odin steps unless `launcher_src/` changed, and the Gradle step unless `whiterecomp-android/` changed. The App's device checks are separate adb scripts in `whiterecomp-android/device-checks/`. One package's tests, from `launcher_src/shared/`: `odin test <package> -collection:shared=. -define:ODIN_TEST_THREADS=1`.
 
 A runnable launcher can't be built here: the real `bundle.bin` comes only from ff13decomp2's build, and `build.sh`, `publish.sh` and `release.sh` need its layout and WSL. The script type-checks against an empty placeholder `bundle.bin` instead.
 
