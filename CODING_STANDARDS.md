@@ -1,6 +1,19 @@
 # Coding standards
 
-Read at review time. Mechanical rules live in `scripts/check.sh` instead (forbidden files, type checks, tests); these are the judgement calls no check can make. Apply every rule to the diff.
+Read at review time. Mechanical rules live in `scripts/check.sh` instead (forbidden files, doc links and named paths, type checks, tests); these are the judgement calls no check can make. Apply every rule to the diff.
+
+## Code and tests
+
+- **A function does what its name says.** A stub that returns its input unchanged, or a comment saying the real version comes later, is a defect.
+- **Ports are defined where they are used**, as a narrow interface in the module that consumes them, with an adapter over the concrete implementation.
+- **Prefactors fit their consumers.** A function built for a later ticket takes the types that ticket's module already holds (its ports), not only what today's caller has.
+- **Tests check observable behaviour at the agreed seams**, never internal call order or private state. A test sits at the seam its ticket names:
+  - **Seam 1, the App's core behind its ports**: JVM tests drive a core module through its public interface with fake ports, and check what it decides.
+  - **Seam 2, the real device judged by the Runtime's log**: adb scripts install, Build and launch, and check the outcome in `ff13.log`.
+
+## Docs
+
+- **A deleted or renamed path leaves no mention in current docs**: CLAUDE.md, CODING_STANDARDS, GLOSSARY, `docs/`, and specs still in use. `scripts/check.sh` checks links and backticked paths in the always-loaded docs; the reviewer covers specs and prose mentions. Resolved tickets' Comments are history and stay as written.
 
 ## Mirrored files
 

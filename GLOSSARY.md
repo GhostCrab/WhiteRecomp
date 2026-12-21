@@ -28,6 +28,10 @@ _Avoid_: recompile, decompile
 Compiling the translated C and its runtime into the native game for one device; the only step of making the game that happens on the device.
 _Avoid_: recompile, compile (alone), install
 
+**Player**:
+A person who installs the **App** on their device and plays their own copy of the game; what a Player can do, see or is asked for is the fork owner's decision.
+_Avoid_: user, customer
+
 **App**:
 The installed Android application as a whole: the **Launcher**, the game and the **Dock**.
 _Avoid_: APK (the file, not the application), launcher (for the whole)

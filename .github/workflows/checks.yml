@@ -27,4 +27,4 @@ jobs:
           touch "$RUNNER_TEMP/odin/dist/vendor/stb/lib/stb_truetype.a" "$RUNNER_TEMP/odin/dist/vendor/stb/lib/stb_rect_pack.a"
           "$RUNNER_TEMP/odin/dist/odin.exe" version
       - name: Checks
-        run: ODIN="$RUNNER_TEMP/odin/dist/odin.exe" sh scripts/check.sh
+        run: ODIN="$RUNNER_TEMP/odin/dist/odin.exe" bash scripts/check.sh

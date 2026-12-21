@@ -1,0 +1,44 @@
+# Ticket workflow
+
+Tickets under `.scratch/<feature>/issues/` are worked one per session in a fixed **loop**. Open every message during the loop with the step marker, for example `📍 Ticket 02 · Step 3/5: grill open decisions`.
+
+1. **Clear.** The owner runs `/clear`.
+2. **Implement.** The owner runs `/implement <ticket path>`.
+   1. Build it test-first. The ticket's acceptance list is the agreed set of seams; name any seam you add beyond it in Comments.
+   2. Get `scripts/check.sh` passing and stage everything.
+   3. Run the `mattpocock-skills:code-review` skill against `git diff --cached HEAD`, with the ticket as its spec:
+      - Give the Spec reviewer the "Open decisions settled" sections of the resolved tickets this one builds on, as decisions already made.
+      - Give the Spec reviewer every claim you made that a case is unreachable, for it to check.
+      - Tell both reviewers that the ticket's Comments and Status are written after the review.
+   4. Append a `## Comments` entry to the ticket listing:
+      - what was built, with the tests added and the seam each sits at
+      - **Release notes**: what reaching Players changes (new Android permissions, a changed pinned **Upstream** release or **Toolchain kit**, storage layout changes or migrations, new network endpoints), and for each new failure whether it fails closed or exposes something
+      - every **open decision** (judgement calls the ticket or spec left unsettled, deviations, follow-ups)
+      - **Decided without asking**: one line per decision you settled yourself, on the behaviour it gives
+   5. Set `Status: resolved` and commit.
+3. **Grill open decisions.** Start this step yourself as soon as step 2 commits.
+   - Run the `grilling` and `domain-modeling` skills on the open decisions that belong to the owner (CLAUDE.md, "Working constraints"). Update `GLOSSARY.md`, ADRs, the spec and later tickets as answers land.
+   - Before turning a decision into a ticket item, check whether the code already behaves that way. If it does, record it as confirmed, not as work.
+   - Settle the rest yourself under "Decided without asking".
+   - Commit when the frontier is empty. With no owner decisions open, say so and move on.
+4. **Retro.** Prompt the owner to run `/retro`. Apply the changes they accept, then commit.
+5. **Next.**
+   - When the ticket just resolved was the last open one under its spec, set the spec's `Status:` to `resolved`.
+   - State whether the work is ready to release, from the Release notes and any device checks still open.
+   - Name the next frontier ticket (its blockers all `resolved`) and give the owner the exact commands: `/clear`, then `/implement <path>`.
+
+Commit directly on `main`, one commit per step, unless the owner names another branch. The pre-commit hook runs `scripts/check.sh --staged`; fix what it reports rather than bypassing it. Pushing belongs to the owner.
+
+## Several tickets at once
+
+When a spec's tickets are built side by side (`/implement-spec`), each ticket gets its own worktree from `scripts/worktree.sh <branch> <integration branch>`. The script needs no isolation support from the agent harness.
+
+- The foundation ticket's notes list the shared helpers it provides, so the parallel tickets reuse them rather than each writing its own.
+- Run `scripts/check.sh` after every merge into the integration branch, clean merges included: two branches can each add the same function and merge without a conflict into code that no longer builds.
+- Only one session at a time drives a device over adb. Device checks for parallel tickets run one after another.
+
+## A small change with no ticket
+
+`/clear`, then `/implement <plain description>`. It builds the change, runs `scripts/check.sh`, runs `mattpocock-skills:code-review`, and commits on `main`. There is no ticket, so there are no Comments, Release notes or grilling step: state any judgement call in the final message instead. The owner runs `/retro` afterwards if they want it.
+
+A bug fix with no ticket: `/diagnosing-bugs <the specific symptom>`. It ends at its own cleanup checklist and runs no review. Once the fix is committed, the owner runs `/mattpocock-skills:code-review HEAD~1`, then `/retro`.

@@ -1,45 +1,100 @@
-#!/bin/sh
-# The fork's checks, run locally and by CI (.github/workflows/checks.yml):
+#!/usr/bin/env bash
+# The fork's one check command: run locally, by the pre-commit hook and by CI (.github/workflows/checks.yml).
+#
+#   scripts/check.sh            everything (what CI runs)
+#   scripts/check.sh --staged   what the staged change needs (the pre-commit hook): forbidden files and the doc
+#                               guards always; the Odin checks only when staged files touch launcher_src/
+#
+# Steps:
 #   1. no forbidden files in git's index (scripts/check-no-sources.sh)
-#   2. the launcher type-checked for every target it ships on (odin check: no link, so a placeholder bundle.bin does)
-#   3. the tests of the shared/ libraries (odin test)
+#   2. relative links in the agent docs resolve, and backticked paths they name exist
+#   3. the launcher type-checked for every target it ships on (odin check: no link, so a placeholder bundle.bin does)
+#   4. the tests of the shared/ libraries (odin test)
+# (The App's Gradle build and tests join here once the App's project exists: spec ticket 01.)
+#
 # Env: ODIN (default: odin on PATH; use Odin dev-2026-12, the commit macos-launcher.yml pins as ODIN_COMMIT).
 # Linux targets need Odin's stb libraries to exist (vendor/stb/lib/stb_truetype.a, stb_rect_pack.a); a check never
 # links them, so CI puts empty placeholders there. Locally they are skipped when missing.
-set -u
-cd "$(dirname "$0")/.."
+# Enable the hook once per clone: git config core.hooksPath .githooks
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+staged=0
+[[ "${1:-}" == "--staged" ]] && staged=1
 ODIN=${ODIN:-odin}
 # Tests that fail upstream too: reported, not fatal. iv_i18n: static_load_points_into_the_text expects a removed key's
 # German text back after only its English text is set again (upstream bug; launcher_src/ is mirrored, not ours to fix)
 KNOWN_FAILING="iv_i18n"
 fail=0
+step() { printf '\n== %s\n' "$1"; }
 
-echo "== no forbidden files"
+step "no forbidden files"
 sh scripts/check-no-sources.sh || fail=1
 
-# bundle.odin #loads bundle.bin, which only ff13decomp2's build makes (gitignored)
-[ -f launcher_src/bundle.bin ] || : > launcher_src/bundle.bin
-ROOT=$("$ODIN" root 2>/dev/null | tr -d '\r')
-for t in windows_amd64 linux_amd64 linux_arm64 darwin_arm64 darwin_amd64; do
-	case $t in linux_*)
-		if [ ! -f "$ROOT/vendor/stb/lib/stb_truetype.a" ] || [ ! -f "$ROOT/vendor/stb/lib/stb_rect_pack.a" ]; then
-			echo "== odin check $t: skipped (no stb .a libraries in $ROOT/vendor/stb/lib)"; continue
-		fi ;;
-	esac
-	echo "== odin check $t"
-	"$ODIN" check launcher_src -collection:shared=launcher_src/shared -target:$t || fail=1
-done
+agent_docs() { git ls-files --cached --others --exclude-standard -- CLAUDE.md CODING_STANDARDS.md GLOSSARY.md 'docs/**.md' "$@"; }
 
-cd launcher_src/shared
-for p in iv_anim iv_datafile iv_debug iv_i18n iv_input iv_ui iv_text iv_system/ren iv_system/platform iv_system/tests; do
-	echo "== odin test $p"
-	if ! "$ODIN" test "$p" -collection:shared=. -define:ODIN_TEST_THREADS=1; then
-		case " $KNOWN_FAILING " in
-			*" $p "*) echo "(known upstream failure: $p; not fatal)" ;;
-			*) fail=1 ;;
-		esac
-	fi
-done
+step "relative links in agent docs resolve"
+broken=""
+while IFS= read -r doc; do
+	dir=$(dirname "$doc")
+	while IFS= read -r target; do
+		target=${target%%#*}
+		[[ -z "$target" || "$target" =~ ^[a-z]+: ]] && continue
+		[[ -e "$dir/$target" ]] || broken+="$doc -> $target"$'\n'
+	done < <(grep -o '](\([^)]*\))' "$doc" | sed -E 's/^\]\((.*)\)$/\1/')
+done < <(agent_docs '.scratch/**.md')
+if [[ -n "$broken" ]]; then
+	echo "broken links (fix the doc that points at a moved or deleted file):"; printf '%s' "$broken"; fail=1
+else
+	echo "ok"
+fi
 
-[ $fail = 0 ] && echo "== all checks passed" || echo "== CHECKS FAILED"
-exit $fail
+step "paths named in agent docs exist"
+# A backticked path (ending in / or a source extension) resolves from the repo root, from the doc's folder, or as the
+# tail of a tracked file's path. Named but not expected to exist here: the App's project until ticket 01 creates it,
+# paths in Upstream's private ff13decomp2 project (launcher/...), folders inside the Bundle (gen/, runtime/, include/,
+# pgo/, cross/...), a multi-context repo's map and an issue map.
+all_files=$(git ls-files --cached --others --exclude-standard)
+named_only='^(whiterecomp-android/|launcher/|(gen|runtime|include|pgo|cross)/|GLOSSARY-MAP\.md$|map\.md$)'
+stale=""
+while IFS= read -r doc; do
+	dir=$(dirname "$doc")
+	while IFS= read -r p; do
+		[[ "$p" =~ $named_only || -e "$p" || -e "$dir/$p" ]] && continue
+		git check-ignore -q -- "$p" && continue # ignored (built or local files): absent from a fresh clone
+		grep -qF -- "/$p" <<<"$all_files" && continue
+		stale+="$doc: $p"$'\n'
+	done < <(grep -o '`[^` ]*`' "$doc" | tr -d '`' \
+		| grep -E '(/$|\.(odin|java|md|sh|yml|json|txt|py|c|h)$)' \
+		| grep -v -E '^(/|\.[a-z]+$|[a-z]+:)|[*<%]' | sort -u)
+done < <(agent_docs)
+if [[ -n "$stale" ]]; then
+	echo "paths that no longer exist (update the doc that names a moved or deleted file):"; printf '%s' "$stale"; fail=1
+else
+	echo "ok"
+fi
+
+if [[ $staged == 1 ]] && ! git diff --cached --name-only | grep -q '^launcher_src/'; then
+	printf '\n== odin check and tests: skipped (no staged change under launcher_src/)\n'
+else
+	# bundle.odin #loads bundle.bin, which only ff13decomp2's build makes (gitignored)
+	[[ -f launcher_src/bundle.bin ]] || : > launcher_src/bundle.bin
+	ROOT=$("$ODIN" root 2>/dev/null | tr -d '\r')
+	for t in windows_amd64 linux_amd64 linux_arm64 darwin_arm64 darwin_amd64; do
+		if [[ $t == linux_* ]] && { [[ ! -f "$ROOT/vendor/stb/lib/stb_truetype.a" ]] || [[ ! -f "$ROOT/vendor/stb/lib/stb_rect_pack.a" ]]; }; then
+			step "odin check $t: skipped (no stb .a libraries in $ROOT/vendor/stb/lib)"; continue
+		fi
+		step "odin check $t"
+		"$ODIN" check launcher_src -collection:shared=launcher_src/shared -target:$t || fail=1
+	done
+	for p in iv_anim iv_datafile iv_debug iv_i18n iv_input iv_ui iv_text iv_system/ren iv_system/platform iv_system/tests; do
+		step "odin test $p"
+		if ! (cd launcher_src/shared && "$ODIN" test "$p" -collection:shared=. -define:ODIN_TEST_THREADS=1); then
+			if [[ " $KNOWN_FAILING " == *" $p "* ]]; then echo "(known upstream failure: $p; not fatal)"; else fail=1; fi
+		fi
+	done
+fi
+
+if [[ $fail -ne 0 ]]; then
+	printf '\nCHECK FAILED\n'; exit 1
+fi
+printf '\nCHECK PASSED\n'

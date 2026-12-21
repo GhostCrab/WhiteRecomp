@@ -18,7 +18,16 @@ WhiteRecomp builds a native port of FINAL FANTASY XIII on the player's machine f
 
 Everything else (`whiterecomp-android/`, `GLOSSARY.md`, `.scratch/`, `CLAUDE.md`, `CODING_STANDARDS.md`, `scripts/`, `.githooks/`, `.github/workflows/checks.yml`, `docs/`, `.recomp.json`, `.gitignore`, `.gitattributes`, `assets/`) is the fork's own. Upstream syncs rewrite the mirrored files wholesale, so local edits to them conflict on every sync and must be offered upstream to last. Upstream has never taken a pull request and has no license for its own code: changes go to it as an issue on `ps4star/WhiteRecomp` with the patch attached.
 
-The game's translated C code ships only inside the launcher executables. `scripts/check-no-sources.sh` refuses C sources, `bundle.bin` and game files in git's index (pre-commit hook: `git config core.hooksPath .githooks`, once per clone).
+The game's translated C code ships only inside the launcher executables. `scripts/check-no-sources.sh` refuses C sources, `bundle.bin` and game files in git's index (it runs in `scripts/check.sh`).
+
+## Working constraints
+
+These come from the owner and override default instincts:
+
+- **The owner decides what a Player meets; you decide the code, in view.** The owner decides Player-facing behaviour: what a Player can do, see or is asked for in the App, and when (setup steps, permissions requested, what gets downloaded, options offered, Dock contents, save sync). The owner also decides every outward action: contacting Upstream, publishing, repo visibility, anything installed on their devices or changed in their PC's setup. Ask only about those. Settle everything else yourself and list it under "Decided without asking" (`docs/agents/ticket-workflow.md`).
+- **The owner is new to Android development.** Say in a clause what an Android term means for them (adb, target SDK, foreground service, scoped storage) before the detail. Do the hands-on Android work yourself.
+- **The owner tests real functionality on their handhelds** (an AYN Thor Max and a Retroid Pocket Nova, both Snapdragon 8 Gen 2). Ask before the first device action in a session.
+- **Search the whole repo, unrestricted.** Run `git grep -n --untracked "pattern"` from the repo root, with no path narrowing on the first pass. Design facts live in Odin, Java, shell, CI workflows and docs alike.
 
 ## The fork's goal: an Android App
 
@@ -31,7 +40,7 @@ This fork builds a standalone Android App for FINAL FANTASY XIII on top of the u
 
 ## Checks
 
-`sh scripts/check.sh` runs everything CI runs (`.github/workflows/checks.yml`): the forbidden-files check, `odin check` of the launcher for each target, and the `shared/` tests. It needs Odin dev-2026-12 (`odin` on PATH, or `ODIN=`). One package's tests, from `launcher_src/shared/`: `odin test <package> -collection:shared=. -define:ODIN_TEST_THREADS=1`.
+`scripts/check.sh` is the source of truth for what "passing" means, and runs everything CI runs (`.github/workflows/checks.yml`): the forbidden-files check, the doc guards (links resolve, backticked paths exist), `odin check` of the launcher for each target, and the `shared/` tests. It needs Odin dev-2026-12 (`odin` on PATH, or `ODIN=`). The pre-commit hook runs `scripts/check.sh --staged` once a clone has `git config core.hooksPath .githooks`; it skips the Odin steps unless `launcher_src/` changed. One package's tests, from `launcher_src/shared/`: `odin test <package> -collection:shared=. -define:ODIN_TEST_THREADS=1`.
 
 A runnable launcher can't be built here: the real `bundle.bin` comes only from ff13decomp2's build, and `build.sh`, `publish.sh` and `release.sh` need its layout and WSL. The script type-checks against an empty placeholder `bundle.bin` instead.
 
@@ -40,6 +49,10 @@ A runnable launcher can't be built here: the real `bundle.bin` comes only from f
 Start at the header comment of `main.odin`: it maps the window's tabs to their files. Every file opens with a prose header saying what it does and which files it works with; read it before editing. Review rules, including the cross-file couplings, are in `CODING_STANDARDS.md`.
 
 ## Agent skills
+
+### Ticket workflow
+
+Working a `.scratch/` ticket (`/implement <ticket>`): follow `docs/agents/ticket-workflow.md`, including its step marker and its one commit per step on `main`.
 
 ### Issue tracker
 
