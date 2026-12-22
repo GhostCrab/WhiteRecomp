@@ -39,7 +39,8 @@ jobs:
           gh release download "v$ACTIONLINT_VERSION" -R rhysd/actionlint -p "$a" -D "$RUNNER_TEMP"
           gh release download "v$SHELLCHECK_VERSION" -R koalaman/shellcheck -p "$s" -D "$RUNNER_TEMP"
           (cd "$RUNNER_TEMP" && printf '%s  %s\n' "$ACTIONLINT_SHA256" "$a" "$SHELLCHECK_SHA256" "$s" | sha256sum -c)
-          7z x -y -bd -o"$RUNNER_TEMP/lint" "$RUNNER_TEMP/$a" "$RUNNER_TEMP/$s" > /dev/null
+          # (one archive per 7z call: a second name on the line is read as a filter for files inside the first)
+          for z in "$a" "$s"; do 7z x -y -bd -o"$RUNNER_TEMP/lint" "$RUNNER_TEMP/$z" > /dev/null; done
           "$RUNNER_TEMP/lint/actionlint.exe" -version
           "$RUNNER_TEMP/lint/shellcheck.exe" --version
       - name: Checks
