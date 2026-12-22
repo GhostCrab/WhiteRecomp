@@ -9,7 +9,7 @@ Read at review time. Mechanical rules live in `scripts/check.sh` instead (forbid
 - **Prefactors fit their consumers.** A function built for a later ticket takes the types that ticket's module already holds (its ports), not only what today's caller has.
 - **Tests check observable behaviour at the agreed seams**, never internal call order or private state. A test sits at the seam its ticket names:
   - **Seam 1, the App's core behind its ports**: JVM tests drive a core module through its public interface with fake ports, and check what it decides.
-  - **Seam 2, the real device judged by the Runtime's log**: adb scripts install, Build and launch, and check the outcome in `ff13.log`.
+  - **Seam 2, the real device over adb, judged by what it produced**: adb scripts install, Build and launch, and check the outcome: the Build's output and the game library before the game runs, the Runtime's `ff13.log` once it does.
 
 ## Docs
 
@@ -29,6 +29,7 @@ Read at review time. Mechanical rules live in `scripts/check.sh` instead (forbid
 - **Platform rules.** The design respects `docs/android-constraints.md`. A diff that leans on a platform behaviour not listed there adds it.
 - **Data sized by Upstream or Steam is streamed.** Bundle blocks, depot files and kit archives are read and written as streams, never held whole; the diff's peak memory fits the heap row of `docs/android-constraints.md`.
 - **Synthetic fixtures reproduce the real format.** A test fixture writes data the way Upstream or Steam does (headers, markers, field values), checked once against a real file, so the tests take the code paths real data takes.
+- **A device check proves its premise.** A check whose PASS rests on something having happened (a Build killed before it ended, work left for the rerun, a file actually pushed) checks that too, so it can't pass vacuously.
 - **Device checks hand adb PC paths through `host_path`.** `adb()` in `whiterecomp-android/device-checks/adb.sh` turns off Git Bash's path rewriting, so a local `/tmp/...` or `/c/...` path given to `adb push` reaches the Windows adb unreadable. Relative paths and paths built from `ANDROID_HOME` are already readable.
 
 ## Launcher couplings (`launcher_src/`)

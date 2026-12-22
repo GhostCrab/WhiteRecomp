@@ -27,3 +27,5 @@ bink2w32.dll
 /whiterecomp-android/**/build/
 /whiterecomp-android/**/.cxx/
 /whiterecomp-android/local.properties
+# the linters CI uses, fetched for local checks (scripts/fetch-linters.sh)
+/.tools/

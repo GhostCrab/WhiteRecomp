@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# run-as PACKAGE COMMAND..., faked: COMMAND runs in the fake App's data folder
+mkdir -p "$FAKE_ROOT/appdata" && cd "$FAKE_ROOT/appdata" && shift && exec "$@"

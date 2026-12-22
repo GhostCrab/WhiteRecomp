@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The Toolchain kit's clang, faked (on-device-build-test.sh): --version, and any compile or link writes its -o file.
+case " $* " in *" --version "*) echo "clang version 21.1.8 (fake)"; echo "Target: aarch64-unknown-linux-android29"; exit 0 ;; esac
+out="" prev=""
+for a in "$@"; do [ "$prev" = -o ] && out=$a; prev=$a; done
+[ -n "$out" ] || { echo "fake clang: no -o" >&2; exit 1; }
+case " $* " in *" -shared "*) echo "fake libmain" > "$out" ;; *) echo "fake object" > "$out" ;; esac

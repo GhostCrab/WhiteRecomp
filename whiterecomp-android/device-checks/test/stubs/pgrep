@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# pgrep, faked: nothing runs (Git Bash has none)
+exit 1

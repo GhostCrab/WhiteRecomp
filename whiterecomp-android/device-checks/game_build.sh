@@ -110,7 +110,7 @@ src=$ROOT/bundle
 # closest to a skin reading adb shell can read). Read once at the end for the @peak lines.
 cpu_zones="" xo_zone=""
 for z in /sys/class/thermal/thermal_zone*; do
-	read -r ty < "$z/type" 2> /dev/null || continue
+	read -r ty 2> /dev/null < "$z/type" || continue
 	case $ty in cpu-*) cpu_zones="$cpu_zones $z/temp" ;; xo-therm) xo_zone=$z/temp ;; esac
 done
 field() { # field FILE NAME: the number after "NAME:" in a /proc file, read by the shell itself (no program started:
@@ -124,9 +124,9 @@ sample() {
 			r=$(field "/proc/$p/status" VmRSS 2> /dev/null) && [ -n "$r" ] && rss=$((rss + r)) && n=$((n + 1))
 		done
 		hot=0
-		for f in $cpu_zones; do read -r t < "$f" 2> /dev/null && [ "$t" -gt "$hot" ] && hot=$t; done
-		read -r bat < /sys/class/power_supply/battery/temp 2> /dev/null || bat=0
-		xo=0; [ -n "$xo_zone" ] && { read -r xo < "$xo_zone" 2> /dev/null || xo=0; }
+		for f in $cpu_zones; do read -r t 2> /dev/null < "$f" && [ "$t" -gt "$hot" ] && hot=$t; done
+		read -r bat 2> /dev/null < /sys/class/power_supply/battery/temp || bat=0
+		xo=0; [ -n "$xo_zone" ] && { read -r xo 2> /dev/null < "$xo_zone" || xo=0; }
 		read -r up _ < /proc/uptime
 		echo "$up $n $rss $(field /proc/meminfo MemAvailable) $hot $bat $xo"
 		sleep 2

@@ -6,6 +6,7 @@
 *.odin text eol=lf
 .githooks/* text eol=lf
 whiterecomp-android/gradlew text eol=lf
+whiterecomp-android/device-checks/test/stubs/* text eol=lf
 *.bat text eol=crlf
 *.jar binary
 *.png binary

@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# pm path, faked: the App is installed
+echo "package:/data/app/fake/base.apk"

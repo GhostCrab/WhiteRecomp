@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# app_process running the PC command's "unpack ASSET DIR", faked: a small Bundle layout with every part game_build.sh
+# reads. Files already there are left alone, as the real unpack leaves unchanged files (their times kept).
+for a in "$@"; do asset=$dir; dir=$a; done
+[ -f "$asset" ] || { echo "no asset $asset" >&2; exit 1; }
+n=0
+for f in gen/src/page_0001.c gen/src/page_0002.c gen/src/page_0003.c gen/xrc_table.c gen/match/match_table.c \
+	gen/src/overrides/ovr_game.c runtime/xrc_rt.c runtime/xrc_rt.h runtime/xrc_alloc.h include/xrc.h pgo/ff13.profdata \
+	vulkan/include/vulkan.h cross/android_arm64/sysroot/glue/android_native_app_glue.c \
+	cross/android_arm64/sysroot/builtins/libclang_rt.builtins-aarch64-android.a \
+	cross/android_arm64/sysroot/usr/include/linux/netfilter/xt_connmark.h; do
+	[ -f "$dir/$f" ] && continue
+	mkdir -p "$dir/$(dirname "$f")" && echo "/* $f */" > "$dir/$f" && n=$((n + 1))
+done
+echo "$n files written into ${PWD#"$FAKE_ROOT"}/$dir in 0.1 s"

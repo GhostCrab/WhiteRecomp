@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The device's toybox readelf, faked: the answers a game library gives, for a file the fake clang linked.
+f=$2
+grep -q "fake libmain" "$f" 2> /dev/null || { echo "readelf: $f: not an ELF file" >&2; exit 1; }
+case $1 in
+	-h) printf '  Class:                             ELF64\n  Type:                              DYN (Shared object file)\n  Machine:                           arm64\n' ;;
+	-s) echo "  1234: 0000000000001000   200 FUNC    GLOBAL DEFAULT   12 ANativeActivity_onCreate" ;;
+	-d) for l in libandroid.so liblog.so libaaudio.so libmediandk.so libm.so libdl.so libc.so; do echo " 0x0000000000000001 (NEEDED) Shared library: [$l]"; done ;;
+	-l) echo "  LOAD 0x000000 0x0000000000000000 0x0000000000000000 0x001000 0x001000 R E 0x4000" ;;
+esac

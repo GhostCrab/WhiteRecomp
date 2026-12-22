@@ -23,26 +23,32 @@
 # Prints PASS or FAIL per check; exits non-zero when any check fails.
 #
 #   device-checks/on-device-build.sh [--clean] [--interrupt SECONDS]   (from whiterecomp-android/)
+#   device-checks/on-device-build.sh --flags-only                       (step 1 alone: scripts/check.sh runs it, so an
+#                                                                        Upstream sync that changes a flag fails there)
 # --clean deletes the objects first (a full Build). CACHE (default ${TMPDIR:-/tmp}/whiterecomp-device-build) keeps the
-# downloads between runs; KIT names a kit zip to use instead of the release's (its .sha256 beside it); OPT, CPU, PGO
-# and JOBS pass through to game_build.sh. Needs JAVA_HOME (JDK 17), ANDROID_HOME (for d8), gh, and adb (adb.sh).
+# downloads between runs; KIT names a kit zip to use instead of the release's (its .sha256 beside it), ASSET an
+# Upstream asset instead of the PC command's fetch (its SHA-256 is then the caller's), PC_DEX the converted PC command
+# instead of Gradle and d8; POLL is the seconds between looks at a running Build (default 10); OPT, CPU, PGO and JOBS
+# pass through to game_build.sh. device-checks/test/on-device-build-test.sh runs this script against a fake device.
+# Needs JAVA_HOME (JDK 17), ANDROID_HOME (for d8), gh, and adb (adb.sh), less what ASSET, KIT and PC_DEX stand in for.
 set -euo pipefail
-KIT=${KIT:+$(realpath "$KIT")} # (before the cd below: a path relative to where the script was started)
+# (before the cd below: paths relative to where the script was started)
+KIT=${KIT:+$(realpath "$KIT")} ASSET=${ASSET:+$(realpath "$ASSET")} PC_DEX=${PC_DEX:+$(realpath "$PC_DEX")}
 cd "$(dirname "$0")/.."
 . device-checks/adb.sh # (adb, contains, check, check_result, host_path, kit_download, kit_matches: the shared helpers)
 DIR=/data/local/tmp/whiterecomp-build
 CACHE=${CACHE:-${TMPDIR:-/tmp}/whiterecomp-device-build}
 ODIN_SRC=../launcher_src
-clean=0 interrupt=0
+clean=0 interrupt=0 flags_only=0
 while [[ $# -gt 0 ]]; do
 	case $1 in
 		--clean) clean=1 ;;
 		--interrupt) interrupt=${2:?--interrupt needs SECONDS}; shift ;;
-		*) echo "usage: device-checks/on-device-build.sh [--clean] [--interrupt SECONDS]"; exit 2 ;;
+		--flags-only) flags_only=1 ;;
+		*) echo "usage: device-checks/on-device-build.sh [--clean] [--interrupt SECONDS] | --flags-only"; exit 2 ;;
 	esac
 	shift
 done
-mkdir -p "$CACHE"
 indent() { sed 's/^/      /'; }
 dev() { adb shell "cd $DIR && $1" | tr -d '\r'; } # dev <command line>: run in the build folder
 objects() { dev "ls obj/*.o 2> /dev/null | grep -vc pgo_probe || true"; } # how many units' objects it holds
@@ -92,19 +98,30 @@ anchors=$(grep -o 'MISSING-ANCHOR:[^ ]*' <<<"$common$missing" | sort -u || true)
 missing=$(grep -v 'MISSING-ANCHOR' <<<"$missing" || true)
 check "game_build.sh passes each of the $checked flags Upstream's Odin sources give an Android Build" test -z "$missing$anchors"
 [[ -z "$missing$anchors" ]] || printf '%s\n' "$anchors" "$missing" | grep . | indent
+[[ $flags_only == 0 ]] || { check_result; exit 0; } # (scripts/check.sh: no device, no downloads)
 
 echo "== the inputs, on the PC ($CACHE)"
-fetched=$(./gradlew -q :pc:run --args="fetch $(host_path "$CACHE")" | tr -d '\r')
-asset=$(sed -n 's/^ok, SHA-256 [0-9a-f]*: //p' <<<"$fetched")
-asset=$(cygpath -u "$asset" 2> /dev/null || printf '%s' "$asset")
-check "the PC command fetched the pinned Upstream asset, its SHA-256 checked (${asset##*/})" test -f "$asset"
+mkdir -p "$CACHE"
+if [[ -n "${ASSET:-}" ]]; then
+	asset=$ASSET
+	check "the asset ASSET names is there (${asset##*/}; its SHA-256 is the caller's)" test -f "$asset"
+else
+	fetched=$(./gradlew -q :pc:run --args="fetch $(host_path "$CACHE")" | tr -d '\r')
+	asset=$(sed -n 's/^ok, SHA-256 [0-9a-f]*: //p' <<<"$fetched")
+	asset=$(cygpath -u "$asset" 2> /dev/null || printf '%s' "$asset")
+	check "the PC command fetched the pinned Upstream asset, its SHA-256 checked (${asset##*/})" test -f "$asset"
+fi
 kit=${KIT:-$(kit_download "$CACHE")}
 check "the Toolchain kit matches its SHA-256 (${kit##*/})" kit_matches "$kit"
-./gradlew -q :pc:installDist
-d8=$(ls "$ANDROID_HOME"/build-tools/*/d8{,.bat} 2> /dev/null | sort -V | tail -1 || true) # (d8.bat on Windows)
-[[ -n "$d8" ]] || { echo "no d8 under $ANDROID_HOME/build-tools: install a build-tools package"; exit 1; }
 rm -f "$CACHE/pc-dex.zip"
-"$d8" --release --min-api 29 --output "$(host_path "$CACHE/pc-dex.zip")" pc/build/install/pc/lib/*.jar
+if [[ -n "${PC_DEX:-}" ]]; then
+	cp "$PC_DEX" "$CACHE/pc-dex.zip"
+else
+	./gradlew -q :pc:installDist
+	d8=$(ls "$ANDROID_HOME"/build-tools/*/d8{,.bat} 2> /dev/null | sort -V | tail -1 || true) # (d8.bat on Windows)
+	[[ -n "$d8" ]] || { echo "no d8 under $ANDROID_HOME/build-tools: install a build-tools package"; exit 1; }
+	"$d8" --release --min-api 29 --output "$(host_path "$CACHE/pc-dex.zip")" pc/build/install/pc/lib/*.jar
+fi
 check "the PC command converts to Android bytecode (d8)" test -s "$CACHE/pc-dex.zip"
 [[ $failed == 0 ]] || check_result
 
@@ -159,7 +176,7 @@ run_build() {
 	adb shell "cd $DIR && rm -f build.exit && { setsid nohup sh -c 'OPT=${OPT:-} CPU=${CPU:-} PGO=${PGO:-} JOBS=${JOBS:-} sh game_build.sh $DIR > build.log 2>&1; echo \$? > build.exit' < /dev/null > /dev/null 2>&1 & }"
 	local start=$SECONDS next=60
 	while :; do
-		sleep 10
+		sleep "${POLL:-10}"
 		still_connected || { echo "      (adb lost the device; trying again)"; continue; }
 		if [[ -n "${2:-}" && $((SECONDS - start)) -ge $2 ]]; then
 			adb shell "pkill -f '[g]ame_build.sh'; pkill -x clang; pkill -x ld.lld" || true
