@@ -9,6 +9,7 @@
 #                     no App, and one opened straight over a just-woken screen can't be read by UI dumps
 #   - read_screen():  retries the UI dump; one taken while the lock screen animates away has no window to read. A dump takes
 #                     2 s on the Nova, so checks of an unchanged screen share one
+#                     It lists what is visible alone: a row further down the page isn't there until the page is scrolled
 #   - press():        a control pressed by its name where the UI dump has it, so no check knows a place on a screen
 #   - key(), focus_is(): a controller's buttons, and which control has the focus after them
 #   - library_aside(), library_back(): the device's own game library put out of the way for a check, and back

@@ -3,7 +3,7 @@
 #
 #   scripts/check.sh            everything (what CI runs)
 #   scripts/check.sh --staged   what the staged change needs (the pre-commit hook): forbidden files, the doc
-#                               guards and the on-device Build's flags always; the linters only when staged files
+#                               guards, the on-device Build's flags and the options' keys always; the linters only when staged files
 #                               touch a workflow or a shell script, the fake-device tests only when they touch
 #                               device-checks/, game-hooks/ or launcher_src/, the Odin checks only when they touch launcher_src/,
 #                               the App's Gradle build only when they touch what Gradle builds (whiterecomp-android/,
@@ -21,7 +21,8 @@
 #      can't change what the running copy does next), none takes a failed adb for "not on the device", the on-device Build's flags hold every flag Upstream's Odin
 #      sources give an Android Build
 #      (whiterecomp-android/device-checks/on-device-build.sh --flags-only: an Upstream sync that changes one fails
-#      here), and the device checks' scripts run end to end against a fake device
+#      here), the App's options have or name as left out every key Upstream's launcher writes for the game (cfg_game_lines),
+#      and the device checks' scripts run end to end against a fake device
 #      (whiterecomp-android/device-checks/test/on-device-build-test.sh for the on-device Build,
 #      device-checks/test/game-start-test.sh for starting the game in the App, device-checks/test/in-app-build-test.sh
 #      for the App's own Build)
@@ -160,6 +161,23 @@ if [[ -n "$guessed" ]]; then
 	echo "\"adb shell test\" decides what a script does next (use adb.sh's on_device):"; printf '%s\n' "$guessed"; flunk
 else
 	echo "ok"
+fi
+
+step "the App's options know every key Upstream's launcher writes"
+# (three were left out unnoticed: ticket 12's review. Read from cfg_game_lines and the *cfg* functions it calls)
+odin_proc() { awk -v start="$1 :: proc" 'index($0, start) == 1 {on = 1} on {print} on && /^}/ {exit}' launcher_src/*.odin; }
+cfg_source=$(odin_proc cfg_game_lines)
+for f in $(grep -oE '[a-z0-9_]*cfg[a-z0-9_]*\(' <<<"$cfg_source" | tr -d '(' | sort -u); do cfg_source+=$'\n'$(odin_proc "$f"); done
+cfg_keys=$(grep -oE 'XRC_[A-Z0-9_]+=' <<<"$cfg_source" | tr -d = | sort -u)
+options_core=$(cat whiterecomp-android/core/src/main/java/io/whiterecomp/android/core/{OptionsTable,OptionLines,RuntimeConfig}.java)
+unknown=""
+for k in $cfg_keys; do grep -qw "$k" <<<"$options_core" || unknown+="$k "; done
+if [[ $(wc -w <<<"$cfg_keys") -lt 40 ]]; then
+	echo "only $(wc -w <<<"$cfg_keys") keys found: cfg_game_lines moved or changed its form (launcher_src/build_game.odin)"; flunk
+elif [[ -n "$unknown" ]]; then
+	echo "keys the core doesn't know: $unknown"; echo "(add the option to OptionsTable.java, or its key and the reason to the list of what is left out in its header)"; flunk
+else
+	echo "ok ($(wc -w <<<"$cfg_keys") keys)"
 fi
 
 step "the on-device Build's flags match Upstream's"

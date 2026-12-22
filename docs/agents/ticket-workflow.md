@@ -6,12 +6,13 @@ Tickets under `.scratch/<feature>/issues/` are worked one per session in a fixed
 2. **Implement.** The owner runs `/implement <ticket path>`.
    1. Build it test-first. The ticket's acceptance list is the agreed set of seams; name any seam you add beyond it in Comments. When a better approach than the ones the ticket names turns up, say so and why before building it, then go on without waiting, unless it changes what a Player meets. Comments say which named approaches were set aside untried.
       - **What only play shows is the owner's.** On a device, the agent starts the game, loads a test save, works its menus and runs fixed checks. An acceptance item that needs more (reaching a place, winning a battle, earning something) moves to ticket 09, the owner's list, when the ticket is started, and Comments say so.
+      - **A request of the owner's that comes in while you build** goes into this ticket when it belongs to its screen or module: build it, and list it in Comments under what was built. Otherwise write it up at once as a ticket of its own, or as an item of the later ticket it belongs to, with what you found out, and put its questions to the owner in the same message.
       - **The owner sees a changed screen first.** As soon as a screen the Player meets works on a device, send the owner a screenshot with its wording and buttons, before the reviews. Go on with the rest while they look.
    2. Get `scripts/check.sh` passing and stage everything.
    3. Run the `mattpocock-skills:code-review` skill against `git diff --cached HEAD`, with the ticket as its spec:
       - Give the Spec reviewer the "Open decisions settled" sections of the resolved tickets this one builds on, as decisions already made.
       - Give the Spec reviewer every claim you made that a case is unreachable, for it to check.
-      - Tell both reviewers that the ticket's Comments and Status are written after the review.
+      - Tell both reviewers that the ticket's Comments and Status are written after the review, and to read each changed file as staged (`git show :path`): the working tree moves on while they read.
    4. Append a `## Comments` entry to the ticket listing:
       - what was built, with the tests added and the seam each sits at
       - **Release notes**: what reaching Players changes (new Android permissions, a changed pinned **Upstream** release or **Toolchain kit**, storage layout changes or migrations, new network endpoints), and for each new failure whether it fails closed or exposes something

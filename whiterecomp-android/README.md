@@ -78,6 +78,7 @@ Each script's header is its manual: what it checks, its options and environment 
 
 | Script (`device-checks/`) | What it proves | Time |
 |---|---|---|
+| `run.sh` | Nothing by itself: it runs several of these in a row, closes the game between them, and sums up | 7 minutes for its own set |
 | `home-check.sh` | The **Launcher**'s pages, by controller and by touch, and Home's states | 1 minute per half |
 | `loader-check.sh` | The stub loader, and what Home says after each way a game can end, with a stand-in game library | half a minute per half |
 | `game-end-check.sh` | The same for the real game's crash and quit | 45 seconds |

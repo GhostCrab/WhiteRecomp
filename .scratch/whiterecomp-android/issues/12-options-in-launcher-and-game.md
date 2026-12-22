@@ -94,3 +94,11 @@
 **Decided without asking**
 
 - **No new glossary term and no ADR:** each of these is easy to change later
+
+### 2026-12-22: retro
+
+- **`scripts/check.sh` compares Upstream's option keys with the core's:** one that `OptionsTable` neither has nor names as left out fails
+- **`device-checks/run.sh`** runs several device checks in a row, closes the game between them and sums up
+- **The core's tests end with the check for Java calls that Android 10 lacks**
+- **Reviewers read the staged files,** and a request of the owner's that comes in mid-ticket has a rule (`docs/agents/ticket-workflow.md`)
+- **The fake-device tests count the hooks themselves,** and `adb.sh` says that Android reads out only what is visible

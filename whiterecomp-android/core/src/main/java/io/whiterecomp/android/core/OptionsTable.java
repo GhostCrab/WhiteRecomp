@@ -21,22 +21,29 @@ import java.util.stream.Collectors;
  * the screen reads it each time it opens, and a change reads it again and touches that option's lines alone (and the other boosters', which go together).
  *
  * <p>Two of Upstream's sources give the keys and values: cfg_game_lines (launcher_src/build_game.odin) and the menu's rows
- * for Android (the Runtime's xrc_menu.c). docs/upstream-touchpoints.md has what to compare on an upgrade. Left out:
+ * for Android (the Runtime's xrc_menu.c). docs/upstream-touchpoints.md has what to compare on an upgrade, and scripts/check.sh fails on a key of
+ * cfg_game_lines that neither this file nor OptionLines.java or RuntimeConfig.java names. Left out:
  *
  * <ul>
  *   <li>TAA, FSR, DLSS: Upstream never writes them for Android ("TAA / FSR never on Android"), and its menu there stops
  *       at FXAA. Internal Resolution goes with them: only FSR and DLSS draw smaller and scale up
+ *       (XRC_TAA, XRC_FSR, XRC_FSR_DLL, XRC_FSR4_DLL, XRC_DLSS, XRC_DLSS_PRESET, XRC_INTERNAL_RES)
  *   <li>HDR, its peak and paper white: not in the menu on Android, whose screens the Runtime drives in SDR
+ *       (XRC_HDR, XRC_HDR_PEAK, XRC_HDR_PAPER)
  *   <li>Fullscreen, Display, Window Size, Keep Mouse in Window: there is no window and no mouse
- *   <li>GPU: a handheld has one; what it can choose is the driver, which is here
+ *       (XRC_FULLSCREEN, XRC_DISPLAY, XRC_WINDOW_SIZE, XRC_MOUSE_CONFINE)
+ *   <li>GPU (XRC_VK_GPU): a handheld has one; what it can choose is the driver, which is here
  *   <li>Photo Mode, Return to Orphan's Cradle: the menu never keeps them, they are for while the game runs
- *   <li>13-2 Paradigms: not in Upstream's releases (XRC_TITLE_PREVIEW)
- *   <li>Pipeline threads: Android's Runtime has its own number. Memory: only takes the game back from 4 GB to the
- *       2 GB its original program had. The Steam and account options: there is no Steam on the device
- *   <li>Hard Mode, HD textures, button icons: they need files made on a PC (docs/upstream-mods.md). Force Console Buttons
+ *   <li>13-2 Paradigms (XRC_PARADIGM_TUNE): not in Upstream's releases (XRC_TITLE_PREVIEW)
+ *   <li>Pipeline threads (XRC_VK_PIPE_THREADS): Android's Runtime has its own number. Profiler (XRC_PROF): not in an
+ *       Android Build. Memory (XRC_GUEST_2GB): only takes the game back from 4 GB to the
+ *       2 GB its original program had. The Steam and account options (XRC_NO_STEAM, XRC_SAVE_PER_ACCOUNT): there is no Steam on the device
+ *   <li>Hard Mode (XRC_HARD), HD textures and mods (XRC_HD_DIR, XRC_MOD_DIR), button icons (XRC_BUTTON_ICONS): they need files made on a PC (docs/upstream-mods.md). Force Console Buttons
+ *       (XRC_FORCE_BUTTONS)
  *       would only bring back the game's own pictures, or a keyboard's, without those icons
- *   <li>Save Folders: more places on a PC to look for saves in
- *   <li>The Input Map with the boosters' hotkeys: a screen of its own, not an option
+ *   <li>Save Folders (XRC_SAVE_DIRS): more places on a PC to look for saves in
+ *   <li>The Input Map with the boosters' hotkeys: a screen of its own, not an option (ticket 24: XRC_PAD_MAP, XRC_KEY_MAP,
+ *       XRC_BOOST_HOTKEYS, XRC_SPEED_MODE, XRC_MENU_COMBO)
  *   <li>Cutscene Files ({@code XRC_MOVIES}): the download's to write, not the Player's (ticket 17)
  * </ul>
  */
