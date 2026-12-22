@@ -77,9 +77,9 @@ main() {
 	open_app
 	check "Home's next action is Play" wait_for_log "Home's next action: Play"
 	launcher=$(app_pid "")
-	check "Home's Play button is there to press" press Play
-	check "the game comes up" log_says "xrc: vulkan: swap chain" 20
-	check "it crashes, and Home says so" wait_for_log "Home's next action: Play: The game crashed." $(( CRASH_AFTER + 20 ))
+	need "Home's Play button is there to press" press Play
+	need "the game comes up" log_says "xrc: vulkan: swap chain" 20
+	need "it crashes, and Home says so" wait_for_log "Home's next action: Play: The game crashed." $(( CRASH_AFTER + 20 ))
 	check "the Launcher's process is still the same" same_launcher "$launcher"
 	check "Home is in front" in_front LauncherActivity
 	SCREEN=""
@@ -102,7 +102,7 @@ main() {
 	clear_log
 	adb shell "rm -f $APPLOG" # (the crashed game's: the device's own is aside)
 	key BUTTON_A
-	check "A on Play starts the game" log_says "xrc: gamepads: " 30
+	need "A on Play starts the game" log_says "xrc: gamepads: " 30
 	sleep 2
 	touch_at 640 85 # (the options button)
 	sleep 1.5

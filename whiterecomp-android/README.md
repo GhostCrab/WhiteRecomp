@@ -66,65 +66,20 @@ On each Upstream upgrade, download every asset of the new release (`gh release d
 
 ## Device checks
 
-`device-checks/home-check.sh [--pages | --states]` checks the **Launcher** on the connected device (ticket 10), which must have the game files and a game library. With injected controller keys and taps, it goes through Home, Builds and Settings, and checks that the focus goes where it should and is whole on the screen. It also shows Home's other states, by moving the game library and renaming the game folder for a moment, and the narrow layout, by raising the display density. Everything is put back at the end. It saves a screenshot of each page to `CACHE`. All of it takes about 90 seconds; `--pages` and `--states` each run half.
+Each script's header is its manual: what it checks, its options and environment variables, what it needs and what it leaves on the device. They run from this folder, one at a time per device, and print PASS or FAIL per check. The times are the Nova's.
 
-`device-checks/loader-check.sh [--loading | --endings]` installs the debug APK on the connected device and checks, with `--loading` (about half a minute):
+| Script (`device-checks/`) | What it proves | Time |
+|---|---|---|
+| `home-check.sh` | The **Launcher**'s pages, by controller and by touch, and Home's states | 1 minute per half |
+| `loader-check.sh` | The stub loader, and what Home says after each way a game can end, with a stand-in game library | half a minute per half |
+| `game-end-check.sh` | The same for the real game's crash and quit | 45 seconds |
+| `game-start-check.sh` | The real game starts in the App: files, options, graphics driver, and one copy only | 40 seconds; the first push of 19.7 GB about 20 minutes |
+| `turnip-hook-check.sh` | The Turnip hook alone, without a **Build** or the game | seconds |
+| `toolchain-kit-check.sh` | A **Toolchain kit** runs on the device | not recorded |
+| `in-app-build.sh` | The App itself can run the kit; with `--full`, it Builds the whole game | 6 minutes for the `--full` Build |
+| `on-device-build.sh` | The whole Build through `adb shell`, against Upstream's flags | 19 to 20 minutes for the Build |
+| `play.sh` | Nothing by itself: it presses the running game's on-screen buttons and takes screenshots | |
 
-- With no game library, Home's next action is Build.
-- With a library that can't be loaded, Play comes back to Home, which shows the loader's reason, and leaves no `:game` process behind.
-- A stand-in game library (`device-checks/test_game_library.c`) copied into App storage is started by Play, through the stub, in the `:game` process. After it quits, Home says nothing about it.
+`scripts/check.sh` runs what needs no device: the manifest, the flags, the hook's compile, and three of the scripts end to end against a fake device (`device-checks/test/`), which catches a script's own bugs in seconds.
 
-and with `--endings` (about as long), what Home says after the stand-in library crashes twice, ends with an error, or is killed in the background, with the Launcher's process still the same one. With neither, it does both.
-
-It fails too when Android's log shows something refused to the App (SELinux), which the Nova only logs and another device would enforce. The script then puts back the device's own game library, which it had only moved aside, and leaves the App installed. It copies files into the App's private folder with `run-as`, which works only for a debuggable APK (the debug build is one).
-
-`device-checks/game-end-check.sh` does the same with the real game on the Nova, in about 45 seconds: it crashes the game on purpose with a key of the Runtime's own, reads the log on Home by controller, starts the game again and quits it from the Runtime's menu. It loads and writes no save, and puts the device's `ff13.cfg` back.
-
-`device-checks/toolchain-kit-check.sh [kit.zip]` checks the **Toolchain kit** that `.github/workflows/toolchain-kit.yml` builds. With no zip, it downloads the kit from the fork's release with `gh`. It doesn't touch the App. Through `adb shell`, in `/data/local/tmp/whiterecomp-kit-check`, it checks that:
-
-- the kit's `clang` and `ld.lld` run on the device
-- the kit compiles and links `device-checks/toolchain_kit_test.c` against an Android sysroot (the pinned NDK's, laid out like the **Bundle**'s): once as a shared library with Upstream's link flags for `libmain.so`, once as a program that uses it
-- the program prints the same line as the NDK's Clang build of the same file
-
-At the end it prints the kit's `KIT.txt` and its size, then removes the scratch folder.
-
-`device-checks/turnip-hook-check.sh [--compile-only]` tests the Turnip hook on the device in seconds, without a Build or the game: it compiles the hook and `device-checks/turnip_hook_test.c` with the NDK, linked with the Build's own `--wrap` flags, and runs the test through `adb shell`. `--compile-only` stops before the device; `scripts/check.sh` runs that.
-
-`device-checks/on-device-build.sh [--clean] [--interrupt SECONDS]` runs the game's whole **Build** on the device through `adb shell`, in `/data/local/tmp/whiterecomp-build` (ticket 04). It doesn't touch the App, except for one look into its private folder with `run-as`. It:
-
-- checks that the device script's compile and link flags include every flag Upstream's Odin sources give an Android Build
-- fetches the pinned **Upstream** asset with the PC command, and the **Toolchain kit** from the fork's release, checking each SHA-256
-- converts the PC command to Android bytecode with the SDK's `d8`, and has the device unpack the **Bundle** itself (`app_process`), so the sysroot's case-only header names all survive
-- checks that the Runtime makes no AssetManager call the Turnip hook doesn't know
-- runs `device-checks/game_build.sh` there: Upstream's Android Build, step for step (the PGO probe, every unit compiled in parallel, `libmain.so` linked), with the fork's `game-hooks/` linked in. Its header lists where it differs from Upstream
-- checks the game library it leaves at `obj/libmain.so` in that folder, and prints the Build's time per phase, parallel jobs, peak RAM and peak temperatures
-
-`--clean` starts from no objects. `--interrupt SECONDS` kills the Build that many seconds in and runs it again: the rerun must skip every object already built. `--flags-only` runs the flags check alone, with no device. `scripts/check.sh` runs that on every commit, and also `device-checks/test/on-device-build-test.sh`, which runs both scripts end to end against a fake device (`device-checks/test/fake-adb.sh`, with stubs for the device-only programs). That catches the scripts' own bugs in seconds, before a device run. The log and the 2-second samples stay in `CACHE` on the PC (by default `$TMPDIR/whiterecomp-device-build`). Needs `JAVA_HOME`, `ANDROID_HOME` (for `d8`) and `gh`.
-
-`device-checks/in-app-build.sh [--full] [--keep]` proves that the App itself can run the **Toolchain kit** (ticket 06), in its `:build` process: adb only puts the files there and starts each step. The debug APK carries a service for this, `KitCheckService` (`app/src/debug/`); a release APK doesn't. It:
-
-- installs the debug APK, and puts the pinned **Upstream** asset and the kit where the App can read them, in place of the App's own download
-- has the App unpack both into its private folder, compile one translated page and one Runtime source there, and link a test library, every program through Android's loader (ADR 0003)
-- checks that this device's SELinux policy allows it, from the policy and the log, and not just that it ran. The Nova only logs what Android would refuse, so a run that works there isn't proof enough
-- with `--full`, has the App Build the whole game (about 6 minutes on the Nova, where `on-device-build.sh` takes 19 to 20: `adb shell` programs run slower there), and prints its time per phase, parallel jobs and peak RAM
-- deletes its test folder at the end, unless `--keep` is given. The game, its library and the saves aren't touched
-
-Close the game first: the script stops when it's running. `scripts/check.sh` runs `device-checks/test/in-app-build-test.sh`, which runs the script end to end against the fake device. Needs `JAVA_HOME`, `ANDROID_HOME` and `gh`.
-
-`device-checks/game-start-check.sh [--no-push | --judge | --manifest-only]` starts the game Built by `on-device-build.sh` inside the App, and judges it by the Runtime's `ff13.log` (tickets 05 and 08). It:
-
-- checks the debug APK's manifest with the SDK's `aapt2`: Vulkan 1.1 required, the App marked as a game, VIBRATE declared, no storage permission, one copy of the game Activity. `scripts/check.sh` runs this part alone with `--manifest-only`
-- installs the APK and opens it once, so the Launcher makes the App's folder
-- pushes the game files from the PC's Steam install (`GAME`) into that folder's `FINAL FANTASY XIII`, skipping files already there. Of the cutscenes, the ones named in `WHOLE_MOVIES` go whole (by default the opening movie, `z000`, about 550 MB), and every other `.wmp` goes as its first 4 KB, Upstream's stand-in. MP4s are never pushed. All this is about 19.7 GB, about 20 minutes over wireless adb
-- copies the game library from the Build folder (`BUILD`) into the App's private folder, writes `ff13.cfg` (`XRC_MOVIES=bink`), opens the App the way its icon does, checks that no game starts by itself, and presses Home's Play button
-- waits for the Runtime's swap chain. It then checks that the log shows the App's own folder, the game found there, the game executable loaded with its translated function count, a swap chain, options from `ff13.cfg` rather than an APK, and the game drawing on the driver `ff13.cfg` names. It prints the lines a person records (the driver, the Shared save folder, controllers, rumble, cutscenes, frame rate) and saves a screenshot to `CACHE`
-- fails when Android's log shows something refused to the App (SELinux): the Nova only logs it, another device would refuse it. The system settings a graphics driver reads as it loads are accepted, by driver (`docs/android-constraints.md`)
-- goes Home and opens the App again, as its icon does and as a game frontend does: the same game must come back, with no second copy
-
-`DRIVER=system` runs the game on the phone's own driver instead of Turnip.
-
-`--no-push` skips the push but still checks the game files. `--judge` only judges the current `ff13.log`, so you can rerun it after playing (a cutscene, a save). The game files, the library and the App stay on the device. `scripts/check.sh` also runs `device-checks/test/game-start-test.sh`, which runs the script end to end against the fake device. Needs `JAVA_HOME` and `ANDROID_HOME`.
-
-`device-checks/play.sh STEP...` plays the game already running on the Nova with nobody at it: it presses the Runtime's on-screen buttons and stick, joins its screenshots into one small picture, and reads the GPU load and frame rate. Its header lists the steps.
-
-A new device check sources `device-checks/adb.sh` for its adb wrapper, PASS/FAIL reporting, the open, press, log, screen and crash helpers, and the Toolchain kit's download. Its header lists the device and Git Bash problems each helper handles.
+A new device check sources `device-checks/adb.sh`, whose header lists the device and Git Bash problems each helper handles.

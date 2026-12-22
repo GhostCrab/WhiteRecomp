@@ -2,6 +2,7 @@
 # they come with. (These lines first: a later line wins, and *.bat below needs CRLF)
 /whiterecomp-android/** text=auto eol=lf
 /docs/** text=auto eol=lf
+/.claude/** text=auto eol=lf
 /.scratch/** text=auto eol=lf
 /CLAUDE.md text eol=lf
 /CODING_STANDARDS.md text eol=lf

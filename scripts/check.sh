@@ -53,12 +53,15 @@ ODIN=${ODIN:-odin}
 # German text back after only its English text is set again (upstream bug; launcher_src/ is mirrored, not ours to fix)
 KNOWN_FAILING="iv_i18n"
 fail=0
-step() { printf '\n== %s\n' "$1"; }
+current=""
+failed_steps=""
+step() { current=$1; printf '\n== %s\n' "$1"; }
+flunk() { fail=1; [[ "$failed_steps" == *"  $current"$'\n'* ]] || failed_steps+="  $current"$'\n'; } # (the current step failed)
 # (captured before grep reads it: under pipefail, grep -q exiting at its first match would fail the git it cut off)
 staged_files=$([[ $staged == 1 ]] && git diff --cached --name-only)
 
 step "no forbidden files"
-sh scripts/check-no-sources.sh || fail=1
+sh scripts/check-no-sources.sh || flunk
 
 agent_docs() { git ls-files --cached --others --exclude-standard -- CLAUDE.md CODING_STANDARDS.md GLOSSARY.md 'docs/**.md' "$@"; }
 
@@ -73,7 +76,7 @@ while IFS= read -r doc; do
 	done < <(grep -o '](\([^)]*\))' "$doc" | sed -E 's/^\]\((.*)\)$/\1/')
 done < <(agent_docs '.scratch/**.md')
 if [[ -n "$broken" ]]; then
-	echo "broken links (fix the doc that points at a moved or deleted file):"; printf '%s' "$broken"; fail=1
+	echo "broken links (fix the doc that points at a moved or deleted file):"; printf '%s' "$broken"; flunk
 else
 	echo "ok"
 fi
@@ -99,7 +102,7 @@ while IFS= read -r doc; do
 done < <(agent_docs)
 if [[ -n "$stale" ]]; then
 	echo "paths that no longer exist (update the doc that names a moved or deleted file; a path on the device or in an"
-	echo "APK isn't a repo path: write it with a placeholder, e.g. \`<app folder>/game_dir.txt\`):"; printf '%s' "$stale"; fail=1
+	echo "APK isn't a repo path: write it with a placeholder, e.g. \`<app folder>/game_dir.txt\`):"; printf '%s' "$stale"; flunk
 else
 	echo "ok"
 fi
@@ -111,14 +114,14 @@ else
 	ACTIONLINT=${ACTIONLINT:-$(command -v actionlint || echo .tools/lint/actionlint.exe)}
 	SHELLCHECK=${SHELLCHECK:-$(command -v shellcheck || echo .tools/lint/shellcheck.exe)}
 	if ! command -v "$ACTIONLINT" > /dev/null || ! command -v "$SHELLCHECK" > /dev/null; then
-		if [[ -n "${CI:-}" ]]; then echo "no actionlint or shellcheck in CI"; fail=1; else echo "skipped: no actionlint or shellcheck here (scripts/fetch-linters.sh fetches CI's; CI runs them)"; fi
+		if [[ -n "${CI:-}" ]]; then echo "no actionlint or shellcheck in CI"; flunk; else echo "skipped: no actionlint or shellcheck here (scripts/fetch-linters.sh fetches CI's; CI runs them)"; fi
 	else
 		# (-P SCRIPTDIR/..: the device checks source device-checks/adb.sh from whiterecomp-android/)
 		lint_ok=1
 		"$ACTIONLINT" -shellcheck "$(command -v "$SHELLCHECK")" .github/workflows/checks.yml .github/workflows/toolchain-kit.yml || lint_ok=0
 		"$SHELLCHECK" --severity=warning -x -P SCRIPTDIR/.. scripts/*.sh .githooks/pre-commit whiterecomp-android/device-checks/*.sh \
 			whiterecomp-android/device-checks/test/*.sh whiterecomp-android/device-checks/test/stubs/* || lint_ok=0
-		if [[ $lint_ok == 1 ]]; then echo "ok"; else fail=1; fi
+		if [[ $lint_ok == 1 ]]; then echo "ok"; else flunk; fi
 	fi
 fi
 
@@ -129,7 +132,7 @@ while IFS= read -r doc; do
 	iconv -f UTF-8 -t UTF-8 "$doc" > /dev/null 2>&1 || not_utf8+="$doc"$'\n'
 done < <(agent_docs)
 if [[ -n "$not_utf8" ]]; then
-	echo "agent docs that aren't valid UTF-8 (convert them):"; printf '%s' "$not_utf8"; fail=1
+	echo "agent docs that aren't valid UTF-8 (convert them):"; printf '%s' "$not_utf8"; flunk
 else
 	echo "ok"
 fi
@@ -143,7 +146,7 @@ for f in whiterecomp-android/device-checks/*.sh; do
 	[[ "$(tail -n 1 "$f" | tr -d '\r')" == 'main "$@"; exit' ]] || unwrapped+="$f"$'\n'
 done
 if [[ -n "$unwrapped" ]]; then
-	echo "device checks whose last line isn't main \"\$@\"; exit (put the run in a main function):"; printf '%s' "$unwrapped"; fail=1
+	echo "device checks whose last line isn't main \"\$@\"; exit (put the run in a main function):"; printf '%s' "$unwrapped"; flunk
 else
 	echo "ok"
 fi
@@ -154,13 +157,13 @@ step "device checks ask the device what it has"
 guessed=$(grep -nE '(^|[[:space:];])(if|elif|while|until)( !)? adb shell "?(test|\[) |^[[:space:]]*adb shell ("(test|\[) [^"]*"|(test|\[) [^"&|]*) *(&&|\|\|)' \
 	whiterecomp-android/device-checks/*.sh | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true)
 if [[ -n "$guessed" ]]; then
-	echo "\"adb shell test\" decides what a script does next (use adb.sh's on_device):"; printf '%s\n' "$guessed"; fail=1
+	echo "\"adb shell test\" decides what a script does next (use adb.sh's on_device):"; printf '%s\n' "$guessed"; flunk
 else
 	echo "ok"
 fi
 
 step "the on-device Build's flags match Upstream's"
-bash whiterecomp-android/device-checks/on-device-build.sh --flags-only | tail -n +2 || fail=1
+bash whiterecomp-android/device-checks/on-device-build.sh --flags-only | tail -n +2 || flunk
 
 java_major=$("${JAVA_HOME:-/nonexistent}/bin/java" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1)
 java_ok() { # JAVA_HOME is a JDK 17 or newer; says so when not
@@ -179,7 +182,7 @@ elif [[ $staged == 1 && "$(cat "$fake_tests_passed" 2> /dev/null)" == "$fake_tes
 else
 	step "the device checks on-device-build.sh, game-start-check.sh and in-app-build.sh against a fake device"
 	if ! java_ok; then
-		fail=1
+		flunk
 	else # (side by side: each test has its own fake device and folder)
 		outs=$(mktemp -d)
 		fake_ok=1
@@ -190,7 +193,7 @@ else
 		if wait $start_test; then echo "game-start ok"; else cat "$outs/start"; fake_ok=0; fi
 		if wait $in_app_test; then echo "in-app-build ok"; else cat "$outs/in-app"; fake_ok=0; fi
 		rm -rf "$outs"
-		if [[ $fake_ok == 1 ]]; then echo "$fake_tests_key" > "$fake_tests_passed"; else fail=1; rm -f "$fake_tests_passed"; fi
+		if [[ $fake_ok == 1 ]]; then echo "$fake_tests_key" > "$fake_tests_passed"; else flunk; rm -f "$fake_tests_passed"; fi
 	fi
 fi
 
@@ -205,12 +208,12 @@ else
 			step "odin check $t: skipped (no stb .a libraries in $ROOT/vendor/stb/lib)"; continue
 		fi
 		step "odin check $t"
-		"$ODIN" check launcher_src -collection:shared=launcher_src/shared -target:$t || fail=1
+		"$ODIN" check launcher_src -collection:shared=launcher_src/shared -target:$t || flunk
 	done
 	for p in iv_anim iv_datafile iv_debug iv_i18n iv_input iv_ui iv_text iv_system/ren iv_system/platform iv_system/tests; do
 		step "odin test $p"
 		if ! (cd launcher_src/shared && "$ODIN" test "$p" -collection:shared=. -define:ODIN_TEST_THREADS=1); then
-			if [[ " $KNOWN_FAILING " == *" $p "* ]]; then echo "(known upstream failure: $p; not fatal)"; else fail=1; fi
+			if [[ " $KNOWN_FAILING " == *" $p "* ]]; then echo "(known upstream failure: $p; not fatal)"; else flunk; fi
 		fi
 	done
 fi
@@ -223,21 +226,21 @@ if [[ $staged == 1 && -z "$gradle_files" ]]; then
 else
 	step "the App: core tests, lint and debug APK (Gradle)"
 	if ! java_ok; then
-		fail=1
+		flunk
 	else
 		# (the manifest check only on a fresh APK: after a failed build it would judge an old one; the hook's compile
 		# after it too, since Gradle fetches the NDK)
 		if (cd whiterecomp-android && ./gradlew --quiet test lintDebug assembleDebug :core:animalsnifferMain :pc:animalsnifferMain); then
-			bash whiterecomp-android/device-checks/game-start-check.sh --manifest-only || fail=1
-			bash whiterecomp-android/device-checks/turnip-hook-check.sh --compile-only || fail=1
+			bash whiterecomp-android/device-checks/game-start-check.sh --manifest-only || flunk
+			bash whiterecomp-android/device-checks/turnip-hook-check.sh --compile-only || flunk
 		else
-			fail=1
+			flunk
 		fi
 	fi
 fi
 
 if [[ $fail -ne 0 ]]; then
-	printf '\nCHECK FAILED\n'; exit 1
+	printf '\nCHECK FAILED in:\n%s' "$failed_steps"; exit 1
 fi
 printf '\nCHECK PASSED\n'
 

@@ -103,3 +103,12 @@
 - **No ADR, and no new glossary term**
 
 Checked on the Nova with `loader-check.sh`, both halves
+
+### 2026-12-22: retro
+
+- **What only play shows is the owner's** (`docs/agents/ticket-workflow.md`): such an item goes to ticket 09 when a ticket starts
+- **The owner sees a changed screen** as soon as it works, before the reviews (same file)
+- **Each device check is described once,** in its own header; the App's README has one line for each
+- **Device checks are tight** (`CODING_STANDARDS.md`): parts of about a minute, and `need` in `adb.sh` ends a run where the rest can no longer pass
+- **`scripts/check.sh` ends with the names of the steps that failed**
+- **A hook for Claude Code** (`.claude/`) refuses a `cd` that would carry over to later commands

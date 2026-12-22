@@ -61,16 +61,15 @@ test_library() { # test_library ENDING: test_game_library.c, compiled to end tha
 	library_in < "$work/libmain.so"
 }
 test_game_up() { wait_for_log "test game library: startup entry ran in process $PKG:game"; }
-start_test_game() { # Play pressed, the test game runs; fails when it doesn't
+start_test_game() { # Play pressed, the test game runs
 	clear_log # (the game before logged the same lines)
-	check "Home's Play button is there to press" press Play
-	check "the test game runs" test_game_up
-	test_game_up
+	need "Home's Play button is there to press" press Play
+	need "the test game runs" test_game_up
 }
 ends_badly() { # ends_badly SENTENCE: the test game, started with Play, ends, and Home says SENTENCE
 	local launcher
 	launcher=$(app_pid "")
-	start_test_game || return 0
+	start_test_game
 	check "Home knows how it ended" wait_for_log "Home's next action: Play: $1"
 	check "the Launcher's process is still the same" same_launcher "$launcher"
 	check "no :game process is left behind" no_game_process
@@ -81,12 +80,11 @@ ends_badly() { # ends_badly SENTENCE: the test game, started with Play, ends, an
 left_and_killed() { # left_and_killed HOW...: the test game started with Play, left with Home and killed there; opened
 	# again with HOW, the App shows Home, which says so
 	local game
-	start_test_game || return 0
+	start_test_game
 	adb shell input keyevent KEYCODE_HOME
 	sleep 1
 	game=$(app_pid :game)
-	check "the game is there in the background" test -n "$game"
-	[[ -n "$game" ]] || return 0
+	need "the game is there in the background" test -n "$game"
 	adb shell "run-as $PKG kill -9 $game"
 	check "it is killed" no_game_process
 	clear_log
@@ -137,7 +135,7 @@ loading() {
 	echo "== a game library that can't be loaded"
 	echo "not a library" | library_in
 	open_app
-	check "Home's Play button is there to press" press Play
+	need "Home's Play button is there to press" press Play
 	check "the stub loader says why it can't load it" wait_for_log "cannot load the game library"
 	check "no :game process is left behind" no_game_process
 	check "Home is in front again" in_front LauncherActivity
@@ -152,7 +150,7 @@ loading() {
 	test_library QUIT
 	open_app # (the App stopped, and opened afresh)
 	check "Home says no more about it" wait_for_log "Home's next action: Play: Ready to play."
-	check "Home's Play button is there to press" press Play
+	need "Home's Play button is there to press" press Play
 	check "the stub loader starts the game library" wait_for_log "starting the game library /data/user/0/$PKG/files/game/libmain.so"
 	check "the test library's startup entry runs in the :game process" test_game_up
 	check "no :game process is left behind" no_game_process
@@ -185,7 +183,7 @@ endings() {
 	left_and_killed tap_icon
 	shot killed
 	left_and_killed open_plainly
-	start_test_game || return 0
+	start_test_game
 	sleep 1
 	check "that game stays" in_front GameActivity
 }

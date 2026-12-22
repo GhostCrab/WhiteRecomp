@@ -24,6 +24,7 @@
 #   - arm64_library(): the ELF header's machine has two names, toybox's "arm64" and binutils' "AArch64"
 #   - on_device():    whether a path is on the device, in the device's own words. "adb shell test -e" answers "no" to a dropped
 #                     connection too: loader-check.sh once could have taken that for a missing game folder, and deleted it
+#   - need():         loader-check.sh once waited 4 minutes for steps that could no longer pass after an early one failed
 #   - indent(), phase_times(): the checks' own output, and game_build.sh's times for the record
 #   - asset_download(): the pinned Upstream asset, fetched by the PC command, which checks its SHA-256
 #   - kit_download(), kit_matches(): the Toolchain kit from the fork's release, and its SHA-256 compared with the
@@ -107,6 +108,11 @@ phase_times() { sed -n 's/^@time \([a-z]*\) \(.*\)$/\1 \2 s/p' | paste -sd, | se
 
 check() { # check <description> <command...>; prints PASS or FAIL and sets failed=1 on a FAIL
 	if "${@:2}"; then echo "PASS  $1"; else echo "FAIL  $1"; failed=1; fi
+}
+need() { # need <description> <command...>: a check the rest depends on; a FAIL ends the script there (its EXIT trap puts things back)
+	if "${@:2}"; then echo "PASS  $1"; return; fi
+	echo "FAIL  $1"; echo "      (stopped here: the rest depends on this)"
+	failed=1; check_result
 }
 check_result() { # the script's last line: exits non-zero when any check failed
 	[[ $failed == 0 ]] && echo "ALL PASSED" || { echo "SOME CHECKS FAILED"; exit 1; }
