@@ -99,3 +99,14 @@ To start it: `device-checks/game-start-check.sh --no-push`, or the App's icon. A
 - **One save was made in an empty slot** on the Nova to test copying out. The owner's saves were first copied to `whiterecomp-saves-backup-2026-12-22` in their PC's user folder
 - **The fake-device tests run side by side**, and the flags case edits a copy of the scripts, never the real one
 - **The Nova is left** with the new App, the new library and Turnip in `ff13.cfg`, the game closed
+
+### 2026-12-22: open decisions settled
+
+**The owner decided**
+
+1. **Turnip stays the default for now** (open decision 1), though it was no faster at the one spot measured. Confirmed: the App already writes it. Comparing the two drivers in a heavier scene may come later; it is not a ticket, and nothing waits for it.
+
+**Decided without asking**
+
+- **The hands-on checks** stay open at the top of these Comments and in ticket 07. The owner asked to go on as if they pass.
+- **The glossary and ADR 0004:** no change. The route and the default are as the ADR records them.
