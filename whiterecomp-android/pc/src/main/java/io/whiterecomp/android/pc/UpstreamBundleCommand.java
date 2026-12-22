@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android.pc;
+
+import io.whiterecomp.android.core.upstream.Bundle;
+import io.whiterecomp.android.core.upstream.UpstreamException;
+import io.whiterecomp.android.core.upstream.UpstreamFetch;
+import io.whiterecomp.android.core.upstream.UpstreamRelease;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Drives the core's UpstreamFetch and Bundle (whiterecomp-android/core/src/main/java/io/whiterecomp/android/core/upstream/)
+ * against **Upstream**'s real release assets, on the PC: ticket 03's proof, and the check to run on each Upstream
+ * upgrade (docs/upstream-touchpoints.md). Run from whiterecomp-android/ with {@code ./gradlew -q :pc:run --args="<command> ..."}:
+ *
+ * <pre>
+ *   fetch DIR [TAG ASSET SHA256]   download the asset (default: the pinned one) into DIR, refused unless its SHA-256 matches
+ *   list ASSET                     every file of the asset's Bundle: size, x for a program, path
+ *   report ASSET...                per asset: its size, its Bundle's, and whether it carries every part the Build needs
+ *   unpack ASSET DIR               unpack the Build's parts of the asset's Bundle into DIR
+ * </pre>
+ *
+ * An ASSET is a file on the PC: a launcher, or a .tar.gz or .zip holding one. Nothing it unpacks may be committed
+ * (scripts/check-no-sources.sh, ADR 0001): use a folder outside the repo.
+ */
+public final class UpstreamBundleCommand {
+    private UpstreamBundleCommand() {}
+
+    public static void main(String[] args) throws IOException {
+        try {
+            run(args);
+        } catch (UpstreamException e) {
+            System.err.println("refused (" + e.reason() + "): " + e.getMessage());
+            System.exit(1);
+        } catch (IllegalArgumentException e) { // (a TAG, ASSET or SHA256 that UpstreamRelease refuses)
+            System.err.println(e.getMessage());
+            System.exit(2);
+        }
+    }
+
+    private static void run(String[] args) throws IOException {
+        String cmd = args.length == 0 ? "" : args[0];
+        switch (cmd) {
+            case "fetch" -> {
+                if (args.length != 2 && args.length != 5) {
+                    usage();
+                }
+                UpstreamRelease r = args.length == 5 ? new UpstreamRelease(args[2], args[3], args[4]) : UpstreamRelease.PINNED;
+                System.out.println("fetching " + r.url());
+                Path got = new UpstreamFetch(r, UpstreamBundleCommand::httpGet).download(Path.of(args[1]));
+                System.out.println("ok, SHA-256 " + r.sha256() + ": " + got.toAbsolutePath());
+            }
+            case "list" -> {
+                if (args.length != 2) {
+                    usage();
+                }
+                Path asset = Path.of(args[1]);
+                try (Bundle b = Bundle.open(asset, workDir())) {
+                    for (Bundle.Entry e : b.entries()) {
+                        System.out.printf(Locale.ROOT, "%12d %s %s%n", e.size(), e.executable() ? "x" : "-", e.path());
+                    }
+                    System.out.printf(Locale.ROOT, "%d files, %s unpacked, the Bundle takes %s%n", b.entries().size(),
+                            mb(total(b.entries(), List.of(""))), mb(b.size()));
+                }
+            }
+            case "report" -> {
+                if (args.length < 2) {
+                    usage();
+                }
+                System.out.println("| Asset | Asset size | Bundle | Files | Build parts (unpacked) | Android cross files | Missing Build parts |");
+                System.out.println("|---|---|---|---|---|---|---|");
+                for (int i = 1; i < args.length; i++) {
+                    report(Path.of(args[i]));
+                }
+            }
+            case "unpack" -> {
+                if (args.length != 3) {
+                    usage();
+                }
+                long t0 = System.nanoTime();
+                int n = UpstreamFetch.unpackBuildParts(Path.of(args[1]), workDir(), Path.of(args[2]));
+                System.out.printf(Locale.ROOT, "%d files written into %s in %.1f s%n", n, Path.of(args[2]).toAbsolutePath(),
+                        (System.nanoTime() - t0) / 1e9);
+            }
+            default -> usage();
+        }
+    }
+
+    private static void report(Path asset) throws IOException {
+        String name = asset.getFileName().toString();
+        try (Bundle b = Bundle.open(asset, workDir())) {
+            List<String> missing = UpstreamFetch.missingBuildParts(b);
+            long cross = total(b.entries(), List.of("cross/android_arm64/"));
+            System.out.printf(Locale.ROOT, "| `%s` | %s | %s | %d | %s | %s | %s |%n", name, mb(Files.size(asset)),
+                    mb(b.size()), b.entries().size(), mb(total(b.entries(), UpstreamFetch.BUILD_PARTS)),
+                    cross > 0 ? "yes, " + mb(cross) : "no", missing.isEmpty() ? "none" : String.join(", ", missing));
+        } catch (UpstreamException e) {
+            System.out.printf(Locale.ROOT, "| `%s` | %s | refused: %s | | | | |%n", name, mb(Files.size(asset)), e.reason());
+        }
+    }
+
+    private static long total(List<Bundle.Entry> entries, List<String> prefixes) {
+        long sum = 0;
+        for (Bundle.Entry e : entries) {
+            if (e.isUnder(prefixes)) {
+                sum += e.size();
+            }
+        }
+        return sum;
+    }
+
+    private static String mb(long bytes) {
+        return String.format(Locale.ROOT, "%,d B (%.1f MB)", bytes, bytes / 1048576.0);
+    }
+
+    /** Where an archive asset is unpacked to be searched: the system's temporary folder. */
+    private static Path workDir() {
+        return Path.of(System.getProperty("java.io.tmpdir"), "whiterecomp-upstream-bundle");
+    }
+
+    /** UpstreamFetch's HttpPort on the PC: a plain GET that follows GitHub's redirect to its asset host. */
+    private static InputStream httpGet(String url) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) URI.create(url).toURL().openConnection();
+        c.setInstanceFollowRedirects(true);
+        c.setRequestProperty("User-Agent", "whiterecomp-android-pc");
+        int status = c.getResponseCode();
+        if (status != 200) {
+            c.disconnect();
+            throw new IOException("GET " + url + ": HTTP " + status);
+        }
+        return c.getInputStream();
+    }
+
+    private static void usage() {
+        System.err.println("""
+                usage (from whiterecomp-android/: ./gradlew -q :pc:run --args="..."):
+                  fetch DIR [TAG ASSET SHA256]   download the asset (default: the pinned one), refused unless its SHA-256 matches
+                  list ASSET                     every file of the asset's Bundle
+                  report ASSET...                per asset: its size, its Bundle's, and whether it has every part the Build needs
+                  unpack ASSET DIR               unpack the Build's parts of the asset's Bundle into DIR""");
+        System.exit(2);
+    }
+}

@@ -12,6 +12,7 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
 | `app/` | The Android shell: the APK `io.whiterecomp.android`, labelled "WhiteRecomp". Java 17, plain Views, arm64-v8a, Android 10 (API 29) and newer. |
 | `app/src/main/jni/` | The stub game loader, the APK's only native library (built with ndk-build). |
 | `device-checks/` | adb scripts that check the App on a connected handheld (the spec's seam 2). |
+| `pc/` | Commands run on the PC that drive the core against the real world. Never part of the APK. |
 
 ## How the game starts
 
@@ -29,6 +30,22 @@ You need a JDK 17 (`JAVA_HOME`) and an Android SDK (`ANDROID_HOME`). Gradle down
 ```sh
 ./gradlew test lintDebug assembleDebug    # what scripts/check.sh runs; the APK lands in app/build/outputs/apk/debug/
 ```
+
+## PC commands
+
+`pc/` holds `UpstreamBundleCommand`, which drives the core's UpstreamFetch (`core/src/main/java/io/whiterecomp/android/core/upstream/`) against **Upstream**'s real release assets. Run it from this folder:
+
+```sh
+./gradlew -q :pc:run --args="fetch DIR"                    # download the pinned asset into DIR; refused unless its SHA-256 matches
+./gradlew -q :pc:run --args="fetch DIR TAG ASSET SHA256"   # the same for any release asset
+./gradlew -q :pc:run --args="list ASSET"                   # every file of the asset's Bundle
+./gradlew -q :pc:run --args="report ASSET..."              # per asset: its size, its Bundle's, and any Build part it lacks
+./gradlew -q :pc:run --args="unpack ASSET DIR"             # the Build's parts of the asset's Bundle, into DIR
+```
+
+An ASSET is a file on the PC: a launcher, or a `.tar.gz` or `.zip` holding one. Put DIR outside the repo: nothing unpacked from the Bundle may be committed (ADR 0001).
+
+On each Upstream upgrade, download every asset of the new release (`gh release download <tag> -R ps4star/WhiteRecomp`) and run `report` on all of them. Pin the smallest asset with no missing Build parts in `UpstreamRelease.PINNED`. On Windows, `unpack` loses 8 sysroot headers whose names differ only by case (`docs/android-constraints.md`); the device's storage keeps them.
 
 ## Device checks
 

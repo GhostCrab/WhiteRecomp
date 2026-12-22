@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Commands run on the PC that drive the core against the real world (README.md, "PC commands"): never part of the
+// APK. ./gradlew :pc:run --args="..." runs UpstreamBundleCommand.
+plugins {
+    id 'application'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+dependencies {
+    implementation project(':core')
+}
+
+application {
+    mainClass = 'io.whiterecomp.android.pc.UpstreamBundleCommand'
+}
+
+run {
+    // (relative paths given to the command resolve from whiterecomp-android/, where ./gradlew is, not from pc/)
+    workingDir = rootProject.projectDir
+    // (tighter than any Android app's default heap: an unpack that fits here fits on the device too, since the
+    // core streams each block instead of holding it, Bundle.java)
+    maxHeapSize = '128m'
+}

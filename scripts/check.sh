@@ -16,7 +16,8 @@
 #      App's device checks
 #   4. the launcher type-checked for every target it ships on (odin check: no link, so a placeholder bundle.bin does)
 #   5. the tests of the shared/ libraries (odin test)
-#   6. the Android App (whiterecomp-android/, Gradle): the core's JVM tests, Android lint and the debug APK
+#   6. the Android App (whiterecomp-android/, Gradle): the core's JVM tests, the PC commands (pc/) compiled, Android lint and
+#      the debug APK
 #
 # Env: ODIN (default: odin on PATH; use Odin dev-2026-12, the commit macos-launcher.yml pins as ODIN_COMMIT).
 # Linux targets need Odin's stb libraries to exist (vendor/stb/lib/stb_truetype.a, stb_rect_pack.a); a check never
