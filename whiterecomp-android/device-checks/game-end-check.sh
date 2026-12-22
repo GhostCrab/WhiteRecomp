@@ -22,23 +22,9 @@ CRASH_AFTER=${CRASH_AFTER:-8}
 CACHE=${CACHE:-${TMPDIR:-/tmp}/whiterecomp-game-end}
 APPDIR=/sdcard/Android/data/$PKG/files
 
-cfg_back() { # the device's own ff13.cfg, if this run (or one cut short) moved it aside
-	adb shell "test ! -e '$APPDIR/ff13.cfg.aside' || mv '$APPDIR/ff13.cfg.aside' '$APPDIR/ff13.cfg'"
-}
 put_back() {
 	adb shell am force-stop "$PKG" || true
 	cfg_back && last_game_back || echo "NOT PUT BACK: ff13.cfg or the last game's marks and log are still aside; run this script again with the device connected"
-}
-touch_at() { adb shell input swipe "$1" "$2" "$1" "$2" 150; } # (held 150 ms, as in play.sh)
-log_says() { # log_says <text> <seconds>: the Runtime's log comes to hold it. Before each start the log is taken away, so it is
-	# never an earlier game's
-	local log
-	for _ in $(seq $(( $2 * 2 ))); do
-		log=$(adb shell "cat $APPLOG 2> /dev/null || true")
-		contains "$log" "$1" && return 0
-		sleep 0.5
-	done
-	return 1
 }
 shows_log_end() { # the last line of ff13.log is in Home's log
 	local last
@@ -78,7 +64,7 @@ main() {
 	check "Home's next action is Play" wait_for_log "Home's next action: Play"
 	launcher=$(app_pid "")
 	need "Home's Play button is there to press" press Play
-	need "the game comes up" log_says "xrc: vulkan: swap chain" 20
+	need "the game comes up" applog_says "xrc: vulkan: swap chain" 20
 	need "it crashes, and Home says so" wait_for_log "Home's next action: Play: The game crashed." $(( CRASH_AFTER + 20 ))
 	check "the Launcher's process is still the same" same_launcher "$launcher"
 	check "Home is in front" in_front LauncherActivity
@@ -102,14 +88,12 @@ main() {
 	clear_log
 	adb shell "rm -f $APPLOG" # (the crashed game's: the device's own is aside)
 	key BUTTON_A
-	need "A on Play starts the game" log_says "xrc: gamepads: " 30
+	need "A on Play starts the game" applog_says "xrc: gamepads: " 30
 	sleep 2
 	touch_at 640 85 # (the options button)
 	sleep 1.5
-	touch_at 1130 795 # (QUIT GAME, which asks once)
-	sleep 1
-	touch_at 1130 795
-	check "the Runtime logs the quit" log_says "xrc: menu: the game ends (QUIT GAME)" 5
+	quit_from_menu
+	check "the Runtime logs the quit" applog_says "xrc: menu: the game ends (QUIT GAME)" 5
 	check "no :game process is left behind" no_game_process
 	check "Home is back" wait_for_log "Home's next action: Play: Ready to play."
 	sleep 2 # (time for Android's record of the end, which could still change what Home says)

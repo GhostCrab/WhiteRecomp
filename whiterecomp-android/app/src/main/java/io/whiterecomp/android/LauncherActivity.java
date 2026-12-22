@@ -3,10 +3,12 @@ package io.whiterecomp.android;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.hardware.display.DisplayManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.Display;
 import android.view.KeyEvent;
 import android.view.View;
 import io.whiterecomp.android.core.GameRun;
@@ -23,7 +25,8 @@ import java.util.List;
  * decision (Home.java), looked up again whenever the Launcher comes forward.
  *
  * Play starts the game (GameActivity, in the ":game" process) on top of the Launcher, which stays underneath, so a
- * game that ends comes back to Home, also after a crash (UnderGameActivity sees to that). Before that it fills in the options ff13.cfg lacks (the core's OptionsTable).
+ * game that ends comes back to Home, also after a crash (UnderGameActivity sees to that). Before that it writes the options' defaults
+ * that the game doesn't have by itself into ff13.cfg (the core's OptionsTable, which Settings' Options tab shows).
  * Back on Home, the core tells how that game ended (LastGame.java). The Launcher can be in front before the game's
  * process is gone, and Android writes its record a moment after that: until then it looks again, twice a second.
  *
@@ -44,16 +47,9 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     private enum Screen { HOME, SETTINGS, BUILDS, LATER }
 
-    private static final List<TabbedPage.Tab> SETTINGS = List.of(
-            new TabbedPage.Tab("Options", "Boosters and graphics options come in a later version."),
-            new TabbedPage.Tab("Storage", "Choosing where the game goes comes in a later version."),
-            new TabbedPage.Tab("Steam", "Signing in to Steam comes in a later version."),
-            new TabbedPage.Tab("Saves", "Syncing your saves with Steam Cloud comes in a later version."),
-            new TabbedPage.Tab("Updates", "Updating WhiteRecomp from here comes in a later version."),
-            new TabbedPage.Tab("Help", "Checking your device and sharing logs come in a later version."));
     private static final List<TabbedPage.Tab> BUILDS = List.of(
-            new TabbedPage.Tab("Now", "No Build is running. Building the game on this device comes in a later version."),
-            new TabbedPage.Tab("History", "Past Builds are listed here in a later version."));
+            TabbedPage.Tab.later("Now", "No Build is running. Building the game on this device comes in a later version."),
+            TabbedPage.Tab.later("History", "Past Builds are listed here in a later version."));
 
     private Screen screen = Screen.HOME;
     private int tab; // (the picked tab of Settings or Builds)
@@ -157,7 +153,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             }
             case SETTINGS: {
                 boolean wide = getResources().getConfiguration().screenWidthDp >= TabbedPage.SIDEBAR_FROM_DP;
-                page = new TabbedPage(this, "Settings", SETTINGS, wide, tab, t -> tab = t, this::goHome);
+                page = new TabbedPage(this, "Settings", settings(), wide, tab, t -> tab = t, this::goHome);
                 break;
             }
             case BUILDS: page = new TabbedPage(this, "Builds", BUILDS, false, tab, t -> tab = t, this::goHome); break;
@@ -167,6 +163,16 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         start.setFocusedByDefault(true); // (where the first press of the D-pad goes after a touch)
         setContentView(page.view());
         start.requestFocus(); // (takes nothing in touch mode, where Android shows no focus)
+    }
+
+    private List<TabbedPage.Tab> settings() {
+        return List.of(
+                new TabbedPage.Tab("Options", new OptionsPane(this, optionsTable(), runtimeConfig())),
+                TabbedPage.Tab.later("Storage", "Choosing where the game goes comes in a later version."),
+                TabbedPage.Tab.later("Steam", "Signing in to Steam comes in a later version."),
+                TabbedPage.Tab.later("Saves", "Syncing your saves with Steam Cloud comes in a later version."),
+                TabbedPage.Tab.later("Updates", "Updating WhiteRecomp from here comes in a later version."),
+                TabbedPage.Tab.later("Help", "Checking your device and sharing logs come in a later version."));
     }
 
     private void goHome() {
@@ -206,7 +212,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             return;
         }
         if (!running || leaving) { // (never under a running game, whose own menu writes ff13.cfg too)
-            writeMissingOptions();
+            prepareOptions();
             marks.delete();
         }
         // (a game already in the task is brought forward by this too, and what was above it goes: singleTask)
@@ -219,24 +225,41 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         if (GameRun.parse(marks.read()).seen()) marks.delete();
     }
 
+    /** Whether a game runs that isn't on its way out. */
+    private boolean gameRuns() {
+        return GameProcess.running(this) && !GameRun.parse(new GameRunFile(getFilesDir()).read()).leaving();
+    }
+
     private void goBackToRunningGame() {
-        if (GameProcess.running(this) && !GameRun.parse(new GameRunFile(getFilesDir()).read()).leaving()) {
+        if (gameRuns()) {
             startActivity(new Intent(this, GameActivity.class));
         }
     }
 
     /** A failure is logged and the game starts anyway, with the Runtime's own defaults (the phone's driver). */
-    private void writeMissingOptions() {
-        File folder = getExternalFilesDir(null);
-        if (folder == null) {
+    private void prepareOptions() {
+        RuntimeConfigFile config = runtimeConfig();
+        if (config == null) {
             Log.w(TAG, "ff13.cfg not checked: the App's folder on shared storage isn't there now");
             return;
         }
         try {
-            OptionsTable.writeMissingDefaults(new RuntimeConfigFile(folder));
+            optionsTable().prepareForPlay(config);
         } catch (IOException e) {
-            Log.w(TAG, "the options missing from ff13.cfg can't be written", e);
+            Log.w(TAG, "the options' defaults can't be written into ff13.cfg", e);
         }
+    }
+
+    /** The options for this device's screen, the one the game runs on. */
+    private OptionsTable optionsTable() {
+        Display.Mode screen = getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY).getMode();
+        return new OptionsTable(screen.getPhysicalWidth(), screen.getPhysicalHeight());
+    }
+
+    /** ff13.cfg; null while the App's folder on shared storage can't be reached. */
+    private RuntimeConfigFile runtimeConfig() {
+        File folder = getExternalFilesDir(null);
+        return folder == null ? null : new RuntimeConfigFile(folder, this::gameRuns);
     }
 
     // ---- controllers

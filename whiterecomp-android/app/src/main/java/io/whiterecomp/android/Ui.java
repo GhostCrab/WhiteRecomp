@@ -73,6 +73,18 @@ final class Ui {
         return text(c, s, 15, R.color.text_quiet, 400);
     }
 
+    /** The heading over a group of rows. */
+    static TextView section(Context c, CharSequence s) {
+        TextView t = text(c, s, 13, R.color.ice, 700);
+        t.setAccessibilityHeading(true);
+        return t;
+    }
+
+    /** Something that didn't work. */
+    static TextView warning(Context c, CharSequence s) {
+        return text(c, s, 15, R.color.text, 700);
+    }
+
     // ---- shapes
 
     static GradientDrawable round(int fill, float radiusPx) {
@@ -161,6 +173,29 @@ final class Ui {
         l.setContentDescription(label);
         l.setFocusable(true);
         l.setOnClickListener(v -> onPress.run());
+        return l;
+    }
+
+    /**
+     * A setting to press: its name and a line about it at the left, its value at the right. Its content description is
+     * "name: value".
+     */
+    static LinearLayout row(Context c, String label, String note, String value, Runnable onPress) {
+        LinearLayout l = control(c, 0, label, Kind.TONAL, onPress);
+        l.removeAllViews();
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 10));
+        LinearLayout words = column(c);
+        words.addView(text(c, label, 15, R.color.text, 600));
+        words.addView(text(c, note, 13, R.color.text_quiet, 400));
+        l.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView v = text(c, value, 15, R.color.ice, 600);
+        v.setGravity(Gravity.END);
+        v.setMaxWidth(dp(c, 170));
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        at.leftMargin = dp(c, 14);
+        l.addView(v, at);
+        l.setContentDescription(label + ": " + value);
         return l;
     }
 

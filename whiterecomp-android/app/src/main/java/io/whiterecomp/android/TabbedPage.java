@@ -16,13 +16,29 @@ import java.util.function.IntConsumer;
  * row under the header. A (or a tap) picks the focused tab, and L1/R1 step through them from anywhere on the page.
  */
 final class TabbedPage implements Page {
-    /** A tab's name, and what it says while nothing else is in it. */
-    record Tab(String name, String text) {}
+    /** What a picked tab puts into the pane, which is empty then. */
+    interface Content {
+        void show(LinearLayout pane);
+
+        /** B pressed: true when the tab itself had something to go back from. */
+        default boolean back() {
+            return false;
+        }
+    }
+
+    record Tab(String name, Content content) {
+        /** A tab that has nothing in it yet, and says so. */
+        static Tab later(String name, String text) {
+            return new Tab(name, pane -> {
+                Ui.below(pane, Ui.heading(pane.getContext(), name), 0);
+                Ui.below(pane, Ui.body(pane.getContext(), text), 6);
+            });
+        }
+    }
 
     /** From this width on, Settings has its tabs in a sidebar (the spec's Launcher UI). */
     static final int SIDEBAR_FROM_DP = 600;
 
-    private final Activity activity;
     private final View view;
     private final List<Tab> tabs;
     private final List<View> controls = new ArrayList<>();
@@ -32,7 +48,6 @@ final class TabbedPage implements Page {
 
     /** @param onPick told each picked tab's place, so that the Launcher can come back to it */
     TabbedPage(Activity a, String title, List<Tab> tabs, boolean sidebar, int picked, IntConsumer onPick, Runnable onBack) {
-        activity = a;
         this.tabs = tabs;
         this.onPick = onPick;
         LinearLayout column = Ui.column(a);
@@ -77,8 +92,7 @@ final class TabbedPage implements Page {
             controls.get(i).setSelected(i == tab);
         }
         pane.removeAllViews();
-        Ui.below(pane, Ui.heading(activity, tabs.get(tab).name()), 0);
-        Ui.below(pane, Ui.body(activity, tabs.get(tab).text()), 6);
+        tabs.get(tab).content().show(pane);
     }
 
     private void pick(int tab) {
@@ -92,6 +106,11 @@ final class TabbedPage implements Page {
         int tab = Math.max(0, Math.min(tabs.size() - 1, picked + step));
         pick(tab);
         controls.get(tab).requestFocusFromTouch();
+    }
+
+    @Override
+    public boolean back() {
+        return tabs.get(picked).content().back();
     }
 
     @Override

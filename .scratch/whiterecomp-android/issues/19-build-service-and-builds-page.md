@@ -12,7 +12,7 @@
 - [ ] Progress, time left and the log, on the page and in the notification; cancel; resume after a cancel, a crash and a reboot. A wake lock is held while it runs
 - [ ] Pauses when the battery is low with no charger plugged in, and goes on by itself. Heat never pauses it
 - [ ] A failed unit's compiler output is shown and can be shared
-- [ ] Advanced: the optimization level and link-time optimization
+- [ ] Advanced: the optimization level and link-time optimization. As rows on Settings' Options tab they carry the core's `Option.needsRebuild`, which adds "Takes a new Build." to a row (ticket 12); no option has it yet, and these two don't live in `ff13.cfg`
 - [ ] A successful Build writes its record beside the library (the core's `BuildRecord`, ticket 10, which Home already reads), after the library is in place
 - [ ] A game Built with an older Upstream release, kit or options is marked out of date, with an offer to rebuild on the Builds page. Home keeps saying Play, with its line about the older release (the owner's decision, ticket 10); the line also has to cover an older kit or other options
 - [ ] A new game library clears what Home says about the last game: a sentence like "this device can't load it" was about the old one (the marks in `files/last-game.txt`, ticket 11)

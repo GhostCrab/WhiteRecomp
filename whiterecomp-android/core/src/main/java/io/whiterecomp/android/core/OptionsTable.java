@@ -1,15 +1,44 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core;
 
+import io.whiterecomp.android.core.Option.Group;
+import io.whiterecomp.android.core.Option.Line;
+import io.whiterecomp.android.core.Option.Value;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 /**
- * The launch options the App decides, as lines of the Runtime's {@code ff13.cfg} (KEY=value). For now that is one: the
- * graphics driver, Mesa's Turnip unless the file already names one (ADR 0004). {@code XRC_VK_DRIVER=system} in the
- * file is the way back to the phone's own driver, and stays.
+ * The launch options: every row of the Launcher's options screen, kept in the Runtime's {@code ff13.cfg}. The game reads
+ * that file as it starts, and its own menu writes its changes there, so the file is the only place an option is kept:
+ * the screen reads it each time it opens, and a change reads it again and touches that option's lines alone (and the other boosters', which go together).
  *
- * <p>The Launcher (app/.../LauncherActivity.java) calls this when the Player presses Play, before it starts the game. The Runtime reads the file as
- * it starts, and its in-game menu may write it, so every line already there is kept as it is.
+ * <p>Two of Upstream's sources give the keys and values: cfg_game_lines (launcher_src/build_game.odin) and the menu's rows
+ * for Android (the Runtime's xrc_menu.c). docs/upstream-touchpoints.md has what to compare on an upgrade. Left out:
+ *
+ * <ul>
+ *   <li>TAA, FSR, DLSS: Upstream never writes them for Android ("TAA / FSR never on Android"), and its menu there stops
+ *       at FXAA. Internal Resolution goes with them: only FSR and DLSS draw smaller and scale up
+ *   <li>HDR, its peak and paper white: not in the menu on Android, whose screens the Runtime drives in SDR
+ *   <li>Fullscreen, Display, Window Size, Keep Mouse in Window: there is no window and no mouse
+ *   <li>GPU: a handheld has one; what it can choose is the driver, which is here
+ *   <li>Photo Mode, Return to Orphan's Cradle: the menu never keeps them, they are for while the game runs
+ *   <li>13-2 Paradigms: not in Upstream's releases (XRC_TITLE_PREVIEW)
+ *   <li>Pipeline threads: Android's Runtime has its own number. Memory: only takes the game back from 4 GB to the
+ *       2 GB its original program had. The Steam and account options: there is no Steam on the device
+ *   <li>Hard Mode, HD textures, button icons: they need files made on a PC (docs/upstream-mods.md). Force Console Buttons
+ *       would only bring back the game's own pictures, or a keyboard's, without those icons
+ *   <li>Save Folders: more places on a PC to look for saves in
+ *   <li>The Input Map with the boosters' hotkeys: a screen of its own, not an option
+ *   <li>Cutscene Files ({@code XRC_MOVIES}): the download's to write, not the Player's (ticket 17)
+ * </ul>
  */
 public final class OptionsTable {
     /** The Runtime's {@code ff13.cfg}, as this class needs it; the shell adapts the file in the App's folder. */
@@ -19,30 +48,286 @@ public final class OptionsTable {
 
         /** Replaces the whole file. */
         void write(String text) throws IOException;
+
+        /** Whether the game runs, whose own menu may write the file at any moment. */
+        boolean gameRuns();
     }
 
-    private static final String DRIVER_KEY = "XRC_VK_DRIVER";
-    private static final String DEFAULT_DRIVER = "turnip";
+    private static final String BOOST = "XRC_BOOST";
 
-    private OptionsTable() {}
+    private static final List<Value> OFF_ON = Arrays.asList(new Value("0", "Off"), new Value("1", "On"));
+    private static final List<Value> OFF_IS_ONE = Arrays.asList(new Value("1", "Off"), new Value("0", "On"));
 
-    /** Adds a line for each option {@code config} has no value for; a file with them all isn't written. */
-    public static void writeMissingDefaults(ConfigFile config) throws IOException {
-        String text = config.read();
-        if (hasKey(text, DRIVER_KEY)) {
-            return;
+    /** Mesa's Turnip unless the file names another (ADR 0004); {@code system} is the way back to the phone's own. */
+    private static final Option DRIVER = keyed(Group.GRAPHICS, true, "Graphics driver", "Turnip is the open one for Adreno GPUs.",
+            "XRC_VK_DRIVER", text -> text.equals("turnip") ? "turnip" : "system", "turnip",
+            Arrays.asList(new Value("turnip", "Turnip"), new Value("system", "The device's own")));
+
+    private static final Option ANTI_ALIASING = antiAliasing();
+
+    private static final Option ANISOTROPIC = keyed(Group.GRAPHICS, true, "Anisotropic filtering", "Sharper ground and walls at a distance.",
+            "XRC_VK_ANISO", text -> OptionLines.number(text) >= 2 ? "16" : "0", "16", Arrays.asList(new Value("0", "Off"), new Value("16", "16x")));
+
+    private final Option resolution;
+    private final Option boosters;
+    private final List<Option> options;
+
+    /** @param width the screen's size in pixels, either way up: its own size is the default resolution */
+    public OptionsTable(int width, int height) {
+        List<Option> all = new ArrayList<>();
+        resolution = resolution(Math.max(width, height), Math.min(width, height));
+        boosters = booster("Boosters", "Also in the game's menu, where a change lasts until the game closes.", BOOST);
+        all.add(resolution);
+        Collections.addAll(all, frameRate(), shadows(), ANTI_ALIASING, DRIVER,
+                keyed(Group.GRAPHICS, true, "Effects resolution", "Fire, sparks and magic. Lower is faster in battle.", "XRC_VK_HALF_FX",
+                        OptionLines::numeral, "0", Arrays.asList(new Value("0", "Full"), new Value("1", "Half"), new Value("2", "Quarter"))),
+                off(Group.GRAPHICS, "Interlaced 3D", "Faster, a little softer. Not with MSAA.", "XRC_INTERLACE"),
+                ANISOTROPIC,
+                percent(Group.GRAPHICS, "Field of view", "Higher shows more, lower zooms in.", "XRC_FOV", 80, 150),
+                percent(Group.GRAPHICS, "Brightness", "The game's picture, not the cutscenes'.", "XRC_GAME_BRIGHTNESS", 50, 150),
+                percent(Group.GRAPHICS, "Contrast", "The game's picture, not the cutscenes'.", "XRC_GAME_CONTRAST", 50, 150),
+                percent(Group.GRAPHICS, "Saturation", "Above 100% for richer colors.", "XRC_GAME_SATURATION", 0, 200));
+
+        Collections.addAll(all,
+                boosters,
+                keyed(Group.BOOSTERS, false, "Game speed", "Everything but the movies runs faster.", "XRC_BOOST_SPEED", OptionLines::speed, "1", speeds()),
+                booster("Max stats", "The party's HP, Strength and Magic in battle.", "XRC_BOOST_STATS"),
+                booster("One-hit kills", "Any hit takes all of an enemy's HP.", "XRC_BOOST_ONE_HIT"),
+                booster("Max gil", "A save made while it is on keeps them.", "XRC_BOOST_GIL"),
+                booster("Max CP", "For everyone. A save made with it on keeps them.", "XRC_BOOST_CP"),
+                keyed(Group.BOOSTERS, false, "CP multiplier", "What each battle gives.", "XRC_BOOST_CPX", OptionLines::numeral, "1",
+                        Arrays.asList(new Value("1", "1x"), new Value("2", "2x"), new Value("4", "4x"), new Value("8", "8x"))),
+                keyed(Group.BOOSTERS, false, "Item drops", "What defeated enemies leave behind.", "XRC_BOOST_DROPS", text -> text, "default",
+                        Arrays.asList(new Value("default", "Normal"), new Value("common", "Always common"), new Value("rare", "Always rare"))));
+
+        List<Value> voices = Arrays.asList(new Value("english", "English"), new Value("japanese", "Japanese"));
+        all.add(new Option(Group.LANGUAGE, false, "Voices", "The spoken language.", voices, Collections.emptyList(), voices.get(0), false, OptionLines.voices(voices)));
+        // (no Korean: this edition's Korean text is placeholders, features.odin)
+        all.add(keyed(Group.LANGUAGE, false, "Text", "Menus and subtitles.", "XRC_LANGUAGE", text -> text, "english",
+                Arrays.asList(new Value("english", "English"), new Value("japanese", "Japanese"), new Value("french", "French"), new Value("german", "German"),
+                        new Value("italian", "Italian"), new Value("spanish", "Spanish"), new Value("tchinese", "Traditional Chinese"))));
+
+        Collections.addAll(all,
+                percent(Group.SCREEN, "HUD size", "The battle display, menus and button prompts.", "XRC_GUI_SCALE", 50, 200),
+                off(Group.SCREEN, "Stretch to fill", "No black bars, but the picture is distorted.", "XRC_STRETCH"),
+                keyed(Group.SCREEN, true, "Minimap shape", "The oval is the game's own.", "XRC_MINIMAP_CIRCLE", OptionLines::flag, "0",
+                        Arrays.asList(new Value("0", "Oval"), new Value("1", "Circle"))),
+                keyed(Group.SCREEN, true, "HUD layout", "For very wide screens.", "XRC_UW_HUD", OptionLines::flag, "0",
+                        Arrays.asList(new Value("0", "Middle"), new Value("1", "Edges"))),
+
+                keyed(Group.SOUND, true, "Sound", "Music, sound effects and voices.", "XRC_NO_AUDIO", OptionLines::flag, "0", OFF_IS_ONE),
+                percent(Group.SOUND, "Music volume", "100% is the game's own.", "XRC_VOL_MUSIC", 0, 200),
+                percent(Group.SOUND, "Effects volume", "100% is the game's own.", "XRC_VOL_SFX", 0, 200),
+                percent(Group.SOUND, "Voice volume", "100% is the game's own.", "XRC_VOL_VOICE", 0, 200),
+
+                // (2: game-hooks/touch_controls.c keeps them, where the Runtime alone would hide them for a controller)
+                keyed(Group.CONTROLS, true, "On-screen buttons", "Auto hides them while you use a controller.", "XRC_TOUCH",
+                        text -> OptionLines.number(text) == 0 ? "0" : OptionLines.number(text) == 2 ? "2" : "1", "1",
+                        Arrays.asList(new Value("1", "Auto"), new Value("2", "Always on"), new Value("0", "Off"))),
+                on(Group.CONTROLS, "Vibration", "When hits land in battle.", "XRC_VIBRATION"),
+                off(Group.CONTROLS, "Better camera", "Keeps the leader in the middle of the screen.", "XRC_BETTER_CAMERA"),
+                on(Group.CONTROLS, "Camera damping", "Eases the camera into place.", "XRC_CAMERA_DAMPING"),
+                percent(Group.CONTROLS, "Touch camera speed", "For the right side of the touch screen.", "XRC_MOUSE_SENS", 20, 400, 10),
+                keyed(Group.CONTROLS, true, "Controller search", "Looks for controllers switched on later.", "XRC_PAD_ONCE",
+                        OptionLines::flag, "0", Arrays.asList(new Value("0", "Always"), new Value("1", "Only at the start"))),
+
+                off(Group.GAMEPLAY, "Quick paradigm shift", "Skips the long scene of the first shift.", "XRC_QUICK_SHIFT"),
+                off(Group.GAMEPLAY, "Accessorize", "Up to 7 accessories, on a second page.", "XRC_ACCESSORIZE"),
+                off(Group.GAMEPLAY, "Airship", "Experimental, may crash. After the ending, portals lead to every area.", "XRC_AIRSHIP"),
+                keyed(Group.GAMEPLAY, true, "Hardcore mode", "No retry: straight back to the title after...", "XRC_HARDCORE",
+                        OptionLines::numeral, "0", Arrays.asList(new Value("0", "Off"), new Value("1", "A lost battle"), new Value("2", "One of the party falls"))),
+
+                on(Group.CUTSCENES, "Cutscene blur", "Blurred backgrounds, as the game has them.", "XRC_CUTSCENE_BLUR"),
+                keyed(Group.CUTSCENES, true, "Cutscene colors", "Original is the PC version's harsher look.", "XRC_MOVIE_COLORS",
+                        text -> text.equals("0") ? "original" : text, "corrected", Arrays.asList(new Value("corrected", "Corrected"), new Value("original", "Original"))),
+                percent(Group.CUTSCENES, "Cutscene brightness", "The movies' picture.", "XRC_MOVIE_BRIGHTNESS", 50, 150),
+                percent(Group.CUTSCENES, "Cutscene contrast", "The movies' picture.", "XRC_MOVIE_CONTRAST", 50, 150),
+                percent(Group.CUTSCENES, "Cutscene saturation", "The movies' picture.", "XRC_MOVIE_SATURATION", 50, 150));
+        options = Collections.unmodifiableList(all);
+    }
+
+    // ---- the file
+
+    /** Every option, in the screen's order. */
+    public List<Option> options() {
+        return options;
+    }
+
+    /** Each option's value in the file, as the game's own menu would show it. */
+    public Map<Option, Value> read(ConfigFile file) throws IOException {
+        RuntimeConfig config = new RuntimeConfig(file.read());
+        Map<Option, Value> values = new LinkedHashMap<>();
+        for (Option option : options) {
+            values.put(option, option.in(config));
         }
-        String lineEnd = text.isEmpty() || text.endsWith("\n") ? "" : "\n";
-        config.write(text + lineEnd + DRIVER_KEY + "=" + DEFAULT_DRIVER + "\n");
+        return values;
     }
 
-    /** Whether the Runtime would take {@code key} from {@code text}: a line that starts with KEY= (cfg_apply). */
-    private static boolean hasKey(String text, String key) {
-        for (String line : text.split("\n")) {
-            if (line.startsWith(key + "=")) {
-                return true;
+    /**
+     * Writes the Player's choice. Boosters go together: the Runtime takes each one's own line whatever {@code XRC_BOOST}
+     * says, so turning Boosters off turns each of them off, and turning one on turns Boosters on.
+     *
+     * @return false when the game runs, which may write the file itself: then nothing was written
+     */
+    public boolean choose(ConfigFile file, Option option, Value value) throws IOException {
+        if (file.gameRuns()) {
+            return false;
+        }
+        RuntimeConfig config = new RuntimeConfig(file.read());
+        String before = config.text();
+        option.line().write(config, value.id());
+        if (option.group() == Group.BOOSTERS) {
+            boolean isSwitch = option.equals(boosters);
+            if (!isSwitch && !value.equals(option.standard())) {
+                config.set(BOOST, "1");
+            }
+            if (isSwitch && value.equals(option.standard())) {
+                for (Option booster : options) {
+                    if (booster.group() == Group.BOOSTERS && !booster.in(config).equals(booster.standard())) {
+                        booster.line().write(config, booster.standard().id());
+                    }
+                }
             }
         }
-        return false;
+        writeIfChanged(file, before, config);
+        return true;
+    }
+
+    /**
+     * Called when the Player presses Play, before the game starts (app/.../LauncherActivity.java): writes the defaults
+     * that aren't the game's own while the file doesn't name them, and makes the two halves of anti-aliasing agree, which
+     * the game's menu leaves apart. Every other option's default is what the game does by itself.
+     */
+    public void prepareForPlay(ConfigFile file) throws IOException {
+        if (file.gameRuns()) {
+            return;
+        }
+        RuntimeConfig config = new RuntimeConfig(file.read());
+        String before = config.text();
+        writeIfMissing(config, DRIVER);
+        writeIfMissing(config, resolution);
+        ANTI_ALIASING.line().write(config, ANTI_ALIASING.in(config).id());
+        writeIfMissing(config, ANISOTROPIC);
+        writeIfChanged(file, before, config);
+    }
+
+    private static void writeIfMissing(RuntimeConfig config, Option option) {
+        if (option.line().read(config) == null) option.line().write(config, option.standard().id());
+    }
+
+    private static void writeIfChanged(ConfigFile file, String before, RuntimeConfig config) throws IOException {
+        if (!config.text().equals(before)) file.write(config.text());
+    }
+
+    // ---- the rows
+
+    private static Option keyed(Group group, boolean advanced, String label, String note, String key, UnaryOperator<String> meaning,
+            String standard, List<Value> values) {
+        Line line = OptionLines.key(key, values, meaning);
+        return new Option(group, advanced, label, note, values, Collections.emptyList(), OptionLines.listed(values, standard), false, line);
+    }
+
+    private static Option off(Group group, String label, String note, String key) {
+        return keyed(group, true, label, note, key, OptionLines::flag, "0", OFF_ON);
+    }
+
+    private static Option on(Group group, String label, String note, String key) {
+        return keyed(group, true, label, note, key, OptionLines::flagUnlessZero, "1", OFF_ON);
+    }
+
+    private static Option booster(String label, String note, String key) {
+        return keyed(Group.BOOSTERS, false, label, note, key, OptionLines::boosterFlag, "0", OFF_ON);
+    }
+
+    private static Option percent(Group group, String label, String note, String key, int low, int high) {
+        return percent(group, label, note, key, low, high, 5);
+    }
+
+    private static Option percent(Group group, String label, String note, String key, int low, int high, int step) {
+        List<Value> values = new ArrayList<>();
+        for (int n = low; n <= high; n += step) {
+            values.add(OptionLines.percent(n));
+        }
+        return new Option(group, true, label, note, Collections.unmodifiableList(values), Collections.emptyList(), OptionLines.percent(100), false, OptionLines.percent(key, low, high));
+    }
+
+    private static List<Value> speeds() {
+        List<Value> values = new ArrayList<>();
+        for (int quarters = 4; quarters <= 32; quarters++) {
+            String speed = OptionLines.speed(quarters);
+            values.add(new Value(speed, speed + "x"));
+        }
+        return Collections.unmodifiableList(values);
+    }
+
+    /**
+     * The default is the screen's own size, which the game (1280 x 720 by itself) is told at Play, and the list has sizes of
+     * the screen's shape alone. The other shapes leave black bars, and are shown when asked for (the owner's choices,
+     * ticket 12). The sizes are the common ones of Upstream's 87 (RESOLUTIONS in launcher_src/options.odin); a screen of none of their
+     * shapes gets fractions of its own size.
+     */
+    private static Option resolution(int screenWidth, int screenHeight) {
+        Value own = OptionLines.size(even(screenWidth), even(screenHeight));
+        List<int[]> fitting = new ArrayList<>();
+        List<int[]> other = new ArrayList<>();
+        for (int[] size : UPSTREAM_SIZES) {
+            (sameShape(size, screenWidth, screenHeight) ? fitting : other).add(size);
+        }
+        if (fitting.isEmpty()) {
+            for (double scale : new double[] {0.5, 0.75, 1.25, 1.5}) {
+                fitting.add(new int[] {even(screenWidth * scale), even(screenHeight * scale)});
+            }
+        }
+        fitting.add(new int[] {even(screenWidth), even(screenHeight)});
+        List<Value> values = sorted(fitting);
+        List<Value> others = sorted(other);
+        List<Value> all = new ArrayList<>(values);
+        all.addAll(others);
+        return new Option(Group.GRAPHICS, false, "Resolution", "Higher is sharper, and slower.", values, others, OptionLines.listed(values, own.id()), false,
+                OptionLines.resolution(all));
+    }
+
+    private static final int[][] UPSTREAM_SIZES = {
+        {640, 360}, {854, 480}, {960, 540}, {1280, 720}, {1600, 900}, {1920, 1080}, {2560, 1440}, // (16:9)
+        {960, 600}, {1280, 800}, {1920, 1200}, // (16:10)
+        {640, 480}, {800, 600}, {960, 720}, {1024, 768}, {1280, 960}, {1440, 1080}, {1600, 1200}, {1920, 1440}, {2048, 1536}, // (4:3)
+        {1560, 720}, {2340, 1080}, {2400, 1080}, // (phones: 19.5:9 and 20:9)
+    };
+
+    /** Within 1%: 854 x 480 counts as 16:9. */
+    private static boolean sameShape(int[] size, int width, int height) {
+        return Math.abs((double) size[0] * height / (size[1] * (double) width) - 1) < 0.01;
+    }
+
+    private static List<Value> sorted(List<int[]> sizes) {
+        return sizes.stream().sorted(Comparator.<int[]>comparingInt(s -> s[1]).thenComparingInt(s -> s[0]))
+                .map(s -> OptionLines.size(s[0], s[1])).distinct().collect(Collectors.toList());
+    }
+
+    private static int even(double pixels) {
+        return (int) Math.round(pixels / 2) * 2;
+    }
+
+    private static Option frameRate() {
+        List<Value> values = Arrays.asList(new Value("30", "30"), new Value("60", "60"), new Value("90", "90"), new Value("120", "120"), new Value("144", "144"),
+                new Value("165", "165"), new Value("240", "240"), new Value("vsync", "The screen's rate (VSync)"));
+        return keyed(Group.GRAPHICS, false, "Frame rate", "Above 60 needs a screen that fast.", "XRC_FPS",
+                text -> text.equals("max") ? "vsync" : OptionLines.numeral(text), "60", values);
+    }
+
+    /** 1024 is the game's own size, which it takes without being told. */
+    private static Option shadows() {
+        List<Value> values = Arrays.asList(new Value("0", "Off"), OptionLines.square(512), OptionLines.square(1024), OptionLines.square(2048),
+                OptionLines.square(4096), OptionLines.square(8192));
+        return new Option(Group.GRAPHICS, false, "Shadows", "Off is the fastest.", values, Collections.emptyList(), values.get(2), false,
+                OptionLines.shadows(values));
+    }
+
+    /** FXAA 4x is Upstream's default; the game's own would be MSAA 4x (the owner's choice, ticket 12). */
+    private static Option antiAliasing() {
+        List<Value> values = Arrays.asList(new Value("off", "Off"), new Value("fxaa2", "FXAA 2x"), new Value("fxaa4", "FXAA 4x"), new Value("fxaa8", "FXAA 8x"),
+                new Value("msaa2", "MSAA 2x"), new Value("msaa4", "MSAA 4x"), new Value("msaa8", "MSAA 8x"));
+        return new Option(Group.GRAPHICS, false, "Anti-aliasing", "FXAA is fast, MSAA crisper but slower.", values, Collections.emptyList(), values.get(2),
+                false, OptionLines.antiAliasing(values));
     }
 }

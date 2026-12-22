@@ -10,6 +10,7 @@
 #   device-checks/turnip-hook-check.sh                 the test on the device   (from whiterecomp-android/)
 #   device-checks/turnip-hook-check.sh --compile-only  the hook and the test compiled and linked with every warning an
 #                                                      error, no device (scripts/check.sh runs it)
+# Both compile the fork's other hooks (game-hooks/) that way too; how those behave is options-check.sh's.
 # Needs ANDROID_HOME with the NDK that app/build.gradle names. ANDROID_SERIAL and ADB: see adb.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -23,10 +24,20 @@ esac
 DIR=/data/local/tmp/whiterecomp-turnip-hook
 SIZE=200001 # (more than three of the Runtime's 64 KB reads, and not a whole number of them)
 
-build_test() { # build_test OUTPUT: the test program, from the hook and both halves of turnip_hook_test.c
-	local clang wrap
+find_clang() { # sets clang to the pinned NDK's
 	clang=$(ls "$prebuilt"/bin/clang{,.exe} 2> /dev/null | head -1 || true)
 	[[ -n "$clang" ]] || { echo "      (no Clang in $prebuilt/bin)"; return 1; }
+}
+build_hooks() { # build_hooks FOLDER: each C file of game-hooks/
+	local clang hook
+	find_clang || return 1
+	for hook in game-hooks/*.c; do
+		MSYS_NO_PATHCONV=1 "$clang" --target=aarch64-linux-android29 -Wall -Wextra -Werror '-DWHITERECOMP_TURNIP_DIR="/"' -c "$hook" -o "$(host_path "$1")/hook.o" || return 1
+	done
+}
+build_test() { # build_test OUTPUT: the test program, from the hook and both halves of turnip_hook_test.c
+	local clang wrap
+	find_clang || return 1
 	wrap=$(sh device-checks/game_build.sh --print-flags | grep -oE -- '-Wl,--wrap=AAsset[^ ]*')
 	[[ -n "$wrap" ]] || { echo "      (game_build.sh wraps no AssetManager call)"; return 1; }
 	set -- "$1" --target=aarch64-linux-android29 -O2 -Wall -Wextra -Werror
@@ -56,6 +67,7 @@ main() {
 	prebuilt=$(ndk_prebuilt)
 	work=$(mktemp -d)
 	trap 'rm -rf "$work"' EXIT
+	check "every hook of the fork's compiles without a warning" build_hooks "$work"
 	check "the Turnip hook and its test compile and link with the Build's --wrap flags" build_test "$(host_path "$work/hook_test")"
 	[[ $failed == 0 && $compile_only == 0 ]] || { check_result; exit 0; }
 

@@ -17,4 +17,5 @@
 - [ ] Fits 1280x960 and is usable with the controller alone. While it is open, the game gets no button presses
 - [ ] The core turns raw readings into the lines shown, with JVM tests (units, missing readings)
 - [ ] Each hook has its row in `docs/upstream-touchpoints.md`
-- [ ] The owner picks the chord. It must not be one the Runtime uses: Start + Select opens its menu, or LB + RB with `XRC_MENU_COMBO`
+- [ ] The owner picks the chord. It must not be one the Runtime uses: Start + Select opens its menu, or LB + RB with `XRC_MENU_COMBO`, unless the next item frees it
+- [ ] The owner decides whether Start + Select (and the on-screen options button) still open the Runtime's menu. Asked for on 2026-12-22, since the App now has its own options. It can be done: every way in goes through `xrc_menu_show`, called from `xrc_android.c` and `xrc_touch.c`, so a wrap of it in the Build (ADR 0002) can ignore those calls and let the Dock's own through. That menu is still the only place to change an option or a booster while playing, and has Photo Mode, the return to Orphan's Cradle and QUIT GAME, so it should stay reachable from the Dock

@@ -12,7 +12,7 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
 | `app/` | The Android shell: the APK `io.whiterecomp.android`, labelled "WhiteRecomp". Java 17, plain Views, arm64-v8a, Android 10 (API 29) and newer. |
 | `app/src/debug/` | What only the debug APK carries: the service that `device-checks/in-app-build.sh` drives. |
 | `app/src/main/jni/` | The stub game loader, the APK's only native library (built with ndk-build). |
-| `game-hooks/` | The fork's own C files that the **Build** compiles into the game and links in with `-Wl,--wrap` (ADR 0002). Now one: the Turnip hook (ADR 0004). |
+| `game-hooks/` | The fork's own C files that the **Build** compiles into the game and links in with `-Wl,--wrap` (ADR 0002). Now two: the Turnip hook (ADR 0004), and one that keeps the on-screen buttons shown. |
 | `device-checks/` | adb scripts that check the App on a connected handheld (the spec's seam 2). |
 | `pc/` | Commands run on the PC that drive the core against the real world. Never part of the APK. |
 
@@ -28,13 +28,21 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
    | Play | both are there |
 
 2. Set up, Download and Build lead to a page saying that they come in a later version, until their tickets fill them in.
-3. Play starts `GameActivity` in a separate `:game` process, so a game crash leaves the main process alive. The Launcher stays open underneath, so a game that ends comes back to Home, also after a crash (`UnderGameActivity` lies between the two, because Android closes the screen below a crashed one). Before the start, the Launcher fills in what `ff13.cfg` lacks (the core's `OptionsTable`): for now `XRC_VK_DRIVER=turnip`, unless the file already names a driver. `XRC_VK_DRIVER=system` there goes back to the phone's own driver.
+3. Play starts `GameActivity` in a separate `:game` process, so a game crash leaves the main process alive. The Launcher stays open underneath, so a game that ends comes back to Home, also after a crash (`UnderGameActivity` lies between the two, because Android closes the screen below a crashed one). Before the start, the Launcher writes into `ff13.cfg` the options' defaults that the game doesn't have by itself (the core's `OptionsTable`; "Options" below).
 4. `GameActivity` is a `NativeActivity`, Android's built-in Activity for apps written in C. NativeActivity loads only a library packaged in the APK, so it loads the stub `libgameloader.so`. The stub asks `GameActivity` for the game library's path, loads that library and passes NativeActivity's startup call on to it. It is `singleTask`, and a Launcher opened while the game runs brings that game forward (`GameProcess`), so there is never a second copy. The `:game` process ends with the game's Activity, also when the library can't be loaded.
 5. After a game that ended badly, Home says how in a sentence, in place of "Ready to play.", and shows the last lines of the game's log or the loader's reason. The core's `LastGame` decides it from the marks the game leaves in the App's private folder (`files/last-game.txt`, the core's `GameRun`) and Android's own record of the process (Android 11 and newer). It stays there until Play is pressed, or the App is closed completely and opened again. A quit shows nothing. A game that Android closed in the background isn't started again by itself: the App opens on Home, which says so.
 
 The game library must sit in the App's internal private folder. Shared storage, `Android/data` included, doesn't allow running code from it.
 
 Everything else the game uses is in the App's folder on shared storage, `Android/data/io.whiterecomp.android/files`. The Launcher has Android make that folder on its first start. Upstream's **Runtime** finds the folder by itself: it reads the game from `FINAL FANTASY XIII` there and its options from `ff13.cfg`, and it writes `ff13.log`, its saves (`cdrive/`) and its shader cache there. It also copies saves to and from the **Shared save folder** (`docs/upstream-touchpoints.md` has the details).
+
+### Options
+
+Settings' Options tab (`OptionsPane`) shows the core's `OptionsTable`: boosters, graphics, language, sound and the rest, the less common ones behind Advanced. Their only place is the Runtime's `ff13.cfg`, which the game reads as it starts and its own menu (Start + Select) writes to:
+
+- The tab reads the file each time it opens, so a change made in the game's menu is there. Boosters are the exception: the game never keeps what is changed there.
+- A choice is written at once, leaves every line alone that isn't the App's to write, and applies the next time the game starts. While the game runs, the App never writes the file.
+- A new option is one entry in `OptionsTable`. Its header says what Upstream's launcher has that isn't there, and why.
 
 ### Turnip
 
@@ -74,12 +82,13 @@ Each script's header is its manual: what it checks, its options and environment 
 | `loader-check.sh` | The stub loader, and what Home says after each way a game can end, with a stand-in game library | half a minute per half |
 | `game-end-check.sh` | The same for the real game's crash and quit | 45 seconds |
 | `game-start-check.sh` | The real game starts in the App: files, options, graphics driver, and one copy only | 40 seconds; the first push of 19.7 GB about 20 minutes |
+| `options-check.sh` | The Options tab, `ff13.cfg` and the game's own menu say the same, and options set in the App take effect in the game | 1 minute per part |
 | `turnip-hook-check.sh` | The Turnip hook alone, without a **Build** or the game | seconds |
 | `toolchain-kit-check.sh` | A **Toolchain kit** runs on the device | not recorded |
 | `in-app-build.sh` | The App itself can run the kit; with `--full`, it Builds the whole game | 6 minutes for the `--full` Build |
 | `on-device-build.sh` | The whole Build through `adb shell`, against Upstream's flags | 19 to 20 minutes for the Build |
 | `play.sh` | Nothing by itself: it presses the running game's on-screen buttons and takes screenshots | |
 
-`scripts/check.sh` runs what needs no device: the manifest, the flags, the hook's compile, and three of the scripts end to end against a fake device (`device-checks/test/`), which catches a script's own bugs in seconds.
+`scripts/check.sh` runs what needs no device: the manifest, the flags, the hooks' compile, and three of the scripts end to end against a fake device (`device-checks/test/`), which catches a script's own bugs in seconds.
 
 A new device check sources `device-checks/adb.sh`, whose header lists the device and Git Bash problems each helper handles.

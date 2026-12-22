@@ -13,6 +13,10 @@
 #   - key(), focus_is(): a controller's buttons, and which control has the focus after them
 #   - library_aside(), library_back(): the device's own game library put out of the way for a check, and back
 #   - last_game_aside(), last_game_back(): the same for what the App knows of the last game
+#   - pad_press():    Android's injected gamepad keys (input keyevent) don't reach the game; this writes to the kernel's own
+#                     device, which is the same to the game as a finger on the button
+#   - cfg_back(), applog_says(), touch_at(), quit_from_menu(): the device's own ff13.cfg put back, the Runtime's log waited
+#                     for, and touches the running game takes
 #   - shot():         a screenshot into the check's CACHE folder
 #   - no_crash_logged(): a failed log read counts as a failed check, never as "no crash"
 #   - only_expected_refusals(): a device whose SELinux is permissive (the Nova) logs what Android's rules refuse an app
@@ -225,6 +229,26 @@ last_game_back() { # puts them back, over those of the check's own games; does n
 	adb shell "run-as $PKG sh -c 'test ! -e files/last-game.aside || mv files/last-game.aside files/last-game.txt'"
 	adb shell "test ! -e $APPLOG.aside || mv $APPLOG.aside $APPLOG"
 }
+cfg_back() { # the device's own ff13.cfg, if a check (or a run of it cut short) moved it aside, over the check's own
+	local cfg=/sdcard/Android/data/$PKG/files/ff13.cfg
+	adb shell "test ! -e '$cfg.aside' || mv '$cfg.aside' '$cfg'"
+}
+applog_says() { # applog_says <text> <seconds>: the Runtime's log comes to hold it. A check takes the log away before it starts a
+	# game (last_game_aside), so what it finds is never an earlier game's
+	local log
+	for _ in $(seq $(( $2 * 2 ))); do
+		log=$(adb shell "cat $APPLOG 2> /dev/null || true")
+		contains "$log" "$1" && return 0
+		sleep 0.5
+	done
+	return 1
+}
+pad_press() { # pad_press CODE: a button of the Nova's built-in controller, by its number in Linux's input-event-codes.h (310 is LB)
+	adb shell "event=\$(grep -A4 'Name=\"Xbox Wireless Controller\"' /proc/bus/input/devices | grep -o 'event[0-9]*' | head -1) && test -n \"\$event\" &&
+		for down in 1 0; do sendevent /dev/input/\$event 1 $1 \$down; sendevent /dev/input/\$event 0 0 0; sleep 0.15; done"
+}
+touch_at() { adb shell input swipe "$1" "$2" "$1" "$2" 150; } # (held 150 ms, as in play.sh)
+quit_from_menu() { touch_at 1130 795; sleep 1; touch_at 1130 795; } # QUIT GAME in the Runtime's open menu, which asks once (the Nova's screen)
 game_process_up() { adb shell pidof "$PKG:game" > /dev/null; }
 no_game_running() { ! game_process_up; }
 activities() { adb shell dumpsys activity activities | tr -d '\r'; }

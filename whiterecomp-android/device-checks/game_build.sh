@@ -35,7 +35,8 @@
 #     (flag_sets)
 #   - Android 13's toybox xargs has no -P: JOBS workers claim units with mkdir, which only one of them can win
 #   - the fork's hooks/*.c (hook_*) are compiled too, with a kind and a stamp of their own, and linked in with -Wl,--wrap
-#     on the functions they stand in for. Now one: turnip_assets.c, which answers the Runtime's requests for Turnip's
+#     on the functions they stand in for. Now two: touch_controls.c, which can keep the on-screen buttons shown, and
+#     turnip_assets.c, which answers the Runtime's requests for Turnip's
 #     files from the Bundle (ADR 0004). The Bundle's folder is compiled into it, so Turnip needs the Bundle to stay
 #     where the Build found it
 # Lines starting with @ are for on-device-build.sh and in-app-build.sh to read: @time <phase> <seconds>, @jobs, @units, @pgo, @peak.
@@ -91,6 +92,8 @@ flag_sets() {
 	# (not Upstream's: the AssetManager calls the Runtime reads Turnip's files with, xrc_android.c tn_copy, sent to
 	# hooks/turnip_assets.c. A name here with no __wrap_ in the hook, or the reverse, fails the link: --no-undefined)
 	link_flags="$link_flags -Wl,--wrap=AAssetManager_open,--wrap=AAsset_getLength64,--wrap=AAsset_read,--wrap=AAsset_close"
+	# (nor this: the Runtime's hiding of the on-screen buttons, sent to hooks/touch_controls.c)
+	link_flags="$link_flags -Wl,--wrap=xrc_touch_show"
 	# (not Upstream's: one linker thread. The kit's ld.lld, threaded, aborted in 2 of 26 links of the same objects on
 	# the Nova, in realloc: "Pointer tag ... was truncated", a corrupted heap pointer. With --threads=1 it linked 20 of
 	# 20, the same library byte for byte, in 1.7 s)

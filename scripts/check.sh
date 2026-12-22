@@ -31,8 +31,8 @@
 #      the debug APK, and Animal Sniffer on the core and pc/ (no Java library call Android 10, the App's minSdk, lacks:
 #      Android lint doesn't check plain Java modules, and pc/ runs on the device too: device-checks/on-device-build.sh);
 #      then the debug APK's manifest (device-checks/game-start-check.sh --manifest-only: Vulkan 1.1 required, a game,
-#      VIBRATE, no storage permission, one copy of the game), and the fork's C file the Build links into the game, with
-#      its test, compiled by the NDK (device-checks/turnip-hook-check.sh --compile-only)
+#      VIBRATE, no storage permission, one copy of the game), and the fork's C files the Build links into the game, with
+#      the Turnip hook's test, compiled by the NDK (device-checks/turnip-hook-check.sh --compile-only)
 #
 # Env: ODIN (default: odin on PATH; use Odin dev-2026-12, the commit macos-launcher.yml pins as ODIN_COMMIT).
 # Linux targets need Odin's stb libraries to exist (vendor/stb/lib/stb_truetype.a, stb_rect_pack.a); a check never

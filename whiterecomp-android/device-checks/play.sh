@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Plays the game running on the Nova with nobody at it: each argument is a step, done in order. It presses the Runtime's
-# on-screen buttons (Android's injected gamepad keys don't reach the game), so a real controller stays untested, and it
+# on-screen buttons (Android's injected gamepad keys don't reach the game; adb.sh's pad_press does, for a check of a controller's button), so a real controller stays untested here, and it
 # knows only the Nova's 1280x960 screen. Start the game first: device-checks/game-start-check.sh --no-push.
 #
 #   device-checks/play.sh START wait:4 A wait:5 shot      (from whiterecomp-android/)

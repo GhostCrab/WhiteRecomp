@@ -54,25 +54,26 @@ refuse "$out" "$broken"
 only_expected_fails "$out"
 for line in "PASS  game_build.sh passes each of the 79 flags Upstream's Odin sources give an Android Build" \
 	"PASS  the device unpacks the Bundle's Build parts" \
-	"PASS  the Runtime makes no AssetManager call the Turnip hook doesn't know (game-hooks/turnip_assets.c)" "      @units 10 todo 10 skipped 0" "PASS  the Build succeeds" \
+	"PASS  the Runtime makes no AssetManager call the Turnip hook doesn't know (game-hooks/turnip_assets.c)" "      @units 11 todo 11 skipped 0" "PASS  the Build succeeds" \
 	"PASS  it is an AArch64 shared library" "PASS  it exports ANativeActivity_onCreate" "PASS  every LOAD segment is 16 KB-aligned" \
 	"PASS  the Java heap growth limit (256m) is above the unpack's 69 MB dictionary" "== the record"; do
 	expect "$out" "$line"
 done
 
 grep -q 'hook_turnip_assets\.o' "$FAKE_ROOT/data/local/tmp/whiterecomp-build/obj/link.rsp" || { echo "FAIL  the Turnip hook isn't linked in"; failed=1; }
+grep -q 'hook_touch_controls\.o' "$FAKE_ROOT/data/local/tmp/whiterecomp-build/obj/link.rsp" || { echo "FAIL  the on-screen buttons' hook isn't linked in"; failed=1; }
 
 echo "== 2. a rerun skips every unit"
 out=$(run)
 refuse "$out" "$broken"
-expect "$out" "      @units 10 todo 0 skipped 10"
+expect "$out" "      @units 11 todo 0 skipped 11"
 expect "$out" "PASS  the Build succeeds"
 
 echo "== 3. a rerun after two objects are deleted compiles only those"
 rm -f "$FAKE_ROOT"/data/local/tmp/whiterecomp-build/obj/page_000{1,2}.o
 out=$(run)
 refuse "$out" "$broken"
-expect "$out" "      @units 10 todo 2 skipped 8"
+expect "$out" "      @units 11 todo 2 skipped 9"
 expect "$out" "PASS  the Build succeeds"
 }
 part_flags() {
@@ -104,10 +105,10 @@ in_app() { # in_app [NAME=VALUE...]: game_build.sh there, the kit run through th
 echo "== 6. a Build through Android's loader"
 out=$(in_app)
 refuse "$out" "$broken"
-expect "$out" "@units 10 todo 10 skipped 0"
+expect "$out" "@units 11 todo 11 skipped 0"
 expect "$out" "Built $root/obj/libmain.so (13 bytes)"
-# (the probe, the 10 units, the link command asked for, ld.lld)
-[[ "$(grep -c . "$FAKE_ROOT/linker.log")" == 13 ]] || { echo "FAIL  not 13 programs went through the loader:"; cat "$FAKE_ROOT/linker.log" || true; failed=1; }
+# (the probe, the 11 units, the link command asked for, ld.lld)
+[[ "$(grep -c . "$FAKE_ROOT/linker.log")" == 14 ]] || { echo "FAIL  not 14 programs went through the loader:"; cat "$FAKE_ROOT/linker.log" || true; failed=1; }
 grep -q "^$root/kit/bin/ld.lld -shared -o $root/obj/libmain.so .*/obj/page_0001.o" "$FAKE_ROOT/linker.log" \
 	|| { echo "FAIL  ld.lld wasn't given the objects through the loader"; failed=1; }
 out=$(in_app ONLY='/(page_0001|xrc_rt)\.c ')

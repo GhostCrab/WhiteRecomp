@@ -13,7 +13,7 @@
 #      checks the device's folder has as many files and bytes as that plan
 #   4. copies the device-built game library from ticket 04's Build folder (BUILD) into the App's private folder
 #      (files/game/libmain.so), through run-as, unless it is already the same bytes
-#   5. writes the App folder's ff13.cfg (XRC_MOVIES=bink: the movies the plan keeps whole play from their .wmp, the
+#   5. sets two lines of the App folder's ff13.cfg, and keeps the others (XRC_MOVIES=bink: the movies the plan keeps whole play from their .wmp, the
 #      rest are skipped; with DRIVER=system also XRC_VK_DRIVER=system), deletes the last ff13.log, opens the App the
 #      way its icon does, checks that no game starts by itself, and presses Home's button, which must say Play. With no
 #      driver in ff13.cfg, the App itself adds XRC_VK_DRIVER=turnip then (the core's OptionsTable)
@@ -389,9 +389,10 @@ main() {
 	echo "      SHA-256 $(app_sha), Built at $(build_opt_level)"
 
 	echo "== start from the App's icon and Home's button"
-	local cfg="'# ff13.cfg, written by whiterecomp-android/device-checks/game-start-check.sh' 'XRC_MOVIES=bink'"
-	[[ "$DRIVER" == turnip ]] || cfg+=" 'XRC_VK_DRIVER=$DRIVER'" # (turnip: the App's own default, left to it)
-	adb shell "printf '%s\n' $cfg > '$APPDIR/ff13.cfg'"
+	local lines="'XRC_MOVIES=bink'"
+	[[ "$DRIVER" == turnip ]] || lines+=" 'XRC_VK_DRIVER=$DRIVER'" # (turnip: the App's own default, left to it)
+	# (every other line stays: they are the Player's options, set in the App or the game's menu)
+	adb shell "cd '$APPDIR' && touch ff13.cfg && { grep -v -e '^XRC_MOVIES=' -e '^XRC_VK_DRIVER=' ff13.cfg; printf '%s\n' $lines; } > ff13.cfg.new && mv ff13.cfg.new ff13.cfg"
 	adb shell "rm -f '$APPDIR/ff13.log'"
 	open_app
 	check "Home's next action is Play" wait_for_log "Home's next action: Play"
