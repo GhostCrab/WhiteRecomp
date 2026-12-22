@@ -1,7 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# am, faked as the App (game-start-test.sh, in-app-build-test.sh). "am start" of the Launcher makes the App's folder; with a game library
-# in the App's private folder it adds the driver line ff13.cfg lacks (the core's OptionsTable), logs the stub loader's
+# am, faked as the App (game-start-test.sh, in-app-build-test.sh). "am start" of the Launcher makes the App's folder and
+# shows Home: it logs Home's next action and keeps it in home.action, Play with the game's program and a game library
+# there, else Build (the core's Home.java knows two more). "am fake-play" is a press of Play (stubs/input; also done at
+# once by an App that FAKE_AUTOSTART says still starts the game by itself): it adds the driver line ff13.cfg lacks (the core's OptionsTable), logs the stub loader's
 # line, writes the Runtime log FAKE_LOG (when set) into the App's folder as the game would, and marks the game up:
 # game.running holds a line per copy of the game Activity, each its process id, and game.front exists while it is in
 # front (stubs/input's Home removes it). With the game already up, the icon's intent (-c ...LAUNCHER) brings it forward,
@@ -20,7 +22,15 @@ avc() { # avc PERMISSION PATH TYPE: the log line of a refusal by a permissive de
 }
 kit_check=/data/data/io.whiterecomp.android/files/kit-check
 case $1 in
-	force-stop) rm -f "$running" "$FAKE_ROOT/game.front" ;;
+	force-stop) rm -f "$running" "$FAKE_ROOT/game.front" "$FAKE_ROOT/home.action" ;;
+	fake-play)
+		grep -q '^XRC_VK_DRIVER=' "$app/ff13.cfg" 2> /dev/null || echo "XRC_VK_DRIVER=turnip" >> "$app/ff13.cfg"
+		echo "I WhiteRecomp: starting the game library /data/user/0/io.whiterecomp.android/files/game/libmain.so" >> "$FAKE_ROOT/logcat.txt"
+		[ -z "${FAKE_REFUSED:-}" ] || avc "${FAKE_REFUSED_TO:-open}" "/fake/$FAKE_REFUSED" "$FAKE_REFUSED"
+		[ -n "${FAKE_LOG:-}" ] && cp "$FAKE_LOG" "$app/ff13.log"
+		rm -f "$FAKE_ROOT/home.action"
+		echo 4242 > "$running"
+		touch "$FAKE_ROOT/game.front" ;;
 	start-foreground-service)
 		[ "${FAKE_SERVICE:-}" != dead ] || exit 0
 		while [ $# -gt 2 ]; do
@@ -66,14 +76,12 @@ case $1 in
 		case "$*" in *android.intent.category.LAUNCHER*) not_single="" ;; esac
 		if [ -f "$running" ]; then
 			case $not_single in copy) echo 4242 >> "$running" ;; replace) echo 4343 > "$running" ;; esac
-		elif [ -s "$FAKE_ROOT/appdata/files/game/libmain.so" ]; then
-			grep -q '^XRC_VK_DRIVER=' "$app/ff13.cfg" 2> /dev/null || echo "XRC_VK_DRIVER=turnip" >> "$app/ff13.cfg"
-			echo "I WhiteRecomp: starting the game library /data/user/0/io.whiterecomp.android/files/game/libmain.so" >> "$FAKE_ROOT/logcat.txt"
-			[ -z "${FAKE_REFUSED:-}" ] || avc "${FAKE_REFUSED_TO:-open}" "/fake/$FAKE_REFUSED" "$FAKE_REFUSED"
-			[ -n "${FAKE_LOG:-}" ] && cp "$FAKE_LOG" "$app/ff13.log"
-			echo 4242 > "$running"
 		else
-			echo "I WhiteRecomp: no game built yet: no game library in /data/user/0/io.whiterecomp.android/files" >> "$FAKE_ROOT/logcat.txt"
+			action=Build
+			[ -s "$FAKE_ROOT/appdata/files/game/libmain.so" ] && [ -s "$app/FINAL FANTASY XIII/white_data/prog/win/bin/ffxiiiimg.exe" ] && action=Play
+			echo "$action" > "$FAKE_ROOT/home.action"
+			echo "I WhiteRecomp: Home's next action: $action" >> "$FAKE_ROOT/logcat.txt"
+			[ "$action" != Play ] || [ -z "${FAKE_AUTOSTART:-}" ] || sh "$0" fake-play
 		fi
 		[ ! -f "$running" ] || touch "$FAKE_ROOT/game.front" ;;
 esac

@@ -20,18 +20,28 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- A game to Android (isGame for launchers that still read it, appCategory for Android 8 and newer): it is listed
-         with the games, and Android's game tools apply to it. -->
+         with the games, and Android's game tools apply to it. enableOnBackInvokedCallback off: an app that targets
+         Android 16 otherwise gets no Back key there, which the Launcher and the Runtime both read
+         (docs/android-constraints.md). -->
     <application
         android:isGame="true"
         android:appCategory="game"
         android:label="WhiteRecomp"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        android:enableOnBackInvokedCallback="false"
+        android:theme="@style/Launcher">
 
+        <!-- (singleTop: opened again while in front, it stays the one Launcher. alwaysRetainTaskState: the game runs on
+             top of it, and Android may otherwise close all but a task's first screen when the App's icon is tapped after
+             a long while. The configChanges are those of a controller plugged in or switched on, which change nothing
+             here; a rotation makes the page again) -->
         <activity
             android:name=".LauncherActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:alwaysRetainTaskState="true"
+            android:configChanges="keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

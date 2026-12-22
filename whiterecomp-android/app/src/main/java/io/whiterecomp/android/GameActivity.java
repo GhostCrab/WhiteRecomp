@@ -2,6 +2,7 @@
 package io.whiterecomp.android;
 
 import android.app.NativeActivity;
+import android.os.Process;
 import io.whiterecomp.android.core.GameLibrary;
 
 /**
@@ -17,5 +18,16 @@ public final class GameActivity extends NativeActivity {
      */
     String gameLibraryPath() {
         return GameLibrary.find(new AppFolder(getFilesDir())).orElse(null);
+    }
+
+    /**
+     * The process ends with the game, so that a ":game" process always means a running game (GameProcess.java) and
+     * the next start loads the library afresh, a newly Built one included. The Runtime ends the process itself; this
+     * is for a start that never got that far: no library, or one that can't be loaded.
+     */
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        Process.killProcess(Process.myPid());
     }
 }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <!-- The Launcher (LauncherActivity): it draws its own headers, edge to edge -->
+    <style name="Launcher" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/ice</item>
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

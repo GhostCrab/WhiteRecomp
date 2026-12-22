@@ -8,7 +8,7 @@ import java.io.IOException;
  * graphics driver, Mesa's Turnip unless the file already names one (ADR 0004). {@code XRC_VK_DRIVER=system} in the
  * file is the way back to the phone's own driver, and stays.
  *
- * <p>The Launcher (app/.../LauncherActivity.java) calls this before it starts the game. The Runtime reads the file as
+ * <p>The Launcher (app/.../LauncherActivity.java) calls this when the Player presses Play, before it starts the game. The Runtime reads the file as
  * it starts, and its in-game menu may write it, so every line already there is kept as it is.
  */
 public final class OptionsTable {

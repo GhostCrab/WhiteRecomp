@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Seam 2 for the Launcher (ticket 10): Home, Settings and Builds on a connected handheld, worked with injected
+# controller keys and taps (both reach the Launcher's Views, though not the game), judged by what the screen shows.
+#   1. installs the debug APK (built first) and opens it as its icon does: Home's next action is Play, and no game starts
+#      by itself. The device needs the game files and a game library (game-start-check.sh puts them there)
+#   2. by controller: D-pad, A, B and L1/R1 through Home, Builds, Settings and back. Where a press moves the focus, exactly
+#      one control has it, whole on the screen
+#   3. by touch: Builds, Settings, a tab and Back by taps
+#   4. Home's other states, and the page each button leads to, by touch and by controller: the library moved aside (Build), an empty game folder
+#      (Download), none (Set up). The game folder is renamed and the library moved within its own storage, never copied
+#      or deleted, and both come back at the end, also when the run is cut short. After a run whose device went away,
+#      the next run puts them back first
+#   5. a screen narrower than 600dp (the display density raised for a moment): Settings has its tabs in a row. Android
+#      makes the Launcher again for that, here from the page that a now finished setup led to: it comes back on Home
+#   6. A on Play starts the game, which is then stopped
+# One device takes one check at a time, and Android takes 2 s to read its screen out: all of it is about 90 s on the Nova.
+# After a change, one half alone answers sooner. Saves a screenshot of each page to CACHE. Prints PASS or FAIL per check; exits non-zero when any check fails.
+#
+#   device-checks/home-check.sh             all of the above   (from whiterecomp-android/)
+#   device-checks/home-check.sh --pages     1 to 3 alone
+#   device-checks/home-check.sh --states    1 and 4 to 6 alone
+# Env: CACHE (default ${TMPDIR:-/tmp}/whiterecomp-home). ANDROID_SERIAL and ADB: see adb.sh. Needs JAVA_HOME (JDK 17)
+# and ANDROID_HOME.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+. device-checks/adb.sh # (adb, check, open_app, press, read_screen, ...: the shared helpers)
+CACHE=${CACHE:-${TMPDIR:-/tmp}/whiterecomp-home}
+APPDIR=/sdcard/Android/data/$PKG/files
+GAMEDIR="$APPDIR/FINAL FANTASY XIII"
+LATER="Not in this version yet"
+case ${1:-} in
+	"" | --pages | --states) half=${1:-} ;;
+	*) echo "usage: device-checks/home-check.sh [--pages | --states]"; exit 2 ;;
+esac
+
+shot() { adb exec-out screencap -p > "$CACHE/$1.png"; }
+key() { # key NAME...: pressed one after the other
+	local k
+	for k in "$@"; do adb shell input keyevent "KEYCODE_$k"; done
+	SCREEN=""
+	sleep 0.3
+}
+described() { sed -n 's/.*content-desc="\([^"]*\)".*/\1/p' | head -1; }
+focus_is() { # focus_is <name>: that control alone has the focus, and all of it is on the screen
+	local focused width height x1 y1 x2 y2
+	read_screen || return 1
+	focused=$(grep -F 'focused="true"' <<<"$SCREEN" || true)
+	[[ "$(grep -c . <<<"$focused")" == 1 && -n "$focused" ]] || { echo "      (focused: ${focused:-nothing})"; return 1; }
+	[[ "$(described <<<"$focused")" == "$1" ]] || { echo "      (the focus is on \"$(described <<<"$focused")\")"; return 1; }
+	read -r width height < <(sed -nE 's/.*bounds="\[0,0\]\[([0-9]+),([0-9]+)\]".*/\1 \2/p' <<<"$SCREEN" | head -1)
+	read -r x1 y1 x2 y2 < <(sed -E 's/.*bounds="\[(-?[0-9]+),(-?[0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' <<<"$focused")
+	(( x1 >= 0 && y1 >= 0 && x2 <= width && y2 <= height && x2 > x1 && y2 > y1 )) || { echo "      (it is at $x1,$y1 to $x2,$y2 of $width x $height)"; return 1; }
+}
+picked_is() { # picked_is <name>: that tab is the picked one
+	local picked
+	read_screen || return 1
+	picked=$(grep -F 'selected="true"' <<<"$SCREEN" | grep -F 'clickable="true"' | described)
+	[[ "$picked" == "$1" ]] || { echo "      (picked: ${picked:-nothing})"; return 1; }
+}
+tabs_in_a_row() { # tabs_in_a_row: Settings' first two tabs stand beside each other, not above
+	local a b
+	read_screen || return 1
+	a=$(grep -F 'content-desc="Options"' <<<"$SCREEN" | sed -E 's/.*bounds="\[[0-9]+,([0-9]+)\].*/\1/')
+	b=$(grep -F 'content-desc="Storage"' <<<"$SCREEN" | sed -E 's/.*bounds="\[[0-9]+,([0-9]+)\].*/\1/')
+	[[ -n "$a" && "$a" == "$b" ]]
+}
+tabs_in_a_sidebar() { ! tabs_in_a_row && screen_has "Options"; }
+wait_for_game() { for _ in 1 2 3 4 5 6 7 8 9 10; do in_front GameActivity && return 0; sleep 1; done; return 1; }
+
+game_folder_aside() { adb shell "test ! -e '$GAMEDIR' || test -e '$GAMEDIR.aside' || mv '$GAMEDIR' '$GAMEDIR.aside'"; }
+game_folder_back() { # (rmdir, never rm: only the empty folder this script made may go)
+	adb shell "test ! -e '$GAMEDIR.aside' || { rmdir '$GAMEDIR' 2> /dev/null; mv '$GAMEDIR.aside' '$GAMEDIR'; }"
+}
+put_back() {
+	adb shell am force-stop "$PKG" || true
+	adb shell wm density reset || true
+	game_folder_back && library_back || echo "NOT PUT BACK: the game's files or library are still aside; run this script again with the device connected"
+}
+state() { # state <action> <line> <screenshot>: opened afresh, Home shows both, and the button leads to the page that says so
+	open_app
+	check "Home's next action is $1" wait_for_log "Home's next action: $1"
+	check "Home says: $2" screen_has "$2"
+	shot "$3"
+	check "$1 can be pressed" press "$1"
+	check "it leads to a page saying that it comes later" screen_has "$LATER"
+	shot "$3-later"
+}
+
+# (the run is one function, read whole before it starts, and the call ends the file with exit on its line: an
+# edit to this file during a run can't change what the running copy does next)
+main() {
+	mkdir -p "$CACHE"
+	echo "== build and install"
+	./gradlew -q :app:assembleDebug
+	if game_process_up; then echo "the game is running on the device: close it first"; exit 1; fi
+	adb install -r app/build/outputs/apk/debug/app-debug.apk > /dev/null
+	trap put_back EXIT
+	game_folder_back; library_back # (what a cut-off run left aside)
+
+	echo "== Home, ready to play"
+	open_app
+	if ! wait_for_log "Home's next action: Play"; then
+		echo "Home doesn't say Play: this device lacks the game files or a library (device-checks/game-start-check.sh)"; exit 1
+	fi
+	sleep 2
+	check "opening the App starts no game by itself" no_game_running
+	check "Home says that it is ready" screen_has "Ready to play."
+
+	[[ "$half" == --states ]] || pages
+	[[ "$half" == --pages ]] || states
+	check "no crash logged" no_crash_logged
+	echo "(screenshots: $(host_path "$CACHE"))"
+	check_result
+}
+pages() {
+	echo "== by controller"
+	check "Builds can be tapped" press "Builds" # (after a touch Android shows no focus until a key is pressed)
+	key BUTTON_B BUTTON_A
+	check "after a touch, A only shows the focus, on Builds where the Player was" focus_is "Builds"
+	key DPAD_RIGHT; check "right: Settings" focus_is "Settings"
+	key DPAD_DOWN; check "down: Play" focus_is "Play"
+	shot home-play
+	key DPAD_UP DPAD_LEFT BUTTON_A
+	check "A opens Builds, on Now" picked_is "Now"; check "with the focus there" focus_is "Now"
+	shot builds-now
+	key BUTTON_R1; check "R1: History" picked_is "History"; check "with the focus there" focus_is "History"
+	shot builds-history
+	key BUTTON_R1 BUTTON_R1 BUTTON_L1; check "R1 stays at the last tab, and L1 goes back: Now" picked_is "Now"
+	key BUTTON_B; check "B goes back to Home, on Builds" focus_is "Builds"
+	key DPAD_RIGHT BUTTON_A
+	check "A opens Settings, on Options" picked_is "Options"; check "with the focus there" focus_is "Options"
+	check "Settings has its sidebar" tabs_in_a_sidebar
+	shot settings-options
+	key DPAD_DOWN; check "down: Storage has the focus" focus_is "Storage"; check "Options is still the one shown" picked_is "Options"
+	key BUTTON_A; check "A picks Storage" picked_is "Storage"
+	key BUTTON_R1; check "R1: Steam" picked_is "Steam"
+	key BUTTON_R1 BUTTON_R1 BUTTON_R1; check "R1 three more times: Help" picked_is "Help"; check "with the focus there" focus_is "Help"
+	shot settings-help
+	key BUTTON_B; check "B goes back to Home, on Settings" focus_is "Settings"
+
+	echo "== by touch"
+	check "Settings can be tapped" press "Settings"
+	check "a tab can be tapped" press "Steam"
+	check "and is picked" picked_is "Steam"
+	check "Back can be tapped" press "Back"
+	check "it goes back to Home" screen_has "Ready to play."
+
+}
+states() {
+	echo "== Home's other states"
+	library_aside
+	state Build "The game's files are here. Next comes the Build for this device." home-build
+	key BUTTON_B
+	check "B goes back to Home" screen_has "The game's files are here. Next comes the Build for this device."
+	key DPAD_DOWN BUTTON_A
+	check "by controller, Build leads there too, on OK" focus_is "OK"
+	shot home-build-later
+	key DPAD_UP; check "up: Back" focus_is "Back"
+	key BUTTON_A; check "A on Back goes to Home" press "Build"
+	game_folder_aside
+	adb shell "mkdir '$GAMEDIR'"
+	state Download "The game's files are missing." home-download
+	adb shell "rmdir '$GAMEDIR'"
+	state "Set up" "The game isn't on this device yet." home-set-up
+	game_folder_back
+	library_back
+
+	echo "== a screen narrower than 600dp"
+	SCREEN=""
+	adb shell wm density 400
+	check "the Launcher, made again, is on Home" screen_has "Ready to play."
+	check "no crash logged" no_crash_logged
+	check "Home fits: Play can be reached" focus_after_key "Play"
+	shot narrow-home
+	check "Settings can be tapped" press "Settings"
+	check "its tabs stand in a row" tabs_in_a_row
+	key BUTTON_R1 BUTTON_R1 BUTTON_R1 BUTTON_R1 BUTTON_R1
+	check "R1 reaches the last tab, which is scrolled into view" focus_is "Help"
+	shot narrow-settings
+	adb shell wm density reset
+
+	echo "== Play, by controller"
+	open_app
+	check "everything is back in place" wait_for_log "Home's next action: Play"
+	key DPAD_DOWN
+	check "Play has the focus" focus_is "Play"
+	key BUTTON_A
+	check "A starts the game" wait_for_game
+}
+focus_after_key() { key DPAD_DOWN; focus_is "$1"; }
+main "$@"; exit

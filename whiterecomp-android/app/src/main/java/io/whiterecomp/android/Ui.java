@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.os.Build;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+/**
+ * The Launcher's building blocks, plain Views made in code, so that every page looks the same. Sizes, shapes and
+ * spacing follow peanuts-native's launcher (its Ui.java, GPL-3.0-or-later); the colours are this App's own
+ * (res/values/colors.xml).
+ *
+ * <p>Everything a Player can press comes from {@link #control}: it takes the controller's focus and draws the same
+ * ring round itself while it has it.
+ */
+final class Ui {
+    /** How a control stands out: PRIMARY white (the page's one big action), TONAL a soft fill, TAB filled once picked. */
+    enum Kind { PRIMARY, TONAL, TAB }
+
+    /** A page's widest column; a wider screen gets margins. */
+    private static final int PAGE_WIDTH = 760;
+
+    private Ui() {}
+
+    static int dp(Context c, float v) {
+        return Math.round(v * c.getResources().getDisplayMetrics().density);
+    }
+
+    // ---- text
+
+    static TextView text(Context c, CharSequence s, float sp, int color, int weight) {
+        TextView t = new TextView(c);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(c.getColor(color));
+        t.setTypeface(Typeface.create(Typeface.SANS_SERIF, weight, false));
+        t.setLineSpacing(0, 1.1f);
+        return t;
+    }
+
+    static TextView title(Context c, CharSequence s) {
+        TextView t = text(c, s, 24, R.color.text, 800);
+        t.setSingleLine(true);
+        t.setAccessibilityHeading(true);
+        return t;
+    }
+
+    static TextView heading(Context c, CharSequence s) {
+        TextView t = text(c, s, 18, R.color.text, 700);
+        t.setAccessibilityHeading(true);
+        return t;
+    }
+
+    static TextView body(Context c, CharSequence s) {
+        return text(c, s, 15, R.color.text_quiet, 400);
+    }
+
+    // ---- shapes
+
+    static GradientDrawable round(int fill, float radiusPx) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(radiusPx);
+        return g;
+    }
+
+    static Drawable icon(Context c, int drawable, int color) {
+        Drawable d = c.getDrawable(drawable).mutate();
+        d.setTint(c.getColor(color));
+        return d;
+    }
+
+    /** A card: a vertical column on a rounded surface with a thin edge. */
+    static LinearLayout card(Context c) {
+        LinearLayout l = column(c);
+        GradientDrawable g = round(c.getColor(R.color.card), dp(c, 20));
+        g.setStroke(dp(c, 1), c.getColor(R.color.card_edge));
+        l.setBackground(g);
+        l.setPadding(dp(c, 18), dp(c, 18), dp(c, 18), dp(c, 18));
+        return l;
+    }
+
+    /** The focus ring: ice blue outside, dark inside, so that it shows on the white button and on the dark page alike. */
+    private static Drawable focusRing(Context c, int radiusDp) {
+        GradientDrawable outer = round(Color.TRANSPARENT, dp(c, radiusDp));
+        outer.setStroke(dp(c, 3), c.getColor(R.color.ice));
+        GradientDrawable inner = round(Color.TRANSPARENT, dp(c, radiusDp - 3));
+        inner.setStroke(dp(c, 3), c.getColor(R.color.background));
+        LayerDrawable ring = new LayerDrawable(new Drawable[] {outer, inner});
+        ring.setLayerInset(1, dp(c, 3), dp(c, 3), dp(c, 3), dp(c, 3));
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] {android.R.attr.state_focused}, ring);
+        return states;
+    }
+
+    // ---- controls
+
+    /**
+     * Something to press: an optional icon and a label, centered. Its label is its content description too, which is
+     * what a screen reader says and what device-checks/home-check.sh finds the focus by.
+     */
+    static LinearLayout control(Context c, int icon, String label, Kind kind, Runnable onPress) {
+        boolean big = kind == Kind.PRIMARY;
+        int radius = big ? 16 : 14;
+        LinearLayout l = new LinearLayout(c) {
+            @Override
+            public CharSequence getAccessibilityClassName() {
+                return Button.class.getName();
+            }
+        };
+        l.setGravity(Gravity.CENTER);
+        l.setMinimumHeight(dp(c, big ? 60 : 48));
+        l.setPadding(dp(c, 18), 0, dp(c, 18), 0);
+        int ink = big ? R.color.on_white : R.color.text;
+        if (icon != 0) {
+            ImageView i = new ImageView(c);
+            i.setImageDrawable(icon(c, icon, ink));
+            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(dp(c, 22), dp(c, 22));
+            at.rightMargin = dp(c, 10);
+            l.addView(i, at);
+        }
+        TextView t = text(c, label, big ? 18 : 15, ink, big ? 700 : 600);
+        t.setSingleLine(true);
+        l.addView(t);
+
+        Drawable shape;
+        if (kind == Kind.TAB) {
+            StateListDrawable picked = new StateListDrawable();
+            picked.addState(new int[] {android.R.attr.state_selected}, round(c.getColor(R.color.tint), dp(c, radius)));
+            picked.addState(new int[0], round(Color.TRANSPARENT, dp(c, radius)));
+            shape = picked;
+            t.setTextColor(new ColorStateList(new int[][] {{android.R.attr.state_selected}, {}},
+                    new int[] {c.getColor(R.color.ice), c.getColor(R.color.text_quiet)}));
+        } else {
+            shape = round(big ? Color.WHITE : c.getColor(R.color.tint), dp(c, radius));
+        }
+        // (a ripple only while pressed: it would tint a focused control too, and the ring shows that)
+        ColorStateList ripple = new ColorStateList(new int[][] {{android.R.attr.state_pressed}, {}},
+                new int[] {c.getColor(R.color.ice_deep), Color.TRANSPARENT});
+        l.setBackground(new RippleDrawable(ripple, shape, round(Color.BLACK, dp(c, radius))));
+        l.setForeground(focusRing(c, radius));
+        l.setDefaultFocusHighlightEnabled(false); // (Android's own grey one, under the ring)
+        l.setContentDescription(label);
+        l.setFocusable(true);
+        l.setOnClickListener(v -> onPress.run());
+        return l;
+    }
+
+    // ---- layout
+
+    static LinearLayout column(Context c) {
+        LinearLayout l = new LinearLayout(c);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+
+    static LinearLayout.LayoutParams fill() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    /** Adds {@code v} below what {@code column} holds, as wide as it, {@code gapDp} apart. */
+    static <V extends View> V below(LinearLayout column, V v, int gapDp) {
+        LinearLayout.LayoutParams at = fill();
+        at.topMargin = column.getChildCount() == 0 ? 0 : dp(column.getContext(), gapDp);
+        column.addView(v, at);
+        return v;
+    }
+
+    /** A page's header: its title, with room for controls before and after it. */
+    static LinearLayout header(Context c, String title) {
+        LinearLayout h = new LinearLayout(c);
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        h.setMinimumHeight(dp(c, 56));
+        h.addView(title(c, title), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        return h;
+    }
+
+    /** The header of a page that B leaves, with a Back control for touch. */
+    static LinearLayout headerWithBack(Context c, String title, Runnable onBack) {
+        LinearLayout h = header(c, title);
+        LinearLayout back = control(c, R.drawable.ic_back, "Back", Kind.TONAL, onBack);
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        at.rightMargin = dp(c, 14);
+        h.addView(back, 0, at);
+        return h;
+    }
+
+    /**
+     * {@code column} as a whole page: scrolling when it doesn't fit, centered at a readable width, clear of the system
+     * bars and a camera cutout.
+     */
+    static View page(Activity a, LinearLayout column) {
+        ScrollView scroll = new ScrollView(a);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+        scroll.setFocusable(false); // (its controls take the focus, never the page itself)
+        scroll.addView(column);
+        pad(a, scroll, 0, 0, 0, 0);
+        // (before Android 11 the window keeps its content clear of the bars by itself)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            a.getWindow().setDecorFitsSystemWindows(false);
+            scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+                Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                pad(a, v, i.left, i.top, i.right, i.bottom);
+                return insets;
+            });
+        }
+        return scroll;
+    }
+
+    private static void pad(Activity a, View page, int left, int top, int right, int bottom) {
+        int free = a.getResources().getDisplayMetrics().widthPixels - left - right - dp(a, PAGE_WIDTH);
+        int side = Math.max(dp(a, 20), free / 2);
+        page.setPadding(left + side, top + dp(a, 8), right + side, bottom + dp(a, 20));
+    }
+}

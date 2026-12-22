@@ -5,10 +5,10 @@
 # fake Build folder, and a fake aapt2 printing a manifest tree. So a bug in the script's own logic (the push plan,
 # the stand-ins, the library copy, the log judgement) fails here in seconds rather than minutes into a device run.
 # scripts/check.sh runs it. With no argument it runs its parts side by side; --files (1 and 2), --log (3 and 4),
-# --manifest (5), --driver (6 and 7), --copy (8), --refused_turnip or --refused_system (9) runs one alone. It checks:
+# --manifest (5), --driver (6 and 7), --copy, --replaced and --opening (8), --refused_turnip or --refused_system (9) runs one alone. It checks:
 #   1. a full run passes every check: the game folder holds the plan (a movie outside WHOLE_MOVIES cut to 4 KB, the
 #      16-byte placeholder as it is, no MP4), the library copied in, ff13.cfg written, the game on Turnip because the
-#      App adds that line, the icon going back to the running game
+#      App adds that line, started by Home's Play button, the icon going back to the running game
 #   2. a rerun after a run with a wider WHOLE_MOVIES cuts that movie down again
 #   3. a Runtime log naming Upstream's package folder, with no translated function count, fails those checks
 #   4. a log with no swap chain fails the wait for it
@@ -17,7 +17,8 @@
 #   6. DRIVER=system: ff13.cfg names the phone's driver, and a log on it passes
 #   7. a run on the wrong driver fails: Turnip asked for and the phone's in the log, and the other way round
 #   8. a game Activity that isn't singleTask fails when the App is opened by another intent than its icon's, whether
-#      Android adds a second copy or replaces the game's process; and so does a Home that didn't leave the game
+#      Android adds a second copy or replaces the game's process; and so does a Home that didn't leave the game, and an
+#      App that starts the game by itself when it opens
 #   9. a refusal of the game's in Android's log fails its check, but not a read of a setting its graphics driver looks
 #      at, which is printed; a log with none says that this may not mean there was none
 # What it can't fake: adb's own behaviour (making folders under Android/data; --sync is faked as cp -u, a copy only
@@ -27,7 +28,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.." # (whiterecomp-android/)
 # shellcheck source=SCRIPTDIR/lib.sh
 . device-checks/test/lib.sh # (expect, refuse, broken, run_parts, test_result)
-[[ $# != 0 ]] || run_parts device-checks/test/game-start-test.sh files log manifest driver copy refused_turnip refused_system
+[[ $# != 0 ]] || run_parts device-checks/test/game-start-test.sh files log manifest driver copy replaced opening refused_turnip refused_system
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 size_is() { # size_is <file> <bytes>
@@ -136,6 +137,7 @@ for line in "PASS  the APK's manifest declares Vulkan 1.1 as required" "PASS  op
 	"      the plan: 7 17135 (files, bytes); whole movies: z000.win32.wmp z000_us.win32.wmp" \
 	"PASS  the device's game folder holds the plan's files and bytes" "PASS  every planned movie file is its planned size" \
 	"PASS  no MP4 in the device's movie folder" "PASS  the device-built libmain.so is in the App's private folder" \
+	"PASS  Home's next action is Play" "PASS  opening the App starts no game by itself" "PASS  Home's Play button is there to press" \
 	"PASS  the stub loader starts the game library" "PASS  the Runtime's swap chain comes up within 1 s" \
 	"PASS  the Runtime logs the App's own folder (io.whiterecomp.android), not Upstream's package" \
 	"PASS  the game executable loaded with its translated function count" "PASS  a Vulkan swap chain created" \
@@ -217,22 +219,34 @@ out=$(DRIVER=system run --no-push)
 expect "$out" "FAIL  the game draws on the phone's own driver"
 expect "$out" "SOME CHECKS FAILED"
 }
-part_copy() {
-game_on_device
-echo "== 8. a game that isn't gone back to fails"
 icon="the App's icon goes back to the running game, no second copy"
 other="opening the App another way (a game frontend) goes back to it too"
+part_copy() {
+game_on_device
+echo "== 8. a second copy of the game fails"
 out=$(FAKE_NOT_SINGLE_TASK=copy run --no-push)
 expect "$out" "PASS  $icon"
 expect "$out" "      (2 copies of the game Activity)"
 expect "$out" "FAIL  $other"
+refuse "$out" "$broken"
+}
+part_replaced() {
+game_on_device
+echo "== 8. a game whose process was replaced fails"
 out=$(FAKE_NOT_SINGLE_TASK=replace run --no-push)
 expect "$out" "      (the game's process changed)"
 expect "$out" "FAIL  $other"
+refuse "$out" "$broken"
+}
+part_opening() {
+game_on_device
+echo "== 8. a Home that didn't leave the game fails, and so does an App that starts the game by itself"
 out=$(FAKE_HOME_IGNORED=1 run --no-push)
 expect "$out" "      (Home didn't take the game out of the front, so this shows nothing)"
 expect "$out" "FAIL  $icon"
 refuse "$out" "$broken"
+out=$(FAKE_AUTOSTART=1 run --no-push)
+expect "$out" "FAIL  opening the App starts no game by itself"
 }
 refused_check="Android's rules refuse the game nothing it needs (SELinux)"
 part_refused_turnip() {

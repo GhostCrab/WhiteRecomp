@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# uiautomator dump FILE, faked: the fake App's Home as far as the checks read it, its button named after the next action
+# stubs/am found (home.action, while Home is in front). The attributes and the bounds are the Nova's (Android 13).
+[ "$1" = dump ] || exit 1
+[ -f "$FAKE_ROOT/home.action" ] || { echo "ERROR: null root node returned by UiTestAutomationBridge." >&2; exit 0; }
+action=$(cat "$FAKE_ROOT/home.action")
+state='checkable="false" checked="false" clickable="true" enabled="true" focusable="true" focused="false" scrollable="false" long-clickable="false" password="false" selected="false"'
+echo "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"1\"><node index=\"3\" text=\"\" resource-id=\"\" class=\"android.widget.Button\" package=\"io.whiterecomp.android\" content-desc=\"$action\" $state bounds=\"[76,682][1204,802]\"></node></hierarchy>" > "$2"
+echo "UI hierchary dumped to: $2"

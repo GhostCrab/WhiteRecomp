@@ -9,6 +9,7 @@
 **Status:** ready-for-agent
 
 - [ ] SetupFlow and StorageChoice in the core, with JVM tests for every step, for resuming, and for a step undone later (files deleted)
+- [ ] Home (the core's `Home` and `GameFiles`, ticket 10) says Set up until the game's folder exists and Download from then on, so the Storage step makes the folder. With the game outside App storage, `GameFiles` looks where `game_dir.txt` points
 - [ ] Setup says before it starts how much space and time it needs: about 19 GB for the game, 43 GB more with cutscenes, and about 1.2 GB for the Build in the App's private folder wherever the game goes
 - [ ] App storage is the default and asks for no permission. "All files" access is asked for only when the Player picks an SD card or another folder
 - [ ] The game starts from a folder outside App storage, through the Runtime's `game_dir.txt` (`docs/upstream-touchpoints.md`), shown on the Nova's SD card with the owner's agreement

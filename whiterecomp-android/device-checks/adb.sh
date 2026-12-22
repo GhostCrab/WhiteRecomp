@@ -7,7 +7,10 @@
 #                     would fail the adb it cut off and turn the match into a failure
 #   - open_app():     wakes the screen, dismisses a swipe lock and goes Home first; a sleeping or locked device shows
 #                     no App, and one opened straight over a just-woken screen can't be read by UI dumps
-#   - screen_has():   retries the UI dump; one taken while the lock screen animates away has no window to read
+#   - read_screen():  retries the UI dump; one taken while the lock screen animates away has no window to read. A dump takes
+#                     2 s on the Nova, so checks of an unchanged screen share one
+#   - press():        a control pressed by its name where the UI dump has it, so no check knows a place on a screen
+#   - library_aside(), library_back(): the device's own game library put out of the way for a check, and back
 #   - no_crash_logged(): a failed log read counts as a failed check, never as "no crash"
 #   - only_expected_refusals(): a device whose SELinux is permissive (the Nova) logs what Android's rules refuse an app
 #     and lets it happen, so "it ran" doesn't show that another device allows it (docs/android-constraints.md)
@@ -103,6 +106,7 @@ open_plainly() { # start the App by its component alone, as a game frontend may:
 	adb shell am start -W -n "$PKG/.LauncherActivity" > /dev/null
 }
 open_app() { # open the App the way its icon does, from a stopped state, with a cleared log, on a woken screen
+	SCREEN=""
 	adb shell input keyevent KEYCODE_WAKEUP
 	adb shell wm dismiss-keyguard # (a swipe lock only: a PIN or pattern lock stays, and unlocked() says so)
 	# (Home before the launch: an App opened straight over a just-woken screen gives every UI dump "null root node",
@@ -122,18 +126,55 @@ unlocked() {
 	echo "      (the device's lock screen is up: unlock it and rerun)"
 	return 1
 }
-screen_has() { # screen_has <text>: up to 5 tries
+SCREEN="" # (the screen's Views as read last, one <node .../> a line, as uiautomator writes them; empty once it may have changed)
+read_screen() { # fills SCREEN unless it still holds; up to 5 tries. Call it in this shell, not in $(...), or the reading is lost
+	local xml
+	[[ -z "$SCREEN" ]] || return 0
 	unlocked || return 1
-	local found=1
 	for _ in 1 2 3 4 5; do
-		if adb shell uiautomator dump /sdcard/whiterecomp-ui.xml > /dev/null 2>&1 \
-			&& contains "$(adb exec-out cat /sdcard/whiterecomp-ui.xml)" "text=\"$1\""; then
-			found=0; break
-		fi
+		xml=$(adb shell "uiautomator dump /sdcard/whiterecomp-ui.xml > /dev/null 2>&1 && cat /sdcard/whiterecomp-ui.xml; rm -f /sdcard/whiterecomp-ui.xml" 2> /dev/null || true)
+		if contains "$xml" "<node"; then SCREEN=$(sed "s/<node/\n<node/g; s/&apos;/'/g" <<<"$xml"); return 0; fi
 		sleep 1
 	done
-	adb shell rm -f /sdcard/whiterecomp-ui.xml
-	return $found
+	echo "      (the screen can't be read)"
+	return 1
+}
+screen_has() { # screen_has <text>: up to 5 tries
+	for _ in 1 2 3 4 5; do
+		read_screen && contains "$SCREEN" "text=\"$1\"" && return 0
+		SCREEN=""
+		sleep 1
+	done
+	return 1
+}
+press() { # press <name>: a tap on the control of that name (the Launcher's controls carry it as their description)
+	local node x1 y1 x2 y2
+	for _ in 1 2 3 4 5; do
+		read_screen || true
+		node=$(grep -F "content-desc=\"$1\"" <<<"$SCREEN" | grep -F 'clickable="true"' | head -1 || true)
+		[[ -z "$node" ]] || break
+		SCREEN=""
+		sleep 1
+	done
+	[[ -n "$node" ]] || { echo "      (no \"$1\" to press on the screen)"; return 1; }
+	read -r x1 y1 x2 y2 < <(sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' <<<"$node")
+	SCREEN=""
+	adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
+}
+library_aside() { # the App's own game library (minutes of Building) out of the way, until library_back; with none there, an
+	# empty folder is put aside, so that library_back takes away what a check left
+	adb shell "run-as $PKG sh -c 'test -e files/game.aside || { mkdir -p files/game && mv files/game files/game.aside; }'"
+}
+library_back() { # puts it back, over whatever a check left there; does nothing when none was put aside
+	adb shell "run-as $PKG sh -c 'test ! -e files/game.aside || { rm -rf files/game && mv files/game.aside files/game; }'"
+}
+game_process_up() { adb shell pidof "$PKG:game" > /dev/null; }
+no_game_running() { ! game_process_up; }
+activities() { adb shell dumpsys activity activities | tr -d '\r'; }
+in_front() { grep -q "ResumedActivity: .*$PKG/\.$1[ }]" <<<"${2:-$(activities)}"; } # in_front <Activity> [<activities' output>]
+no_game_process() { # up to 5 s: a process takes a moment to end
+	for _ in 1 2 3 4 5; do game_process_up || return 0; sleep 1; done
+	return 1
 }
 main_process_up() { adb shell pidof "$PKG" > /dev/null; }
 no_crash_logged() {

@@ -143,7 +143,7 @@ Upstream's desktop launcher, and every Upstream file, stay unchanged, so the for
 - **Two processes.** The Launcher runs in the main process. The game runs in a separate `:game` process, so a crash leaves the Launcher alive.
 - **Android's own backup is off** (`allowBackup="false"`). Saves leave the device only through the App's Steam Cloud sync (stories 48–54), so a second, invisible cloud copy can't restore stale saves over it.
 - **The game is landscape, either way up** (`sensorLandscape`).
-- **The game starts only once its files and game library are in place.** Until then Home's button says Download or Build, so the Runtime's own "game not found" screen and its "all files access" prompt never show (ticket 05). Tapping the App's icon while the game runs returns to the running game, never a second copy.
+- **The game starts only once its files and game library are in place.** Until then Home's button says Set up, Download or Build, so the Runtime's own "game not found" screen and its "all files access" prompt never show (ticket 05). Tapping the App's icon while the game runs returns to the running game, never a second copy.
 - **The game Activity is a Java subclass of Upstream's NativeActivity.** The Runtime keeps starting through its own NDK glue, and the subclass layers the Dock's Views on top.
 
 ### Core modules and their external interfaces

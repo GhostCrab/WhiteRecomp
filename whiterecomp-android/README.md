@@ -18,10 +18,18 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
 
 ## How the game starts
 
-1. The App's icon opens `LauncherActivity` in the main process. It asks the core's `GameLibrary` whether a game library is in the App's private folder, `files/game/libmain.so`.
-2. If there isn't one, it shows "no game built yet".
-3. If there is, it starts `GameActivity` in a separate `:game` process, so a game crash leaves the main process alive. Before that, the Launcher fills in what `ff13.cfg` lacks (the core's `OptionsTable`): for now `XRC_VK_DRIVER=turnip`, unless the file already names a driver. `XRC_VK_DRIVER=system` there goes back to the phone's own driver.
-4. `GameActivity` is a `NativeActivity`, Android's built-in Activity for apps written in C. NativeActivity loads only a library packaged in the APK, so it loads the stub `libgameloader.so`. The stub asks `GameActivity` for the game library's path, loads that library and passes NativeActivity's startup call on to it. It is `singleTask`, so opening the App while the game runs goes back to that game.
+1. The App's icon opens `LauncherActivity` in the main process, on Home. The core's `Home` decides what Home's one big button does, from what is on the device:
+
+   | Button | When |
+   |---|---|
+   | Set up | there is no `FINAL FANTASY XIII` folder in the App's folder on shared storage, or that storage can't be reached |
+   | Download | the folder is there, but the game's program isn't in it |
+   | Build | the game's files are there, but no game library is in the App's private folder (`files/game/libmain.so`) |
+   | Play | both are there |
+
+2. Set up, Download and Build lead to a page saying that they come in a later version, until their tickets fill them in.
+3. Play starts `GameActivity` in a separate `:game` process, so a game crash leaves the main process alive. The Launcher stays open underneath, so a game that ends comes back to Home. Before the start, the Launcher fills in what `ff13.cfg` lacks (the core's `OptionsTable`): for now `XRC_VK_DRIVER=turnip`, unless the file already names a driver. `XRC_VK_DRIVER=system` there goes back to the phone's own driver.
+4. `GameActivity` is a `NativeActivity`, Android's built-in Activity for apps written in C. NativeActivity loads only a library packaged in the APK, so it loads the stub `libgameloader.so`. The stub asks `GameActivity` for the game library's path, loads that library and passes NativeActivity's startup call on to it. It is `singleTask`, and a Launcher opened while the game runs brings that game forward (`GameProcess`), so there is never a second copy. The `:game` process ends with the game's Activity, also when the library can't be loaded.
 
 The game library must sit in the App's internal private folder. Shared storage, `Android/data` included, doesn't allow running code from it.
 
@@ -57,12 +65,15 @@ On each Upstream upgrade, download every asset of the new release (`gh release d
 
 ## Device checks
 
-`device-checks/loader-check.sh` installs the debug APK on the connected device and checks two things:
+`device-checks/home-check.sh [--pages | --states]` checks the **Launcher** on the connected device (ticket 10), which must have the game files and a game library. With injected controller keys and taps, it goes through Home, Builds and Settings, and checks that the focus goes where it should and is whole on the screen. It also shows Home's other states, by moving the game library and renaming the game folder for a moment, and the narrow layout, by raising the display density. Everything is put back at the end. It saves a screenshot of each page to `CACHE`. All of it takes about 90 seconds; `--pages` and `--states` each run half.
 
-- With no game library, the App shows "no game built yet".
-- A stand-in game library (`device-checks/test_game_library.c`) copied into App storage is started by the stub from the `:game` process.
+`device-checks/loader-check.sh` installs the debug APK on the connected device and checks three things:
 
-It fails too when Android's log shows something refused to the App (SELinux), which the Nova only logs and another device would enforce. The script then removes the stand-in library and leaves the App installed. It copies files into the App's private folder with `run-as`, which works only for a debuggable APK (the debug build is one).
+- With no game library, Home's next action is Build.
+- With a library that can't be loaded, Play comes back to Home and leaves no `:game` process behind.
+- A stand-in game library (`device-checks/test_game_library.c`) copied into App storage is started by Play, through the stub, in the `:game` process.
+
+It fails too when Android's log shows something refused to the App (SELinux), which the Nova only logs and another device would enforce. The script then puts back the device's own game library, which it had only moved aside, and leaves the App installed. It copies files into the App's private folder with `run-as`, which works only for a debuggable APK (the debug build is one).
 
 `device-checks/toolchain-kit-check.sh [kit.zip]` checks the **Toolchain kit** that `.github/workflows/toolchain-kit.yml` builds. With no zip, it downloads the kit from the fork's release with `gh`. It doesn't touch the App. Through `adb shell`, in `/data/local/tmp/whiterecomp-kit-check`, it checks that:
 
@@ -100,7 +111,7 @@ Close the game first: the script stops when it's running. `scripts/check.sh` run
 - checks the debug APK's manifest with the SDK's `aapt2`: Vulkan 1.1 required, the App marked as a game, VIBRATE declared, no storage permission, one copy of the game Activity. `scripts/check.sh` runs this part alone with `--manifest-only`
 - installs the APK and opens it once, so the Launcher makes the App's folder
 - pushes the game files from the PC's Steam install (`GAME`) into that folder's `FINAL FANTASY XIII`, skipping files already there. Of the cutscenes, the ones named in `WHOLE_MOVIES` go whole (by default the opening movie, `z000`, about 550 MB), and every other `.wmp` goes as its first 4 KB, Upstream's stand-in. MP4s are never pushed. All this is about 19.7 GB, about 20 minutes over wireless adb
-- copies the game library from the Build folder (`BUILD`) into the App's private folder, writes `ff13.cfg` (`XRC_MOVIES=bink`), and opens the App the way its icon does
+- copies the game library from the Build folder (`BUILD`) into the App's private folder, writes `ff13.cfg` (`XRC_MOVIES=bink`), opens the App the way its icon does, checks that no game starts by itself, and presses Home's Play button
 - waits for the Runtime's swap chain. It then checks that the log shows the App's own folder, the game found there, the game executable loaded with its translated function count, a swap chain, options from `ff13.cfg` rather than an APK, and the game drawing on the driver `ff13.cfg` names. It prints the lines a person records (the driver, the Shared save folder, controllers, rumble, cutscenes, frame rate) and saves a screenshot to `CACHE`
 - fails when Android's log shows something refused to the App (SELinux): the Nova only logs it, another device would refuse it. The system settings a graphics driver reads as it loads are accepted, by driver (`docs/android-constraints.md`)
 - goes Home and opens the App again, as its icon does and as a game frontend does: the same game must come back, with no second copy
@@ -111,4 +122,4 @@ Close the game first: the script stops when it's running. `scripts/check.sh` run
 
 `device-checks/play.sh STEP...` plays the game already running on the Nova with nobody at it: it presses the Runtime's on-screen buttons and stick, joins its screenshots into one small picture, and reads the GPU load and frame rate. Its header lists the steps.
 
-A new device check sources `device-checks/adb.sh` for its adb wrapper, PASS/FAIL reporting, the open, log, screen and crash helpers, and the Toolchain kit's download. Its header lists the device and Git Bash problems each helper handles.
+A new device check sources `device-checks/adb.sh` for its adb wrapper, PASS/FAIL reporting, the open, press, log, screen and crash helpers, and the Toolchain kit's download. Its header lists the device and Git Bash problems each helper handles.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Seam 2 for the device-built game in the App (tickets 05 and 08): FINAL FANTASY XIII, Built on the handheld by
-# on-device-build.sh, started from the App's icon, and judged by the Runtime's own log (ff13.log in the App's folder).
+# on-device-build.sh, started with Play on the App's Home, and judged by the Runtime's own log (ff13.log in the App's folder).
 #   1. the debug APK's manifest (read from the built APK with the SDK's aapt2): Vulkan 1.1 required, the App marked as
 #      a game, VIBRATE declared, no storage permission, and only one copy of the game Activity (singleTask)
 #   2. builds and installs the debug APK, and opens it once: the Launcher makes the App's folder
@@ -14,9 +14,9 @@
 #   4. copies the device-built game library from ticket 04's Build folder (BUILD) into the App's private folder
 #      (files/game/libmain.so), through run-as, unless it is already the same bytes
 #   5. writes the App folder's ff13.cfg (XRC_MOVIES=bink: the movies the plan keeps whole play from their .wmp, the
-#      rest are skipped; with DRIVER=system also XRC_VK_DRIVER=system), deletes the last ff13.log, and opens the App
-#      the way its icon does. With no driver in ff13.cfg, the App itself adds XRC_VK_DRIVER=turnip (the core's
-#      OptionsTable)
+#      rest are skipped; with DRIVER=system also XRC_VK_DRIVER=system), deletes the last ff13.log, opens the App the
+#      way its icon does, checks that no game starts by itself, and presses Home's button, which must say Play. With no
+#      driver in ff13.cfg, the App itself adds XRC_VK_DRIVER=turnip then (the core's OptionsTable)
 #   6. waits up to WAIT seconds for the Runtime's swap chain, then judges ff13.log: the App's own folder found, the
 #      game executable loaded with its translated function count, a Vulkan swap chain, the .cfg taken from the App's
 #      folder and not from an APK asset, the graphics driver ff13.cfg names in use (Turnip: served from the Bundle by
@@ -285,7 +285,6 @@ frame_rate() { # the log's 30 s windows summed up, for comparing two runs
 		| awk 'NR == 1 {min = max = $1} {if ($1 < min) min = $1; if ($1 > max) max = $1; if ($2 > worst) worst = $2}
 			END {if (NR) printf "      the frame rate, over %d windows: %.1f to %.1f fps, the worst frame %.1f ms\n", NR, min, max, worst}'
 }
-game_process_up() { adb shell pidof "$PKG:game" > /dev/null; }
 record() { # record <title> <regex> [<lines, default 8>]: the log's first matching lines, for a person to read
 	local lines
 	lines=$(grep -E -- "$2" "$LOG" | head -${3:-8} || true)
@@ -321,22 +320,20 @@ judge() {
 
 # ---- 7. the icon while the game runs
 game_pid() { adb shell pidof "$PKG:game" | tr -d '\r' || true; }
-game_in_front() { grep -q 'ResumedActivity: .*/\.GameActivity[ }]' <<<"$1"; } # game_in_front <dumpsys activity activities>
-activities() { adb shell dumpsys activity activities | tr -d '\r'; }
 back_to_game() { # back_to_game COMMAND...: from Home, COMMAND brings the same game forward, still the only one
 	local before after copies
 	before=$(game_pid)
 	[[ -n "$before" ]] || { echo "      (the game isn't running)"; return 1; }
 	adb shell input keyevent KEYCODE_HOME
 	sleep "$PAUSE"
-	! game_in_front "$(activities)" || { echo "      (Home didn't take the game out of the front, so this shows nothing)"; return 1; }
+	! in_front GameActivity || { echo "      (Home didn't take the game out of the front, so this shows nothing)"; return 1; }
 	"$@"
 	sleep "$PAUSE"
 	[[ "$(game_pid)" == "$before" ]] || { echo "      (the game's process changed)"; return 1; }
 	after=$(activities)
 	copies=$(grep -c 'Hist .*/\.GameActivity[ }]' <<<"$after" || true)
 	[[ "$copies" == 1 ]] || { echo "      ($copies copies of the game Activity)"; return 1; }
-	game_in_front "$after" || { echo "      (the game isn't in front)"; return 1; }
+	in_front GameActivity "$after" || { echo "      (the game isn't in front)"; return 1; }
 }
 
 # (the run is one function, read whole before it starts, and the call ends the file with exit on its line: an
@@ -363,8 +360,6 @@ main() {
 	check "installed as $PKG" adb shell pm path "$PKG"
 
 	echo "== the App's folder"
-	# (opened with no game library first, so the game can't start before its files are there)
-	adb shell run-as "$PKG" rm -f files/game/libmain.so
 	had_folder=0
 	adb shell "test -d '$APPDIR'" && had_folder=1
 	open_app
@@ -394,12 +389,16 @@ main() {
 	check "the device-built libmain.so is in the App's private folder" copy_library
 	echo "      SHA-256 $(app_sha), Built at $(build_opt_level)"
 
-	echo "== start from the App's icon"
+	echo "== start from the App's icon and Home's button"
 	local cfg="'# ff13.cfg, written by whiterecomp-android/device-checks/game-start-check.sh' 'XRC_MOVIES=bink'"
 	[[ "$DRIVER" == turnip ]] || cfg+=" 'XRC_VK_DRIVER=$DRIVER'" # (turnip: the App's own default, left to it)
 	adb shell "printf '%s\n' $cfg > '$APPDIR/ff13.cfg'"
 	adb shell "rm -f '$APPDIR/ff13.log'"
 	open_app
+	check "Home's next action is Play" wait_for_log "Home's next action: Play"
+	sleep "$PAUSE"
+	check "opening the App starts no game by itself" no_game_running
+	check "Home's Play button is there to press" press Play
 	check "the stub loader starts the game library" wait_for_log "starting the game library /data/user/0/$PKG/files/game/libmain.so"
 	check "ff13.cfg names the $DRIVER driver" test "$(cfg_driver)" == "$DRIVER"
 	check "the Runtime's swap chain comes up within $WAIT s" wait_for_swap_chain

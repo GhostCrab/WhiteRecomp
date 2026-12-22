@@ -1,5 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# input, faked: Home takes the game out of the front (unless FAKE_HOME_IGNORED is set); nothing else does anything (the
-# screen is always awake and unlocked)
-case "$*" in *KEYCODE_HOME*) [ -n "${FAKE_HOME_IGNORED:-}" ] || rm -f "$FAKE_ROOT/game.front" ;; esac
+# input, faked: Home takes the game out of the front (unless FAKE_HOME_IGNORED is set), and a tap in the middle of Home's
+# button (stubs/uiautomator) presses it, which starts the game when it says Play; nothing else does anything (the screen
+# is always awake and unlocked)
+case "$*" in
+	*KEYCODE_HOME*) [ -n "${FAKE_HOME_IGNORED:-}" ] || rm -f "$FAKE_ROOT/game.front" ;;
+	"tap 640 742") [ "$(cat "$FAKE_ROOT/home.action" 2> /dev/null)" != Play ] || am fake-play ;;
+esac

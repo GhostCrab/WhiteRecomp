@@ -8,8 +8,8 @@ import java.util.Optional;
  *
  * <p>The game library is the **Build**'s output, Upstream's {@code libmain.so}. It must sit in the App's internal
  * private folder ({@code Context.getFilesDir()}): shared storage, {@code Android/data} included, is mounted without
- * execute rights, so a library there can't be loaded. The Launcher (app/.../LauncherActivity.java) asks this class
- * whether to start the game or show "no game built yet"; the game Activity (app/.../GameActivity.java) hands the
+ * execute rights, so a library there can't be loaded. Home (Home.java) asks this class
+ * whether the game can be played or has to be Built; the game Activity (app/.../GameActivity.java) hands the
  * path to the stub loader (app/src/main/jni/game_loader.c), which loads it.
  */
 public final class GameLibrary {
