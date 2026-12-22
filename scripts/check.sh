@@ -151,8 +151,8 @@ fi
 step "device checks ask the device what it has"
 # (a dropped connection fails "adb shell test" as a missing file does: ticket 10's review. A check "..." line may: there a
 # failure is a FAIL. adb.sh's on_device tells the two apart)
-guessed=$(grep -nE '(^|[^#]*[^"#] )(if|while|until)( !)? adb shell "?(test|\[) |^[[:space:]]*adb shell ("(test|\[) [^"]*"|(test|\[) [^"&|]*) *(&&|\|\|)' \
-	whiterecomp-android/device-checks/*.sh || true)
+guessed=$(grep -nE '(^|[[:space:];])(if|elif|while|until)( !)? adb shell "?(test|\[) |^[[:space:]]*adb shell ("(test|\[) [^"]*"|(test|\[) [^"&|]*) *(&&|\|\|)' \
+	whiterecomp-android/device-checks/*.sh | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true)
 if [[ -n "$guessed" ]]; then
 	echo "\"adb shell test\" decides what a script does next (use adb.sh's on_device):"; printf '%s\n' "$guessed"; fail=1
 else
