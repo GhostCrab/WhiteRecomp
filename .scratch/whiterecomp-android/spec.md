@@ -64,7 +64,7 @@ Upstream's desktop launcher, and every Upstream file, stay unchanged, so the for
 27. As a player, I want everything the App downloads checked against a known SHA-256, so that a tampered or broken download is never used.
 28. As a player, I want the App to Build the game natively for my device on the device, so that it runs at full speed.
 29. As a player, I want the Build to run in the background with progress, an ETA and a log, so that I can see it's working during a long build.
-30. As a player, I want the Build to pause when the battery is low and no charger is plugged in, and resume on its own, so that it doesn't drain my handheld flat. Heat never pauses it: Android throttles the chip itself (ticket 04: CPU sensors spiked to 95-96 °C while Android's thermal status stayed normal).
+30. As a player, I want the Build to pause when the battery is low and no charger is plugged in, and resume on its own, so that it doesn't drain my handheld flat. Heat never pauses it: Android throttles the chip itself (ticket 04: CPU sensors spiked to 95-96 °C while Android's thermal status stayed normal; ticket 06: inside the App the hottest one averages 94 °C for a Build of 5 to 6 minutes).
 31. As a player, I want the Build to resume from where it stopped after a cancel, crash or reboot, so that I never lose finished work.
 32. As a player, I want to cancel a Build, so that I can use my device for something else.
 33. As a player, I want a builds page with the current Build and a history of past ones (time per step, result), so that I can see what happened.
@@ -178,7 +178,7 @@ Core modules (deep modules with small interfaces):
 - **Foreground services** (data sync type) run the download and the Build, with notification progress, pause and cancel.
 - **Storage picking** uses the system folder picker, converted to a path. "All files" access is requested only for an SD card or custom folder.
 - **A save-file watcher** in the game process tells CloudSync when the game writes a save.
-- **The Dock** is an Android View drawer opened by an edge swipe or a controller chord, closed by default. Its metrics come from Android and sysfs (battery, temperatures, CPU clocks, RAM, power), plus FPS and frame time from the Runtime hook below. Its actions are pause, open Upstream's in-game menu, and quit. It polls every 500 ms only while open.
+- **The Dock** is an Android View drawer opened by an edge swipe or a controller chord, closed by default. Its metrics come from Android and sysfs (battery, temperatures, CPU clocks, RAM, power). Where a device doesn't let apps read the SoC temperature, the Dock leaves that line out (ticket 06; `docs/android-constraints.md`). FPS and frame time come from the Runtime hook below. Its actions are pause, open Upstream's in-game menu, and quit. It polls every 500 ms only while open.
 
 ### Runtime hooks (the only changes to Runtime behaviour in v1)
 

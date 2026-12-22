@@ -91,3 +91,16 @@
 - **adb stands in for the download:** it puts the asset and the kit where the App reads them. Fetching them is v1's work.
 - **Times come from the wall clock,** since an app can't read `/proc/uptime`. A clock correction during a Build would skew them.
 - **What was left on the Nova:** the updated debug App. The test folders were deleted; the game, its library, the saves and ticket 04's folder are as they were.
+
+### 2026-12-22: open decisions settled
+
+**The owner decided**
+
+1. **The Dock leaves the SoC temperature line out where a device doesn't let apps read it** (open decision 1). New work: the spec's Dock says so.
+2. **Heat still never pauses a Build** (open decision 2), knowing that the hottest CPU sensor averages 94 C for the whole Build. Confirmed: nothing to change; story 30 now gives that figure.
+
+**Decided without asking**
+
+- **Open decision 3 (a device that enforces Android's rules):** new work, already a checklist item on ticket 07.
+- **Open decision 4 (how many jobs):** the spec's rule stays, min(cores, free RAM / 512 MB). 8 jobs weren't shown to be worse, and memory isn't short.
+- **The glossary:** no change, since no new term came up.
