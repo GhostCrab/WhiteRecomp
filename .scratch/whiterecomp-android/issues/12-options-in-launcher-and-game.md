@@ -81,3 +81,16 @@
 - **Korean text isn't offered:** this edition has only placeholders for it
 - **No option is marked as needing a rebuild yet:** the optimization level and link-time optimization come with ticket 19
 - **The 60 fps default stays**
+
+### 2026-12-22: open decisions settled
+
+**The owner decided**
+
+1. **The wording and the order stay as built.** Confirmed
+2. **On-screen buttons stay under Advanced,** Controls. Confirmed
+3. **Start + Select stops opening Upstream's menu once the Dock is there,** and the menu stays reachable from the Dock. New work: ticket 13
+4. **Button mapping comes before the Dock.** New work: ticket 24, which has the owner's four answers about it
+
+**Decided without asking**
+
+- **No new glossary term and no ADR:** each of these is easy to change later
