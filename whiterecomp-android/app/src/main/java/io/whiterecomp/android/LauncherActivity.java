@@ -64,7 +64,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private static final int LOOKS = 20;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int looksLeft;
-    private boolean endingKnown;
+    private LastGame lastGame;
     private int waitsLeft; // (for a game that is still leaving, before the next may start)
 
     @Override
@@ -72,6 +72,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         super.onCreate(saved);
         if (saved == null) {
             goBackToRunningGame();
+            if (isTaskRoot()) forgetSeenEnding(); // (opened afresh, not over a Launcher that is still there)
         } else { // (made again after a rotation, or after Android ended the process)
             Screen was = Screen.valueOf(saved.getString("screen"));
             // (LATER belongs to the action Home showed then, which may be another by now)
@@ -124,6 +125,11 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 show(Screen.HOME);
             }
         }
+        if (screen == Screen.HOME && lastGame.ending().bad()) {
+            GameRunFile marks = new GameRunFile(getFilesDir());
+            if (!GameRun.parse(marks.read()).seen()) marks.add(GameRun.SEEN);
+        }
+        boolean endingKnown = lastGame.ending() != LastGame.Ending.NOT_KNOWN_YET;
         if (!endingKnown && looksLeft > 0) handler.postDelayed(this::lookAgain, 500);
     }
 
@@ -131,8 +137,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         File shared = getExternalFilesDir(null); // (makes the folder on the first ask)
         if (shared == null) Log.w(TAG, "the App's folder on shared storage can't be reached now");
         AppFolder folder = new AppFolder(getFilesDir());
-        LastGame lastGame = LastGame.look(new GameTraces(this, shared), looksLeft > 0);
-        endingKnown = lastGame.ending() != LastGame.Ending.NOT_KNOWN_YET;
+        lastGame = LastGame.look(new GameTraces(this, shared), looksLeft > 0);
         return Home.look(new SharedFolder(shared), folder, folder.lastBuild(), lastGame);
     }
 
@@ -206,6 +211,12 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         }
         // (a game already in the task is brought forward by this too, and what was above it goes: singleTask)
         startActivities(new Intent[] {new Intent(this, UnderGameActivity.class), new Intent(this, GameActivity.class)});
+    }
+
+    /** The App was closed and is opened again: Home is clean, unless the Player hasn't seen yet how the last game ended. */
+    private void forgetSeenEnding() {
+        GameRunFile marks = new GameRunFile(getFilesDir());
+        if (GameRun.parse(marks.read()).seen()) marks.delete();
     }
 
     private void goBackToRunningGame() {

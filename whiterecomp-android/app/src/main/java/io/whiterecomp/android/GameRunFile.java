@@ -10,8 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
 /**
- * The last game's marks (the core's GameRun) as a file in the App's private folder: the Launcher deletes it on
- * Play, the game's process adds to it. A failure is logged and never stops the game.
+ * The last game's marks (the core's GameRun) as a file in the App's private folder: the game's process writes
+ * it, the Launcher notes there what the Player has seen and deletes it on Play. A failure is logged and never stops the game.
  */
 final class GameRunFile {
     private final File file;
@@ -30,7 +30,7 @@ final class GameRunFile {
         }
     }
 
-    /** Play: the last game's marks go, so that the next may start (deleting works on a full disk too). */
+    /** The last game is forgotten, and the next may start (deleting works on a full disk too). */
     void delete() {
         if (file.exists() && !file.delete()) Log.w(LauncherActivity.TAG, "the last game's marks can't be deleted");
     }

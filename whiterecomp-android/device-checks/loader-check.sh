@@ -8,9 +8,11 @@
 #      takes one for a running game: GameProcess.java), and Home is in front again with the loader's reason
 #   4. with test_game_library.c (built here with the NDK's Clang) copied in as the game library: Play starts the game
 #      Activity, the stub loads the test library, and its startup entry logs from the ":game" process. It closes itself
-#      as the game does when the Player quits, and Home says nothing about that
+#      as the game does when the Player quits, and Home says nothing about that. In between, the App closed and opened
+#      afresh says no more about the library that couldn't be loaded
 #   5. with the same library ending badly: a crash, twice in a row (Android treats a second one within a minute
-#      differently), and an error exit. The Launcher's process stays the same one, and Home says what happened
+#      differently), and an error exit. The Launcher's process stays the same one, and Home says what happened, also
+#      after the Player went to the device's own home screen and back
 #   6. a game left in the background and killed there with SIGKILL, as Android does for memory (on a device that reports
 #      low memory Android's record says so instead; that can't be brought about here, and the core's tests cover it): the
 #      App's icon, and a game frontend's intent, lead to Home, which says so, and no game starts by itself. Play starts one
@@ -149,7 +151,7 @@ loading() {
 	echo "== test game library"
 	test_library QUIT
 	open_app # (the App stopped, and opened afresh)
-	check "Home still says so" screen_shows "The game couldn't start: this device can't load it."
+	check "Home says no more about it" wait_for_log "Home's next action: Play: Ready to play."
 	check "Home's Play button is there to press" press Play
 	check "the stub loader starts the game library" wait_for_log "starting the game library /data/user/0/$PKG/files/game/libmain.so"
 	check "the test library's startup entry runs in the :game process" test_game_up
@@ -168,6 +170,11 @@ endings() {
 	check "Android logged that crash" contains "$(adb logcat -d -b crash)" "$PKG:game"
 	shot crashed
 	ends_badly "The game crashed."
+	adb shell input keyevent KEYCODE_HOME
+	sleep 1
+	clear_log
+	tap_icon
+	check "after a look at the device's own home screen, Home still says so" wait_for_log "Home's next action: Play: The game crashed."
 
 	echo "== a game that ends with an error"
 	test_library ERROR

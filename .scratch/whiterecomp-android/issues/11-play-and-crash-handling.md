@@ -88,3 +88,18 @@
 - **Play pressed while the last game is still ending** waits for it, 5 s at the most
 
 **The owner decided while this was built:** the button stays Play after a bad ending (it was "Try again", as this ticket had it), with the reason shown and everything else as usual
+
+### 2026-12-22: open decisions settled
+
+**The owner decided**
+
+1. **The reason stays on Home until Play is pressed.** Confirmed. **An App closed completely and opened again starts clean.** New work, done in this step: Home notes when it has shown an ending, and an App opened afresh forgets one that was shown
+2. **The button after a bad ending is Play,** decided while step 2 was built. Confirmed
+
+**Decided without asking**
+
+- **An ending the Player hasn't seen yet** is shown once, also by an App opened afresh: a game that Android closed while they were away
+- **Going to the device's home screen and back** isn't closing the App: the reason stays. Nor is a rotation
+- **No ADR, and no new glossary term**
+
+Checked on the Nova with `loader-check.sh`, both halves

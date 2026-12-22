@@ -17,14 +17,17 @@ import java.util.Optional;
  * @param startedAt when it started, in milliseconds since 1970
  * @param finished the game closed its Activity itself, as every orderly end does
  * @param broughtBack Android made the Activity again after the process was gone
+ * @param seen Home has shown the Player how it ended: the App, once closed and opened afresh, says no more about it
  * @param loadFailure why the game library couldn't be loaded, in the loader's words
  */
-public record GameRun(int pid, long startedAt, boolean finished, boolean broughtBack, Optional<String> loadFailure) {
+public record GameRun(int pid, long startedAt, boolean finished, boolean broughtBack, boolean seen,
+        Optional<String> loadFailure) {
     /** The marks' place inside the App's private folder. */
     public static final String PATH = "last-game.txt";
 
     public static final String FINISHED = "finished=1\n";
     public static final String BROUGHT_BACK = "brought-back=1\n";
+    public static final String SEEN = "seen=1\n";
 
     public static String started(int pid, long now) {
         return "pid=" + pid + "\nstarted=" + now + "\n";
@@ -40,6 +43,7 @@ public record GameRun(int pid, long startedAt, boolean finished, boolean brought
         long startedAt = 0;
         boolean finished = false;
         boolean broughtBack = false;
+        boolean seen = false;
         Optional<String> loadFailure = Optional.empty();
         for (String line : text.split("\n")) {
             int equals = line.indexOf('=');
@@ -52,11 +56,12 @@ public record GameRun(int pid, long startedAt, boolean finished, boolean brought
                 case "started": startedAt = number(value); break;
                 case "finished": finished = true; break;
                 case "brought-back": broughtBack = true; break;
+                case "seen": seen = true; break;
                 case "cannot-load": loadFailure = Optional.of(value); break;
                 default: break;
             }
         }
-        return new GameRun(pid, startedAt, finished, broughtBack, loadFailure);
+        return new GameRun(pid, startedAt, finished, broughtBack, seen, loadFailure);
     }
 
     private static long number(String text) {

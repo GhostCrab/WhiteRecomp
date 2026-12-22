@@ -12,8 +12,7 @@ import java.util.Optional;
  * <p>Decided afresh from what is on the device each time Home comes forward (app/.../LauncherActivity.java), never
  * from a remembered step, so files deleted or put there by other means are seen. Play comes only when the game files
  * and a game library are both there: with either missing, the game could only fail to start or ask for storage access.
- * After a game that ended badly (LastGame.java) the sentence says what happened, until the game is started again; the
- * button is Play as ever.
+ * After a game that ended badly (LastGame.java) the sentence says what happened; the button is Play as ever.
  *
  * @param next what the button does
  * @param line what is there or missing, or how the last game ended, in a sentence for the Player

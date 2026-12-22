@@ -32,17 +32,23 @@ class GameRunTest {
     @Test
     void itKeepsWhatHappened() {
         String text = GameRun.started(4242, 1_766_000_000_123L) + GameRun.FINISHED;
-        assertEquals(new GameRun(4242, 1_766_000_000_123L, true, false, Optional.empty()), GameRun.parse(text));
+        assertEquals(new GameRun(4242, 1_766_000_000_123L, true, false, false, Optional.empty()), GameRun.parse(text));
     }
 
     @Test
     void theLoadersReasonStaysOneLine() {
         String text = GameRun.started(7, 5) + GameRun.cannotLoad("dlopen failed:\n\"libmain.so\" has bad ELF magic: 6e6f=74") + GameRun.FINISHED;
-        assertEquals(new GameRun(7, 5, true, false, Optional.of("dlopen failed: \"libmain.so\" has bad ELF magic: 6e6f=74")), GameRun.parse(text));
+        assertEquals(new GameRun(7, 5, true, false, false, Optional.of("dlopen failed: \"libmain.so\" has bad ELF magic: 6e6f=74")), GameRun.parse(text));
+    }
+
+    @Test
+    void itKnowsWhetherThePlayerHasSeenHowItEnded() {
+        assertFalse(GameRun.parse(GameRun.started(7, 5) + GameRun.BROUGHT_BACK).seen());
+        assertTrue(GameRun.parse(GameRun.started(7, 5) + GameRun.BROUGHT_BACK + GameRun.SEEN).seen());
     }
 
     @Test
     void aLineCutShortIsSkipped() {
-        assertEquals(new GameRun(0, 0, false, false, Optional.empty()), GameRun.parse("pid=\nstar"));
+        assertEquals(new GameRun(0, 0, false, false, false, Optional.empty()), GameRun.parse("pid=\nstar"));
     }
 }

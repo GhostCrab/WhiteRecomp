@@ -9,7 +9,7 @@ import java.util.Optional;
 
 /**
  * How the last game ended, and what there is to read about it. Home (Home.java) shows both after a bad ending, until
- * the game is started again.
+ * the game is started again, or the App is closed and opened afresh (app/.../LauncherActivity.java).
  *
  * <p>Decided from the marks the game left (GameRun.java) and Android's own record of the ended process
  * ({@code ApplicationExitInfo}, Android 11 and newer). Neither is enough alone: only the marks know a library that failed to load,
@@ -40,7 +40,8 @@ public record LastGame(Ending ending, List<String> log) {
             this.sentence = sentence;
         }
 
-        boolean bad() {
+        /** Whether there is something to tell the Player. */
+        public boolean bad() {
             return !sentence.isEmpty();
         }
     }
