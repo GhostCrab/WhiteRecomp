@@ -14,5 +14,5 @@
 - [ ] A failed unit's compiler output is shown and can be shared
 - [ ] Advanced: the optimization level and link-time optimization
 - [ ] A successful Build writes its record beside the library (the core's `BuildRecord`, ticket 10, which Home already reads), after the library is in place
-- [ ] A game Built with an older Upstream release, kit or options is marked out of date, with an offer to rebuild
+- [ ] A game Built with an older Upstream release, kit or options is marked out of date, with an offer to rebuild on the Builds page. Home keeps saying Play, with its line about the older release (the owner's decision, ticket 10); the line also has to cover an older kit or other options
 - [ ] On the Nova: a clean Build of the whole game takes about as long as `in-app-build.sh --full` (5.4 minutes), and the game starts from it

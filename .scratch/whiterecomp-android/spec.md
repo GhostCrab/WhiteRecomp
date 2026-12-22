@@ -174,7 +174,7 @@ Core modules (deep modules with small interfaces):
 
 ### Android shell
 
-- **Launcher UI**: peanuts-native's layout with WhiteRecomp's own colours, icon and name. A Home game card with one state-driven button (Set up / Download / Build / Play); Settings with a sidebar on screens ≥600dp; a Builds page (Now and History). Full controller focus: D-pad, A/B, L1/R1 for tabs.
+- **Launcher UI**: peanuts-native's layout with WhiteRecomp's own colours, icon and name. One dark look, day and night: black and white with ice blue. A Home game card with one state-driven button (Set up / Download / Build / Play; an out-of-date Build keeps Play and says so); Settings (Options, Storage, Steam, Saves, Updates, Help) with a sidebar on screens ≥600dp; a Builds page (Now and History). Full controller focus: D-pad, A/B, L1/R1 for tabs.
 - **Foreground services** (data sync type) run the download and the Build, with notification progress, pause and cancel. Android 15 and newer stop such a service after 6 hours in 24: the download then pauses and keeps what it has, a notification says "Download paused by Android: open WhiteRecomp to continue", and opening the App continues it with no other press. The notification permission (Android 13 and newer) is asked for once, when the Player starts the first download, with a line saying it is for progress; refused, the download and the Build still run, with their progress inside the App (`docs/android-constraints.md`).
 - **Storage picking** uses the system folder picker, converted to a path. "All files" access is requested only for an SD card or custom folder.
 - **A save-file watcher** in the game process tells CloudSync when the game writes a save.

@@ -40,6 +40,10 @@ _Avoid_: APK (the file, not the application), launcher (for the whole)
 The **App**'s screens before the game runs: Steam, download, **Build**, options and saves.
 _Avoid_: frontend, setup (for the whole)
 
+**Home**:
+The **Launcher**'s first screen: the game's card, with one button for the **Player**'s next action (Set up, Download, **Build** or Play).
+_Avoid_: main menu, start screen, home screen (Android's own)
+
 **Shared save folder**:
 `WhiteRecomp Saves` at the top of the device's storage, where the **Runtime** copies every save and from which it takes in newer ones; shared by every app built on the Runtime. Steam Cloud sync uses the game's own save folder, not this one.
 _Avoid_: cloud folder, backup folder

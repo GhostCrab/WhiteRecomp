@@ -14,7 +14,7 @@
 - [x] Every screen works with the controller (D-pad, A, B, L1/R1 for tabs) and by touch: the focused control is always visible, and B goes back. Checked over adb with injected keys (these reach the Launcher's Views, though not the game), with screenshots at the Nova's 1280x960
 - [x] Settings has a sidebar on screens 600dp wide and more, and tabs below that. Its sections stay empty until their tickets
 - [x] `device-checks/game-start-check.sh` and `loader-check.sh`, which expect the icon to start the game, go through Home's button; their fake-device tests too
-- [ ] The owner is shown screenshots before the look is settled
+- [x] The owner is shown screenshots before the look is settled
 
 ## Comments
 
@@ -80,3 +80,17 @@
 - **A controller switched on** doesn't restart the page; a rotation keeps the page and its tab
 - **The icons** are Google's Material Icons (Apache-2.0), four of them as peanuts-native has them
 - **Not covered:** if Android ends a paused game to free memory, tapping the App's icon may start it again without Play, as before this ticket. Ticket 11 looks at games that Android ended
+
+### 2026-12-22: open decisions settled
+
+**The owner decided** (shown six screenshots from the Nova)
+
+1. **The look stays as built:** dark only, black and white with ice blue, the XIII mark on Home's card. Confirmed
+2. **An out-of-date Build keeps Play,** with the line saying that it is older, so an App update never stands between the Player and the game. Confirmed for Home. New work: the Builds page offers the rebuild (ticket 19)
+3. **B on Home leaves the App,** as Android's Back does. Confirmed
+4. **Settings' sections** are Options, Storage, Steam, Saves, Updates and Help, in that order. Confirmed. Tickets 12, 15, 16, 20, 22 and 23 fill them
+
+**Decided without asking**
+
+- **Home** is in the glossary. Android's own home screen is called that, never Home
+- **No ADR:** each of these is easy to change later
