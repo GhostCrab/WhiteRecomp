@@ -112,3 +112,18 @@
 - **Files whose bytes are unchanged are left alone** on a re-unpack, as Upstream does. Changed files go through `.part` and a rename.
 - **The PC command reads local files** for `list`, `report` and `unpack`; downloading a whole release is `gh release download`. Only `fetch` goes through the core's download.
 - **The PC command runs in a 128 MB heap**, tighter than an Android app's, as a standing check that the unpack fits.
+
+### 2026-12-21: open decisions settled
+
+**The owner decided**
+
+1. **Players download the Linux ARM64 tarball** (`WhiteRecomp-v0.0.43-linux-arm64.tar.gz`, 54 MB), accepting 59 MB of temporary space during the unpack. Confirmed: `UpstreamRelease.PINNED` already names it, and the spec's UpstreamFetch says so.
+2. **v0.0.43 is pinned now**, before a device test; ticket 04's on-device Build is its first. Confirmed: the code already pins it.
+
+**Decided without asking**
+
+- Open decision 3 (no pruning): new work in the spec's UpstreamFetch. Unpacking over an older Bundle's files deletes the Build-part files the new Bundle lacks, as Upstream's `bundle_prune` does. It's needed once the App upgrades its pinned Upstream release; milestone 0 always unpacks fresh.
+- Open decision 4 (a block's tail isn't decoded): no change. The asset's SHA-256, checked before any unpack, covers every byte.
+- Open decision 5 (two **[to verify]** platform rows): new work, a checklist item on ticket 04, which already runs on the Nova. The Bundle's case-only sysroot names also became a ticket 04 item: unpack on a case-sensitive file system or on the device.
+- No new glossary term: "the Build parts" stays a plain phrase (`UpstreamFetch.BUILD_PARTS` in code), with no meaning beyond its words.
+
