@@ -3,24 +3,32 @@
 #
 #   scripts/check.sh            everything (what CI runs)
 #   scripts/check.sh --staged   what the staged change needs (the pre-commit hook): forbidden files and the doc
-#                               guards always; the Odin checks only when staged files touch launcher_src/, the
-#                               App's Gradle build only when they touch whiterecomp-android/
+#                               guards always; the linters only when staged files touch a workflow or a shell
+#                               script, the Odin checks only when they touch launcher_src/, the App's Gradle build
+#                               only when they touch what Gradle builds (whiterecomp-android/, but not its
+#                               device-checks/ or Markdown)
 #
 # Steps:
 #   1. no forbidden files in git's index (scripts/check-no-sources.sh)
 #   2. relative links in the agent docs resolve, and backticked paths they name exist
-#   3. the launcher type-checked for every target it ships on (odin check: no link, so a placeholder bundle.bin does)
-#   4. the tests of the shared/ libraries (odin test)
-#   5. the Android App (whiterecomp-android/, Gradle): the core's JVM tests, Android lint and the debug APK
+#   3. the fork's workflows and shell scripts linted: actionlint (with shellcheck on their run: blocks) on the
+#      fork-owned workflows (macos-launcher.yml is Upstream's, mirrored), shellcheck on scripts/, .githooks/ and the
+#      App's device checks
+#   4. the launcher type-checked for every target it ships on (odin check: no link, so a placeholder bundle.bin does)
+#   5. the tests of the shared/ libraries (odin test)
+#   6. the Android App (whiterecomp-android/, Gradle): the core's JVM tests, Android lint and the debug APK
 #
 # Env: ODIN (default: odin on PATH; use Odin dev-2026-12, the commit macos-launcher.yml pins as ODIN_COMMIT).
 # Linux targets need Odin's stb libraries to exist (vendor/stb/lib/stb_truetype.a, stb_rect_pack.a); a check never
 # links them, so CI puts empty placeholders there. Locally they are skipped when missing.
-# The App's build needs JAVA_HOME at a JDK 17 and ANDROID_HOME at an Android SDK; Gradle fetches the SDK packages it
+# ACTIONLINT and SHELLCHECK (default: on PATH) name the linters. Locally the lint step is skipped without them; in CI
+# (CI set) it fails instead, so CI never passes unlinted (checks.yml downloads pinned versions).
+# The App's build needs JAVA_HOME at a JDK 17 (checked first: a shell that predates the JDK install finds Java 1.6 in
+# system32, which fails deep in Gradle) and ANDROID_HOME at an Android SDK; Gradle fetches the SDK packages it
 # lacks, the NDK among them (whiterecomp-android/README.md).
 # Enable the hook once per clone: git config core.hooksPath .githooks
 set -uo pipefail
-cd "$(git rev-parse --show-toplevel)"
+cd "$(git rev-parse --show-toplevel)" || exit 1
 staged=0
 [[ "${1:-}" == "--staged" ]] && staged=1
 ODIN=${ODIN:-odin}
@@ -78,6 +86,23 @@ else
 	echo "ok"
 fi
 
+if [[ $staged == 1 ]] && ! grep -qE '^\.github/workflows/|^\.githooks/|\.sh$' <<<"$staged_files"; then
+	printf '\n== linters: skipped (no staged workflow or shell script)\n'
+else
+	step "workflows and shell scripts linted (actionlint, shellcheck)"
+	ACTIONLINT=${ACTIONLINT:-actionlint}
+	SHELLCHECK=${SHELLCHECK:-shellcheck}
+	if ! command -v "$ACTIONLINT" > /dev/null || ! command -v "$SHELLCHECK" > /dev/null; then
+		if [[ -n "${CI:-}" ]]; then echo "no actionlint or shellcheck in CI"; fail=1; else echo "skipped: no actionlint or shellcheck here (CI runs them)"; fi
+	else
+		# (-P SCRIPTDIR/..: the device checks source device-checks/adb.sh from whiterecomp-android/)
+		lint_ok=1
+		"$ACTIONLINT" -shellcheck "$(command -v "$SHELLCHECK")" .github/workflows/checks.yml .github/workflows/toolchain-kit.yml || lint_ok=0
+		"$SHELLCHECK" --severity=warning -x -P SCRIPTDIR/.. scripts/*.sh .githooks/pre-commit whiterecomp-android/device-checks/*.sh || lint_ok=0
+		if [[ $lint_ok == 1 ]]; then echo "ok"; else fail=1; fi
+	fi
+fi
+
 if [[ $staged == 1 ]] && ! grep -q '^launcher_src/' <<<"$staged_files"; then
 	printf '\n== odin check and tests: skipped (no staged change under launcher_src/)\n'
 else
@@ -99,11 +124,19 @@ else
 	done
 fi
 
-if [[ $staged == 1 ]] && ! grep -q '^whiterecomp-android/' <<<"$staged_files"; then
-	printf '\n== the App (Gradle): skipped (no staged change under whiterecomp-android/)\n'
+# (what Gradle builds: the App's folder, less the adb scripts and the Markdown, which no Gradle task reads; captured
+# first, so no grep -q cuts a pipe short)
+gradle_files=$(grep -E '^whiterecomp-android/' <<<"$staged_files" | grep -vE '^whiterecomp-android/device-checks/|\.md$' || true)
+if [[ $staged == 1 && -z "$gradle_files" ]]; then
+	printf '\n== the App (Gradle): skipped (no staged change Gradle builds)\n'
 else
 	step "the App: core tests, lint and debug APK (Gradle)"
-	(cd whiterecomp-android && ./gradlew --quiet test lintDebug assembleDebug) || fail=1
+	java_major=$("${JAVA_HOME:-/nonexistent}/bin/java" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1)
+	if [[ -z "$java_major" || "$java_major" -lt 17 ]]; then
+		echo "JAVA_HOME (${JAVA_HOME:-unset}) is not a JDK 17 or newer: set it to one (whiterecomp-android/README.md)"; fail=1
+	else
+		(cd whiterecomp-android && ./gradlew --quiet test lintDebug assembleDebug) || fail=1
+	fi
 fi
 
 if [[ $fail -ne 0 ]]; then

@@ -27,6 +27,7 @@ Read at review time. Mechanical rules live in `scripts/check.sh` instead (forbid
 - **Nothing of upstream's code is shipped.** The Runtime or translated code never goes into an APK, the repo or a release (ADR 0001).
 - **Vocabulary.** Names, log lines and UI text use `GLOSSARY.md`'s terms: **Build**, not "recompile"; **Dock**, not "overlay"; **Bundle**, not "sources".
 - **Platform rules.** The design respects `docs/android-constraints.md`. A diff that leans on a platform behaviour not listed there adds it.
+- **Device checks hand adb PC paths through `host_path`.** `adb()` in `whiterecomp-android/device-checks/adb.sh` turns off Git Bash's path rewriting, so a local `/tmp/...` or `/c/...` path given to `adb push` reaches the Windows adb unreadable. Relative paths and paths built from `ANDROID_HOME` are already readable.
 
 ## Launcher couplings (`launcher_src/`)
 

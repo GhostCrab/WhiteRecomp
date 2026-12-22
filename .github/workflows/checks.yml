@@ -1,5 +1,5 @@
-# The fork's checks (scripts/check.sh): no forbidden files, the launcher type-checked for every target, the shared/
-# libraries' tests, the Android App's Gradle build (core tests, lint, debug APK). Repo-only: upstream's publish.sh
+# The fork's checks (scripts/check.sh): no forbidden files, the fork's workflows and shell scripts linted, the launcher
+# type-checked for every target, the shared/ libraries' tests, the Android App's Gradle build (core tests, lint, debug APK). Repo-only: upstream's publish.sh
 # replaces only macos-launcher.yml, so this file survives syncs.
 name: Checks
 on:
@@ -10,6 +10,10 @@ permissions:
   contents: read
 env:
   ODIN_TAG: dev-2026-12 # (commit 709b1cf: the ODIN_COMMIT macos-launcher.yml pins)
+  ACTIONLINT_VERSION: 1.7.12
+  ACTIONLINT_SHA256: 6e7241b51e6817ea6a047693d8e6fed13b31819c9a0dd6c5a726e1592d22f6e9 # (actionlint_1.7.12_windows_amd64.zip)
+  SHELLCHECK_VERSION: 0.12.0
+  SHELLCHECK_SHA256: 42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507 # (shellcheck-v0.12.0.zip)
 jobs:
   check:
     runs-on: windows-latest # (MSVC for odin test's link; iv_system/platform's tests are Windows-only)
@@ -27,7 +31,20 @@ jobs:
           # the Linux targets' check wants Odin's stb libraries to exist; a check never links them
           touch "$RUNNER_TEMP/odin/dist/vendor/stb/lib/stb_truetype.a" "$RUNNER_TEMP/odin/dist/vendor/stb/lib/stb_rect_pack.a"
           "$RUNNER_TEMP/odin/dist/odin.exe" version
+      - name: Linters
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          a=actionlint_${ACTIONLINT_VERSION}_windows_amd64.zip s=shellcheck-v$SHELLCHECK_VERSION.zip
+          gh release download "v$ACTIONLINT_VERSION" -R rhysd/actionlint -p "$a" -D "$RUNNER_TEMP"
+          gh release download "v$SHELLCHECK_VERSION" -R koalaman/shellcheck -p "$s" -D "$RUNNER_TEMP"
+          (cd "$RUNNER_TEMP" && printf '%s  %s\n' "$ACTIONLINT_SHA256" "$a" "$SHELLCHECK_SHA256" "$s" | sha256sum -c)
+          7z x -y -bd -o"$RUNNER_TEMP/lint" "$RUNNER_TEMP/$a" "$RUNNER_TEMP/$s" > /dev/null
+          "$RUNNER_TEMP/lint/actionlint.exe" -version
+          "$RUNNER_TEMP/lint/shellcheck.exe" --version
       - name: Checks
         # (the App's Gradle build: the runner's JDK 17 and its preinstalled Android SDK, ANDROID_HOME; Gradle fetches
         # the NDK version app/build.gradle pins when the image lacks it)
-        run: JAVA_HOME="$JAVA_HOME_17_X64" ODIN="$RUNNER_TEMP/odin/dist/odin.exe" bash scripts/check.sh
+        run: |
+          JAVA_HOME="$JAVA_HOME_17_X64" ODIN="$RUNNER_TEMP/odin/dist/odin.exe" \
+            ACTIONLINT="$RUNNER_TEMP/lint/actionlint.exe" SHELLCHECK="$RUNNER_TEMP/lint/shellcheck.exe" bash scripts/check.sh

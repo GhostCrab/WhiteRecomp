@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# shellcheck shell=bash
 # Shared helpers for the App's device checks (seam 2): source this from a check script, after `set -euo pipefail`.
 # Each helper holds a fix a device check once failed without:
 #   - adb():          Git Bash rewrites /data/... and /sdcard/... arguments into Windows paths; adb gets them untouched

@@ -16,6 +16,7 @@ Tickets under `.scratch/<feature>/issues/` are worked one per session in a fixed
       - every **open decision** (judgement calls the ticket or spec left unsettled, deviations, follow-ups)
       - **Decided without asking**: one line per decision you settled yourself, on the behaviour it gives
    5. Set `Status: resolved` and commit.
+   - **A ticket proved by a GitHub workflow run** (a workflow started by hand runs only from main on GitHub): after the review, commit the code, ask the owner before pushing, and run it. Write the Comments from the run's results and resolve in a second commit. This step then has two commits.
 3. **Grill open decisions.** Start this step yourself as soon as step 2 commits.
    - Run the `grilling` and `domain-modeling` skills on the open decisions that belong to the owner (CLAUDE.md, "Working constraints"). Update `GLOSSARY.md`, ADRs, the spec and later tickets as answers land.
    - Before turning a decision into a ticket item, check whether the code already behaves that way. If it does, record it as confirmed, not as work.
