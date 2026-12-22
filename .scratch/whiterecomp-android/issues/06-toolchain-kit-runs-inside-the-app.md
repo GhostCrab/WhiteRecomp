@@ -9,4 +9,5 @@
 - [ ] Inside the App, the `:build` process compiles one translated page and one Runtime source to objects and links a test shared library
 - [ ] The approach that works is recorded, (a) in-process libraries or (b) target SDK 28, with the reason the other one failed or was set aside
 - [ ] For the chosen approach, compile time and RAM are compared with 04's `adb shell` figures
+- [ ] If (a) works, the shared library is produced by `.github/workflows/toolchain-kit.yml` as its header describes, and published as a new kit release (new tag, new SHA-256); `toolchain-kit-v0` stays for adb spikes
 - [ ] Consequences are recorded for the rest of v1: kit form, target SDK, storage permissions under that target, and any conflict with ADR 0003

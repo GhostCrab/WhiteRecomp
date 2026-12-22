@@ -11,3 +11,4 @@
 - [ ] Recorded: total Build time, time per phase (compile, link), peak RAM, parallel jobs used, and peak device temperature (with cooling notes)
 - [ ] A rerun after an interruption skips objects already built
 - [ ] Any Upstream flags or files relied on are added to `docs/upstream-touchpoints.md`
+- [ ] The Toolchain kit's Clang reads the Bundle's PGO profile (Upstream's `pgo_prepare` probe: `-fprofile-instr-use=pgo/ff13.profdata` on a small file), confirming or refuting ticket 02's assumption that LLVM 21 matches Upstream's; the touchpoints row "Upstream's Clang version" is updated either way

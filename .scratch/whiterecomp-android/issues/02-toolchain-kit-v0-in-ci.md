@@ -99,3 +99,18 @@
 - Release tag `toolchain-kit-v0`. Kit releases are never marked latest, and a used tag is refused.
 - A `release` switch on the workflow: off keeps the kit as a 7-day artifact, so a kit can be proven on a device before it's published (it was, this time).
 - The device check compares the kit-built program's output with the NDK-built one rather than with a hard-coded line.
+
+### 2026-12-22: open decisions settled
+
+**The owner decided**
+
+1. **Players download the 52 MB zip.** No switch to xz; the App unpacks it with `java.util.zip`. Confirmed: `toolchain-kit-v0` is already a zip. Recorded in the spec's ToolchainKitFetch, with the sizes and the file-mode step.
+
+**Decided without asking**
+
+- Open decision 2 (shared-library form): new work, a checklist item on ticket 06. If option (a) works, the workflow produces the shared library and it ships as a new kit release; v0 stays for adb spikes.
+- Open decision 3 (LLVM 21 assumption): new work, a checklist item on ticket 04, which probes the Bundle's PGO profile with the kit's Clang and updates the touchpoints row.
+- Open decision 4 (the check's NDK r29 sysroot): no change. Ticket 04 already Builds against the unpacked Bundle's own sysroot.
+- Open decision 5 (`releases/latest` answers with a kit): new work in the spec's UpdateCheck, which lists the releases and reads only `vX.Y.Z` tags.
+- Open decision 6 (kit bytes not reproducible): not pursued. The spec's Releases section now says the kit's inputs are pinned and the App trusts the SHA-256 of the one release it pins; byte-identical rebuilds aren't required.
+- Open decision 7 (two commits in step 2): left to the retro, as a possible workflow note for tickets whose CI must run on GitHub before they can be resolved.
