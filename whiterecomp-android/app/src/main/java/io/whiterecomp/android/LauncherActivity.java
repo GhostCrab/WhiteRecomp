@@ -4,10 +4,14 @@ package io.whiterecomp.android;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
+import io.whiterecomp.android.core.GameRun;
 import io.whiterecomp.android.core.Home;
+import io.whiterecomp.android.core.LastGame;
 import io.whiterecomp.android.core.OptionsTable;
 import java.io.File;
 import java.io.IOException;
@@ -19,7 +23,9 @@ import java.util.List;
  * decision (Home.java), looked up again whenever the Launcher comes forward.
  *
  * Play starts the game (GameActivity, in the ":game" process) on top of the Launcher, which stays underneath, so a
- * game that ends comes back to Home. Before that it fills in the options ff13.cfg lacks (the core's OptionsTable).
+ * game that ends comes back to Home, also after a crash (UnderGameActivity sees to that). Before that it fills in the options ff13.cfg lacks (the core's OptionsTable).
+ * Back on Home, the core tells how that game ended (LastGame.java). The Launcher can be in front before the game's
+ * process is gone, and Android writes its record a moment after that: until then it looks again, twice a second.
  *
  * Opened while the game runs, it goes back to that game. The App's icon does so by itself: Android brings the App's
  * task forward as it was, the game on top. Any other intent (a game frontend's) puts a new Launcher over the game, so
@@ -54,6 +60,13 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private Home home; // (what Home shows, or showed last)
     private Page page;
 
+    /** How often to look again for how the game ended, 500 ms apart: a crash report takes Android a few seconds. */
+    private static final int LOOKS = 20;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private int looksLeft;
+    private boolean endingKnown;
+    private int waitsLeft; // (for a game that is still leaving, before the next may start)
+
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -65,6 +78,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             screen = was == Screen.LATER ? Screen.HOME : was;
             tab = saved.getInt("tab");
         }
+        looksLeft = LOOKS;
         home = lookAtDevice();
         show(screen);
     }
@@ -85,21 +99,41 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     @Override
     protected void onResume() {
         super.onResume();
+        looksLeft = LOOKS;
+        lookAgain();
+        logNextAction(); // (each time, changed or not: the device checks wait for it)
+    }
+
+    private void logNextAction() {
+        Log.i(TAG, "Home's next action: " + home.next().label + ": " + home.line());
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        handler.removeCallbacksAndMessages(null);
+    }
+
+    private void lookAgain() {
+        if (!GameProcess.running(this)) looksLeft--; // (Android's record can only come once the game is gone)
         Home now = lookAtDevice();
         if (!now.equals(home)) {
             home = now;
+            logNextAction();
             if (screen == Screen.HOME || screen == Screen.LATER) {
                 show(Screen.HOME);
             }
         }
-        Log.i(TAG, "Home's next action: " + home.next().label);
+        if (!endingKnown && looksLeft > 0) handler.postDelayed(this::lookAgain, 500);
     }
 
     private Home lookAtDevice() {
         File shared = getExternalFilesDir(null); // (makes the folder on the first ask)
         if (shared == null) Log.w(TAG, "the App's folder on shared storage can't be reached now");
         AppFolder folder = new AppFolder(getFilesDir());
-        return Home.look(new SharedFolder(shared), folder, folder.lastBuild());
+        LastGame lastGame = LastGame.look(new GameTraces(this, shared), looksLeft > 0);
+        endingKnown = lastGame.ending() != LastGame.Ending.NOT_KNOWN_YET;
+        return Home.look(new SharedFolder(shared), folder, folder.lastBuild(), lastGame);
     }
 
     // ---- pages
@@ -110,6 +144,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         switch (next) {
             case HOME: {
                 HomePage homePage = new HomePage(this, home, this);
+                if (page instanceof HomePage) homePage.startAsOn((HomePage) page);
                 if (from == Screen.BUILDS) homePage.startOnBuilds();
                 if (from == Screen.SETTINGS) homePage.startOnSettings();
                 page = homePage;
@@ -148,6 +183,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     @Override
     public void next(Home.Action action) {
         if (action == Home.Action.PLAY) {
+            waitsLeft = 50; // (5 s: a process that hangs as it ends doesn't make the button do nothing for good)
             play();
         } else {
             show(Screen.LATER);
@@ -157,13 +193,25 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     // ---- the game
 
     private void play() {
-        // (never under a running game, whose own menu writes ff13.cfg too)
-        if (!GameProcess.running(this)) writeMissingOptions();
-        startActivity(new Intent(this, GameActivity.class));
+        GameRunFile marks = new GameRunFile(getFilesDir());
+        boolean running = GameProcess.running(this);
+        boolean leaving = running && GameRun.parse(marks.read()).leaving();
+        if (leaving && waitsLeft-- > 0) { // (a game started into a process that is ending would end with it)
+            handler.postDelayed(this::play, 100);
+            return;
+        }
+        if (!running || leaving) { // (never under a running game, whose own menu writes ff13.cfg too)
+            writeMissingOptions();
+            marks.delete();
+        }
+        // (a game already in the task is brought forward by this too, and what was above it goes: singleTask)
+        startActivities(new Intent[] {new Intent(this, UnderGameActivity.class), new Intent(this, GameActivity.class)});
     }
 
     private void goBackToRunningGame() {
-        if (GameProcess.running(this)) startActivity(new Intent(this, GameActivity.class));
+        if (GameProcess.running(this) && !GameRun.parse(new GameRunFile(getFilesDir()).read()).leaving()) {
+            startActivity(new Intent(this, GameActivity.class));
+        }
     }
 
     /** A failure is logged and the game starts anyway, with the Runtime's own defaults (the phone's driver). */
@@ -209,9 +257,12 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         }
     }
 
-    /** B, and Android's own Back: to Home, and from Home out of the App. */
+    /** B, and Android's own Back: out of a part of the page, else to Home, and from Home out of the App. */
     @Override
     public void onBackPressed() {
+        if (page.back()) {
+            return;
+        }
         if (screen == Screen.HOME) {
             super.onBackPressed();
         } else {

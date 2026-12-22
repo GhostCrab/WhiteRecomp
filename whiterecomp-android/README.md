@@ -28,8 +28,9 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
    | Play | both are there |
 
 2. Set up, Download and Build lead to a page saying that they come in a later version, until their tickets fill them in.
-3. Play starts `GameActivity` in a separate `:game` process, so a game crash leaves the main process alive. The Launcher stays open underneath, so a game that ends comes back to Home. Before the start, the Launcher fills in what `ff13.cfg` lacks (the core's `OptionsTable`): for now `XRC_VK_DRIVER=turnip`, unless the file already names a driver. `XRC_VK_DRIVER=system` there goes back to the phone's own driver.
+3. Play starts `GameActivity` in a separate `:game` process, so a game crash leaves the main process alive. The Launcher stays open underneath, so a game that ends comes back to Home, also after a crash (`UnderGameActivity` lies between the two, because Android closes the screen below a crashed one). Before the start, the Launcher fills in what `ff13.cfg` lacks (the core's `OptionsTable`): for now `XRC_VK_DRIVER=turnip`, unless the file already names a driver. `XRC_VK_DRIVER=system` there goes back to the phone's own driver.
 4. `GameActivity` is a `NativeActivity`, Android's built-in Activity for apps written in C. NativeActivity loads only a library packaged in the APK, so it loads the stub `libgameloader.so`. The stub asks `GameActivity` for the game library's path, loads that library and passes NativeActivity's startup call on to it. It is `singleTask`, and a Launcher opened while the game runs brings that game forward (`GameProcess`), so there is never a second copy. The `:game` process ends with the game's Activity, also when the library can't be loaded.
+5. After a game that ended badly, Home says how in a sentence, in place of "Ready to play.", and shows the last lines of the game's log or the loader's reason. The core's `LastGame` decides it from the marks the game leaves in the App's private folder (`files/last-game.txt`, the core's `GameRun`) and Android's own record of the process (Android 11 and newer). A quit shows nothing. A game that Android closed in the background isn't started again by itself: the App opens on Home, which says so.
 
 The game library must sit in the App's internal private folder. Shared storage, `Android/data` included, doesn't allow running code from it.
 
@@ -67,13 +68,17 @@ On each Upstream upgrade, download every asset of the new release (`gh release d
 
 `device-checks/home-check.sh [--pages | --states]` checks the **Launcher** on the connected device (ticket 10), which must have the game files and a game library. With injected controller keys and taps, it goes through Home, Builds and Settings, and checks that the focus goes where it should and is whole on the screen. It also shows Home's other states, by moving the game library and renaming the game folder for a moment, and the narrow layout, by raising the display density. Everything is put back at the end. It saves a screenshot of each page to `CACHE`. All of it takes about 90 seconds; `--pages` and `--states` each run half.
 
-`device-checks/loader-check.sh` installs the debug APK on the connected device and checks three things:
+`device-checks/loader-check.sh [--loading | --endings]` installs the debug APK on the connected device and checks, with `--loading` (about half a minute):
 
 - With no game library, Home's next action is Build.
-- With a library that can't be loaded, Play comes back to Home and leaves no `:game` process behind.
-- A stand-in game library (`device-checks/test_game_library.c`) copied into App storage is started by Play, through the stub, in the `:game` process.
+- With a library that can't be loaded, Play comes back to Home, which shows the loader's reason, and leaves no `:game` process behind.
+- A stand-in game library (`device-checks/test_game_library.c`) copied into App storage is started by Play, through the stub, in the `:game` process. After it quits, Home says nothing about it.
+
+and with `--endings` (about as long), what Home says after the stand-in library crashes twice, ends with an error, or is killed in the background, with the Launcher's process still the same one. With neither, it does both.
 
 It fails too when Android's log shows something refused to the App (SELinux), which the Nova only logs and another device would enforce. The script then puts back the device's own game library, which it had only moved aside, and leaves the App installed. It copies files into the App's private folder with `run-as`, which works only for a debuggable APK (the debug build is one).
+
+`device-checks/game-end-check.sh` does the same with the real game on the Nova, in about 45 seconds: it crashes the game on purpose with a key of the Runtime's own, reads the log on Home by controller, starts the game again and quits it from the Runtime's menu. It loads and writes no save, and puts the device's `ff13.cfg` back.
 
 `device-checks/toolchain-kit-check.sh [kit.zip]` checks the **Toolchain kit** that `.github/workflows/toolchain-kit.yml` builds. With no zip, it downloads the kit from the fork's release with `gh`. It doesn't touch the App. Through `adb shell`, in `/data/local/tmp/whiterecomp-kit-check`, it checks that:
 

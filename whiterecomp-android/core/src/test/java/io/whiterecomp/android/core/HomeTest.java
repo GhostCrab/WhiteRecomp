@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import io.whiterecomp.android.core.upstream.UpstreamRelease;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -51,7 +52,7 @@ class HomeTest {
     }
 
     private Home home() {
-        return Home.look(storage, privateFolder, Optional.empty());
+        return Home.look(storage, privateFolder, Optional.empty(), LastGame.NOTHING);
     }
 
     @Test
@@ -114,7 +115,7 @@ class HomeTest {
         gameFilesThere();
         libraryThere();
         BuildRecord current = new BuildRecord(UpstreamRelease.PINNED.tag());
-        assertEquals(new Home(Home.Action.PLAY, "Ready to play."), Home.look(storage, privateFolder, Optional.of(current)));
+        assertEquals(new Home(Home.Action.PLAY, "Ready to play."), Home.look(storage, privateFolder, Optional.of(current), LastGame.NOTHING));
     }
 
     @Test
@@ -122,13 +123,42 @@ class HomeTest {
         gameFilesThere();
         libraryThere();
         assertEquals(new Home(Home.Action.PLAY, "Ready to play. This Build is from an older release (v0.0.42)."),
-                Home.look(storage, privateFolder, Optional.of(new BuildRecord("v0.0.42"))));
+                Home.look(storage, privateFolder, Optional.of(new BuildRecord("v0.0.42")), LastGame.NOTHING));
     }
 
     @Test
     void aBuildsRecordWithoutItsLibraryIsNoGame() {
         gameFilesThere();
         BuildRecord current = new BuildRecord(UpstreamRelease.PINNED.tag());
-        assertEquals(Home.Action.BUILD, Home.look(storage, privateFolder, Optional.of(current)).next());
+        assertEquals(Home.Action.BUILD, Home.look(storage, privateFolder, Optional.of(current), LastGame.NOTHING).next());
+    }
+
+    @Test
+    void afterABadEndingItSaysWhatHappenedAndPlaysAsEver() {
+        gameFilesThere();
+        libraryThere();
+        LastGame crashed = new LastGame(LastGame.Ending.CRASHED, List.of("the last line"));
+        assertEquals(new Home(Home.Action.PLAY, "The game crashed.", List.of("the last line")),
+                Home.look(storage, privateFolder, Optional.empty(), crashed));
+        assertEquals("The game crashed. This Build is from an older release (v0.0.42).",
+                Home.look(storage, privateFolder, Optional.of(new BuildRecord("v0.0.42")), crashed).line());
+    }
+
+    @Test
+    void afterAQuitOrWhileTheEndingIsNotKnownItIsSimplyReady() {
+        gameFilesThere();
+        libraryThere();
+        for (LastGame.Ending ending : List.of(LastGame.Ending.QUIT, LastGame.Ending.NOT_KNOWN_YET)) {
+            assertEquals(new Home(Home.Action.PLAY, "Ready to play."),
+                    Home.look(storage, privateFolder, Optional.empty(), new LastGame(ending, List.of())));
+        }
+    }
+
+    @Test
+    void aGameThatIsNoLongerThereSaysOnlyThat() {
+        gameFilesThere();
+        LastGame crashed = new LastGame(LastGame.Ending.CRASHED, List.of("the last line"));
+        assertEquals(new Home(Home.Action.BUILD, "The game's files are here. Next comes the Build for this device."),
+                Home.look(storage, privateFolder, Optional.empty(), crashed));
     }
 }

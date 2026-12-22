@@ -51,25 +51,44 @@ static char *game_library_path(ANativeActivity *activity) {
 	return path;
 }
 
+// Logs why the game library can't be started and tells GameActivity.gameLibraryFailed(), which keeps it for Home to show.
+static void library_failed(ANativeActivity *activity, const char *path, const char *reason) {
+	JNIEnv *env = activity->env;
+	__android_log_print(ANDROID_LOG_ERROR, TAG, "cannot load the game library %s: %s", path, reason);
+	jclass cls = (*env)->GetObjectClass(env, activity->clazz);
+	jmethodID method = (*env)->GetMethodID(env, cls, "gameLibraryFailed", "(Ljava/lang/String;)V");
+	(*env)->DeleteLocalRef(env, cls);
+	jstring jreason = method == NULL ? NULL : (*env)->NewStringUTF(env, reason);
+	if (jreason != NULL) {
+		(*env)->CallVoidMethod(env, activity->clazz, method, jreason);
+		(*env)->DeleteLocalRef(env, jreason);
+	}
+	if ((*env)->ExceptionCheck(env)) { // (left pending, the next JNI call would abort)
+		(*env)->ExceptionDescribe(env);
+		(*env)->ExceptionClear(env);
+	}
+}
+
 // NativeActivity's startup call. Every failure is logged and closes the game Activity, never crashes: the
 // Launcher, in the main process, is unaffected either way.
 JNIEXPORT void ANativeActivity_onCreate(ANativeActivity *activity, void *saved_state, size_t saved_state_size) {
 	char *path = game_library_path(activity);
 	if (path == NULL) {
-		__android_log_print(ANDROID_LOG_WARN, TAG, "no game built yet: no game library in %s", activity->internalDataPath);
+		__android_log_print(ANDROID_LOG_WARN, TAG, "no game library to start in %s", activity->internalDataPath);
 		ANativeActivity_finish(activity);
 		return;
 	}
 	void *game = dlopen(path, RTLD_NOW | RTLD_LOCAL);
 	if (game == NULL) {
-		__android_log_print(ANDROID_LOG_ERROR, TAG, "cannot load the game library %s: %s", path, dlerror());
+		const char *reason = dlerror();
+		library_failed(activity, path, reason != NULL ? reason : "the loader gives no reason");
 		free(path);
 		ANativeActivity_finish(activity);
 		return;
 	}
 	Native_Activity_Entry entry = (Native_Activity_Entry)dlsym(game, "ANativeActivity_onCreate");
 	if (entry == NULL) {
-		__android_log_print(ANDROID_LOG_ERROR, TAG, "the game library %s has no ANativeActivity_onCreate", path);
+		library_failed(activity, path, "it has no ANativeActivity_onCreate");
 		free(path);
 		ANativeActivity_finish(activity);
 		return;

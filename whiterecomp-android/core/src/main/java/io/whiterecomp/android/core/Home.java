@@ -2,6 +2,8 @@
 package io.whiterecomp.android.core;
 
 import io.whiterecomp.android.core.upstream.UpstreamRelease;
+import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -10,11 +12,14 @@ import java.util.Optional;
  * <p>Decided afresh from what is on the device each time Home comes forward (app/.../LauncherActivity.java), never
  * from a remembered step, so files deleted or put there by other means are seen. Play comes only when the game files
  * and a game library are both there: with either missing, the game could only fail to start or ask for storage access.
+ * After a game that ended badly (LastGame.java) the sentence says what happened, until the game is started again; the
+ * button is Play as ever.
  *
  * @param next what the button does
- * @param line what is there or missing, in a sentence for the Player
+ * @param line what is there or missing, or how the last game ended, in a sentence for the Player
+ * @param log lines about a bad ending to read, oldest first; empty when there are none
  */
-public record Home(Action next, String line) {
+public record Home(Action next, String line, List<String> log) {
     /** The button's four states, in the order a new Player meets them. */
     public enum Action {
         SET_UP("Set up"),
@@ -30,12 +35,17 @@ public record Home(Action next, String line) {
         }
     }
 
+    Home(Action next, String line) {
+        this(next, line, Collections.emptyList());
+    }
+
     /**
      * Looks at the device.
      *
      * @param lastBuild the last successful Build's record; empty when there is none, as for a library that adb put there
      */
-    public static Home look(GameFiles.Storage storage, GameLibrary.PrivateFolder privateFolder, Optional<BuildRecord> lastBuild) {
+    public static Home look(GameFiles.Storage storage, GameLibrary.PrivateFolder privateFolder, Optional<BuildRecord> lastBuild,
+            LastGame lastGame) {
         switch (GameFiles.look(storage)) {
             case STORAGE_UNAVAILABLE:
                 return new Home(Action.SET_UP, "This device's storage can't be reached now.");
@@ -54,6 +64,9 @@ public record Home(Action next, String line) {
                 .filter(tag -> !tag.equals(UpstreamRelease.PINNED.tag()))
                 .map(tag -> " This Build is from an older release (" + tag + ").")
                 .orElse("");
+        if (lastGame.ending().bad()) {
+            return new Home(Action.PLAY, lastGame.ending().sentence + outOfDate, lastGame.log());
+        }
         return new Home(Action.PLAY, "Ready to play." + outOfDate);
     }
 }

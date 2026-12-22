@@ -12,4 +12,9 @@ interface Page {
 
     /** L1 (-1) or R1 (+1) pressed: the previous or next tab, on a page that has tabs. */
     default void stepTab(int step) {}
+
+    /** B pressed: true when the page itself had something to go back from. */
+    default boolean back() {
+        return false;
+    }
 }

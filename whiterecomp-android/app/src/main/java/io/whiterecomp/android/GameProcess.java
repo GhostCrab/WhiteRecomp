@@ -13,13 +13,17 @@ import java.util.List;
 final class GameProcess {
     private GameProcess() {}
 
+    static String name(Context context) {
+        return context.getPackageName() + ":game";
+    }
+
     static boolean running(Context context) {
         List<ActivityManager.RunningAppProcessInfo> processes =
                 context.getSystemService(ActivityManager.class).getRunningAppProcesses();
         if (processes == null) {
             return false;
         }
-        String name = context.getPackageName() + ":game";
+        String name = name(context);
         return processes.stream().anyMatch(p -> p.processName.equals(name));
     }
 }

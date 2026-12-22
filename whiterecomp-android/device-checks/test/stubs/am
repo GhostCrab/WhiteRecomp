@@ -26,6 +26,9 @@ case $1 in
 	fake-play)
 		grep -q '^XRC_VK_DRIVER=' "$app/ff13.cfg" 2> /dev/null || echo "XRC_VK_DRIVER=turnip" >> "$app/ff13.cfg"
 		echo "I WhiteRecomp: starting the game library /data/user/0/io.whiterecomp.android/files/game/libmain.so" >> "$FAKE_ROOT/logcat.txt"
+		# (another program's refusal that the Nova's log put down to the App, 2026-12-22: never the App's. Its program, type and
+		# permission are that day's; the rest is from pservice's other lines, as the log itself was cleared)
+		echo "12-22 14:22:41.006 21544 21544 I auditd  : type=1400 audit(0.0:36911): avc: denied { write } for comm=\"sh\" name=\"scaling_min_freq\" dev=\"sysfs\" ino=53121 scontext=u:r:pservice:s0 tcontext=u:object_r:sysfs_devices_system_cpu:s0 tclass=file permissive=1 app=io.whiterecomp.android" >> "$FAKE_ROOT/events.txt"
 		[ -z "${FAKE_REFUSED:-}" ] || avc "${FAKE_REFUSED_TO:-open}" "/fake/$FAKE_REFUSED" "$FAKE_REFUSED"
 		[ -n "${FAKE_LOG:-}" ] && cp "$FAKE_LOG" "$app/ff13.log"
 		rm -f "$FAKE_ROOT/home.action"

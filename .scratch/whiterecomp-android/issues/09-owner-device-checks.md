@@ -21,5 +21,7 @@ The Nova (the owner, by hand; `device-checks/game-start-check.sh --no-push` or t
 - [ ] Play on Turnip with the real controller for a while: the picture looks right, the controls work, nothing stutters
 - [ ] Feel the rumble in a battle
 - [ ] Press Home and tap the App's icon: the same game comes back where it was
+- [ ] The game starts and plays with the Nova's Wi-Fi off (moved here from ticket 11: wireless adb drops with it)
+- [ ] An achievement's pop-up at the top of the screen is seen once, while playing (moved here from ticket 11). The game's log then has a line "xrc: achievements: … unlocked", and `xrc_achievements.txt` lies in the folder above the game's own saves
 - [ ] Look whether the Nova lists WhiteRecomp among its games, now that it is marked as one (`docs/android-constraints.md`)
 - [ ] Delete "Save Data 03" (chapter 1, 3:08:23) if unwanted: ticket 08's test save, in the game and as `ff13-02.dat` in `WhiteRecomp Saves`

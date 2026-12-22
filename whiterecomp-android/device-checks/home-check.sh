@@ -10,7 +10,7 @@
 #   4. Home's other states, and the page each button leads to, by touch and by controller: the library moved aside (Build), an empty game folder
 #      (Download), none (Set up). The game folder is renamed and the library moved within its own storage, never copied
 #      or deleted, and both come back at the end, also when the run is cut short. After a run whose device went away,
-#      the next run puts them back first
+#      the next run puts them back first. What the App knows of the last game is moved aside the same way
 #   5. a screen narrower than 600dp (the display density raised for a moment): Settings has its tabs in a row. Android
 #      makes the Launcher again for that, here from the page that a now finished setup led to: it comes back on Home
 #   6. A on Play starts the game, which is then stopped
@@ -34,24 +34,6 @@ case ${1:-} in
 	*) echo "usage: device-checks/home-check.sh [--pages | --states]"; exit 2 ;;
 esac
 
-shot() { adb exec-out screencap -p > "$CACHE/$1.png"; }
-key() { # key NAME...: pressed one after the other
-	local k
-	for k in "$@"; do adb shell input keyevent "KEYCODE_$k"; done
-	SCREEN=""
-	sleep 0.3
-}
-described() { sed -n 's/.*content-desc="\([^"]*\)".*/\1/p' | head -1; }
-focus_is() { # focus_is <name>: that control alone has the focus, and all of it is on the screen
-	local focused width height x1 y1 x2 y2
-	read_screen || return 1
-	focused=$(grep -F 'focused="true"' <<<"$SCREEN" || true)
-	[[ "$(grep -c . <<<"$focused")" == 1 && -n "$focused" ]] || { echo "      (focused: ${focused:-nothing})"; return 1; }
-	[[ "$(described <<<"$focused")" == "$1" ]] || { echo "      (the focus is on \"$(described <<<"$focused")\")"; return 1; }
-	read -r width height < <(sed -nE 's/.*bounds="\[0,0\]\[([0-9]+),([0-9]+)\]".*/\1 \2/p' <<<"$SCREEN" | head -1)
-	read -r x1 y1 x2 y2 < <(sed -E 's/.*bounds="\[(-?[0-9]+),(-?[0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' <<<"$focused")
-	(( x1 >= 0 && y1 >= 0 && x2 <= width && y2 <= height && x2 > x1 && y2 > y1 )) || { echo "      (it is at $x1,$y1 to $x2,$y2 of $width x $height)"; return 1; }
-}
 picked_is() { # picked_is <name>: that tab is the picked one
 	local picked
 	read_screen || return 1
@@ -75,7 +57,7 @@ game_folder_back() { # (rmdir, never rm: only the empty folder this script made 
 put_back() {
 	adb shell am force-stop "$PKG" || true
 	adb shell wm density reset || true
-	game_folder_back && library_back || echo "NOT PUT BACK: the game's files or library are still aside; run this script again with the device connected"
+	game_folder_back && library_back && last_game_back || echo "NOT PUT BACK: the game's files, library or last game's marks are still aside; run this script again with the device connected"
 }
 state() { # state <action> <line> <screenshot>: opened afresh, Home shows both, and the button leads to the page that says so
 	open_app
@@ -97,6 +79,7 @@ main() {
 	adb install -r app/build/outputs/apk/debug/app-debug.apk > /dev/null
 	trap put_back EXIT
 	game_folder_back; library_back # (what a cut-off run left aside)
+	last_game_aside
 
 	echo "== Home, ready to play"
 	open_app

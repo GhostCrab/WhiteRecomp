@@ -13,7 +13,8 @@ import io.whiterecomp.android.core.Home;
 
 /**
  * Home: the game's card with one big button for the next action, as the core decided it (Home.java), and the ways to
- * the Builds page and Settings in the header.
+ * the Builds page and Settings in the header. After a game that ended badly, the lines to read about it are in a box
+ * under the button.
  */
 final class HomePage implements Page {
     /** What Home's controls do. */
@@ -27,10 +28,13 @@ final class HomePage implements Page {
 
     /** The height of everything on Home but the banner, in dp. */
     private static final int REST_OF_HOME = 290;
+    private static final int LOG_GAP = 12;
 
     private final View view;
     private final View buildsButton;
     private final View settingsButton;
+    private final View nextButton;
+    private final View log; // (null when there is nothing to read)
     private View firstFocus;
 
     HomePage(Activity a, Home home, Actions actions) {
@@ -45,13 +49,27 @@ final class HomePage implements Page {
         header.addView(settingsButton, gap);
 
         LinearLayout card = Ui.below(column, Ui.card(a), 12);
-        Ui.below(card, banner(a), 0);
+        boolean hasLog = !home.log().isEmpty();
+        Ui.below(card, banner(a, hasLog ? REST_OF_HOME + Ui.LOG_HEIGHT + LOG_GAP : REST_OF_HOME), 0);
         Ui.below(card, Ui.heading(a, "FINAL FANTASY XIII"), 14);
         Ui.below(card, Ui.body(a, home.line()), 4);
-        firstFocus = Ui.control(a, icon(home.next()), home.next().label, Ui.Kind.PRIMARY, () -> actions.next(home.next()));
-        Ui.below(card, firstFocus, 16);
+        nextButton = Ui.control(a, icon(home.next()), home.next().label, Ui.Kind.PRIMARY, () -> actions.next(home.next()));
+        firstFocus = nextButton;
+        Ui.below(card, nextButton, 16);
+        log = hasLog ? Ui.log(a, String.join("\n", home.log())) : null;
+        if (hasLog) {
+            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, Ui.LOG_HEIGHT));
+            at.topMargin = Ui.dp(a, LOG_GAP);
+            card.addView(log, at);
+        }
 
         view = Ui.page(a, column);
+    }
+
+    /** Home drawn anew while {@code before} was on the screen: the focus stays on Builds or Settings if it was there. */
+    void startAsOn(HomePage before) {
+        if (before.buildsButton.isFocused()) startOnBuilds();
+        if (before.settingsButton.isFocused()) startOnSettings();
     }
 
     /** Back from the Builds page: the focus is where the Player left. */
@@ -65,7 +83,7 @@ final class HomePage implements Page {
     }
 
     /** The XIII mark on ice, as high as the screen leaves room for with the rest of Home, the button included, on it. */
-    private static View banner(Activity a) {
+    private static View banner(Activity a, int restOfHome) {
         FrameLayout banner = new FrameLayout(a);
         GradientDrawable ice = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[] {0xFFFFFFFF, a.getColor(R.color.ice), a.getColor(R.color.ice_deep)});
@@ -73,7 +91,7 @@ final class HomePage implements Page {
         banner.setBackground(ice);
         ImageView mark = new ImageView(a);
         mark.setImageResource(R.drawable.xiii_mark); // (assets/icon.png at the repo root, its white made clear)
-        int spare = a.getResources().getConfiguration().screenHeightDp - REST_OF_HOME;
+        int spare = a.getResources().getConfiguration().screenHeightDp - restOfHome;
         int height = Ui.dp(a, Math.max(56, Math.min(220, spare)));
         mark.setPadding(0, height / 8, 0, height / 8);
         banner.addView(mark, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height, Gravity.CENTER));
@@ -97,5 +115,11 @@ final class HomePage implements Page {
     @Override
     public View firstFocus() {
         return firstFocus;
+    }
+
+    /** Out of the log, which the D-pad only leaves at its top. */
+    @Override
+    public boolean back() {
+        return log != null && log.isFocused() && nextButton.requestFocus();
     }
 }

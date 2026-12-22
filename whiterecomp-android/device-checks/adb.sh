@@ -10,7 +10,10 @@
 #   - read_screen():  retries the UI dump; one taken while the lock screen animates away has no window to read. A dump takes
 #                     2 s on the Nova, so checks of an unchanged screen share one
 #   - press():        a control pressed by its name where the UI dump has it, so no check knows a place on a screen
+#   - key(), focus_is(): a controller's buttons, and which control has the focus after them
 #   - library_aside(), library_back(): the device's own game library put out of the way for a check, and back
+#   - last_game_aside(), last_game_back(): the same for what the App knows of the last game
+#   - shot():         a screenshot into the check's CACHE folder
 #   - no_crash_logged(): a failed log read counts as a failed check, never as "no crash"
 #   - only_expected_refusals(): a device whose SELinux is permissive (the Nova) logs what Android's rules refuse an app
 #     and lets it happen, so "it ran" doesn't show that another device allows it (docs/android-constraints.md)
@@ -73,7 +76,9 @@ refusals() { # what SELinux refused the App since the log was last cleared, enfo
 	local log
 	# (the events log: the main one gets these lines too, but on the Nova it rolls over in a quarter of an hour)
 	log=$(adb logcat -d -b events | tr -d '\r') && [[ -n "$log" ]] || { echo "      (the device's log can't be read)" >&2; return 1; }
-	{ grep 'avc: *denied' <<<"$log" | grep "app=$PKG" || true; } \
+	# (by the label of the App's own processes too: the Nova's log once named the App for what its maker's performance service,
+	# pservice, was refused)
+	{ grep 'avc: *denied' <<<"$log" | grep "app=$PKG" | grep -E 'scontext=u:r:(untrusted|isolated)_app' || true; } \
 		| sed -n 's/.*denied *\({[^}]*}\) for.*comm="\([^"]*\)".*tcontext=[^:]*:[^:]*:\([^:]*\):.*/\1 \3 by \2/p' | sort -u
 }
 only_expected_refusals() { # only_expected_refusals [TYPE|TYPE... [PERMISSION|PERMISSION...]]: nothing was refused but these SELinux
@@ -126,8 +131,8 @@ open_app() { # open the App the way its icon does, from a stopped state, with a 
 	tap_icon
 }
 log_has() { contains "$(adb logcat -d -s 'WhiteRecomp:*')" "$1"; } # the App's own log tag
-wait_for_log() { # up to 10 s
-	for _ in $(seq 20); do log_has "$1" && return 0; sleep 0.5; done
+wait_for_log() { # wait_for_log <text> [<seconds, default 10>]
+	for _ in $(seq $(( ${2:-10} * 2 ))); do log_has "$1" && return 0; sleep 0.5; done
 	return 1
 }
 unlocked() {
@@ -156,6 +161,14 @@ screen_has() { # screen_has <text>: up to 5 tries
 	done
 	return 1
 }
+screen_shows() { # screen_shows <text>: somewhere in a View's text of the App's, up to 3 tries
+	for _ in 1 2 3; do
+		read_screen && grep -F -- "$1" <<<"$SCREEN" | grep -qF "package=\"$PKG\"" && return 0
+		SCREEN=""
+		sleep 1
+	done
+	return 1
+}
 press() { # press <name>: a tap on the control of that name (the Launcher's controls carry it as their description)
 	local node x1 y1 x2 y2
 	for _ in 1 2 3 4 5; do
@@ -170,6 +183,23 @@ press() { # press <name>: a tap on the control of that name (the Launcher's cont
 	SCREEN=""
 	adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
 }
+key() { # key NAME...: pressed one after the other
+	local k
+	for k in "$@"; do adb shell input keyevent "KEYCODE_$k"; done
+	SCREEN=""
+	sleep 0.3
+}
+described() { sed -n 's/.*content-desc="\([^"]*\)".*/\1/p' | head -1; }
+focus_is() { # focus_is <name>: that control alone has the focus, and all of it is on the screen
+	local focused width height x1 y1 x2 y2
+	read_screen || return 1
+	focused=$(grep -F 'focused="true"' <<<"$SCREEN" || true)
+	[[ "$(grep -c . <<<"$focused")" == 1 && -n "$focused" ]] || { echo "      (focused: ${focused:-nothing})"; return 1; }
+	[[ "$(described <<<"$focused")" == "$1" ]] || { echo "      (the focus is on \"$(described <<<"$focused")\")"; return 1; }
+	read -r width height < <(sed -nE 's/.*bounds="\[0,0\]\[([0-9]+),([0-9]+)\]".*/\1 \2/p' <<<"$SCREEN" | head -1)
+	read -r x1 y1 x2 y2 < <(sed -E 's/.*bounds="\[(-?[0-9]+),(-?[0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' <<<"$focused")
+	(( x1 >= 0 && y1 >= 0 && x2 <= width && y2 <= height && x2 > x1 && y2 > y1 )) || { echo "      (it is at $x1,$y1 to $x2,$y2 of $width x $height)"; return 1; }
+}
 library_aside() { # the App's own game library (minutes of Building) out of the way, until library_back; with none there, an
 	# empty folder is put aside, so that library_back takes away what a check left
 	adb shell "run-as $PKG sh -c 'test -e files/game.aside || { mkdir -p files/game && mv files/game files/game.aside; }'"
@@ -177,9 +207,28 @@ library_aside() { # the App's own game library (minutes of Building) out of the 
 library_back() { # puts it back, over whatever a check left there; does nothing when none was put aside
 	adb shell "run-as $PKG sh -c 'test ! -e files/game.aside || { rm -rf files/game && mv files/game.aside files/game; }'"
 }
+# What the App knows of the last game: its marks (the core's GameRun) and the Runtime's log. After one that ended badly Home
+# shows both; a check's own games write over both
+APPLOG=/sdcard/Android/data/$PKG/files/ff13.log
+last_game_aside() { # both out of the way, until last_game_back; where there is none, an empty file is put aside, so that
+	# last_game_back takes away what a check's games left. Kept if a run cut short had put them aside already
+	adb shell "run-as $PKG sh -c 'test -e files/last-game.aside || { touch files/last-game.txt && mv files/last-game.txt files/last-game.aside; }; rm -f files/last-game.txt'"
+	adb shell "test -e $APPLOG.aside || { touch $APPLOG && mv $APPLOG $APPLOG.aside; }; rm -f $APPLOG"
+}
+last_game_back() { # puts them back, over those of the check's own games; does nothing when none were put aside
+	adb shell "run-as $PKG sh -c 'test ! -e files/last-game.aside || mv files/last-game.aside files/last-game.txt'"
+	adb shell "test ! -e $APPLOG.aside || mv $APPLOG.aside $APPLOG"
+}
 game_process_up() { adb shell pidof "$PKG:game" > /dev/null; }
 no_game_running() { ! game_process_up; }
 activities() { adb shell dumpsys activity activities | tr -d '\r'; }
+shot() { adb exec-out screencap -p > "$CACHE/$1.png"; } # shot <name>
+same_launcher() { # same_launcher PID: the Launcher's process is still that one
+	local now
+	now=$(app_pid "")
+	[[ -n "$1" && "$now" == "$1" ]] || { echo "      (it was ${1:-nothing}, now ${now:-nothing})"; return 1; }
+}
+app_pid() { adb shell "pidof $PKG$1 || true" | tr -d '\r'; } # app_pid [:game]: that process of the App's, or nothing
 in_front() { grep -q "ResumedActivity: .*$PKG/\.$1[ }]" <<<"${2:-$(activities)}"; } # in_front <Activity> [<activities' output>]
 no_game_process() { # up to 5 s: a process takes a moment to end
 	for _ in 1 2 3 4 5; do game_process_up || return 0; sleep 1; done

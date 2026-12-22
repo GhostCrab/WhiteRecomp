@@ -48,6 +48,12 @@
             </intent-filter>
         </activity>
 
+        <!-- (between the Launcher and the game, so that a crash of the game doesn't close the Launcher: its class says why) -->
+        <activity
+            android:name=".UnderGameActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- (the configChanges NativeActivity handles itself, so a rotation or a controller plugged in never
              restarts the game; landscape like the game. singleTask: starting the game while it runs brings that one
              forward, whatever opened the App, so there is never a second copy; Upstream's APK does the same) -->
