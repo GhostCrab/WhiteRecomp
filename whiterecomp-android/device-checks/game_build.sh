@@ -1,0 +1,264 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# shellcheck shell=ksh
+# The game's Build, run on the handheld itself through adb shell (ticket 04): pushed by on-device-build.sh, run by the
+# device's own shell (mksh) as `sh game_build.sh ROOT`. ROOT holds:
+#   bundle/   the Build parts of Upstream's Bundle (gen/, runtime/, include/, vulkan/, pgo/, cross/android_arm64/),
+#             unpacked on the device by the core's UpstreamFetch
+#   kit/      the Toolchain kit (bin/clang, bin/ld.lld)
+# and gets obj/: the objects, obj/libmain.so (the game library) and obj/samples.txt. Its log is its output, which
+# on-device-build.sh keeps on the PC.
+#
+# It is Upstream's Android Build as launcher_src/ writes it, step for step:
+#   1. the PGO probe (build_game.odin pgo_prepare): a one-line file compiled with -fprofile-instr-use; PGO is off for
+#      this Build if the kit's Clang can't read the Bundle's profile
+#   2. the units, sorted by source path (build_game.odin build_task): gen/src/*.c (the pages), gen/xrc_table.c,
+#      gen/match/*.c (m_*), runtime/*.c (rt_*), gen/src/overrides/*.c (ovr_*), and the NDK's NativeActivity glue with
+#      its entry left visible; each with its kind's flags (flag_sets below: options.odin common_flags,
+#      page_option_flags, runtime_option_flags, with the Android branches)
+#   3. compiled JOBS at a time, JOBS being min(cores, MemAvailable / 512 MB) as Upstream's; a unit whose object is
+#      newer than its source and its headers, built with the same compiler and flags, is skipped
+#   4. linked into obj/libmain.so through a response file (options.odin link_option_flags, then Clang's runtime and
+#      CROSS_ANDROID_SYS_LIBS, deps.odin)
+# Where it differs from Upstream (each also in ticket 04's Comments):
+#   - the flag stamp of a kind (pages.stamp, runtime.stamp) is written before that kind's objects are compiled, and
+#     its stale objects deleted at the same time; Upstream writes it only once all are built, so an interrupted first
+#     Build there compiles everything again, and here it carries on from the objects it had
+#   - the matched functions (m_*) and the glue are stamped with the kind whose flags they extend (pages, runtime);
+#     Upstream's pointer test stamps both with the pages
+#   - the compiler's output for a unit is its own .err file, shown when the unit fails; the units that stop without a
+#     word (most likely out of memory) are retried one at a time after the rest, as Upstream does, and so are those
+#     whose only words are the Clang driver's for a killed compiler (Upstream counts those as failures)
+#   - OPT defaults to 2 (the spec's BuildPlanner default), Upstream's Options tab to -O1
+#   - the link runs ld.lld on one thread (-Wl,--threads=1): threaded, the kit's lld sometimes aborts on the device
+#     (flag_sets)
+#   - Android 13's toybox xargs has no -P: JOBS workers claim units with mkdir, which only one of them can win
+# Lines starting with @ are for on-device-build.sh to read: @time <phase> <seconds>, @jobs, @units, @pgo, @peak.
+#
+#   sh game_build.sh ROOT              the Build
+#   sh game_build.sh --print-flags     the flag sets, for on-device-build.sh to check against Upstream's Odin sources
+# Env: OPT (default 2), CPU (-mcpu=, default generic: Upstream's first Android CPU, cross.odin), PGO (0: off),
+# JOBS (default: Upstream's rule).
+set -u
+OPT=${OPT:-2}
+CPU=${CPU:-generic}
+
+# flag_sets ROOT PROFILE: sets page_flags, match_flags, rt_flags, glue_flags, link_flags and link_libs for a bundle
+# and kit under ROOT; PROFILE is the PGO profile's path, or empty for no PGO
+flag_sets() {
+	src=$1/bundle
+	sysroot=$src/cross/android_arm64/sysroot
+	inc=$src/include
+	rt=$src/runtime
+	arch="--target=aarch64-linux-android29 --sysroot=$sysroot" # (build_game.odin spec_arch_flags; cross.odin triple)
+	# options.odin common_flags: the target CPU, fast math without the parts that change the game's rounding, then the
+	# Android branch (a shared library: position-independent, only the activity's entry exported); no LTO (the
+	# Options tab's default, and the spec's), PGO when the probe passed
+	common="-mcpu=$CPU -ffast-math -fno-associative-math -fno-reciprocal-math -fsigned-zeros -fno-finite-math-only -ffp-contract=off"
+	common="$common -fPIC -fvisibility=hidden -mbranch-protection=none -fno-stack-protector"
+	[ -n "$2" ] && common="$common -fprofile-instr-use=$2"
+	# options.odin page_option_flags, then build_game.odin's include
+	page_flags="$arch -O$OPT $common -w -fno-strict-aliasing -fwrapv -fno-addrsig -I $inc"
+	match_flags="$page_flags -I $rt"
+	# options.odin runtime_option_flags (an Android build: no tools), then build_game.odin's includes and defines
+	# (ffmpeg/include is named as Upstream names it, though an Android Build unpacks no ffmpeg/: UpstreamFetch)
+	rt_flags="$arch -O$OPT -w $common -fno-addrsig -DXRC_FRAME_LIMIT=60 -DXRC_NO_TOOLS"
+	rt_flags="$rt_flags -I $inc -I $rt -I $src/ffmpeg/include -I $rt/mimalloc/include -include $rt/xrc_alloc.h"
+	rt_flags="$rt_flags -DXRC_VULKAN -I $src/vulkan/include -I $sysroot/glue"
+	glue_flags="$rt_flags -fvisibility=default"
+	# options.odin link_option_flags (Android: no LTO, so no -O at the link) and ANDROID_APKFS_WRAP, which must match
+	# the Runtime's xrc_apkfs.c; then the libraries, named outright (build_game.odin; deps.odin CROSS_ANDROID_SYS_LIBS)
+	link_flags="$arch -shared -fuse-ld=lld --ld-path=$1/kit/bin/ld.lld -Wl,-z,max-page-size=16384 -Wl,--no-undefined"
+	link_flags="$link_flags -u ANativeActivity_onCreate -nodefaultlibs -s"
+	link_flags="$link_flags -Wl,--wrap=fopen,--wrap=fopen64,--wrap=stat,--wrap=stat64,--wrap=lstat,--wrap=access,--wrap=opendir,--wrap=readdir,--wrap=readdir64,--wrap=closedir"
+	# (not Upstream's: one linker thread. The kit's ld.lld, threaded, aborted in 2 of 26 links of the same objects on
+	# the Nova, in realloc: "Pointer tag ... was truncated", a corrupted heap pointer. With --threads=1 it linked 20 of
+	# 20, the same library byte for byte, in 1.7 s)
+	link_flags="$link_flags -Wl,--threads=1"
+	link_libs="$sysroot/builtins/libclang_rt.builtins-aarch64-android.a -landroid -llog -laaudio -lmediandk -lm -ldl -lc"
+}
+
+if [ "${1:-}" = --print-flags ]; then
+	flag_sets /ROOT /ROOT/bundle/pgo/ff13.profdata
+	printf 'page %s\nmatch %s\nruntime %s\nglue %s\nlink %s %s\n' "$page_flags" "$match_flags" "$rt_flags" "$glue_flags" "$link_flags" "$link_libs"
+	exit 0
+fi
+
+# --unit KIND SRC OBJ (a worker's call, below): compiles one unit with its kind's flags from obj/KIND.flags
+if [ "${1:-}" = --unit ]; then
+	kind=$2 src=$3 o=$4
+	read -r flags < "${o%/*}/$kind.flags"
+	rm -f "$o"
+	# shellcheck disable=SC2086 # (the flags are words; no path under ROOT holds a space)
+	"$CC" $flags -c "$src" -o "$o" > "$o.err" 2>&1 && { rm -f "$o.err"; exit 0; }
+	exit 1
+fi
+
+ROOT=${1:?usage: sh game_build.sh ROOT}
+cd "$ROOT" || exit 1
+ROOT=$(pwd)
+export CC="$ROOT/kit/bin/clang"
+obj=$ROOT/obj
+mkdir -p "$obj"
+now() { cut -d' ' -f1 /proc/uptime; }
+since() { awk -v a="$1" -v b="$(now)" 'BEGIN { printf "%.1f", b - a }'; }
+t_start=$(now)
+src=$ROOT/bundle
+[ -x "$CC" ] && [ -f "$src/gen/xrc_table.c" ] || { echo "no kit or Bundle under $ROOT"; exit 1; }
+
+# The sampler: every 2 s, the Build's memory (the resident size of every clang and ld.lld, summed), the device's
+# free memory, and the hottest CPU sensor, the battery and the board (xo-therm: the crystal beside the SoC, the
+# closest to a skin reading adb shell can read). Read once at the end for the @peak lines.
+cpu_zones="" xo_zone=""
+for z in /sys/class/thermal/thermal_zone*; do
+	read -r ty < "$z/type" 2> /dev/null || continue
+	case $ty in cpu-*) cpu_zones="$cpu_zones $z/temp" ;; xo-therm) xo_zone=$z/temp ;; esac
+done
+field() { # field FILE NAME: the number after "NAME:" in a /proc file, read by the shell itself (no program started:
+	# the sampler runs beside six compilers, and an awk per process made each round take 5 s instead of 2)
+	while read -r k v _; do [ "$k" = "$2:" ] && { echo "$v"; return; }; done < "$1"
+}
+sample() {
+	while :; do
+		rss=0 n=0
+		for p in $(pidof clang ld.lld); do
+			r=$(field "/proc/$p/status" VmRSS 2> /dev/null) && [ -n "$r" ] && rss=$((rss + r)) && n=$((n + 1))
+		done
+		hot=0
+		for f in $cpu_zones; do read -r t < "$f" 2> /dev/null && [ "$t" -gt "$hot" ] && hot=$t; done
+		read -r bat < /sys/class/power_supply/battery/temp 2> /dev/null || bat=0
+		xo=0; [ -n "$xo_zone" ] && { read -r xo < "$xo_zone" 2> /dev/null || xo=0; }
+		read -r up _ < /proc/uptime
+		echo "$up $n $rss $(field /proc/meminfo MemAvailable) $hot $bat $xo"
+		sleep 2
+	done
+}
+echo "# uptime_s processes build_rss_kB memavailable_kB cpu_max_mC battery_dC xo_mC" > "$obj/samples.txt"
+sample >> "$obj/samples.txt" &
+sampler=$!
+trap 'kill $sampler 2> /dev/null' EXIT
+
+# 1. PGO (build_game.odin pgo_prepare: its probe, compiled with the target flags and the profile only)
+profile=""
+if [ "${PGO:-1}" != 0 ]; then
+	t=$(now)
+	echo 'int pgo_probe(int x) { return x + 1; }' > "$obj/pgo_probe.c"
+	flag_sets "$ROOT" ""
+	# shellcheck disable=SC2086
+	if "$CC" $arch "-fprofile-instr-use=$src/pgo/ff13.profdata" -c "$obj/pgo_probe.c" -o "$obj/pgo_probe.o" > "$obj/pgo_probe.err" 2>&1; then
+		profile=$src/pgo/ff13.profdata
+		echo "@pgo on $profile"
+	else
+		echo "@pgo off: this Clang cannot read the profile"
+	fi
+	sed 's/^/  probe: /' "$obj/pgo_probe.err"
+	echo "@time pgo $(since "$t")"
+fi
+flag_sets "$ROOT" "$profile"
+for k in page match runtime glue; do
+	case $k in page) f=$page_flags ;; match) f=$match_flags ;; runtime) f=$rt_flags ;; glue) f=$glue_flags ;; esac
+	echo "$f" > "$obj/$k.flags"
+done
+
+# 2. the units: "KIND SRC OBJ" lines, sorted by source
+{
+	for f in "$src"/gen/src/*.c; do b=${f##*/}; echo "page $f $obj/${b%.c}.o"; done
+	echo "runtime $src/gen/xrc_table.c $obj/xrc_table.o"
+	for f in "$src"/gen/match/*.c; do [ -f "$f" ] && b=${f##*/} && echo "match $f $obj/m_${b%.c}.o"; done
+	for f in "$src"/runtime/*.c; do b=${f##*/}; echo "runtime $f $obj/rt_${b%.c}.o"; done
+	for f in "$src"/gen/src/overrides/*.c; do [ -f "$f" ] && b=${f##*/} && echo "runtime $f $obj/ovr_${b%.c}.o"; done
+	echo "glue $src/cross/android_arm64/sysroot/glue/android_native_app_glue.c $obj/rt_android_native_app_glue.o"
+} | sort -k2,2 > "$obj/units.txt"
+
+# 3. what to compile. A kind's stamp is the compiler, its flags and the profile's time (build_game.odin page_stamp,
+# rt_stamp); a changed stamp deletes that kind's objects and is written at once (see the header). The pages depend on
+# include/xrc.h, the rest on it and the runtime's own headers too.
+profile_time=$([ -n "$profile" ] && stat -c %Y "$profile")
+stamp_kind() { # stamp_kind NAME FLAGS KIND...: deletes the kinds' objects when the stamp changed, then writes it
+	name=$1 stamp="$CC|$2|$profile_time"
+	shift 2
+	old=$(cat "$obj/$name.stamp" 2> /dev/null)
+	[ "$old" = "$stamp" ] && return
+	for k in "$@"; do awk -v k="$k" '$1 == k { print $3 }' "$obj/units.txt"; done | xargs rm -f
+	echo "$stamp" > "$obj/$name.stamp"
+}
+stamp_kind pages "$page_flags" page match
+stamp_kind runtime "$rt_flags" runtime glue
+newest_rt_header=$(ls -t "$src"/include/xrc.h "$src"/runtime/*.h | head -1)
+: > "$obj/todo.txt"
+skipped=0 total=0
+while read -r kind s o; do
+	total=$((total + 1))
+	h=$newest_rt_header
+	[ "$kind" = page ] && h=$src/include/xrc.h
+	if [ "$o" -nt "$s" ] && [ "$o" -nt "$h" ]; then skipped=$((skipped + 1)); else echo "$kind $s $o" >> "$obj/todo.txt"; fi
+done < "$obj/units.txt"
+todo=$((total - skipped))
+
+cores=$(nproc)
+avail_kb=$(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo)
+by_mem=$((avail_kb / (512 * 1024)))
+jobs=${JOBS:-$((by_mem < cores ? by_mem : cores))}
+[ "$jobs" -lt 1 ] && jobs=1
+echo "@units $total todo $todo skipped $skipped"
+echo "@jobs $jobs (cores this shell may use $cores of $(grep -c ^processor /proc/cpuinfo); MemAvailable $((avail_kb / 1024)) MB)"
+
+# the workers: each walks the list and compiles every unit it is first to claim (mkdir succeeds for one only)
+t=$(now)
+claims=$obj/claims
+rm -rf "$claims" "$obj/failed" "$obj/retry.txt"
+mkdir "$claims"
+: > "$obj/retry.txt"
+worker() {
+	i=0
+	while read -r kind s o; do
+		i=$((i + 1))
+		[ -e "$obj/failed" ] && return
+		mkdir "$claims/$i" 2> /dev/null || continue
+		sh "$ROOT/game_build.sh" --unit "$kind" "$s" "$o" && continue
+		# (a compiler killed by Android for memory leaves only the driver's own lines: "unable to execute command:
+		# Killed", "... failed due to signal". That counts as stopping without a word, as an empty .err does)
+		if grep -qv -e 'unable to execute command: Killed' -e 'failed due to signal' "$o.err" 2> /dev/null; then
+			echo "$o" > "$obj/failed"
+		else
+			echo "$kind $s $o" >> "$obj/retry.txt"
+		fi
+	done < "$obj/todo.txt"
+}
+pids=""
+w=0
+while [ $w -lt "$jobs" ]; do worker & pids="$pids $!"; w=$((w + 1)); done
+# shellcheck disable=SC2086
+wait $pids
+if [ ! -e "$obj/failed" ] && [ -s "$obj/retry.txt" ]; then
+	echo "units that stopped compiling without a message: $(wc -l < "$obj/retry.txt"); compiling them again, one at a time"
+	while read -r kind s o; do
+		sh "$ROOT/game_build.sh" --unit "$kind" "$s" "$o" || { echo "$o" > "$obj/failed"; break; }
+	done < "$obj/retry.txt"
+fi
+if [ -e "$obj/failed" ]; then
+	o=$(cat "$obj/failed")
+	echo "${o##*/} does not compile:"
+	head -30 "$o.err" 2> /dev/null
+	[ -s "$o.err" ] || echo "  (the compiler stopped without a message: most likely out of memory)"
+	echo "@time compile $(since "$t")"
+	exit 1
+fi
+echo "@time compile $(since "$t")"
+
+# 4. link (build_game.odin: the objects through a response file, quoted, in unit order)
+t=$(now)
+awk '{ printf "\"%s\"\n", $3 }' "$obj/units.txt" > "$obj/link.rsp"
+rm -f "$obj/libmain.so"
+# shellcheck disable=SC2086
+if ! "$CC" $link_flags -o "$obj/libmain.so" "@$obj/link.rsp" $link_libs > "$obj/link.err" 2>&1; then
+	head -40 "$obj/link.err"
+	echo "Linking failed."
+	echo "@time link $(since "$t")"
+	exit 1
+fi
+echo "@time link $(since "$t")"
+echo "@time total $(since "$t_start")"
+kill $sampler 2> /dev/null
+awk 'NR > 1 { if ($3 > rss) rss = $3; if (min == "" || $4 < min) min = $4; if ($5 > cpu) cpu = $5; if ($6 > bat) bat = $6; if ($7 > xo) xo = $7 }
+	END { printf "@peak build_rss_mb %d memavailable_min_mb %d cpu_c %.1f battery_c %.1f xo_c %.1f\n", rss / 1024, min / 1024, cpu / 1000, bat / 10, xo / 1000 }' "$obj/samples.txt"
+echo "Built $obj/libmain.so ($(stat -c %s "$obj/libmain.so") bytes)"

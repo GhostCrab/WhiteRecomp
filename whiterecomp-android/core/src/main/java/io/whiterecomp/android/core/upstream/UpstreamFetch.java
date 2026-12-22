@@ -7,11 +7,11 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -34,7 +34,8 @@ public final class UpstreamFetch {
      * launcher_src/cross.odin; then the target's cross/ folder). docs/upstream-touchpoints.md has this layout.
      */
     public static final List<String> BUILD_PARTS =
-            List.of("gen/", "runtime/", "include/", "vulkan/", "pgo/", "cross/android_arm64/");
+            Collections.unmodifiableList(
+                    Arrays.asList("gen/", "runtime/", "include/", "vulkan/", "pgo/", "cross/android_arm64/"));
 
     private final UpstreamRelease release;
     private final HttpPort http;
@@ -59,7 +60,7 @@ public final class UpstreamFetch {
         String got;
         try {
             try (InputStream in = http.open(release.url()); OutputStream out = Files.newOutputStream(part)) {
-                in.transferTo(out);
+                Streams.copyAll(in, out);
             }
             got = sha256(part);
         } catch (IOException | RuntimeException e) {
@@ -97,7 +98,7 @@ public final class UpstreamFetch {
     public static List<String> missingBuildParts(Bundle bundle) {
         List<String> missing = new ArrayList<>(BUILD_PARTS);
         for (Bundle.Entry e : bundle.entries()) {
-            missing.removeIf(p -> e.isUnder(List.of(p)));
+            missing.removeIf(p -> e.isUnder(Collections.singletonList(p)));
         }
         return missing;
     }
@@ -109,9 +110,23 @@ public final class UpstreamFetch {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("every Java and Android runtime has SHA-256", e);
         }
-        try (InputStream in = new DigestInputStream(Files.newInputStream(file), md)) {
-            in.transferTo(OutputStream.nullOutputStream());
+        try (InputStream in = Files.newInputStream(file)) {
+            byte[] buf = new byte[1 << 16];
+            for (int n; (n = in.read(buf)) >= 0; ) {
+                md.update(buf, 0, n);
+            }
         }
-        return HexFormat.of().formatHex(md.digest());
+        return hex(md.digest());
+    }
+
+    /** Lower-case hex, two digits a byte (HexFormat is Android 14's). */
+    private static String hex(byte[] bytes) {
+        char[] digits = "0123456789abcdef".toCharArray();
+        char[] out = new char[bytes.length * 2];
+        for (int i = 0; i < bytes.length; i++) {
+            out[2 * i] = digits[(bytes[i] >> 4) & 0xf];
+            out[2 * i + 1] = digits[bytes[i] & 0xf];
+        }
+        return new String(out);
     }
 }

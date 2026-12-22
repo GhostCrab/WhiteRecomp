@@ -6,6 +6,7 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
@@ -16,7 +17,6 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -109,7 +109,7 @@ public final class Bundle implements AutoCloseable {
     private static Path unwrap(Path asset, Path workDir) throws IOException {
         byte[] head = new byte[4];
         try (InputStream in = Files.newInputStream(asset)) {
-            if (in.readNBytes(head, 0, 4) < 4) {
+            if (Streams.readUpTo(in, head, 4) < 4) {
                 return null;
             }
         }
@@ -123,11 +123,11 @@ public final class Bundle implements AutoCloseable {
         try (InputStream raw = new BufferedInputStream(Files.newInputStream(asset), 1 << 16);
                 OutputStream out = Files.newOutputStream(flat)) {
             if (gzip) {
-                new GZIPInputStream(raw, 1 << 16).transferTo(out);
+                Streams.copyAll(new GZIPInputStream(raw, 1 << 16), out);
             } else {
                 ZipInputStream z = new ZipInputStream(raw);
                 while (z.getNextEntry() != null) {
-                    z.transferTo(out);
+                    Streams.copyAll(z, out);
                 }
             }
         } catch (IOException e) {
@@ -245,7 +245,7 @@ public final class Bundle implements AutoCloseable {
             long done = 0;
             while (done < size) {
                 int n = read(in, buf, (int) Math.min(buf.length, size - done), block);
-                if (existing != null && (existing.readNBytes(old, 0, n) != n || !Arrays.equals(buf, 0, n, old, 0, n))) {
+                if (existing != null && (Streams.readUpTo(existing, old, n) != n || !samePrefix(buf, old, n))) {
                     // (the first difference: what came before it is the same in both, so copy that from dst)
                     existing.close();
                     existing = null;
@@ -314,8 +314,8 @@ public final class Bundle implements AutoCloseable {
         Block b = blocks.get(index);
         InputStream packed = new BufferedInputStream(new Region(file, base + b.offset(), b.packed()), 1 << 16);
         try {
-            byte[] h = packed.readNBytes(13);
-            if (h.length < 13) {
+            byte[] h = new byte[13];
+            if (Streams.readUpTo(packed, h, 13) < 13) {
                 throw new EOFException("no .lzma header");
             }
             ByteBuffer le = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN);
@@ -332,7 +332,7 @@ public final class Bundle implements AutoCloseable {
     private static int read(InputStream in, byte[] buf, int len, int block) throws IOException {
         int n;
         try {
-            n = in.readNBytes(buf, 0, len);
+            n = Streams.readUpTo(in, buf, len);
         } catch (IOException | RuntimeException e) {
             throw damaged(block, e);
         }
@@ -342,9 +342,19 @@ public final class Bundle implements AutoCloseable {
         return n;
     }
 
+    /** Whether {@code a[0..n)} and {@code b[0..n)} hold the same bytes (ranged Arrays.equals is Android 13's). */
+    private static boolean samePrefix(byte[] a, byte[] b, int n) {
+        for (int i = 0; i < n; i++) {
+            if (a[i] != b[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static void skip(InputStream in, long n, int block) throws IOException {
         try {
-            in.skipNBytes(n);
+            Streams.skipExactly(in, n);
         } catch (IOException | RuntimeException e) {
             throw damaged(block, e);
         }
@@ -370,7 +380,7 @@ public final class Bundle implements AutoCloseable {
         long pos = 0;
         long size = ch.size();
         while (pos < size) {
-            buf.clear();
+            ((Buffer) buf).clear(); // (Buffer's: ByteBuffer's own clear() is Android 11's)
             int n = ch.read(buf, pos);
             if (n <= 0) {
                 break;

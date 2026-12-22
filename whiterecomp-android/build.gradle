@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Plugin versions for both modules (core/build.gradle, app/build.gradle).
+// Plugin versions for the modules (core/build.gradle, app/build.gradle, pc/build.gradle).
 plugins {
     id 'com.android.application' version '9.5.3' apply false
+    id 'ru.vyarus.animalsniffer' version '2.0.1' apply false
 }

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Commands run on the PC that drive the core against the real world (README.md, "PC commands"): never part of the
-// APK. ./gradlew :pc:run --args="..." runs UpstreamBundleCommand.
+// APK. ./gradlew :pc:run --args="..." runs UpstreamBundleCommand. Its unpack also runs on a handheld:
+// device-checks/on-device-build.sh converts this module to Android bytecode and runs it there with app_process,
+// so it calls only Android 10's Java library (the Animal Sniffer signature below).
 plugins {
     id 'application'
+    id 'ru.vyarus.animalsniffer'
 }
 
 java {
@@ -12,10 +15,17 @@ java {
 
 dependencies {
     implementation project(':core')
+    // (Android 10's Java library too: device-checks/on-device-build.sh runs this command on the handheld, with
+    // app_process, to unpack the Bundle on its case-sensitive storage -- core/build.gradle)
+    signature 'net.sf.androidscents.signature:android-api-level-29:10_r5@signature'
 }
 
 application {
     mainClass = 'io.whiterecomp.android.pc.UpstreamBundleCommand'
+}
+
+animalsniffer {
+    ignore 'java.lang.Record' // (D8 turns records into plain classes: core/build.gradle)
 }
 
 run {

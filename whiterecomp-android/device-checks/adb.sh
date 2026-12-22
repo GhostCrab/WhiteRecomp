@@ -12,6 +12,8 @@
 #   - host_path():    with Git Bash's rewriting off (adb() above), a PC path like /tmp/... or /c/... reaches the
 #                     Windows adb untouched and can't be opened: a local file given to adb goes through this
 #   - ndk_prebuilt(): the folder of the NDK app/build.gradle pins, found once for every check that compiles
+#   - kit_download(), kit_matches(): the Toolchain kit from the fork's release, and its SHA-256 compared with the
+#     .sha256 beside it, for every check that runs the kit (a kit that isn't the published one isn't worth running)
 # ADB overrides the adb on PATH; ANDROID_SERIAL picks the device when several are connected.
 PKG=io.whiterecomp.android
 ADB=${ADB:-adb}
@@ -27,6 +29,18 @@ ndk_prebuilt() { # the pinned NDK's prebuilt toolchain folder (run from whiterec
 	folder=$(ls -d "${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}"/ndk/"$version"/toolchains/llvm/prebuilt/* 2>/dev/null | head -1 || true)
 	[[ -n "$folder" ]] || { echo "no NDK $version under $ANDROID_HOME/ndk" >&2; return 1; }
 	printf '%s' "$folder"
+}
+
+kit_download() { # kit_download DIR: the release KIT_TAG (default toolchain-kit-v0) of KIT_REPO (default: origin's
+	# GitHub repo) downloaded into DIR with gh, its .sha256 beside it; prints the zip's path (run from the repo)
+	local repo
+	repo=${KIT_REPO:-$(git remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##')}
+	gh release download "${KIT_TAG:-toolchain-kit-v0}" -R "$repo" -p '*.zip' -p '*.zip.sha256' -D "$1" --skip-existing >&2
+	ls "$1"/toolchain-kit-*.zip | head -1
+}
+kit_matches() { # kit_matches ZIP: the zip's SHA-256 is the one in ZIP.sha256
+	[[ -f "$1.sha256" ]] || { echo "      (no $1.sha256 beside the kit)"; return 1; }
+	[[ "$(cut -d' ' -f1 < "$1.sha256")" == "$(sha256sum "$1" | cut -d' ' -f1)" ]]
 }
 
 check() { # check <description> <command...>; prints PASS or FAIL and sets failed=1 on a FAIL

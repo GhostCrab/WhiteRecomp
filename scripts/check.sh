@@ -16,8 +16,9 @@
 #      App's device checks
 #   4. the launcher type-checked for every target it ships on (odin check: no link, so a placeholder bundle.bin does)
 #   5. the tests of the shared/ libraries (odin test)
-#   6. the Android App (whiterecomp-android/, Gradle): the core's JVM tests, the PC commands (pc/) compiled, Android lint and
-#      the debug APK
+#   6. the Android App (whiterecomp-android/, Gradle): the core's JVM tests, the PC commands (pc/) compiled, Android lint,
+#      the debug APK, and Animal Sniffer on the core and pc/ (no Java library call Android 10, the App's minSdk, lacks:
+#      Android lint doesn't check plain Java modules, and pc/ runs on the device too: device-checks/on-device-build.sh)
 #
 # Env: ODIN (default: odin on PATH; use Odin dev-2026-12, the commit macos-launcher.yml pins as ODIN_COMMIT).
 # Linux targets need Odin's stb libraries to exist (vendor/stb/lib/stb_truetype.a, stb_rect_pack.a); a check never
@@ -136,7 +137,7 @@ else
 	if [[ -z "$java_major" || "$java_major" -lt 17 ]]; then
 		echo "JAVA_HOME (${JAVA_HOME:-unset}) is not a JDK 17 or newer: set it to one (whiterecomp-android/README.md)"; fail=1
 	else
-		(cd whiterecomp-android && ./gradlew --quiet test lintDebug assembleDebug) || fail=1
+		(cd whiterecomp-android && ./gradlew --quiet test lintDebug assembleDebug :core:animalsnifferMain :pc:animalsnifferMain) || fail=1
 	fi
 fi
 

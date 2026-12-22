@@ -11,6 +11,8 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -28,6 +30,10 @@ import java.util.Locale;
  *
  * An ASSET is a file on the PC: a launcher, or a .tar.gz or .zip holding one. Nothing it unpacks may be committed
  * (scripts/check-no-sources.sh, ADR 0001): use a folder outside the repo.
+ *
+ * <p>It also runs on a handheld: device-checks/on-device-build.sh converts it to Android bytecode and runs {@code unpack}
+ * there with app_process, onto the device's case-sensitive storage. So it calls only what Android 10's Java library
+ * has (Paths.get, not Path.of: pc/build.gradle's Animal Sniffer check).
  */
 public final class UpstreamBundleCommand {
     private UpstreamBundleCommand() {}
@@ -53,20 +59,20 @@ public final class UpstreamBundleCommand {
                 }
                 UpstreamRelease r = args.length == 5 ? new UpstreamRelease(args[2], args[3], args[4]) : UpstreamRelease.PINNED;
                 System.out.println("fetching " + r.url());
-                Path got = new UpstreamFetch(r, UpstreamBundleCommand::httpGet).download(Path.of(args[1]));
+                Path got = new UpstreamFetch(r, UpstreamBundleCommand::httpGet).download(Paths.get(args[1]));
                 System.out.println("ok, SHA-256 " + r.sha256() + ": " + got.toAbsolutePath());
             }
             case "list" -> {
                 if (args.length != 2) {
                     usage();
                 }
-                Path asset = Path.of(args[1]);
+                Path asset = Paths.get(args[1]);
                 try (Bundle b = Bundle.open(asset, workDir())) {
                     for (Bundle.Entry e : b.entries()) {
                         System.out.printf(Locale.ROOT, "%12d %s %s%n", e.size(), e.executable() ? "x" : "-", e.path());
                     }
                     System.out.printf(Locale.ROOT, "%d files, %s unpacked, the Bundle takes %s%n", b.entries().size(),
-                            mb(total(b.entries(), List.of(""))), mb(b.size()));
+                            mb(total(b.entries(), Collections.singletonList(""))), mb(b.size()));
                 }
             }
             case "report" -> {
@@ -76,7 +82,7 @@ public final class UpstreamBundleCommand {
                 System.out.println("| Asset | Asset size | Bundle | Files | Build parts (unpacked) | Android cross files | Missing Build parts |");
                 System.out.println("|---|---|---|---|---|---|---|");
                 for (int i = 1; i < args.length; i++) {
-                    report(Path.of(args[i]));
+                    report(Paths.get(args[i]));
                 }
             }
             case "unpack" -> {
@@ -84,8 +90,8 @@ public final class UpstreamBundleCommand {
                     usage();
                 }
                 long t0 = System.nanoTime();
-                int n = UpstreamFetch.unpackBuildParts(Path.of(args[1]), workDir(), Path.of(args[2]));
-                System.out.printf(Locale.ROOT, "%d files written into %s in %.1f s%n", n, Path.of(args[2]).toAbsolutePath(),
+                int n = UpstreamFetch.unpackBuildParts(Paths.get(args[1]), workDir(), Paths.get(args[2]));
+                System.out.printf(Locale.ROOT, "%d files written into %s in %.1f s%n", n, Paths.get(args[2]).toAbsolutePath(),
                         (System.nanoTime() - t0) / 1e9);
             }
             default -> usage();
@@ -96,7 +102,7 @@ public final class UpstreamBundleCommand {
         String name = asset.getFileName().toString();
         try (Bundle b = Bundle.open(asset, workDir())) {
             List<String> missing = UpstreamFetch.missingBuildParts(b);
-            long cross = total(b.entries(), List.of("cross/android_arm64/"));
+            long cross = total(b.entries(), Collections.singletonList("cross/android_arm64/"));
             System.out.printf(Locale.ROOT, "| `%s` | %s | %s | %d | %s | %s | %s |%n", name, mb(Files.size(asset)),
                     mb(b.size()), b.entries().size(), mb(total(b.entries(), UpstreamFetch.BUILD_PARTS)),
                     cross > 0 ? "yes, " + mb(cross) : "no", missing.isEmpty() ? "none" : String.join(", ", missing));
@@ -121,7 +127,7 @@ public final class UpstreamBundleCommand {
 
     /** Where an archive asset is unpacked to be searched: the system's temporary folder. */
     private static Path workDir() {
-        return Path.of(System.getProperty("java.io.tmpdir"), "whiterecomp-upstream-bundle");
+        return Paths.get(System.getProperty("java.io.tmpdir"), "whiterecomp-upstream-bundle");
     }
 
     /** UpstreamFetch's HttpPort on the PC: a plain GET that follows GitHub's redirect to its asset host. */

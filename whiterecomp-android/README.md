@@ -45,7 +45,7 @@ You need a JDK 17 (`JAVA_HOME`) and an Android SDK (`ANDROID_HOME`). Gradle down
 
 An ASSET is a file on the PC: a launcher, or a `.tar.gz` or `.zip` holding one. Put DIR outside the repo: nothing unpacked from the Bundle may be committed (ADR 0001).
 
-On each Upstream upgrade, download every asset of the new release (`gh release download <tag> -R ps4star/WhiteRecomp`) and run `report` on all of them. Pin the smallest asset with no missing Build parts in `UpstreamRelease.PINNED`. On Windows, `unpack` loses 8 sysroot headers whose names differ only by case (`docs/android-constraints.md`); the device's storage keeps them.
+On each Upstream upgrade, download every asset of the new release (`gh release download <tag> -R ps4star/WhiteRecomp`) and run `report` on all of them. Pin the smallest asset with no missing Build parts in `UpstreamRelease.PINNED`. On Windows, `unpack` loses 8 sysroot headers whose names differ only by case (`docs/android-constraints.md`); the device's storage keeps them. `device-checks/on-device-build.sh` runs `unpack` on the device for that reason. The core and `pc/` may call only the Java library Android 10 has: `scripts/check.sh` runs Animal Sniffer against Android 10's API (`core/build.gradle`).
 
 ## Device checks
 
@@ -64,4 +64,14 @@ The script then removes the stand-in library and leaves the App installed. It co
 
 At the end it prints the kit's `KIT.txt` and its size, then removes the scratch folder.
 
-A new device check sources `device-checks/adb.sh` for its adb wrapper, PASS/FAIL reporting and the open, log, screen and crash helpers. Its header lists the device and Git Bash problems each helper handles.
+`device-checks/on-device-build.sh [--clean] [--interrupt SECONDS]` runs the game's whole **Build** on the device through `adb shell`, in `/data/local/tmp/whiterecomp-build` (ticket 04). It doesn't touch the App, except for one look into its private folder with `run-as`. It:
+
+- checks that the device script's compile and link flags include every flag Upstream's Odin sources give an Android Build
+- fetches the pinned **Upstream** asset with the PC command, and the **Toolchain kit** from the fork's release, checking each SHA-256
+- converts the PC command to Android bytecode with the SDK's `d8`, and has the device unpack the **Bundle** itself (`app_process`), so the sysroot's case-only header names all survive
+- runs `device-checks/game_build.sh` there: Upstream's Android Build, step for step (the PGO probe, every unit compiled in parallel, `libmain.so` linked). Its header lists where it differs from Upstream
+- checks the game library it leaves at `obj/libmain.so` in that folder, and prints the Build's time per phase, parallel jobs, peak RAM and peak temperatures
+
+`--clean` starts from no objects. `--interrupt SECONDS` kills the Build that many seconds in and runs it again: the rerun must skip every object already built. The log and the 2-second samples stay in `CACHE` on the PC (by default `$TMPDIR/whiterecomp-device-build`). Needs `JAVA_HOME`, `ANDROID_HOME` (for `d8`) and `gh`.
+
+A new device check sources `device-checks/adb.sh` for its adb wrapper, PASS/FAIL reporting, the open, log, screen and crash helpers, and the Toolchain kit's download. Its header lists the device and Git Bash problems each helper handles.

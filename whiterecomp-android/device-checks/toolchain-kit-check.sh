@@ -26,7 +26,7 @@
 set -euo pipefail
 kit=${1:+$(realpath "$1")} # (before the cd below: a path relative to where the script was started)
 cd "$(dirname "$0")/.."
-. device-checks/adb.sh # (adb, contains, check, check_result, host_path, ndk_prebuilt: the shared helpers)
+. device-checks/adb.sh # (adb, contains, check, check_result, host_path, ndk_prebuilt, kit_download, kit_matches)
 prebuilt=$(ndk_prebuilt)
 ndk_clang=$(ls "$prebuilt"/bin/clang{,.exe} 2>/dev/null | head -1 || true)
 [[ -n "$ndk_clang" ]] || { echo "no Clang in $prebuilt/bin"; exit 1; }
@@ -51,15 +51,8 @@ same_line() { # same_line <reference line> <kit line>
 }
 
 echo "== the kit"
-if [[ -z "$kit" ]]; then
-	repo=${KIT_REPO:-$(git remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##')}
-	gh release download "${KIT_TAG:-toolchain-kit-v0}" -R "$repo" -p '*.zip' -p '*.zip.sha256' -D "$work"
-	kit=$(ls "$work"/*.zip)
-fi
-[[ -f "$kit.sha256" ]] || { echo "no $kit.sha256 beside the kit"; exit 1; }
-want=$(cut -d' ' -f1 < "$kit.sha256")
-have=$(sha256sum "$kit" | cut -d' ' -f1)
-check "the kit matches its SHA-256 ($have)" test "$want" == "$have"
+[[ -n "$kit" ]] || kit=$(kit_download "$work")
+check "the kit matches its SHA-256 ($(sha256sum "$kit" | cut -d' ' -f1))" kit_matches "$kit"
 [[ $failed == 0 ]] || check_result # (a kit that isn't the published one isn't worth running)
 
 echo "== push to $DIR"
