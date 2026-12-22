@@ -4,7 +4,7 @@
 #   scripts/check.sh            everything (what CI runs)
 #   scripts/check.sh --staged   what the staged change needs (the pre-commit hook): forbidden files, the doc
 #                               guards and the on-device Build's flags always; the linters only when staged files
-#                               touch a workflow or a shell script, the fake-device test only when they touch
+#                               touch a workflow or a shell script, the fake-device tests only when they touch
 #                               device-checks/ or launcher_src/, the Odin checks only when they touch launcher_src/,
 #                               the App's Gradle build only when they touch what Gradle builds (whiterecomp-android/,
 #                               but not its device-checks/ or Markdown)
@@ -17,13 +17,15 @@
 #      App's device checks (their test and its stubs too)
 #   4. the on-device Build's flags hold every flag Upstream's Odin sources give an Android Build
 #      (whiterecomp-android/device-checks/on-device-build.sh --flags-only: an Upstream sync that changes one fails
-#      here), and the on-device Build's scripts run end to end against a fake device
-#      (whiterecomp-android/device-checks/test/on-device-build-test.sh)
+#      here), and the device checks' scripts run end to end against a fake device
+#      (whiterecomp-android/device-checks/test/on-device-build-test.sh for the on-device Build,
+#      device-checks/test/game-start-test.sh for starting the game in the App)
 #   5. the launcher type-checked for every target it ships on (odin check: no link, so a placeholder bundle.bin does)
 #   6. the tests of the shared/ libraries (odin test)
 #   7. the Android App (whiterecomp-android/, Gradle): the core's JVM tests, the PC commands (pc/) compiled, Android lint,
 #      the debug APK, and Animal Sniffer on the core and pc/ (no Java library call Android 10, the App's minSdk, lacks:
-#      Android lint doesn't check plain Java modules, and pc/ runs on the device too: device-checks/on-device-build.sh)
+#      Android lint doesn't check plain Java modules, and pc/ runs on the device too: device-checks/on-device-build.sh);
+#      then the debug APK's manifest declares Vulkan 1.1 as required (device-checks/game-start-check.sh --manifest-only)
 #
 # Env: ODIN (default: odin on PATH; use Odin dev-2026-12, the commit macos-launcher.yml pins as ODIN_COMMIT).
 # Linux targets need Odin's stb libraries to exist (vendor/stb/lib/stb_truetype.a, stb_rect_pack.a); a check never
@@ -121,16 +123,18 @@ java_ok() { # JAVA_HOME is a JDK 17 or newer; says so when not
 	echo "JAVA_HOME (${JAVA_HOME:-unset}) is not a JDK 17 or newer: set it to one (whiterecomp-android/README.md)"; return 1
 }
 if [[ $staged == 1 ]] && ! grep -qE '^whiterecomp-android/device-checks/|^launcher_src/' <<<"$staged_files"; then
-	printf '\n== the on-device Build against a fake device: skipped (no staged change under device-checks/ or launcher_src/)\n'
+	printf '\n== the device checks against a fake device: skipped (no staged change under device-checks/ or launcher_src/)\n'
 else
-	step "the on-device Build against a fake device"
-	if ! java_ok; then
-		fail=1
-	elif out=$(bash whiterecomp-android/device-checks/test/on-device-build-test.sh 2>&1); then
-		echo ok
-	else
-		printf '%s\n' "$out"; fail=1
-	fi
+	for t in on-device-build game-start; do
+		step "the device check $t.sh against a fake device"
+		if ! java_ok; then
+			fail=1
+		elif out=$(bash "whiterecomp-android/device-checks/test/$t-test.sh" 2>&1); then
+			echo ok
+		else
+			printf '%s\n' "$out"; fail=1
+		fi
+	done
 fi
 
 if [[ $staged == 1 ]] && ! grep -q '^launcher_src/' <<<"$staged_files"; then
@@ -164,7 +168,12 @@ else
 	if ! java_ok; then
 		fail=1
 	else
-		(cd whiterecomp-android && ./gradlew --quiet test lintDebug assembleDebug :core:animalsnifferMain :pc:animalsnifferMain) || fail=1
+		# (the manifest check only on a fresh APK: after a failed build it would judge an old one)
+		if (cd whiterecomp-android && ./gradlew --quiet test lintDebug assembleDebug :core:animalsnifferMain :pc:animalsnifferMain); then
+			bash whiterecomp-android/device-checks/game-start-check.sh --manifest-only || fail=1
+		else
+			fail=1
+		fi
 	fi
 fi
 

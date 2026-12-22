@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# A fake adb for on-device-build-test.sh: the "device" is the folder FAKE_ROOT on the PC. Device paths in a command
-# (/data/local/tmp, /sdcard, /sys/class/power_supply) are rewritten under it, and shell commands run there with
-# stubs/ ahead on PATH, standing in for the device-only programs (app_process, readelf, run-as, getprop, ...).
-# It answers what on-device-build.sh asks: shell, push, pull, get-state, get-serialno, connect.
+# A fake adb for the device checks' tests (on-device-build-test.sh, game-start-test.sh): the "device" is the folder
+# FAKE_ROOT on the PC. Device paths in a command (/data/local/tmp, /sdcard, /sys/class/power_supply) are rewritten
+# under it, and shell commands run there with stubs/ ahead on PATH, standing in for the device-only programs
+# (app_process, readelf, run-as, getprop, am, ...). Its log is FAKE_ROOT/logcat.txt, its crash log FAKE_ROOT/crash.txt.
+# It answers what the checks ask: shell, exec-out, push (folders too; --sync as cp -u: a file is copied only over
+# a missing or older one, as adb's --sync compares times), pull, install, logcat (-c, -d), get-state, get-serialno,
+# connect.
 set -uo pipefail
 root=${FAKE_ROOT:?set FAKE_ROOT to the folder of the fake device}
 stubs=$(cd "$(dirname "$0")/stubs" && pwd)
@@ -11,13 +14,22 @@ map() { sed "s#/data/local/tmp#$root/data/local/tmp#g; s#/sdcard#$root/sdcard#g;
 case ${1:-} in
 	get-state) echo device ;;
 	get-serialno) echo fake-device ;;
-	connect) ;;
-	shell) shift; FAKE_ROOT=$root PATH="$stubs:$PATH" sh -c "$(map "$*")" ;;
-	push) # push SRC... DEST: into DEST when it is a folder or ends in /
+	connect | install) ;;
+	shell | exec-out) shift; FAKE_ROOT=$root PATH="$stubs:$PATH" sh -c "$(map "$*")" ;;
+	push) # push [--sync] SRC... DEST: into DEST when it is a folder or ends in /
 		shift
+		sync=()
+		[[ "${1:-}" == --sync ]] && { sync=(-u); shift; }
 		dest=$(map "${*: -1}")
 		set -- "${@:1:$#-1}"
-		if [[ -d "$dest" || "$dest" == */ ]]; then mkdir -p "$dest" && cp "$@" "$dest"; else cp "$1" "$dest"; fi ;;
+		if [[ -d "$dest" || "$dest" == */ ]]; then mkdir -p "$dest" && cp -R "${sync[@]}" "$@" "$dest"; else cp "${sync[@]}" "$1" "$dest"; fi
+		echo "$*: 1 file pushed, 0 skipped. (fake)" ;;
 	pull) cp "$(map "$2")" "$3" ;;
+	logcat)
+		case "$*" in
+			*" -c"*) : > "$root/logcat.txt"; : > "$root/crash.txt" ;;
+			*"-b crash"*) cat "$root/crash.txt" 2> /dev/null ;;
+			*) cat "$root/logcat.txt" 2> /dev/null ;;
+		esac ;;
 	*) echo "fake adb: no $*" >&2; exit 1 ;;
 esac

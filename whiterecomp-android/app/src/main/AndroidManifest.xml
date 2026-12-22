@@ -6,6 +6,14 @@
      private folder and hands NativeActivity's startup to it. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Vulkan required (spec, "Shape"): the Runtime draws only through Vulkan. 1.1 (0x00401000) is the version
+         Upstream's own APK names; Upstream marks it not required, so its APK installs where the game can't run.
+         device-checks/game-start-check.sh checks this entry in the built APK. -->
+    <uses-feature
+        android:name="android.hardware.vulkan.version"
+        android:version="0x00401000"
+        android:required="true" />
+
     <application
         android:label="WhiteRecomp"
         android:icon="@mipmap/ic_launcher"

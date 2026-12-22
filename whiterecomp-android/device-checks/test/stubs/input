@@ -1,0 +1,3 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# input, faked: does nothing (the screen is always awake and unlocked)

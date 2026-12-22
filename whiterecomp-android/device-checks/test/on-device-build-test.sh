@@ -18,17 +18,8 @@ cd "$(dirname "$0")/../.." # (whiterecomp-android/)
 work=$(mktemp -d)
 # (case 4 edits game_build.sh in place and restores it; the trap restores it too if the test stops in between)
 trap '[[ -f "$work/game_build.sh" ]] && cp "$work/game_build.sh" device-checks/game_build.sh; rm -rf "$work"' EXIT
-failed=0
-expect() { # expect <output> <line>: the output holds the line
-	grep -qxF -- "$2" <<<"$1" && return 0
-	echo "FAIL  expected the line: $2"; failed=1
-}
-refuse() { # refuse <output> <regex>: no line of the output matches
-	local hit
-	hit=$(grep -E -- "$2" <<<"$1" || true)
-	[[ -z "$hit" ]] && return 0
-	echo "FAIL  unexpected: $hit"; failed=1
-}
+# shellcheck source=SCRIPTDIR/lib.sh
+. device-checks/test/lib.sh # (expect, refuse, broken, test_result)
 only_expected_fails() { # every FAIL line is one the fake device can't judge
 	local fails
 	fails=$(grep '^FAIL' <<<"$1" | grep -vF "FAIL  the App's private folder keeps two names that differ only by case" || true)
@@ -50,7 +41,6 @@ echo "a fake dex" > "$work/pc-dex.zip"
 export ADB=$PWD/device-checks/test/fake-adb.sh KIT=$work/kit.zip ASSET=$work/WhiteRecomp-fake.tar.gz PC_DEX=$work/pc-dex.zip
 export CACHE=$work/cache POLL=1 JOBS=2
 run() { device-checks/on-device-build.sh "$@" 2>&1 | tr -d '\r' || true; }
-broken='command not found|unbound variable|syntax error|No such file or directory$'
 
 echo "== 1. a clean Build"
 out=$(run --clean)
@@ -83,4 +73,4 @@ out=$(device-checks/on-device-build.sh --flags-only 2>&1 || true)
 cp "$work/game_build.sh" device-checks/game_build.sh
 expect "$out" "      page: -fno-finite-math-only"
 
-[[ $failed == 0 ]] && echo "ALL PASSED" || { echo "SOME CHECKS FAILED"; exit 1; }
+test_result

@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# screencap, faked: a stand-in for a PNG
+echo "fake PNG"

@@ -23,6 +23,8 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
 
 The game library must sit in the App's internal private folder. Shared storage, `Android/data` included, doesn't allow running code from it.
 
+Everything else the game uses is in the App's folder on shared storage, `Android/data/io.whiterecomp.android/files`. The Launcher has Android make that folder on its first start. Upstream's **Runtime** finds the folder by itself: it reads the game from `FINAL FANTASY XIII` there and its options from `ff13.cfg`, and it writes `ff13.log`, its saves (`cdrive/`) and its shader cache there. It also copies saves to and from the **Shared save folder** (`docs/upstream-touchpoints.md` has the details).
+
 ## Building
 
 You need a JDK 17 (`JAVA_HOME`) and an Android SDK (`ANDROID_HOME`). Gradle downloads the SDK packages it lacks, including the NDK version that `app/build.gradle` pins.
@@ -73,5 +75,15 @@ At the end it prints the kit's `KIT.txt` and its size, then removes the scratch 
 - checks the game library it leaves at `obj/libmain.so` in that folder, and prints the Build's time per phase, parallel jobs, peak RAM and peak temperatures
 
 `--clean` starts from no objects. `--interrupt SECONDS` kills the Build that many seconds in and runs it again: the rerun must skip every object already built. `--flags-only` runs the flags check alone, with no device. `scripts/check.sh` runs that on every commit, and also `device-checks/test/on-device-build-test.sh`, which runs both scripts end to end against a fake device (`device-checks/test/fake-adb.sh`, with stubs for the device-only programs). That catches the scripts' own bugs in seconds, before a device run. The log and the 2-second samples stay in `CACHE` on the PC (by default `$TMPDIR/whiterecomp-device-build`). Needs `JAVA_HOME`, `ANDROID_HOME` (for `d8`) and `gh`.
+
+`device-checks/game-start-check.sh [--no-push | --judge | --manifest-only]` starts the game Built by `on-device-build.sh` inside the App, and judges it by the Runtime's `ff13.log` (ticket 05). It:
+
+- checks that the debug APK's manifest declares Vulkan 1.1 as required (with the SDK's `aapt2`; `scripts/check.sh` runs this part alone with `--manifest-only`)
+- installs the APK and opens it once, so the Launcher makes the App's folder
+- pushes the game files from the PC's Steam install (`GAME`) into that folder's `FINAL FANTASY XIII`, skipping files already there. Of the cutscenes, the ones named in `WHOLE_MOVIES` go whole (by default the opening movie, `z000`, about 550 MB), and every other `.wmp` goes as its first 4 KB, Upstream's stand-in. MP4s are never pushed. All this is about 19.7 GB, about 20 minutes over wireless adb
+- copies the game library from the Build folder (`BUILD`) into the App's private folder, writes `ff13.cfg` (`XRC_MOVIES=bink`), and opens the App the way its icon does
+- waits for the Runtime's swap chain. It then checks that the log shows the App's own folder, the game found there, the game executable loaded with its translated function count, a swap chain, and options from `ff13.cfg` rather than an APK. It prints the lines a person records (the Shared save folder, controllers, cutscenes, frame rate) and saves a screenshot to `CACHE`
+
+`--no-push` skips the push but still checks the game files. `--judge` only judges the current `ff13.log`, so you can rerun it after playing (a cutscene, a save). The game files, the library and the App stay on the device. `scripts/check.sh` also runs `device-checks/test/game-start-test.sh`, which runs the script end to end against the fake device. Needs `JAVA_HOME` and `ANDROID_HOME`.
 
 A new device check sources `device-checks/adb.sh` for its adb wrapper, PASS/FAIL reporting, the open, log, screen and crash helpers, and the Toolchain kit's download. Its header lists the device and Git Bash problems each helper handles.
