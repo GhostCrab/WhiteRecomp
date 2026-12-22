@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# unzip -q ZIP -d DIR, faked with the JDK's jar (CI's Git Bash has no unzip)
+[ "$1" = -q ] && [ "$3" = -d ] || { echo "fake unzip: only -q ZIP -d DIR, not $*" >&2; exit 1; }
+zip=$PWD/$2
+mkdir -p "$4" && cd "$4" && "$JAVA_HOME/bin/jar" xf "$(cygpath -m "$zip" 2> /dev/null || echo "$zip")"

@@ -29,7 +29,7 @@ Tickets under `.scratch/<feature>/issues/` are worked one per session in a fixed
    - State whether the work is ready to release, from the Release notes and any device checks still open.
    - Name the next frontier ticket (its blockers all `resolved`) and give the owner the exact commands: `/clear`, then `/implement <path>`.
 
-Commit directly on `main`, one commit per step, unless the owner names another branch. The pre-commit hook runs `scripts/check.sh --staged`; fix what it reports rather than bypassing it. Push to `origin` after every commit (the owner's standing rule): work is done when it's committed and pushed.
+Commit directly on `main`, one commit per step, unless the owner names another branch. The pre-commit hook runs `scripts/check.sh --staged`; fix what it reports rather than bypassing it. Push to `origin` after every commit (the owner's standing rule), then follow its CI run in the background (`gh run watch <id> --exit-status`, about 5 minutes). Work is done when it's committed, pushed and **green**: a red run is fixed before the next step.
 
 ## Several tickets at once
 

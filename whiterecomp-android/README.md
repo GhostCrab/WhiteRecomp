@@ -97,4 +97,6 @@ At the end it prints the kit's `KIT.txt` and its size, then removes the scratch 
 
 `--no-push` skips the push but still checks the game files. `--judge` only judges the current `ff13.log`, so you can rerun it after playing (a cutscene, a save). The game files, the library and the App stay on the device. `scripts/check.sh` also runs `device-checks/test/game-start-test.sh`, which runs the script end to end against the fake device. Needs `JAVA_HOME` and `ANDROID_HOME`.
 
+`device-checks/play.sh STEP...` plays the game already running on the Nova with nobody at it: it presses the Runtime's on-screen buttons and stick, joins its screenshots into one small picture, and reads the GPU load and frame rate. Its header lists the steps.
+
 A new device check sources `device-checks/adb.sh` for its adb wrapper, PASS/FAIL reporting, the open, log, screen and crash helpers, and the Toolchain kit's download. Its header lists the device and Git Bash problems each helper handles.

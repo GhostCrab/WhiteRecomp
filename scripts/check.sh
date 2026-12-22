@@ -5,9 +5,10 @@
 #   scripts/check.sh --staged   what the staged change needs (the pre-commit hook): forbidden files, the doc
 #                               guards and the on-device Build's flags always; the linters only when staged files
 #                               touch a workflow or a shell script, the fake-device tests only when they touch
-#                               device-checks/ or launcher_src/, the Odin checks only when they touch launcher_src/,
+#                               device-checks/, game-hooks/ or launcher_src/, the Odin checks only when they touch launcher_src/,
 #                               the App's Gradle build only when they touch what Gradle builds (whiterecomp-android/,
-#                               but not its device-checks/ or Markdown)
+#                               but not its device-checks/ or Markdown). It ends with a warning when the last
+#                               finished CI run on main failed (gh, when it is there and online)
 #
 # Steps:
 #   1. no forbidden files in git's index (scripts/check-no-sources.sh)
@@ -153,8 +154,8 @@ java_ok() { # JAVA_HOME is a JDK 17 or newer; says so when not
 	[[ -n "$java_major" && "$java_major" -ge 17 ]] && return 0
 	echo "JAVA_HOME (${JAVA_HOME:-unset}) is not a JDK 17 or newer: set it to one (whiterecomp-android/README.md)"; return 1
 }
-if [[ $staged == 1 ]] && ! grep -qE '^whiterecomp-android/device-checks/|^launcher_src/' <<<"$staged_files"; then
-	printf '\n== the device checks against a fake device: skipped (no staged change under device-checks/ or launcher_src/)\n'
+if [[ $staged == 1 ]] && ! grep -qE '^whiterecomp-android/(device-checks|game-hooks)/|^launcher_src/' <<<"$staged_files"; then
+	printf '\n== the device checks against a fake device: skipped (no staged change under device-checks/, game-hooks/ or launcher_src/)\n'
 else
 	step "the device checks on-device-build.sh and game-start-check.sh against a fake device"
 	if ! java_ok; then
@@ -215,3 +216,11 @@ if [[ $fail -ne 0 ]]; then
 	printf '\nCHECK FAILED\n'; exit 1
 fi
 printf '\nCHECK PASSED\n'
+
+# (last, where a commit's output is read: CI failed five runs in a row, tickets 04 to 08, with nobody looking)
+if [[ $staged == 1 ]]; then
+	red=$(gh run list --workflow checks.yml --branch main --status completed --limit 1 --json conclusion,databaseId,displayTitle \
+		-q '.[] | select(.conclusion != "success") | "\(.databaseId) (\(.displayTitle))"' 2> /dev/null || true)
+	[[ -z "$red" ]] || printf '\nWARNING: CI IS RED on main: run %s. Read it: gh run view %s --log-failed\n' "$red" "${red%% *}"
+fi
+exit 0
