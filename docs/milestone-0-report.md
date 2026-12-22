@@ -8,7 +8,7 @@ A Retroid Pocket Nova Builds the whole game inside the App in 5.4 minutes, and t
 
 One proof is missing: **all of this has run only on the Nova, which doesn't enforce Android's security rules.** It logs what Android would refuse an app, and lets it happen. Its rulebook allows what the App does, so the Thor Max should run it too, but nobody has seen that. The Build is the part with the most at stake, because it relies on a special way of starting programs. Ticket 09 checks it, in about a minute once the Thor Max is connected.
 
-Six of the eleven v1 slices below can start without that check: 1 to 4, 10 and 11. The Build service (5) waits for it, and slices 6 to 9 come after the Build service.
+The owner decided **go** on 2026-12-22. Of the v1 tickets below, only the Build service (19) waits for that check.
 
 The largest part of v1 that milestone 0 didn't touch is Steam: signing in, downloading the game and syncing saves. Working code to start from exists in ff9-recomp-android.
 
@@ -47,20 +47,23 @@ The Nova's log shows what an enforcing device would refuse. Each refusal seen wa
   - Turnip asks for settings by name, in one group an app may not read (Android's label for it is `vendor_default_prop`). The Nova has no Mesa setting set, so there is nothing for Turnip to miss.
   - The phone's own driver goes through every setting on the device, so it touches many groups an app may not read. Two were seen in ticket 07 (`adaptive_haptics_prop`, `adbd_prop`). A third (`apexd_config_prop`) was seen earlier without the driver being noted. If Turnip ever causes that one, the check fails and says so.
 
-## v1, in slices
+## v1, in tickets
 
-The order below follows what each slice needs from the others. Steam comes early because it is the largest untested part.
+The owner's order: first what can be built and checked remotely on the Nova, which already holds the game and a Built library (10 to 14). Steam comes later, because signing in needs the owner at the device. The tickets are in `.scratch/whiterecomp-android/issues/`.
 
-| # | Slice | Needs | What milestone 0 adds to it |
+| Ticket | What it gives | Needs | What milestone 0 adds to it |
 |---|---|---|---|
-| 1 | Setup flow and storage step, with Home's state-driven button | – | The game starts only once its files and library are in place, so the Runtime's own storage prompt never shows. The Build needs 1.2 GB of internal space even when the game goes on an SD card |
-| 2 | Steam sign-in | 1 | Untested. Starts from ff9-recomp-android's code |
-| 3 | Depot download (the game's files from Steam), repair and the cutscenes switch | 2 | Cutscenes left out become 4 KB stand-ins. Android 15 and newer stop a background download after 6 hours, and Android 13 and newer ask the **Player** before showing its progress notification. What the Player meets in both cases is the owner's decision (`docs/android-constraints.md`) |
-| 4 | Prepare: the Bundle and the Toolchain kit fetched in the App | 1 | The App's own code unpacks the Bundle in about 7 seconds and the kit in 1.3. Both go in the App's private folder |
-| 5 | The Build service and the builds page | 4, and ticket 09's Thor Max check | Every step works today in a test service inside the debug App, driven by a script. This slice turns that into the App's own code. It needs three permissions Android grants without asking, and the notification permission from slice 3 |
-| 6 | Play from Home, with crash handling | 3, 5 | Starting the game, its separate process (so a crash leaves the App running) and returning by the icon all work. A library that fails to load still says so only in Android's log |
-| 7 | The options table: `ff13.cfg` written and read back | 6 | `ff13.cfg` in the App's folder is enough to carry the options. The App already writes the driver line |
-| 8 | Cloud save sync | 2, 6 | The game's own save folder is known (`docs/upstream-touchpoints.md`) |
-| 9 | Dock v1 with the frame-stats hook | 6 | A hook (the fork's own code, placed between the game and one of Upstream's functions during the Build) works: Turnip already uses one. The battery's numbers come from Android's own service, since an app may not read the maker's files. The SoC temperature is left out where it can't be read |
-| 10 | The updater, with release source and token | 1 | The fork is public today and holds the Toolchain kit's release. The token matters only once the repo is private |
-| 11 | The readiness check and log sharing | 1 | Android installs the App even on a device without Vulkan 1.1, the graphics system the game needs, so this check has to say that it won't run |
+| 10 | The **Launcher**'s Home, with its state-driven button | – | The game starts only once its files and library are in place, so the Runtime's own storage prompt never shows |
+| 11 | Play from Home, with crash handling | 10 | The game runs in a separate process, so a crash leaves the App running. A library that fails to load still says so only in Android's log |
+| 12 | Options in the Launcher and the game | 10 | `ff13.cfg` in the App's folder is enough to carry the options. The App already writes the driver line |
+| 13 | The **Dock**, with the device's metrics | – | The battery's numbers come from Android's own service, since an app may not read the maker's files. The SoC temperature is left out where it can't be read |
+| 14 | FPS and frame time in the Dock | 13 | A hook (the fork's own code, placed between the game and one of Upstream's functions during the Build) works: Turnip already uses one |
+| 15 | The setup flow and the storage step | 10 | The Build needs 1.2 GB of internal space even when the game goes on an SD card |
+| 16 | Steam sign-in | 15 | Untested. Starts from ff9-recomp-android's code |
+| 17 | The game's download, repair and the cutscenes switch | 16 | Cutscenes left out become 4 KB stand-ins. The owner decided when to ask for notifications, and what happens at Android 15's 6-hour limit |
+| 18 | Prepare: the Bundle and the Toolchain kit fetched by the App | 15 | The App's own code unpacks the Bundle in about 7 seconds and the kit in 1.3. Both go in the App's private folder |
+| 19 | The Build service and the builds page | 18, and ticket 09's Thor Max check | Every step works today in a test service inside the debug App, driven by a script. This ticket turns that into the App's own code. It needs three permissions Android grants without asking |
+| 20 | Steam Cloud save sync | 11, 16 | The game's own save folder is known (`docs/upstream-touchpoints.md`) |
+| 21 | App releases from CI | 10 | Not in ticket 07's list, but the updater has nothing to offer without it |
+| 22 | The updater, with release source and token | 21 | The fork is public today and holds the Toolchain kit's release. The token matters only once the repo is private |
+| 23 | The readiness check and log sharing | 10 | Android installs the App even on a device without Vulkan 1.1, the graphics system the game needs, so this check has to say that it won't run |

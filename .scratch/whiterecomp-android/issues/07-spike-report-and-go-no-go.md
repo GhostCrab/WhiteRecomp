@@ -84,3 +84,19 @@
 - **The v1 order:** Steam comes early, as the largest part nothing has tested.
 - **Every setting is accepted for the phone's driver,** since it goes through them all, and only the one seen for Turnip.
 - **The game was closed on the Nova** after the checks. The library, `ff13.cfg` (Turnip) and the three saves are as ticket 08 left them.
+
+### 2026-12-22: open decisions settled
+
+**The owner decided**
+
+1. **Go for v1** (open decision 1), with a new order: the Launcher, options in the Launcher and the game, and the metrics display first, since the owner is remote and signing in to Steam probably needs hands on the device. New work: tickets 10 to 23, written now; the order is in the spec and `docs/milestone-0-report.md`.
+2. **The App asks for the notification permission once,** when the Player starts the first download, with a line saying it is for progress. Refused, the download and the Build still run, with their progress inside the App (open decision 2). New work: ticket 17 and the spec.
+3. **A download that hits the 6-hour limit pauses** and keeps what it has, a notification asks the Player to open the App, and opening it continues with no other press (open decision 3). New work: ticket 17 and the spec.
+
+**Decided without asking**
+
+- **"In-game confirmations" was read as options in the game** (ticket 12). The Dock's quit also asks once more before it ends the game (ticket 13).
+- **The Dock needs neither the Launcher's Home nor v1's Build service:** the Nova has a library Built over adb, and its hooks can be Built the same way. So tickets 10 and 13 can both start now.
+- **App releases from CI is a ticket of its own** (21), which the ticket's list lacked: the updater has nothing to offer without it.
+- **Pause is a risk, named in ticket 13:** the Runtime has none, and its menu doesn't stop the game.
+- **The glossary and the ADRs:** no change. No new term came up, and none of these decisions is hard to reverse.

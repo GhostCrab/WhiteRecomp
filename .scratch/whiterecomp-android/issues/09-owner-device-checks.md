@@ -4,7 +4,7 @@
 
 **Blocked by:** nothing. It needs the owner to connect the Thor Max, and to play on the Nova.
 
-**Blocks:** v1's Build service slice (the Thor Max half only; `docs/milestone-0-report.md`)
+**Blocks:** 19 (The Build service and the builds page), by the Thor Max half only
 
 **Status:** ready-for-human
 

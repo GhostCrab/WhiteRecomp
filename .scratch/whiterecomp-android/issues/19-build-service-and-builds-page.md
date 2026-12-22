@@ -1,0 +1,17 @@
+# 19: The Build service and the builds page
+
+**What to build:** The game **Built** by the App itself: BuildPlanner and BuildRunner in the core, run by a foreground service in the `:build` process, with the Builds page (Now and History). It replaces the debug App's `KitCheckService` and does in Java what `game_build.sh` does, whose header lists every difference from Upstream.
+
+**Stories:** 28, 29, 30, 31, 32, 33, 34, 35, 36, 37
+
+**Blocked by:** 18 (Prepare), 09 (its Thor Max half: the App can run the Toolchain kit where Android's rules are enforced)
+
+**Status:** ready-for-agent
+
+- [ ] BuildPlanner gives the same units, flags and link as `game_build.sh`, and the check of Upstream's flags covers it too. Units, parallel jobs, staleness and the battery pause have JVM tests
+- [ ] Progress, time left and the log, on the page and in the notification; cancel; resume after a cancel, a crash and a reboot. A wake lock is held while it runs
+- [ ] Pauses when the battery is low with no charger plugged in, and goes on by itself. Heat never pauses it
+- [ ] A failed unit's compiler output is shown and can be shared
+- [ ] Advanced: the optimization level and link-time optimization
+- [ ] A game Built with an older Upstream release, kit or options is marked out of date, with an offer to rebuild
+- [ ] On the Nova: a clean Build of the whole game takes about as long as `in-app-build.sh --full` (5.4 minutes), and the game starts from it
