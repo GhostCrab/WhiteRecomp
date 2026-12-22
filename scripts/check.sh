@@ -27,7 +27,9 @@
 #   7. the Android App (whiterecomp-android/, Gradle): the core's JVM tests, the PC commands (pc/) compiled, Android lint,
 #      the debug APK, and Animal Sniffer on the core and pc/ (no Java library call Android 10, the App's minSdk, lacks:
 #      Android lint doesn't check plain Java modules, and pc/ runs on the device too: device-checks/on-device-build.sh);
-#      then the debug APK's manifest declares Vulkan 1.1 as required (device-checks/game-start-check.sh --manifest-only)
+#      then the debug APK's manifest (device-checks/game-start-check.sh --manifest-only: Vulkan 1.1 required, a game,
+#      VIBRATE, no storage permission, one copy of the game), and the fork's C file the Build links into the game, with
+#      its test, compiled by the NDK (device-checks/turnip-hook-check.sh --compile-only)
 #
 # Env: ODIN (default: odin on PATH; use Odin dev-2026-12, the commit macos-launcher.yml pins as ODIN_COMMIT).
 # Linux targets need Odin's stb libraries to exist (vendor/stb/lib/stb_truetype.a, stb_rect_pack.a); a check never
@@ -154,16 +156,17 @@ java_ok() { # JAVA_HOME is a JDK 17 or newer; says so when not
 if [[ $staged == 1 ]] && ! grep -qE '^whiterecomp-android/device-checks/|^launcher_src/' <<<"$staged_files"; then
 	printf '\n== the device checks against a fake device: skipped (no staged change under device-checks/ or launcher_src/)\n'
 else
-	for t in on-device-build game-start; do
-		step "the device check $t.sh against a fake device"
-		if ! java_ok; then
-			fail=1
-		elif out=$(bash "whiterecomp-android/device-checks/test/$t-test.sh" 2>&1); then
-			echo ok
-		else
-			printf '%s\n' "$out"; fail=1
-		fi
-	done
+	step "the device checks on-device-build.sh and game-start-check.sh against a fake device"
+	if ! java_ok; then
+		fail=1
+	else # (side by side: each test has its own fake device and folder)
+		outs=$(mktemp -d)
+		bash whiterecomp-android/device-checks/test/on-device-build-test.sh > "$outs/build" 2>&1 & build_test=$!
+		bash whiterecomp-android/device-checks/test/game-start-test.sh > "$outs/start" 2>&1 & start_test=$!
+		if wait $build_test; then echo "on-device-build ok"; else cat "$outs/build"; fail=1; fi
+		if wait $start_test; then echo "game-start ok"; else cat "$outs/start"; fail=1; fi
+		rm -rf "$outs"
+	fi
 fi
 
 if [[ $staged == 1 ]] && ! grep -q '^launcher_src/' <<<"$staged_files"; then
@@ -197,9 +200,11 @@ else
 	if ! java_ok; then
 		fail=1
 	else
-		# (the manifest check only on a fresh APK: after a failed build it would judge an old one)
+		# (the manifest check only on a fresh APK: after a failed build it would judge an old one; the hook's compile
+		# after it too, since Gradle fetches the NDK)
 		if (cd whiterecomp-android && ./gradlew --quiet test lintDebug assembleDebug :core:animalsnifferMain :pc:animalsnifferMain); then
 			bash whiterecomp-android/device-checks/game-start-check.sh --manifest-only || fail=1
+			bash whiterecomp-android/device-checks/turnip-hook-check.sh --compile-only || fail=1
 		else
 			fail=1
 		fi

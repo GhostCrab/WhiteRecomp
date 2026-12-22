@@ -16,6 +16,16 @@ refuse() { # refuse <output> <regex>: no line of the output matches
 	[[ -z "$hit" ]] && return 0
 	echo "FAIL  unexpected: $hit"; failed=1
 }
+run_parts() { # run_parts <test script> <part>...: "<script> --<part>" for every part at once, each with a work folder and a
+	# fake device of its own; prints their output in order and exits, non-zero when any part failed
+	local script=$1 out p i=0 pids=() bad=0
+	shift
+	out=$(mktemp -d)
+	for p in "$@"; do bash "$script" "--$p" > "$out/$p" 2>&1 & pids+=($!); done
+	for p in "$@"; do wait "${pids[i++]}" || bad=1; cat "$out/$p"; done
+	rm -rf "$out"
+	exit $bad
+}
 test_result() { # the test's last line: exits non-zero when any expectation failed
 	[[ $failed == 0 ]] && echo "ALL PASSED" || { echo "SOME CHECKS FAILED"; exit 1; }
 }

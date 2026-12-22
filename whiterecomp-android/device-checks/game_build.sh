@@ -5,6 +5,7 @@
 #   bundle/   the Build parts of Upstream's Bundle (gen/, runtime/, include/, vulkan/, pgo/, cross/android_arm64/),
 #             unpacked on the device by the core's UpstreamFetch
 #   kit/      the Toolchain kit (bin/clang, bin/ld.lld)
+#   hooks/    the fork's own C files (game-hooks/), linked into the game
 # and gets obj/: the objects, obj/libmain.so (the game library) and obj/samples.txt. Its log is its output, which
 # on-device-build.sh keeps on the PC.
 #
@@ -32,6 +33,10 @@
 #   - the link runs ld.lld on one thread (-Wl,--threads=1): threaded, the kit's lld sometimes aborts on the device
 #     (flag_sets)
 #   - Android 13's toybox xargs has no -P: JOBS workers claim units with mkdir, which only one of them can win
+#   - the fork's hooks/*.c (hook_*) are compiled too, with a kind and a stamp of their own, and linked in with -Wl,--wrap
+#     on the functions they stand in for. Now one: turnip_assets.c, which answers the Runtime's requests for Turnip's
+#     files from the Bundle (ADR 0004). The Bundle's folder is compiled into it, so Turnip needs the Bundle to stay
+#     where the Build found it
 # Lines starting with @ are for on-device-build.sh to read: @time <phase> <seconds>, @jobs, @units, @pgo, @peak.
 #
 #   sh game_build.sh ROOT              the Build
@@ -65,11 +70,16 @@ flag_sets() {
 	rt_flags="$rt_flags -I $inc -I $rt -I $src/ffmpeg/include -I $rt/mimalloc/include -include $rt/xrc_alloc.h"
 	rt_flags="$rt_flags -DXRC_VULKAN -I $src/vulkan/include -I $sysroot/glue"
 	glue_flags="$rt_flags -fvisibility=default"
+	# (not Upstream's: the fork's hooks, told where the Bundle's Turnip files are; the quotes are part of the define)
+	hook_flags="$arch -O$OPT $common -Wall -Wextra -DWHITERECOMP_TURNIP_DIR=\"$src/cross/android_arm64/turnip\""
 	# options.odin link_option_flags (Android: no LTO, so no -O at the link) and ANDROID_APKFS_WRAP, which must match
 	# the Runtime's xrc_apkfs.c; then the libraries, named outright (build_game.odin; deps.odin CROSS_ANDROID_SYS_LIBS)
 	link_flags="$arch -shared -fuse-ld=lld --ld-path=$1/kit/bin/ld.lld -Wl,-z,max-page-size=16384 -Wl,--no-undefined"
 	link_flags="$link_flags -u ANativeActivity_onCreate -nodefaultlibs -s"
 	link_flags="$link_flags -Wl,--wrap=fopen,--wrap=fopen64,--wrap=stat,--wrap=stat64,--wrap=lstat,--wrap=access,--wrap=opendir,--wrap=readdir,--wrap=readdir64,--wrap=closedir"
+	# (not Upstream's: the AssetManager calls the Runtime reads Turnip's files with, xrc_android.c tn_copy, sent to
+	# hooks/turnip_assets.c. A name here with no __wrap_ in the hook, or the reverse, fails the link: --no-undefined)
+	link_flags="$link_flags -Wl,--wrap=AAssetManager_open,--wrap=AAsset_getLength64,--wrap=AAsset_read,--wrap=AAsset_close"
 	# (not Upstream's: one linker thread. The kit's ld.lld, threaded, aborted in 2 of 26 links of the same objects on
 	# the Nova, in realloc: "Pointer tag ... was truncated", a corrupted heap pointer. With --threads=1 it linked 20 of
 	# 20, the same library byte for byte, in 1.7 s)
@@ -79,7 +89,7 @@ flag_sets() {
 
 if [ "${1:-}" = --print-flags ]; then
 	flag_sets /ROOT /ROOT/bundle/pgo/ff13.profdata
-	printf 'page %s\nmatch %s\nruntime %s\nglue %s\nlink %s %s\n' "$page_flags" "$match_flags" "$rt_flags" "$glue_flags" "$link_flags" "$link_libs"
+	printf 'page %s\nmatch %s\nruntime %s\nglue %s\nhook %s\nlink %s %s\n' "$page_flags" "$match_flags" "$rt_flags" "$glue_flags" "$hook_flags" "$link_flags" "$link_libs"
 	exit 0
 fi
 
@@ -154,8 +164,8 @@ if [ "${PGO:-1}" != 0 ]; then
 	echo "@time pgo $(since "$t")"
 fi
 flag_sets "$ROOT" "$profile"
-for k in page match runtime glue; do
-	case $k in page) f=$page_flags ;; match) f=$match_flags ;; runtime) f=$rt_flags ;; glue) f=$glue_flags ;; esac
+for k in page match runtime glue hook; do
+	case $k in page) f=$page_flags ;; match) f=$match_flags ;; runtime) f=$rt_flags ;; glue) f=$glue_flags ;; hook) f=$hook_flags ;; esac
 	echo "$f" > "$obj/$k.flags"
 done
 
@@ -166,12 +176,13 @@ done
 	for f in "$src"/gen/match/*.c; do [ -f "$f" ] && b=${f##*/} && echo "match $f $obj/m_${b%.c}.o"; done
 	for f in "$src"/runtime/*.c; do b=${f##*/}; echo "runtime $f $obj/rt_${b%.c}.o"; done
 	for f in "$src"/gen/src/overrides/*.c; do [ -f "$f" ] && b=${f##*/} && echo "runtime $f $obj/ovr_${b%.c}.o"; done
+	for f in "$ROOT"/hooks/*.c; do [ -f "$f" ] && b=${f##*/} && echo "hook $f $obj/hook_${b%.c}.o"; done
 	echo "glue $src/cross/android_arm64/sysroot/glue/android_native_app_glue.c $obj/rt_android_native_app_glue.o"
 } | sort -k2,2 > "$obj/units.txt"
 
 # 3. what to compile. A kind's stamp is the compiler, its flags and the profile's time (build_game.odin page_stamp,
 # rt_stamp); a changed stamp deletes that kind's objects and is written at once (see the header). The pages depend on
-# include/xrc.h, the rest on it and the runtime's own headers too.
+# include/xrc.h, the hooks on nothing of the Bundle's, the rest on it and the runtime's own headers too.
 profile_time=$([ -n "$profile" ] && stat -c %Y "$profile")
 stamp_kind() { # stamp_kind NAME FLAGS KIND...: deletes the kinds' objects when the stamp changed, then writes it
 	name=$1 stamp="$CC|$2|$profile_time"
@@ -183,6 +194,7 @@ stamp_kind() { # stamp_kind NAME FLAGS KIND...: deletes the kinds' objects when 
 }
 stamp_kind pages "$page_flags" page match
 stamp_kind runtime "$rt_flags" runtime glue
+stamp_kind hooks "$hook_flags" hook
 newest_rt_header=$(ls -t "$src"/include/xrc.h "$src"/runtime/*.h | head -1)
 : > "$obj/todo.txt"
 skipped=0 total=0
@@ -190,6 +202,7 @@ while read -r kind s o; do
 	total=$((total + 1))
 	h=$newest_rt_header
 	[ "$kind" = page ] && h=$src/include/xrc.h
+	[ "$kind" = hook ] && h=$s # (a hook includes none of the Bundle's headers)
 	if [ "$o" -nt "$s" ] && [ "$o" -nt "$h" ]; then skipped=$((skipped + 1)); else echo "$kind $s $o" >> "$obj/todo.txt"; fi
 done < "$obj/units.txt"
 todo=$((total - skipped))

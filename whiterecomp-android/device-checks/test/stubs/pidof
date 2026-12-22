@@ -1,5 +1,5 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # pidof, faked (Git Bash has none): only the App's game process runs, once the fake App (stubs/am) started it
-[ "$1" = io.whiterecomp.android:game ] && [ -f "$FAKE_ROOT/game.running" ] && echo 4242 && exit 0
+[ "$1" = io.whiterecomp.android:game ] && [ -f "$FAKE_ROOT/game.running" ] && head -1 "$FAKE_ROOT/game.running" && exit 0
 exit 1

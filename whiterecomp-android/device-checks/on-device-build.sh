@@ -7,9 +7,10 @@
 #      (launcher_src/options.odin, build_game.odin, deps.odin, cross.odin): a changed Upstream line fails here first
 #   2. fetches the pinned Upstream release asset with the PC command (its SHA-256 checked) and the Toolchain kit from
 #      the fork's release (its .sha256 checked), into CACHE on the PC
-#   3. converts the PC command (pc/) to Android bytecode with the SDK's d8, and pushes it with the asset, the kit and
-#      game_build.sh. The device unpacks the Bundle itself, running the same command with app_process: its storage is
-#      case-sensitive, so the sysroot's header names that differ only by case all stay (a Windows unpack loses 8)
+#   3. converts the PC command (pc/) to Android bytecode with the SDK's d8, and pushes it with the asset, the kit,
+#      game_build.sh and the fork's C files the Build links in (game-hooks/). The device unpacks the Bundle itself, running the same command with app_process: its storage is
+#      case-sensitive, so the sysroot's header names that differ only by case all stay (a Windows unpack loses 8).
+#      Then it checks that the Runtime there makes no AssetManager call the Turnip hook doesn't know
 #   4. runs game_build.sh there, detached, so a dropped wireless adb connection doesn't stop it, and follows it. With
 #      --interrupt SECONDS it first kills a Build that many seconds in, then runs it again: the rerun must skip the
 #      objects the first one finished
@@ -145,6 +146,8 @@ main() {
 	push "$asset" "${asset##*/}"
 	push "$kit" kit.zip
 	adb push "$(host_path "$CACHE/pc-dex.zip")" device-checks/game_build.sh "$DIR/" > /dev/null
+	adb shell "rm -rf $DIR/hooks && mkdir $DIR/hooks" # (a hook deleted here goes there too)
+	adb push game-hooks/*.c "$DIR/hooks/" > /dev/null
 	[[ $clean == 1 ]] && adb shell rm -rf "$DIR/obj" "$DIR/build.log" "$DIR/build.exit"
 
 	echo "== the Bundle, unpacked on the device"
@@ -154,6 +157,12 @@ main() {
 	netfilter=bundle/cross/android_arm64/sysroot/usr/include/linux/netfilter
 	check "both sysroot headers whose names differ only by case are kept" \
 		contains "$(dev "ls $netfilter/xt_connmark.h $netfilter/xt_CONNMARK.h 2>&1")" "$netfilter/xt_CONNMARK.h"$'\n'"$netfilter/xt_connmark.h"
+	# (a call the hook doesn't stand in for, given an asset the hook opened, would crash the game. The names are all of
+	# the Bundle's C at v0.0.43: a new one fails here. AAsset_getLength is there for WhiteRecomp.cfg alone; using it on
+	# Turnip's files too would not show here: docs/upstream-touchpoints.md, "Turnip hook")
+	check "the Runtime makes no AssetManager call the Turnip hook doesn't know (game-hooks/turnip_assets.c)" test \
+		"$(dev "grep -rohE '[A-Za-z0-9_]*AAsset[A-Za-z0-9_]*' bundle/runtime bundle/gen/src/overrides bundle/cross/android_arm64/sysroot/glue | grep _ | sort -u" | paste -sd' ')" \
+		== "AAssetManager_open AAsset_close AAsset_getLength AAsset_getLength64 AAsset_read"
 	check "the device unpacks the kit" contains "$(dev "rm -rf kit && unzip -q kit.zip -d kit && chmod 755 kit/bin/* && kit/bin/clang --version")" "clang version"
 
 	echo "== the device before the Build"

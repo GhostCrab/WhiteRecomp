@@ -17,6 +17,7 @@
 - [ ] `docs/upstream-touchpoints.md` reflects everything the spike relied on
 - [ ] ADR 0003 is amended, or superseded by a new ADR, for how the Toolchain kit runs inside the App
 - [ ] The spec at `.scratch/whiterecomp-android/spec.md` is corrected where the spike disproved an assumption
+- [ ] The owner's hands-on checks left open by ticket 08 (its Comments: Turnip in play with the controller, rumble felt, the icon) are done, or their failures ticketed
 - [ ] A go/no-go is put to the owner, along with the v1 slices to ticket next:
   - setup flow and storage step with Home's state-driven button
   - Steam sign-in

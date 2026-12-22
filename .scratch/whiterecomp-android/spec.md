@@ -183,7 +183,7 @@ Core modules (deep modules with small interfaces):
 ### Runtime hooks (the only changes to Runtime behaviour in v1)
 
 - **Frame statistics** (FPS, frame time) are exposed to the Dock through JNI. Per ADR 0002 they come from a fork-owned C file, preferably by link-time wrapping an Upstream function on the frame path. A text patch is used only if wrapping can't reach it. The hook goes in the touchpoints ledger.
-- **Turnip** (ADR 0004): a fork-owned C file, linked into the game with `-Wl,--wrap` on the Runtime's AssetManager calls, serves the Runtime's requests for `turnip/...` from the Bundle's Turnip files unpacked on the device; every other request passes through. In the touchpoints ledger.
+- **Turnip** (ADR 0004): a fork-owned C file, linked into the game with `-Wl,--wrap` on the Runtime's AssetManager calls, serves the Runtime's requests for `turnip/...` from the Bundle's Turnip files unpacked on the device; every other request passes through. The folder's path is compiled into the game, so the App keeps the Bundle's Turnip folder (16.6 MB) after the Build, whatever else of the Bundle it deletes. In the touchpoints ledger.
 
 ### Releases, CI and repo
 

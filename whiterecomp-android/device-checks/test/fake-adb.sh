@@ -4,7 +4,7 @@
 # FAKE_ROOT on the PC. Device paths in a command (/data/local/tmp, /sdcard, /sys/class/power_supply) are rewritten
 # under it, and shell commands run there with stubs/ ahead on PATH, standing in for the device-only programs
 # (app_process, readelf, run-as, getprop, am, ...). Its log is FAKE_ROOT/logcat.txt, its crash log FAKE_ROOT/crash.txt.
-# It answers what the checks ask: shell, exec-out, push (folders too; --sync as cp -u: a file is copied only over
+# It answers what the checks ask: shell, exec-out, push (folders too; the files keep their times, as adb's do; --sync as cp -u: a file is copied only over
 # a missing or older one, as adb's --sync compares times), pull, install, logcat (-c, -d), get-state, get-serialno,
 # connect.
 set -uo pipefail
@@ -22,7 +22,7 @@ case ${1:-} in
 		[[ "${1:-}" == --sync ]] && { sync=(-u); shift; }
 		dest=$(map "${*: -1}")
 		set -- "${@:1:$#-1}"
-		if [[ -d "$dest" || "$dest" == */ ]]; then mkdir -p "$dest" && cp -R "${sync[@]}" "$@" "$dest"; else cp "${sync[@]}" "$1" "$dest"; fi
+		if [[ -d "$dest" || "$dest" == */ ]]; then mkdir -p "$dest" && cp -pR "${sync[@]}" "$@" "$dest"; else cp -p "${sync[@]}" "$1" "$dest"; fi
 		echo "$*: 1 file pushed, 0 skipped. (fake)" ;;
 	pull) cp "$(map "$2")" "$3" ;;
 	logcat)

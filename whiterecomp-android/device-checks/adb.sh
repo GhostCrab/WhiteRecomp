@@ -50,6 +50,13 @@ check_result() { # the script's last line: exits non-zero when any check failed
 	[[ $failed == 0 ]] && echo "ALL PASSED" || { echo "SOME CHECKS FAILED"; exit 1; }
 }
 
+tap_icon() { # start the App with the intent a home screen sends for its icon: the main action, the launcher category, and
+	# new task + reset task if needed (0x10200000). Android compares it with the running task's to choose between them
+	adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n "$PKG/.LauncherActivity" > /dev/null
+}
+open_plainly() { # start the App by its component alone, as a game frontend may: to Android not the icon's intent
+	adb shell am start -W -n "$PKG/.LauncherActivity" > /dev/null
+}
 open_app() { # open the App the way its icon does, from a stopped state, with a cleared log, on a woken screen
 	adb shell input keyevent KEYCODE_WAKEUP
 	adb shell wm dismiss-keyguard # (a swipe lock only: a PIN or pattern lock stays, and unlocked() says so)
@@ -58,7 +65,7 @@ open_app() { # open the App the way its icon does, from a stopped state, with a 
 	adb shell input keyevent KEYCODE_HOME
 	adb shell am force-stop "$PKG"
 	adb logcat -c
-	adb shell am start -W -n "$PKG/.LauncherActivity" > /dev/null
+	tap_icon
 }
 log_has() { contains "$(adb logcat -d -s 'WhiteRecomp:*')" "$1"; } # the App's own log tag
 wait_for_log() { # up to 10 s

@@ -3,11 +3,13 @@
 # on-device-build.sh and game_build.sh run end to end on the PC, against a fake device (fake-adb.sh: a temporary folder
 # for /data/local/tmp, stubs/ for the device-only programs and the kit's clang), so a bug in the scripts' own logic
 # (an undefined helper, a set -e exit, a broken skip) fails here in seconds rather than minutes into a device run.
-# scripts/check.sh runs it. It checks:
+# scripts/check.sh runs it. With no argument it runs its parts side by side; --build (1 to 3), --flags (4) or --calls (5)
+# runs one alone. It checks:
 #   1. a clean Build: the flags check, the pushes, the unpack, every unit compiled, the link, the library checks
 #   2. a rerun: every unit skipped
 #   3. a rerun after two objects are deleted: only those two compiled again (the resume a killed Build relies on)
 #   4. a flag dropped from game_build.sh fails the flags check
+#   5. a Runtime making an AssetManager call the Turnip hook doesn't know fails that check
 # What it can't fake: device output formats (toybox readelf, getprop), adb's own behaviour, and killing a running
 # Build by its command line (Git Bash has no pgrep): the device check itself proves those (on-device-build.sh
 # --interrupt, on the handheld). The App's private folder is a folder on the PC here, which may not be case-sensitive,
@@ -15,11 +17,11 @@
 # Needs JAVA_HOME (jar makes the fake kit's zip: Git Bash has no zip).
 set -euo pipefail
 cd "$(dirname "$0")/../.." # (whiterecomp-android/)
-work=$(mktemp -d)
-# (case 4 edits game_build.sh in place and restores it; the trap restores it too if the test stops in between)
-trap '[[ -f "$work/game_build.sh" ]] && cp "$work/game_build.sh" device-checks/game_build.sh; rm -rf "$work"' EXIT
 # shellcheck source=SCRIPTDIR/lib.sh
-. device-checks/test/lib.sh # (expect, refuse, broken, test_result)
+. device-checks/test/lib.sh # (expect, refuse, broken, run_parts, test_result)
+[[ $# != 0 ]] || run_parts device-checks/test/on-device-build-test.sh build flags calls
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 only_expected_fails() { # every FAIL line is one the fake device can't judge
 	local fails
 	fails=$(grep '^FAIL' <<<"$1" | grep -vF "FAIL  the App's private folder keeps two names that differ only by case" || true)
@@ -42,35 +44,52 @@ export ADB=$PWD/device-checks/test/fake-adb.sh KIT=$work/kit.zip ASSET=$work/Whi
 export CACHE=$work/cache POLL=1 JOBS=2
 run() { device-checks/on-device-build.sh "$@" 2>&1 | tr -d '\r' || true; }
 
+part_build() {
 echo "== 1. a clean Build"
 out=$(run --clean)
 refuse "$out" "$broken"
 only_expected_fails "$out"
 for line in "PASS  game_build.sh passes each of the 79 flags Upstream's Odin sources give an Android Build" \
-	"PASS  the device unpacks the Bundle's Build parts" "      @units 8 todo 8 skipped 0" "PASS  the Build succeeds" \
+	"PASS  the device unpacks the Bundle's Build parts" \
+	"PASS  the Runtime makes no AssetManager call the Turnip hook doesn't know (game-hooks/turnip_assets.c)" "      @units 10 todo 10 skipped 0" "PASS  the Build succeeds" \
 	"PASS  it is an AArch64 shared library" "PASS  it exports ANativeActivity_onCreate" "PASS  every LOAD segment is 16 KB-aligned" \
 	"PASS  the Java heap growth limit (256m) is above the unpack's 69 MB dictionary" "== the record"; do
 	expect "$out" "$line"
 done
 
+grep -q 'hook_turnip_assets\.o' "$FAKE_ROOT/data/local/tmp/whiterecomp-build/obj/link.rsp" || { echo "FAIL  the Turnip hook isn't linked in"; failed=1; }
+
 echo "== 2. a rerun skips every unit"
 out=$(run)
 refuse "$out" "$broken"
-expect "$out" "      @units 8 todo 0 skipped 8"
+expect "$out" "      @units 10 todo 0 skipped 10"
 expect "$out" "PASS  the Build succeeds"
 
 echo "== 3. a rerun after two objects are deleted compiles only those"
 rm -f "$FAKE_ROOT"/data/local/tmp/whiterecomp-build/obj/page_000{1,2}.o
 out=$(run)
 refuse "$out" "$broken"
-expect "$out" "      @units 8 todo 2 skipped 6"
+expect "$out" "      @units 10 todo 2 skipped 8"
 expect "$out" "PASS  the Build succeeds"
-
+}
+part_flags() {
 echo "== 4. a flag dropped from game_build.sh fails the flags check"
-cp device-checks/game_build.sh "$work/game_build.sh"
-sed -i 's/ -fno-finite-math-only//' device-checks/game_build.sh
-out=$(device-checks/on-device-build.sh --flags-only 2>&1 || true)
-cp "$work/game_build.sh" device-checks/game_build.sh
+# (in a copy of the scripts, beside the Odin sources they read: other checks may be reading the real ones)
+mkdir -p "$work/copy/whiterecomp-android/device-checks" "$work/copy/launcher_src"
+cp device-checks/*.sh "$work/copy/whiterecomp-android/device-checks/"
+cp ../launcher_src/{options,build_game,deps,cross}.odin "$work/copy/launcher_src/"
+sed -i 's/ -fno-finite-math-only//' "$work/copy/whiterecomp-android/device-checks/game_build.sh"
+out=$("$work/copy/whiterecomp-android/device-checks/on-device-build.sh" --flags-only 2>&1 || true)
+expect "$out" "SOME CHECKS FAILED"
 expect "$out" "      page: -fno-finite-math-only"
+}
+part_calls() {
+echo "== 5. an AssetManager call the Turnip hook doesn't know fails its check"
+out=$(FAKE_ASSET_CALLS="AAssetManager_open AAsset_getLength AAsset_getLength64 AAsset_read AAsset_close AImageDecoder_createFromAAsset" run)
+expect "$out" "FAIL  the Runtime makes no AssetManager call the Turnip hook doesn't know (game-hooks/turnip_assets.c)"
+refuse "$out" "$broken"
+expect "$out" "SOME CHECKS FAILED"
+}
 
+"part_${1#--}"
 test_result

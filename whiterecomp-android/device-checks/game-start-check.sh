@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Seam 2 for the device-built game in the App (ticket 05): FINAL FANTASY XIII, Built on the handheld by ticket 04's
+# Seam 2 for the device-built game in the App (tickets 05 and 08): FINAL FANTASY XIII, Built on the handheld by
 # on-device-build.sh, started from the App's icon, and judged by the Runtime's own log (ff13.log in the App's folder).
-#   1. the debug APK's manifest declares Vulkan 1.1 as required (read from the built APK with the SDK's aapt2)
+#   1. the debug APK's manifest (read from the built APK with the SDK's aapt2): Vulkan 1.1 required, the App marked as
+#      a game, VIBRATE declared, no storage permission, and only one copy of the game Activity (singleTask)
 #   2. builds and installs the debug APK, and opens it once: the Launcher makes the App's folder
 #      (/sdcard/Android/data/io.whiterecomp.android/files, where the Runtime reads and writes everything)
 #   3. pushes the game files from the PC's Steam install into that folder's "FINAL FANTASY XIII", files already there
@@ -13,11 +14,16 @@
 #   4. copies the device-built game library from ticket 04's Build folder (BUILD) into the App's private folder
 #      (files/game/libmain.so), through run-as, unless it is already the same bytes
 #   5. writes the App folder's ff13.cfg (XRC_MOVIES=bink: the movies the plan keeps whole play from their .wmp, the
-#      rest are skipped), deletes the last ff13.log, and opens the App the way its icon does
+#      rest are skipped; with DRIVER=system also XRC_VK_DRIVER=system), deletes the last ff13.log, and opens the App
+#      the way its icon does. With no driver in ff13.cfg, the App itself adds XRC_VK_DRIVER=turnip (the core's
+#      OptionsTable)
 #   6. waits up to WAIT seconds for the Runtime's swap chain, then judges ff13.log: the App's own folder found, the
 #      game executable loaded with its translated function count, a Vulkan swap chain, the .cfg taken from the App's
-#      folder and not from an APK asset, the game process still up and no crash. Prints the lines a person records
-#      (the Shared save folder, controllers, cutscenes) and saves a screenshot to CACHE
+#      folder and not from an APK asset, the graphics driver ff13.cfg names in use (Turnip: served from the Bundle by
+#      the Build's hook, game-hooks/turnip_assets.c), the game process still up and no crash. Prints the lines a person
+#      records (the Shared save folder, controllers, rumble, cutscenes, the frame rate) and saves a screenshot to CACHE
+#   7. goes Home and opens the App again, as its icon does and as a game frontend does: the same game comes back, and no
+#      second copy of it starts
 # The App, the game files and the library stay on the device. Prints PASS or FAIL per check; exits non-zero when
 # any check fails.
 #
@@ -27,7 +33,7 @@
 #                                                      for after a person has played (a cutscene, a save)
 #   device-checks/game-start-check.sh --manifest-only  step 1 alone, no device (scripts/check.sh runs it)
 # Env: GAME (the PC's FINAL FANTASY XIII folder, default Steam's), WHOLE_MOVIES (default the first cutscene, z000,
-# in both voice languages), BUILD (ticket 04's Build folder on the device, default /data/local/tmp/whiterecomp-build),
+# in both voice languages), DRIVER (turnip, the default: left to the App; or system, the phone's own), BUILD (ticket 04's Build folder on the device, default /data/local/tmp/whiterecomp-build),
 # WAIT (default 180), SETTLE (seconds the title screen gets after the swap chain before the judgement, default
 # 10), CACHE (default ${TMPDIR:-/tmp}/whiterecomp-game-start: the stand-ins, the push log, the screenshot), APK (an APK to install as it is; default the debug APK, built by Gradle first). ANDROID_SERIAL and
 # ADB: see adb.sh.
@@ -38,6 +44,8 @@ cd "$(dirname "$0")/.."
 GAME=${GAME:-/c/Program Files (x86)/Steam/steamapps/common/FINAL FANTASY XIII}
 WHOLE_MOVIES=${WHOLE_MOVIES:-z000.win32.wmp z000_us.win32.wmp}
 BUILD=${BUILD:-/data/local/tmp/whiterecomp-build}
+DRIVER=${DRIVER:-turnip}
+[[ "$DRIVER" == turnip || "$DRIVER" == system ]] || { echo "DRIVER is turnip or system, not $DRIVER"; exit 2; }
 WAIT=${WAIT:-180}
 SETTLE=${SETTLE:-10}
 CACHE=${CACHE:-${TMPDIR:-/tmp}/whiterecomp-game-start}
@@ -45,6 +53,7 @@ build_apk=0
 [[ -n "${APK:-}" ]] || { APK=app/build/outputs/apk/debug/app-debug.apk; build_apk=1; }
 APPDIR=/sdcard/Android/data/$PKG/files # (the shell's name for it; the Runtime logs /storage/emulated/0/...)
 GAMEDIR="$APPDIR/FINAL FANTASY XIII"
+PAUSE=${PAUSE:-2} # (seconds Android gets to bring an app forward)
 STANDIN=4096 # (bytes kept of a cutscene left out: Upstream's packer keeps a .wmp's first 4 KB)
 
 mode=all
@@ -62,21 +71,54 @@ aapt2_bin() { # the newest build-tools' aapt2
 	found=$(ls -d "${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}"/build-tools/*/ 2>/dev/null | sort -V | tail -1)
 	ls "${found}aapt2"{,.exe} 2>/dev/null | head -1
 }
-vulkan_required() { # vulkan_required APK: a <uses-feature> for android.hardware.vulkan.version, required, 1.1 or newer
-	local tool tree feature version
+read_manifest() { # read_manifest APK: its manifest as aapt2's text tree, into manifest_tree
+	local tool
 	tool=$(aapt2_bin)
 	[[ -n "$tool" ]] || { echo "      (no aapt2 under $ANDROID_HOME/build-tools)"; return 1; }
-	tree=$("$tool" dump xmltree --file AndroidManifest.xml "$(host_path "$1")" | tr -d '\r')
-	# (the element's lines: from its "E: uses-feature" to the next element)
-	feature=$(awk '/E: / {if (vk) found = block; inside = /E: uses-feature/; vk = 0; block = ""}
-		inside {block = block $0 "\n"} inside && /vulkan\.version/ {vk = 1}
-		END {if (vk) found = block; printf "%s", found}' <<<"$tree")
+	manifest_tree=$("$tool" dump xmltree --file AndroidManifest.xml "$(host_path "$1")" | tr -d '\r')
+	[[ -n "$manifest_tree" ]]
+}
+element() { # element TAG TEXT: the lines of the last <TAG> with TEXT in one of its attributes, up to the next element
+	awk -v tag="E: $1 " -v text="$2" '/E: / {if (hit) found = block; inside = index($0, tag) > 0; hit = 0; block = ""}
+		inside {block = block $0 "\n"} inside && index($0, text) {hit = 1}
+		END {if (hit) found = block; printf "%s", found}' <<<"$manifest_tree"
+}
+vulkan_required() { # a <uses-feature> for android.hardware.vulkan.version, required, 1.1 or newer
+	local feature version
+	feature=$(element uses-feature '"android.hardware.vulkan.version"')
 	[[ -n "$feature" ]] || { echo "      (no uses-feature android.hardware.vulkan.version)"; return 1; }
 	# (a uses-feature is required unless it says required=false; the version is 0x00MMmmpp: major, minor, patch)
 	if grep -q 'required.*=false' <<<"$feature"; then echo "      (declared, but not required)"; return 1; fi
 	version=$(sed -n 's/.*:version([^)]*)=\(0x[0-9a-fA-F]*\).*/\1/p' <<<"$feature" | head -1)
 	[[ -n "$version" ]] || { echo "      (declared with no version)"; return 1; }
 	(( version >= 0x401000 )) || { echo "      (version $version is below Vulkan 1.1)"; return 1; }
+}
+marked_as_game() {
+	local app
+	app=$(element application "")
+	grep -q ':isGame(.*=true' <<<"$app" || { echo "      (no isGame=true)"; return 1; }
+	grep -q ':appCategory(.*=0$' <<<"$app" || { echo "      (its category isn't game)"; return 1; } # (0: CATEGORY_GAME)
+}
+declares_vibrate() {
+	[[ -n "$(element uses-permission '"android.permission.VIBRATE"')" ]] && return 0
+	echo "      (no uses-permission android.permission.VIBRATE)"; return 1
+}
+no_storage_permission() { # (ticket 05, open decisions settled: the Shared save folder without one)
+	local asked
+	asked=$(grep -oE '"android\.permission\.((READ|WRITE|MANAGE)_EXTERNAL_STORAGE|READ_MEDIA_[A-Z_]+)"' <<<"$manifest_tree" | tr -d '"' | sort -u | paste -sd' ')
+	[[ -z "$asked" ]] || { echo "      (it asks for $asked)"; return 1; }
+}
+one_game_copy() {
+	grep -q ':launchMode(.*=2$' <<<"$(element activity '.GameActivity"')" && return 0 # (2: singleTask)
+	echo "      (GameActivity isn't singleTask)"; return 1
+}
+judge_manifest() { # judge_manifest APK
+	check "the APK's manifest can be read ($1)" read_manifest "$1"
+	check "the APK's manifest declares Vulkan 1.1 as required" vulkan_required
+	check "the APK's manifest marks the App as a game (isGame, the game category)" marked_as_game
+	check "the APK's manifest declares VIBRATE" declares_vibrate
+	check "the APK's manifest asks for no storage permission" no_storage_permission
+	check "the APK's manifest lets only one copy of the game run (singleTask)" one_game_copy
 }
 
 # ---- 3. the game files
@@ -194,6 +236,44 @@ wait_for_swap_chain() { # up to WAIT seconds; the log pulled at the end either w
 	done
 	echo "      (none within $WAIT s)"; return 1
 }
+cfg_driver() { # the driver ff13.cfg names (the first line with the key: the Runtime keeps a key's first value)
+	adb shell "cat '$APPDIR/ff13.cfg' 2>/dev/null" | tr -d '\r' | sed -n 's/^XRC_VK_DRIVER=//p' | head -1
+}
+turnip_served() { # the Build's hook answered for each of the four files the Runtime asks for
+	local f
+	for f in libadrenotools.so libhook_impl.so libmain_hook.so libvulkan_freedreno.so; do
+		log_matches "^whiterecomp: Turnip: turnip/$f served from the Bundle \(" || { echo "      (not turnip/$f)"; return 1; }
+	done
+}
+chosen_gpu() { # the name of the GPU the Runtime chose: it logs "GPU N: NAME (...)" for each, then "GPU N, the best score"
+	# (or "GPU N, as chosen", "GPU N (XRC_VK_DEVICE)")
+	local n
+	n=$(sed -nE 's/^xrc: vulkan: GPU ([0-9]+)(, | \().*/\1/p' "$LOG" | tail -1)
+	[[ -z "$n" ]] || sed -nE "s/^xrc: vulkan: GPU $n: (.*) \([0-9a-f]+:[0-9a-f]+, .*/\1/p" "$LOG" | tail -1
+}
+draws_on() { # draws_on turnip|system: the chosen GPU's name is Turnip's ("Turnip Adreno (TM) 740"), or another
+	local gpu
+	gpu=$(chosen_gpu)
+	[[ -n "$gpu" ]] || { echo "      (the log names no chosen GPU)"; return 1; }
+	[[ "$1" == turnip && "$gpu" == Turnip* ]] || [[ "$1" == system && "$gpu" != Turnip* ]] || { echo "      (it draws on $gpu)"; return 1; }
+}
+judge_driver() { # by what ff13.cfg asks for, so --judge fits whichever run left the log
+	local driver
+	driver=$(cfg_driver)
+	case $driver in
+		turnip)
+			check "the hook served Turnip's files from the Bundle" turnip_served
+			check "Turnip loaded as the Vulkan driver" log_matches "^xrc: android: Vulkan through Mesa's Turnip driver"
+			check "the game draws on Turnip" draws_on turnip ;;
+		system) check "the game draws on the phone's own driver" draws_on system ;;
+		*) check "ff13.cfg names a graphics driver (it says: ${driver:-nothing})" false ;;
+	esac
+}
+frame_rate() { # the log's 30 s windows summed up, for comparing two runs
+	sed -nE 's/^xrc: android: the last [0-9]+ s: [0-9]+ frames \(([0-9.]+) fps, the worst ([0-9.]+) ms\).*/\1 \2/p' "$LOG" \
+		| awk 'NR == 1 {min = max = $1} {if ($1 < min) min = $1; if ($1 > max) max = $1; if ($2 > worst) worst = $2}
+			END {if (NR) printf "      the frame rate, over %d windows: %.1f to %.1f fps, the worst frame %.1f ms\n", NR, min, max, worst}'
+}
 game_process_up() { adb shell pidof "$PKG:game" > /dev/null; }
 record() { # record <title> <regex> [<lines, default 8>]: the log's first matching lines, for a person to read
 	local lines
@@ -213,22 +293,46 @@ judge() {
 	# or that no movie is whole, only when that key asks for Bink2: its own choice of Bink2 is worded otherwise)
 	check "the App folder's ff13.cfg was read (its XRC_MOVIES=bink taken)" \
 		log_matches 'xrc: Bink2: .*(are cut down|no whole movie files)'
+	judge_driver
 	check "the game process is up" game_process_up
 	check "no crash logged" no_crash_logged
 	echo "== for the record"
 	record "the game executable" 'loaded, [0-9]+ translated functions' 1
 	record "the swap chain" 'xrc: vulkan: swap chain' 2
+	record "the graphics driver" 'xrc: (android: Turnip|android: Vulkan through|vulkan: GPU )|^whiterecomp: Turnip' 12
 	record "the Shared save folder" 'xrc: saves: '
+	record "saves copied out to it" 'xrc: saves: .* copied to the shared save folder' 4
+	record "rumble" 'vibration' 4
 	record "controllers" 'xrc: android: (game controller|input device|controller )'
 	record "cutscenes" 'xrc: (Bink2|movies|cutscenes|bink2w32|BinkOpen)' 12
-	record "the frame rate" 'xrc: android: the last [0-9]+ s: ' 3
+	frame_rate
+}
+
+# ---- 7. the icon while the game runs
+game_pid() { adb shell pidof "$PKG:game" | tr -d '\r' || true; }
+game_in_front() { grep -q 'ResumedActivity: .*/\.GameActivity[ }]' <<<"$1"; } # game_in_front <dumpsys activity activities>
+activities() { adb shell dumpsys activity activities | tr -d '\r'; }
+back_to_game() { # back_to_game COMMAND...: from Home, COMMAND brings the same game forward, still the only one
+	local before after copies
+	before=$(game_pid)
+	[[ -n "$before" ]] || { echo "      (the game isn't running)"; return 1; }
+	adb shell input keyevent KEYCODE_HOME
+	sleep "$PAUSE"
+	! game_in_front "$(activities)" || { echo "      (Home didn't take the game out of the front, so this shows nothing)"; return 1; }
+	"$@"
+	sleep "$PAUSE"
+	[[ "$(game_pid)" == "$before" ]] || { echo "      (the game's process changed)"; return 1; }
+	after=$(activities)
+	copies=$(grep -c 'Hist .*/\.GameActivity[ }]' <<<"$after" || true)
+	[[ "$copies" == 1 ]] || { echo "      ($copies copies of the game Activity)"; return 1; }
+	game_in_front "$after" || { echo "      (the game isn't in front)"; return 1; }
 }
 
 # (the run is one function, read whole before it starts, and the call ends the file with exit on its line: an
 # edit to this file during a run can't change what the running copy does next)
 main() {
 	if [[ $mode == manifest ]]; then
-		check "the APK's manifest declares Vulkan 1.1 as required ($APK)" vulkan_required "$APK"
+		judge_manifest "$APK"
 		check_result
 		exit 0
 	fi
@@ -243,7 +347,7 @@ main() {
 
 	echo "== build and install"
 	(( build_apk == 0 )) || ./gradlew -q :app:assembleDebug
-	check "the APK's manifest declares Vulkan 1.1 as required" vulkan_required "$APK"
+	judge_manifest "$APK"
 	adb install -r "$(host_path "$APK")" > /dev/null
 	check "installed as $PKG" adb shell pm path "$PKG"
 
@@ -280,16 +384,23 @@ main() {
 	echo "      SHA-256 $(app_sha), Built at $(build_opt_level)"
 
 	echo "== start from the App's icon"
-	adb shell "printf '%s\n' '# ff13.cfg, written by whiterecomp-android/device-checks/game-start-check.sh (ticket 05)' 'XRC_MOVIES=bink' > '$APPDIR/ff13.cfg'"
+	local cfg="'# ff13.cfg, written by whiterecomp-android/device-checks/game-start-check.sh' 'XRC_MOVIES=bink'"
+	[[ "$DRIVER" == turnip ]] || cfg+=" 'XRC_VK_DRIVER=$DRIVER'" # (turnip: the App's own default, left to it)
+	adb shell "printf '%s\n' $cfg > '$APPDIR/ff13.cfg'"
 	adb shell "rm -f '$APPDIR/ff13.log'"
 	open_app
 	check "the stub loader starts the game library" wait_for_log "starting the game library /data/user/0/$PKG/files/game/libmain.so"
+	check "ff13.cfg names the $DRIVER driver" test "$(cfg_driver)" == "$DRIVER"
 	check "the Runtime's swap chain comes up within $WAIT s" wait_for_swap_chain
 	sleep "$SETTLE" # (the title screen's first seconds: a crash right after the swap chain shows here)
 	pull_log
 	judge
 	adb exec-out screencap -p > "$CACHE/screen.png"
 	echo "      (the screen now: $CACHE/screen.png; the log: $LOG)"
+
+	echo "== the App opened again while the game runs"
+	check "the App's icon goes back to the running game, no second copy" back_to_game tap_icon
+	check "opening the App another way (a game frontend) goes back to it too" back_to_game open_plainly
 
 	check_result
 }

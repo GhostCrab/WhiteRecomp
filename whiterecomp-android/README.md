@@ -11,6 +11,7 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
 | `core/` | Plain Java with no Android classes. It makes the App's decisions, and its JVM tests run on the PC (the spec's seam 1). |
 | `app/` | The Android shell: the APK `io.whiterecomp.android`, labelled "WhiteRecomp". Java 17, plain Views, arm64-v8a, Android 10 (API 29) and newer. |
 | `app/src/main/jni/` | The stub game loader, the APK's only native library (built with ndk-build). |
+| `game-hooks/` | The fork's own C files that the **Build** compiles into the game and links in with `-Wl,--wrap` (ADR 0002). Now one: the Turnip hook (ADR 0004). |
 | `device-checks/` | adb scripts that check the App on a connected handheld (the spec's seam 2). |
 | `pc/` | Commands run on the PC that drive the core against the real world. Never part of the APK. |
 
@@ -18,12 +19,16 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
 
 1. The App's icon opens `LauncherActivity` in the main process. It asks the core's `GameLibrary` whether a game library is in the App's private folder, `files/game/libmain.so`.
 2. If there isn't one, it shows "no game built yet".
-3. If there is, it starts `GameActivity` in a separate `:game` process, so a game crash leaves the main process alive.
-4. `GameActivity` is a `NativeActivity`, Android's built-in Activity for apps written in C. NativeActivity loads only a library packaged in the APK, so it loads the stub `libgameloader.so`. The stub asks `GameActivity` for the game library's path, loads that library and passes NativeActivity's startup call on to it.
+3. If there is, it starts `GameActivity` in a separate `:game` process, so a game crash leaves the main process alive. Before that, the Launcher fills in what `ff13.cfg` lacks (the core's `OptionsTable`): for now `XRC_VK_DRIVER=turnip`, unless the file already names a driver. `XRC_VK_DRIVER=system` there goes back to the phone's own driver.
+4. `GameActivity` is a `NativeActivity`, Android's built-in Activity for apps written in C. NativeActivity loads only a library packaged in the APK, so it loads the stub `libgameloader.so`. The stub asks `GameActivity` for the game library's path, loads that library and passes NativeActivity's startup call on to it. It is `singleTask`, so opening the App while the game runs goes back to that game.
 
 The game library must sit in the App's internal private folder. Shared storage, `Android/data` included, doesn't allow running code from it.
 
 Everything else the game uses is in the App's folder on shared storage, `Android/data/io.whiterecomp.android/files`. The Launcher has Android make that folder on its first start. Upstream's **Runtime** finds the folder by itself: it reads the game from `FINAL FANTASY XIII` there and its options from `ff13.cfg`, and it writes `ff13.log`, its saves (`cdrive/`) and its shader cache there. It also copies saves to and from the **Shared save folder** (`docs/upstream-touchpoints.md` has the details).
+
+### Turnip
+
+With `XRC_VK_DRIVER=turnip`, the Runtime loads Vulkan through Mesa's Turnip driver, which it reads only from its APK's `assets/turnip`. The App's APK may not carry the **Bundle**'s files (ADR 0001), so the Build links in `game-hooks/turnip_assets.c`. That file answers the Runtime's requests for `turnip/...` from the Bundle's own copy on the device, and passes every other request to Android. The Bundle's folder is compiled into the hook, so it must stay where the Build found it. Without it, the game runs on the phone's own driver, and `ff13.log` says why.
 
 ## Building
 
@@ -66,23 +71,29 @@ The script then removes the stand-in library and leaves the App installed. It co
 
 At the end it prints the kit's `KIT.txt` and its size, then removes the scratch folder.
 
+`device-checks/turnip-hook-check.sh [--compile-only]` tests the Turnip hook on the device in seconds, without a Build or the game: it compiles the hook and `device-checks/turnip_hook_test.c` with the NDK, linked with the Build's own `--wrap` flags, and runs the test through `adb shell`. `--compile-only` stops before the device; `scripts/check.sh` runs that.
+
 `device-checks/on-device-build.sh [--clean] [--interrupt SECONDS]` runs the game's whole **Build** on the device through `adb shell`, in `/data/local/tmp/whiterecomp-build` (ticket 04). It doesn't touch the App, except for one look into its private folder with `run-as`. It:
 
 - checks that the device script's compile and link flags include every flag Upstream's Odin sources give an Android Build
 - fetches the pinned **Upstream** asset with the PC command, and the **Toolchain kit** from the fork's release, checking each SHA-256
 - converts the PC command to Android bytecode with the SDK's `d8`, and has the device unpack the **Bundle** itself (`app_process`), so the sysroot's case-only header names all survive
-- runs `device-checks/game_build.sh` there: Upstream's Android Build, step for step (the PGO probe, every unit compiled in parallel, `libmain.so` linked). Its header lists where it differs from Upstream
+- checks that the Runtime makes no AssetManager call the Turnip hook doesn't know
+- runs `device-checks/game_build.sh` there: Upstream's Android Build, step for step (the PGO probe, every unit compiled in parallel, `libmain.so` linked), with the fork's `game-hooks/` linked in. Its header lists where it differs from Upstream
 - checks the game library it leaves at `obj/libmain.so` in that folder, and prints the Build's time per phase, parallel jobs, peak RAM and peak temperatures
 
 `--clean` starts from no objects. `--interrupt SECONDS` kills the Build that many seconds in and runs it again: the rerun must skip every object already built. `--flags-only` runs the flags check alone, with no device. `scripts/check.sh` runs that on every commit, and also `device-checks/test/on-device-build-test.sh`, which runs both scripts end to end against a fake device (`device-checks/test/fake-adb.sh`, with stubs for the device-only programs). That catches the scripts' own bugs in seconds, before a device run. The log and the 2-second samples stay in `CACHE` on the PC (by default `$TMPDIR/whiterecomp-device-build`). Needs `JAVA_HOME`, `ANDROID_HOME` (for `d8`) and `gh`.
 
-`device-checks/game-start-check.sh [--no-push | --judge | --manifest-only]` starts the game Built by `on-device-build.sh` inside the App, and judges it by the Runtime's `ff13.log` (ticket 05). It:
+`device-checks/game-start-check.sh [--no-push | --judge | --manifest-only]` starts the game Built by `on-device-build.sh` inside the App, and judges it by the Runtime's `ff13.log` (tickets 05 and 08). It:
 
-- checks that the debug APK's manifest declares Vulkan 1.1 as required (with the SDK's `aapt2`; `scripts/check.sh` runs this part alone with `--manifest-only`)
+- checks the debug APK's manifest with the SDK's `aapt2`: Vulkan 1.1 required, the App marked as a game, VIBRATE declared, no storage permission, one copy of the game Activity. `scripts/check.sh` runs this part alone with `--manifest-only`
 - installs the APK and opens it once, so the Launcher makes the App's folder
 - pushes the game files from the PC's Steam install (`GAME`) into that folder's `FINAL FANTASY XIII`, skipping files already there. Of the cutscenes, the ones named in `WHOLE_MOVIES` go whole (by default the opening movie, `z000`, about 550 MB), and every other `.wmp` goes as its first 4 KB, Upstream's stand-in. MP4s are never pushed. All this is about 19.7 GB, about 20 minutes over wireless adb
 - copies the game library from the Build folder (`BUILD`) into the App's private folder, writes `ff13.cfg` (`XRC_MOVIES=bink`), and opens the App the way its icon does
-- waits for the Runtime's swap chain. It then checks that the log shows the App's own folder, the game found there, the game executable loaded with its translated function count, a swap chain, and options from `ff13.cfg` rather than an APK. It prints the lines a person records (the Shared save folder, controllers, cutscenes, frame rate) and saves a screenshot to `CACHE`
+- waits for the Runtime's swap chain. It then checks that the log shows the App's own folder, the game found there, the game executable loaded with its translated function count, a swap chain, options from `ff13.cfg` rather than an APK, and the game drawing on the driver `ff13.cfg` names. It prints the lines a person records (the driver, the Shared save folder, controllers, rumble, cutscenes, frame rate) and saves a screenshot to `CACHE`
+- goes Home and opens the App again, as its icon does and as a game frontend does: the same game must come back, with no second copy
+
+`DRIVER=system` runs the game on the phone's own driver instead of Turnip.
 
 `--no-push` skips the push but still checks the game files. `--judge` only judges the current `ff13.log`, so you can rerun it after playing (a cutscene, a save). The game files, the library and the App stay on the device. `scripts/check.sh` also runs `device-checks/test/game-start-test.sh`, which runs the script end to end against the fake device. Needs `JAVA_HOME` and `ANDROID_HOME`.
 

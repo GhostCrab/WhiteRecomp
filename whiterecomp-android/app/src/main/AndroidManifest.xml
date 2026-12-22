@@ -14,7 +14,16 @@
         android:version="0x00401000"
         android:required="true" />
 
+    <!-- Controller rumble: the Runtime vibrates a controller, or a handheld's own motors, through Android's Vibrator.
+         Android grants it without asking (docs/android-constraints.md). No storage permission on purpose: the Runtime reaches the Shared save folder
+         without one (ticket 05). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- A game to Android (isGame for launchers that still read it, appCategory for Android 8 and newer): it is listed
+         with the games, and Android's game tools apply to it. -->
     <application
+        android:isGame="true"
+        android:appCategory="game"
         android:label="WhiteRecomp"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
@@ -30,11 +39,13 @@
         </activity>
 
         <!-- (the configChanges NativeActivity handles itself, so a rotation or a controller plugged in never
-             restarts the game; landscape like the game) -->
+             restarts the game; landscape like the game. singleTask: starting the game while it runs brings that one
+             forward, whatever opened the App, so there is never a second copy; Upstream's APK does the same) -->
         <activity
             android:name=".GameActivity"
             android:process=":game"
             android:exported="false"
+            android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
