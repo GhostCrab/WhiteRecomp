@@ -20,4 +20,9 @@ dependencies {
 
 test {
     useJUnitPlatform()
+    // (a failing test prints its name and full assertion, locally and in CI's log, even under ./gradlew --quiet)
+    testLogging {
+        events 'failed'
+        exceptionFormat 'full'
+    }
 }

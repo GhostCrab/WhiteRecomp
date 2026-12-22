@@ -27,6 +27,8 @@ Read at review time. Mechanical rules live in `scripts/check.sh` instead (forbid
 - **Nothing of upstream's code is shipped.** The Runtime or translated code never goes into an APK, the repo or a release (ADR 0001).
 - **Vocabulary.** Names, log lines and UI text use `GLOSSARY.md`'s terms: **Build**, not "recompile"; **Dock**, not "overlay"; **Bundle**, not "sources".
 - **Platform rules.** The design respects `docs/android-constraints.md`. A diff that leans on a platform behaviour not listed there adds it.
+- **Data sized by Upstream or Steam is streamed.** Bundle blocks, depot files and kit archives are read and written as streams, never held whole; the diff's peak memory fits the heap row of `docs/android-constraints.md`.
+- **Synthetic fixtures reproduce the real format.** A test fixture writes data the way Upstream or Steam does (headers, markers, field values), checked once against a real file, so the tests take the code paths real data takes.
 - **Device checks hand adb PC paths through `host_path`.** `adb()` in `whiterecomp-android/device-checks/adb.sh` turns off Git Bash's path rewriting, so a local `/tmp/...` or `/c/...` path given to `adb push` reaches the Windows adb unreadable. Relative paths and paths built from `ANDROID_HOME` are already readable.
 
 ## Launcher couplings (`launcher_src/`)
