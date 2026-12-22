@@ -65,12 +65,14 @@ refusals() { # what SELinux refused the App since the log was last cleared, enfo
 		| sed -n 's/.*denied *\({[^}]*}\) for.*comm="\([^"]*\)".*tcontext=[^:]*:[^:]*:\([^:]*\):.*/\1 \3 by \2/p' | sort -u
 }
 only_expected_refusals() { # only_expected_refusals [TYPE|TYPE... [PERMISSION|PERMISSION...]]: nothing was refused but these SELinux
-	# types (and of them only these permissions, when given), each looked at and found harmless; prints the others. A permissive device logs the same refusal once for a while, so one an earlier run
-	# caused can be missing here
-	local found
-	found=$(refusals) || return 1
-	found=$(grep . <<<"$found" | grep -vE "^[{] ((${2:-[a-z_]+}) )+} (${1:-none}) by " || true)
-	[[ -z "$found" ]] || { sed 's/^/      (refused: /; s/$/)/' <<<"$found"; return 1; }
+	# types (and of them only these permissions, when given), each looked at and found harmless; prints
+	# them all, so a PASS shows what it saw. A log with none says so: a permissive device logs the same refusal once
+	# for a while, so one an earlier run caused can be missing
+	local all expected="^[{] ((${2:-[a-z_]+}) )+} (${1:-none}) by "
+	all=$(refusals) || return 1
+	[[ -n "$all" ]] || { echo "      (no refusal logged: a permissive device logs the same one only once for a while, so this may hide one)"; return 0; }
+	sed -nE "/$expected/s/.*/      (refused, and accepted: &)/p" <<<"$all"
+	! grep -vE "$expected" <<<"$all" | sed 's/^/      (refused: /; s/$/)/' | grep .
 }
 push_changed() { # push_changed FILE DEVICE_PATH (FILE's own SHA-256 is the caller's to check)
 	local want

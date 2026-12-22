@@ -13,6 +13,7 @@ Read at review time. Mechanical rules live in `scripts/check.sh` instead (forbid
 
 ## Docs
 
+- **A measured figure in a doc is also in a ticket's Comments**, with the device and the run it came from. The logs it was read from sit in the PC's temporary folder, where they don't last.
 - **A deleted or renamed path leaves no mention in current docs**: CLAUDE.md, CODING_STANDARDS, GLOSSARY, `docs/`, and specs still in use. `scripts/check.sh` checks links and backticked paths in the always-loaded docs; the reviewer covers specs and prose mentions. Resolved tickets' Comments are history and stay as written.
 
 ## Mirrored files

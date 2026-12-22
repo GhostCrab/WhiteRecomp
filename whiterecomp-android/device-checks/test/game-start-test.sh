@@ -5,20 +5,21 @@
 # fake Build folder, and a fake aapt2 printing a manifest tree. So a bug in the script's own logic (the push plan,
 # the stand-ins, the library copy, the log judgement) fails here in seconds rather than minutes into a device run.
 # scripts/check.sh runs it. With no argument it runs its parts side by side; --files (1 and 2), --log (3 and 4),
-# --manifest (5), --driver (6 and 7) or --copy (8) runs one alone. It checks:
+# --manifest (5), --driver (6 and 7), --copy (8), --refused_turnip or --refused_system (9) runs one alone. It checks:
 #   1. a full run passes every check: the game folder holds the plan (a movie outside WHOLE_MOVIES cut to 4 KB, the
 #      16-byte placeholder as it is, no MP4), the library copied in, ff13.cfg written, the game on Turnip because the
 #      App adds that line, the icon going back to the running game
 #   2. a rerun after a run with a wider WHOLE_MOVIES cuts that movie down again
 #   3. a Runtime log naming Upstream's package folder, with no translated function count, fails those checks
-#   4. a log with no swap chain fails the wait for it; and a refusal of the game's in Android's log fails its check, but
-#      not the one setting Turnip reads
+#   4. a log with no swap chain fails the wait for it
 #   5. a manifest whose Vulkan feature isn't required, that isn't marked as a game, lacks VIBRATE, asks for storage or
 #      lets the game start twice fails that check, each on its own
-#   6. DRIVER=system: ff13.cfg names the phone's driver, and a log on it passes, the settings that driver reads refused too; a refusal to write one, or of anything else, fails
+#   6. DRIVER=system: ff13.cfg names the phone's driver, and a log on it passes
 #   7. a run on the wrong driver fails: Turnip asked for and the phone's in the log, and the other way round
 #   8. a game Activity that isn't singleTask fails when the App is opened by another intent than its icon's, whether
 #      Android adds a second copy or replaces the game's process; and so does a Home that didn't leave the game
+#   9. a refusal of the game's in Android's log fails its check, but not a read of a setting its graphics driver looks
+#      at, which is printed; a log with none says that this may not mean there was none
 # What it can't fake: adb's own behaviour (making folders under Android/data; --sync is faked as cp -u, a copy only
 # over an older file), Android's choice between bringing a task forward and starting an Activity (stubs/am follows its
 # rule for the two intents adb.sh sends), the Runtime's real log and the screen: the device check itself proves those, on the handheld.
@@ -26,7 +27,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.." # (whiterecomp-android/)
 # shellcheck source=SCRIPTDIR/lib.sh
 . device-checks/test/lib.sh # (expect, refuse, broken, run_parts, test_result)
-[[ $# != 0 ]] || run_parts device-checks/test/game-start-test.sh files log manifest driver copy
+[[ $# != 0 ]] || run_parts device-checks/test/game-start-test.sh files log manifest driver copy refused_turnip refused_system
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 size_is() { # size_is <file> <bytes>
@@ -113,14 +114,18 @@ runtime_log /storage/emulated/0/Android/data/com.whiterecomp.ff13/files 1 turnip
 runtime_log "$app" 0 turnip > "$work/log-no-swap-chain.txt"
 
 export ADB=$PWD/device-checks/test/fake-adb.sh ANDROID_HOME=$work/sdk APK=$work/fake.apk GAME=$game
-export CACHE=$work/cache WAIT=4 SETTLE=0 PAUSE=0 FAKE_MANIFEST=$work/manifest-ok.txt FAKE_LOG=$work/log-ok.txt
+export CACHE=$work/cache WAIT=1 POLL=1 SETTLE=0 PAUSE=0 FAKE_MANIFEST=$work/manifest-ok.txt FAKE_LOG=$work/log-ok.txt
 echo "a fake APK" > "$APK"
 run() { device-checks/game-start-check.sh "$@" 2>&1 | tr -d '\r' || true; }
 cfg=$FAKE_ROOT/sdcard/Android/data/io.whiterecomp.android/files/ff13.cfg
 movie=$FAKE_ROOT/sdcard/Android/data/io.whiterecomp.android/files/"FINAL FANTASY XIII"/white_data/movie
 
-full_run() { # the game files and the library on the fake device, which the --no-push runs start from
-	expect "$(run)" "ALL PASSED"
+game_on_device() { # the game files on the fake device as a full run leaves them, which the --no-push runs start from
+	# (placed here, not by a full run: that takes many seconds, and part 1 checks what it leaves)
+	mkdir -p "${movie%/white_data/movie}"
+	cp -R "$game/." "${movie%/white_data/movie}/"
+	rm -f "$movie"/*.mp4
+	truncate -s 4096 "$movie/z002.win32.wmp"
 }
 part_files() {
 echo "== 1. a full run"
@@ -131,7 +136,7 @@ for line in "PASS  the APK's manifest declares Vulkan 1.1 as required" "PASS  op
 	"      the plan: 7 17135 (files, bytes); whole movies: z000.win32.wmp z000_us.win32.wmp" \
 	"PASS  the device's game folder holds the plan's files and bytes" "PASS  every planned movie file is its planned size" \
 	"PASS  no MP4 in the device's movie folder" "PASS  the device-built libmain.so is in the App's private folder" \
-	"PASS  the stub loader starts the game library" "PASS  the Runtime's swap chain comes up within 4 s" \
+	"PASS  the stub loader starts the game library" "PASS  the Runtime's swap chain comes up within 1 s" \
 	"PASS  the Runtime logs the App's own folder (io.whiterecomp.android), not Upstream's package" \
 	"PASS  the game executable loaded with its translated function count" "PASS  a Vulkan swap chain created" \
 	"PASS  no .cfg came from an APK asset" "PASS  the App folder's ff13.cfg was read (its XRC_MOVIES=bink taken)" \
@@ -162,7 +167,7 @@ expect "$out" "ALL PASSED"
 size_is "$movie/z002.win32.wmp" 4096
 }
 part_log() {
-full_run
+game_on_device
 echo "== 3. a log naming Upstream's package folder fails"
 out=$(FAKE_LOG=$work/log-upstream.txt run --no-push)
 expect "$out" "FAIL  the Runtime logs the App's own folder (io.whiterecomp.android), not Upstream's package"
@@ -171,13 +176,8 @@ expect "$out" "SOME CHECKS FAILED"
 
 echo "== 4. a log with no swap chain fails the wait for it"
 out=$(FAKE_LOG=$work/log-no-swap-chain.txt run --no-push)
-expect "$out" "FAIL  the Runtime's swap chain comes up within 4 s"
+expect "$out" "FAIL  the Runtime's swap chain comes up within 1 s"
 expect "$out" "SOME CHECKS FAILED"
-out=$(FAKE_REFUSED=adbd_prop run --no-push)
-expect "$out" "      (refused: { open } adbd_prop by pool-3-thread-1)"
-expect "$out" "FAIL  Android's rules refuse the game nothing it needs (SELinux)"
-refuse "$out" "$broken"
-expect "$(FAKE_REFUSED=vendor_default_prop run --no-push)" "ALL PASSED"
 }
 part_manifest() {
 echo "== 5. each wrong manifest fails its own check, and only that one"
@@ -199,7 +199,7 @@ wrong_manifest '/E: application/i\      E: uses-permission (line=27)\n        A:
 wrong_manifest '/:launchMode(/d' "GameActivity isn't singleTask" "lets only one copy of the game run (singleTask)"
 }
 part_driver() {
-full_run
+game_on_device
 echo "== 6. DRIVER=system runs on the phone's own driver"
 out=$(DRIVER=system FAKE_LOG=$work/log-system.txt run --no-push)
 refuse "$out" "$broken"
@@ -207,12 +207,6 @@ expect "$out" "PASS  ff13.cfg names the system driver"
 expect "$out" "PASS  the game draws on the phone's own driver"
 expect "$out" "ALL PASSED"
 [[ "$(grep -c '^XRC_VK_DRIVER=' "$cfg")" == 1 ]] || { echo "FAIL  ff13.cfg names more than one driver"; failed=1; }
-
-expect "$(DRIVER=system FAKE_REFUSED=adbd_prop FAKE_LOG=$work/log-system.txt run --no-push)" "ALL PASSED"
-out=$(DRIVER=system FAKE_REFUSED=adbd_prop FAKE_REFUSED_TO=write FAKE_LOG=$work/log-system.txt run --no-push)
-expect "$out" "FAIL  Android's rules refuse the game nothing it needs (SELinux)"
-out=$(DRIVER=system FAKE_REFUSED=app_data_file FAKE_LOG=$work/log-system.txt run --no-push)
-expect "$out" "FAIL  Android's rules refuse the game nothing it needs (SELinux)"
 
 echo "== 7. a run on the wrong driver fails"
 out=$(FAKE_LOG=$work/log-system.txt run --no-push)
@@ -224,7 +218,7 @@ expect "$out" "FAIL  the game draws on the phone's own driver"
 expect "$out" "SOME CHECKS FAILED"
 }
 part_copy() {
-full_run
+game_on_device
 echo "== 8. a game that isn't gone back to fails"
 icon="the App's icon goes back to the running game, no second copy"
 other="opening the App another way (a game frontend) goes back to it too"
@@ -239,6 +233,29 @@ out=$(FAKE_HOME_IGNORED=1 run --no-push)
 expect "$out" "      (Home didn't take the game out of the front, so this shows nothing)"
 expect "$out" "FAIL  $icon"
 refuse "$out" "$broken"
+}
+refused_check="Android's rules refuse the game nothing it needs (SELinux)"
+part_refused_turnip() {
+game_on_device
+echo "== 9. what Android refuses the game, on Turnip"
+out=$(run --no-push)
+expect "$out" "      (no refusal logged: a permissive device logs the same one only once for a while, so this may hide one)"
+expect "$out" "ALL PASSED"
+out=$(FAKE_REFUSED=adbd_prop run --no-push)
+expect "$out" "      (refused: { open } adbd_prop by pool-3-thread-1)"
+expect "$out" "FAIL  $refused_check"
+refuse "$out" "$broken"
+out=$(FAKE_REFUSED=vendor_default_prop run --no-push)
+expect "$out" "      (refused, and accepted: { open } vendor_default_prop by pool-3-thread-1)"
+expect "$out" "ALL PASSED"
+}
+part_refused_system() {
+game_on_device
+echo "== 9. what Android refuses the game, on the phone's own driver"
+export DRIVER=system FAKE_LOG=$work/log-system.txt
+expect "$(FAKE_REFUSED=adbd_prop run --no-push)" "ALL PASSED"
+expect "$(FAKE_REFUSED=adbd_prop FAKE_REFUSED_TO=write run --no-push)" "FAIL  $refused_check"
+expect "$(FAKE_REFUSED=app_data_file run --no-push)" "FAIL  $refused_check"
 }
 
 "part_${1#--}"

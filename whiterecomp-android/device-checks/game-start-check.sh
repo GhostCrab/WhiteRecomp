@@ -55,7 +55,8 @@ build_apk=0
 [[ -n "${APK:-}" ]] || { APK=app/build/outputs/apk/debug/app-debug.apk; build_apk=1; }
 APPDIR=/sdcard/Android/data/$PKG/files # (the shell's name for it; the Runtime logs /storage/emulated/0/...)
 GAMEDIR="$APPDIR/FINAL FANTASY XIII"
-PAUSE=${PAUSE:-2} # (seconds Android gets to bring an app forward)
+POLL=${POLL:-2} # (seconds between looks at the log while waiting for the swap chain)
+PAUSE=${PAUSE:-2} # (seconds Android gets to open an app or bring it forward)
 STANDIN=4096 # (bytes kept of a cutscene left out: Upstream's packer keeps a .wmp's first 4 KB)
 
 # What Android's rules refuse the game and it doesn't need, by SELinux type: system settings a graphics driver reads as it
@@ -242,7 +243,7 @@ wait_for_swap_chain() { # up to WAIT seconds; the log pulled at the end either w
 		pull_log
 		log_matches 'xrc: vulkan: swap chain [0-9]+x[0-9]+' && return 0
 		log_matches 'xrc: android: FINAL FANTASY XIII is not in' && { echo "      (the Runtime found no game files)"; return 1; }
-		sleep 2; waited=$(( waited + 2 ))
+		sleep "$POLL"; waited=$(( waited + POLL ))
 	done
 	echo "      (none within $WAIT s)"; return 1
 }
@@ -367,7 +368,7 @@ main() {
 	had_folder=0
 	adb shell "test -d '$APPDIR'" && had_folder=1
 	open_app
-	sleep 2
+	sleep "$PAUSE"
 	if (( had_folder )); then
 		# (kept from an earlier run: it holds the game files, so it isn't deleted to prove the Launcher makes it again)
 		check "the App's folder $APPDIR is there (from an earlier run)" adb shell "test -d '$APPDIR'"
