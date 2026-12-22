@@ -20,33 +20,38 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 remove_game_library() { adb shell run-as "$PKG" rm -rf files/game; }
 
-echo "== build and install"
-./gradlew -q :app:assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk > /dev/null
-check "installed as $PKG" adb shell pm path "$PKG"
+# (the run is one function, read whole before it starts, and the call ends the file with exit on its line: an
+# edit to this file during a run can't change what the running copy does next)
+main() {
+	echo "== build and install"
+	./gradlew -q :app:assembleDebug
+	adb install -r app/build/outputs/apk/debug/app-debug.apk > /dev/null
+	check "installed as $PKG" adb shell pm path "$PKG"
 
-echo "== no game library"
-remove_game_library
-open_app
-sleep 2
-check "the App shows \"no game built yet\"" screen_has "no game built yet"
-check "the Launcher logs that no game library is there" log_has "no game built yet: no game library in"
-check "the App's process is still running" main_process_up
-check "no crash logged" no_crash_logged
+	echo "== no game library"
+	remove_game_library
+	open_app
+	sleep 2
+	check "the App shows \"no game built yet\"" screen_has "no game built yet"
+	check "the Launcher logs that no game library is there" log_has "no game built yet: no game library in"
+	check "the App's process is still running" main_process_up
+	check "no crash logged" no_crash_logged
 
-echo "== test game library"
-"$clang" --target=aarch64-linux-android29 -shared -fPIC -Wall -Werror -Wl,-z,max-page-size=16384 \
-	-o "$work/libmain.so" device-checks/test_game_library.c -landroid -llog
-# (piped in through run-as: the App's own user writes the file, as the Build will)
-adb exec-in "run-as $PKG sh -c 'mkdir -p files/game && cat > files/game/libmain.so'" < "$work/libmain.so"
-open_app
-check "the stub loader starts the game library" wait_for_log "starting the game library /data/user/0/$PKG/files/game/libmain.so"
-check "the test library's startup entry runs in the :game process" wait_for_log "test game library: startup entry ran in process $PKG:game"
-check "no crash logged" no_crash_logged
+	echo "== test game library"
+	"$clang" --target=aarch64-linux-android29 -shared -fPIC -Wall -Werror -Wl,-z,max-page-size=16384 \
+		-o "$work/libmain.so" device-checks/test_game_library.c -landroid -llog
+	# (piped in through run-as: the App's own user writes the file, as the Build will)
+	adb exec-in "run-as $PKG sh -c 'mkdir -p files/game && cat > files/game/libmain.so'" < "$work/libmain.so"
+	open_app
+	check "the stub loader starts the game library" wait_for_log "starting the game library /data/user/0/$PKG/files/game/libmain.so"
+	check "the test library's startup entry runs in the :game process" wait_for_log "test game library: startup entry ran in process $PKG:game"
+	check "no crash logged" no_crash_logged
 
-echo "== cleanup"
-remove_game_library
-adb shell am force-stop "$PKG"
-echo "(test game library removed; the App stays installed)"
+	echo "== cleanup"
+	remove_game_library
+	adb shell am force-stop "$PKG"
+	echo "(test game library removed; the App stays installed)"
 
-check_result
+	check_result
+}
+main "$@"; exit

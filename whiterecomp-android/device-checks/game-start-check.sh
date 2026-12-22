@@ -224,68 +224,73 @@ judge() {
 	record "the frame rate" 'xrc: android: the last [0-9]+ s: ' 3
 }
 
-if [[ $mode == manifest ]]; then
-	check "the APK's manifest declares Vulkan 1.1 as required ($APK)" vulkan_required "$APK"
-	check_result
-	exit 0
-fi
+# (the run is one function, read whole before it starts, and the call ends the file with exit on its line: an
+# edit to this file during a run can't change what the running copy does next)
+main() {
+	if [[ $mode == manifest ]]; then
+		check "the APK's manifest declares Vulkan 1.1 as required ($APK)" vulkan_required "$APK"
+		check_result
+		exit 0
+	fi
 
-if [[ $mode == judge ]]; then
-	echo "== the current ff13.log"
+	if [[ $mode == judge ]]; then
+		echo "== the current ff13.log"
+		pull_log
+		judge
+		check_result
+		exit 0
+	fi
+
+	echo "== build and install"
+	(( build_apk == 0 )) || ./gradlew -q :app:assembleDebug
+	check "the APK's manifest declares Vulkan 1.1 as required" vulkan_required "$APK"
+	adb install -r "$(host_path "$APK")" > /dev/null
+	check "installed as $PKG" adb shell pm path "$PKG"
+
+	echo "== the App's folder"
+	# (opened with no game library first, so the game can't start before its files are there)
+	adb shell run-as "$PKG" rm -f files/game/libmain.so
+	had_folder=0
+	adb shell "test -d '$APPDIR'" && had_folder=1
+	open_app
+	sleep 2
+	if (( had_folder )); then
+		# (kept from an earlier run: it holds the game files, so it isn't deleted to prove the Launcher makes it again)
+		check "the App's folder $APPDIR is there (from an earlier run)" adb shell "test -d '$APPDIR'"
+	else
+		check "opening the App makes its folder $APPDIR" adb shell "test -d '$APPDIR'"
+	fi
+
+	echo "== the game files (from $GAME)"
+	[[ -f "$GAME/white_data/prog/win/bin/ffxiiiimg.exe" ]] || { echo "no game in GAME=$GAME"; exit 1; }
+	plan_movies > "$CACHE/movies.plan"
+	planned=$(plan_totals)
+	echo "      the plan: $planned (files, bytes); whole movies: $WHOLE_MOVIES"
+	if [[ $mode == all ]]; then
+		free_kb=$(adb shell "df -k /sdcard | tail -1" | tr -s ' ' | cut -d' ' -f4 | tr -d '\r')
+		[[ "$free_kb" =~ ^[0-9]+$ ]] && echo "      free on the device: $(( free_kb / 1024 / 1024 )) GB"
+		push_game
+	fi
+	check "the device's game folder holds the plan's files and bytes" totals_match "$planned" "$(device_totals)"
+	check "every planned movie file is its planned size" movies_as_planned
+	check "no MP4 in the device's movie folder" no_mp4s
+
+	echo "== the game library (from $BUILD)"
+	check "the device-built libmain.so is in the App's private folder" copy_library
+	echo "      SHA-256 $(app_sha), Built at $(build_opt_level)"
+
+	echo "== start from the App's icon"
+	adb shell "printf '%s\n' '# ff13.cfg, written by whiterecomp-android/device-checks/game-start-check.sh (ticket 05)' 'XRC_MOVIES=bink' > '$APPDIR/ff13.cfg'"
+	adb shell "rm -f '$APPDIR/ff13.log'"
+	open_app
+	check "the stub loader starts the game library" wait_for_log "starting the game library /data/user/0/$PKG/files/game/libmain.so"
+	check "the Runtime's swap chain comes up within $WAIT s" wait_for_swap_chain
+	sleep "$SETTLE" # (the title screen's first seconds: a crash right after the swap chain shows here)
 	pull_log
 	judge
+	adb exec-out screencap -p > "$CACHE/screen.png"
+	echo "      (the screen now: $CACHE/screen.png; the log: $LOG)"
+
 	check_result
-	exit 0
-fi
-
-echo "== build and install"
-(( build_apk == 0 )) || ./gradlew -q :app:assembleDebug
-check "the APK's manifest declares Vulkan 1.1 as required" vulkan_required "$APK"
-adb install -r "$(host_path "$APK")" > /dev/null
-check "installed as $PKG" adb shell pm path "$PKG"
-
-echo "== the App's folder"
-# (opened with no game library first, so the game can't start before its files are there)
-adb shell run-as "$PKG" rm -f files/game/libmain.so
-had_folder=0
-adb shell "test -d '$APPDIR'" && had_folder=1
-open_app
-sleep 2
-if (( had_folder )); then
-	# (kept from an earlier run: it holds the game files, so it isn't deleted to prove the Launcher makes it again)
-	check "the App's folder $APPDIR is there (from an earlier run)" adb shell "test -d '$APPDIR'"
-else
-	check "opening the App makes its folder $APPDIR" adb shell "test -d '$APPDIR'"
-fi
-
-echo "== the game files (from $GAME)"
-[[ -f "$GAME/white_data/prog/win/bin/ffxiiiimg.exe" ]] || { echo "no game in GAME=$GAME"; exit 1; }
-plan_movies > "$CACHE/movies.plan"
-planned=$(plan_totals)
-echo "      the plan: $planned (files, bytes); whole movies: $WHOLE_MOVIES"
-if [[ $mode == all ]]; then
-	free_kb=$(adb shell "df -k /sdcard | tail -1" | tr -s ' ' | cut -d' ' -f4 | tr -d '\r')
-	[[ "$free_kb" =~ ^[0-9]+$ ]] && echo "      free on the device: $(( free_kb / 1024 / 1024 )) GB"
-	push_game
-fi
-check "the device's game folder holds the plan's files and bytes" totals_match "$planned" "$(device_totals)"
-check "every planned movie file is its planned size" movies_as_planned
-check "no MP4 in the device's movie folder" no_mp4s
-
-echo "== the game library (from $BUILD)"
-check "the device-built libmain.so is in the App's private folder" copy_library
-echo "      SHA-256 $(app_sha), Built at $(build_opt_level)"
-
-echo "== start from the App's icon"
-adb shell "printf '%s\n' '# ff13.cfg, written by whiterecomp-android/device-checks/game-start-check.sh (ticket 05)' 'XRC_MOVIES=bink' > '$APPDIR/ff13.cfg'"
-adb shell "rm -f '$APPDIR/ff13.log'"
-open_app
-check "the stub loader starts the game library" wait_for_log "starting the game library /data/user/0/$PKG/files/game/libmain.so"
-check "the Runtime's swap chain comes up within $WAIT s" wait_for_swap_chain
-sleep "$SETTLE" # (the title screen's first seconds: a crash right after the swap chain shows here)
-pull_log
-judge
-adb exec-out screencap -p > "$CACHE/screen.png"
-echo "      (the screen now: $CACHE/screen.png; the log: $LOG)"
-
-check_result
+}
+main "$@"; exit

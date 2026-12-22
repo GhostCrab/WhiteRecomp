@@ -11,11 +11,13 @@
 #
 # Steps:
 #   1. no forbidden files in git's index (scripts/check-no-sources.sh)
-#   2. relative links in the agent docs resolve, and backticked paths they name exist
+#   2. relative links in the agent docs resolve, backticked paths they name exist, and every agent doc is UTF-8
 #   3. the fork's workflows and shell scripts linted: actionlint (with shellcheck on their run: blocks) on the
 #      fork-owned workflows (macos-launcher.yml is Upstream's, mirrored), shellcheck on scripts/, .githooks/ and the
 #      App's device checks (their test and its stubs too)
-#   4. the on-device Build's flags hold every flag Upstream's Odin sources give an Android Build
+#   4. every device check run from the PC ends in `main "$@"; exit` (its run one function, so an edit during a run
+#      can't change what the running copy does next), the on-device Build's flags hold every flag Upstream's Odin
+#      sources give an Android Build
 #      (whiterecomp-android/device-checks/on-device-build.sh --flags-only: an Upstream sync that changes one fails
 #      here), and the device checks' scripts run end to end against a fake device
 #      (whiterecomp-android/device-checks/test/on-device-build-test.sh for the on-device Build,
@@ -91,7 +93,8 @@ while IFS= read -r doc; do
 		| grep -v -E '^(/|\.[a-z]+$|[a-z]+:)|[*<%]' | sort -u)
 done < <(agent_docs)
 if [[ -n "$stale" ]]; then
-	echo "paths that no longer exist (update the doc that names a moved or deleted file):"; printf '%s' "$stale"; fail=1
+	echo "paths that no longer exist (update the doc that names a moved or deleted file; a path on the device or in an"
+	echo "APK isn't a repo path: write it with a placeholder, e.g. \`<app folder>/game_dir.txt\`):"; printf '%s' "$stale"; fail=1
 else
 	echo "ok"
 fi
@@ -112,6 +115,32 @@ else
 			whiterecomp-android/device-checks/test/*.sh whiterecomp-android/device-checks/test/stubs/* || lint_ok=0
 		if [[ $lint_ok == 1 ]]; then echo "ok"; else fail=1; fi
 	fi
+fi
+
+step "agent docs are UTF-8"
+# (a doc mixing encodings defeats every scripted edit's exact match: ticket 05's retro)
+not_utf8=""
+while IFS= read -r doc; do
+	iconv -f UTF-8 -t UTF-8 "$doc" > /dev/null 2>&1 || not_utf8+="$doc"$'\n'
+done < <(agent_docs)
+if [[ -n "$not_utf8" ]]; then
+	echo "agent docs that aren't valid UTF-8 (convert them):"; printf '%s' "$not_utf8"; fail=1
+else
+	echo "ok"
+fi
+
+step "device checks end in main \"\$@\"; exit"
+# (bash reads a script as it runs, so an edit during a device run reached the running copy and broke it after a
+# 20-minute push: ticket 05's retro. adb.sh is sourced, game_build.sh runs on the device from a pushed copy)
+unwrapped=""
+for f in whiterecomp-android/device-checks/*.sh; do
+	case ${f##*/} in adb.sh | game_build.sh) continue ;; esac
+	[[ "$(tail -n 1 "$f" | tr -d '\r')" == 'main "$@"; exit' ]] || unwrapped+="$f"$'\n'
+done
+if [[ -n "$unwrapped" ]]; then
+	echo "device checks whose last line isn't main \"\$@\"; exit (put the run in a main function):"; printf '%s' "$unwrapped"; fail=1
+else
+	echo "ok"
 fi
 
 step "the on-device Build's flags match Upstream's"

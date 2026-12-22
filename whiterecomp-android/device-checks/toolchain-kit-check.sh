@@ -50,53 +50,58 @@ same_line() { # same_line <reference line> <kit line>
 	return 1
 }
 
-echo "== the kit"
-[[ -n "$kit" ]] || kit=$(kit_download "$work")
-check "the kit matches its SHA-256 ($(sha256sum "$kit" | cut -d' ' -f1))" kit_matches "$kit"
-[[ $failed == 0 ]] || check_result # (a kit that isn't the published one isn't worth running)
+# (the run is one function, read whole before it starts, and the call ends the file with exit on its line: an
+# edit to this file during a run can't change what the running copy does next)
+main() {
+	echo "== the kit"
+	[[ -n "$kit" ]] || kit=$(kit_download "$work")
+	check "the kit matches its SHA-256 ($(sha256sum "$kit" | cut -d' ' -f1))" kit_matches "$kit"
+	[[ $failed == 0 ]] || check_result # (a kit that isn't the published one isn't worth running)
 
-echo "== push to $DIR"
-adb shell rm -rf "$DIR"
-adb shell mkdir -p "$DIR/sysroot/usr/lib/aarch64-linux-android" "$DIR/sysroot/builtins" "$DIR/ref"
-adb push "$(host_path "$kit")" "$DIR/kit.zip" > /dev/null
-adb push device-checks/toolchain_kit_test.c "$DIR/" > /dev/null
-adb push "$prebuilt/sysroot/usr/include" "$DIR/sysroot/usr/include" > /dev/null
-adb push "$prebuilt/sysroot/usr/lib/aarch64-linux-android/29" "$DIR/sysroot/usr/lib/aarch64-linux-android/29" > /dev/null
-adb push "$ndk_builtins" "$DIR/sysroot/builtins/" > /dev/null
-check "the device unpacks the kit" dev_ok "unzip -q kit.zip -d kit && chmod 755 kit/bin/*"
+	echo "== push to $DIR"
+	adb shell rm -rf "$DIR"
+	adb shell mkdir -p "$DIR/sysroot/usr/lib/aarch64-linux-android" "$DIR/sysroot/builtins" "$DIR/ref"
+	adb push "$(host_path "$kit")" "$DIR/kit.zip" > /dev/null
+	adb push device-checks/toolchain_kit_test.c "$DIR/" > /dev/null
+	adb push "$prebuilt/sysroot/usr/include" "$DIR/sysroot/usr/include" > /dev/null
+	adb push "$prebuilt/sysroot/usr/lib/aarch64-linux-android/29" "$DIR/sysroot/usr/lib/aarch64-linux-android/29" > /dev/null
+	adb push "$ndk_builtins" "$DIR/sysroot/builtins/" > /dev/null
+	check "the device unpacks the kit" dev_ok "unzip -q kit.zip -d kit && chmod 755 kit/bin/*"
 
-echo "== the kit runs"
-check "clang --version runs" dev_says "kit/bin/clang --version" "clang version"
-check "clang's default target is aarch64-unknown-linux-android29" dev_says "kit/bin/clang --version" "Target: aarch64-unknown-linux-android29"
-check "ld.lld --version runs" dev_says "kit/bin/ld.lld --version" "LLD"
+	echo "== the kit runs"
+	check "clang --version runs" dev_says "kit/bin/clang --version" "clang version"
+	check "clang's default target is aarch64-unknown-linux-android29" dev_says "kit/bin/clang --version" "Target: aarch64-unknown-linux-android29"
+	check "ld.lld --version runs" dev_says "kit/bin/ld.lld --version" "LLD"
 
-echo "== the kit builds the test program"
-# (the library: Upstream's Android compile and link flags that matter here, launcher_src/options.odin; the system
-# libraries named outright after Clang's runtime from the sysroot, as build_game.odin does)
-target="--target=aarch64-linux-android29 --sysroot=sysroot"
-libs="sysroot/builtins/libclang_rt.builtins-aarch64-android.a -lm -ldl -lc"
-check "the kit compiles the library half" \
-	dev_ok "kit/bin/clang $target -O2 -fPIC -fvisibility=hidden -mbranch-protection=none -fno-stack-protector -c toolchain_kit_test.c -o kit_lib.o"
-check "the kit links the library with libmain.so's link flags" \
-	dev_ok "kit/bin/clang $target -shared -fuse-ld=lld --ld-path=kit/bin/ld.lld -Wl,-z,max-page-size=16384 -Wl,--no-undefined -nodefaultlibs -s kit_lib.o $libs -o libkittest.so"
-# (the program: no --target or linker named, so the kit's defaults are used)
-check "the kit compiles the program half" dev_ok "kit/bin/clang --sysroot=sysroot -O2 -DKIT_TEST_MAIN -c toolchain_kit_test.c -o kit_main.o"
-check "the kit links the program" dev_ok "kit/bin/clang --sysroot=sysroot -nodefaultlibs kit_main.o -L. -lkittest $libs -o kit_test"
+	echo "== the kit builds the test program"
+	# (the library: Upstream's Android compile and link flags that matter here, launcher_src/options.odin; the system
+	# libraries named outright after Clang's runtime from the sysroot, as build_game.odin does)
+	target="--target=aarch64-linux-android29 --sysroot=sysroot"
+	libs="sysroot/builtins/libclang_rt.builtins-aarch64-android.a -lm -ldl -lc"
+	check "the kit compiles the library half" \
+		dev_ok "kit/bin/clang $target -O2 -fPIC -fvisibility=hidden -mbranch-protection=none -fno-stack-protector -c toolchain_kit_test.c -o kit_lib.o"
+	check "the kit links the library with libmain.so's link flags" \
+		dev_ok "kit/bin/clang $target -shared -fuse-ld=lld --ld-path=kit/bin/ld.lld -Wl,-z,max-page-size=16384 -Wl,--no-undefined -nodefaultlibs -s kit_lib.o $libs -o libkittest.so"
+	# (the program: no --target or linker named, so the kit's defaults are used)
+	check "the kit compiles the program half" dev_ok "kit/bin/clang --sysroot=sysroot -O2 -DKIT_TEST_MAIN -c toolchain_kit_test.c -o kit_main.o"
+	check "the kit links the program" dev_ok "kit/bin/clang --sysroot=sysroot -nodefaultlibs kit_main.o -L. -lkittest $libs -o kit_test"
 
-echo "== the program runs"
-"$ndk_clang" --target=aarch64-linux-android29 -O2 -shared -fPIC -o "$work/libkittest.so" device-checks/toolchain_kit_test.c
-"$ndk_clang" --target=aarch64-linux-android29 -O2 -DKIT_TEST_MAIN -L "$work" -o "$work/kit_test" device-checks/toolchain_kit_test.c -lkittest
-adb push "$(host_path "$work/libkittest.so")" "$(host_path "$work/kit_test")" "$DIR/ref/" > /dev/null
-ref_line=$(dev "chmod 755 ref/kit_test && LD_LIBRARY_PATH=ref ref/kit_test 12345" 2>&1 | tr -d '\r' || true)
-kit_line=$(dev "LD_LIBRARY_PATH=. ./kit_test 12345" 2>&1 | tr -d '\r' || true)
-check "the kit's program prints the NDK build's line" same_line "$ref_line" "$kit_line"
-echo "      ($kit_line)"
+	echo "== the program runs"
+	"$ndk_clang" --target=aarch64-linux-android29 -O2 -shared -fPIC -o "$work/libkittest.so" device-checks/toolchain_kit_test.c
+	"$ndk_clang" --target=aarch64-linux-android29 -O2 -DKIT_TEST_MAIN -L "$work" -o "$work/kit_test" device-checks/toolchain_kit_test.c -lkittest
+	adb push "$(host_path "$work/libkittest.so")" "$(host_path "$work/kit_test")" "$DIR/ref/" > /dev/null
+	ref_line=$(dev "chmod 755 ref/kit_test && LD_LIBRARY_PATH=ref ref/kit_test 12345" 2>&1 | tr -d '\r' || true)
+	kit_line=$(dev "LD_LIBRARY_PATH=. ./kit_test 12345" 2>&1 | tr -d '\r' || true)
+	check "the kit's program prints the NDK build's line" same_line "$ref_line" "$kit_line"
+	echo "      ($kit_line)"
 
-echo "== the record"
-dev "cat kit/KIT.txt" | tr -d '\r' | indent || true
-echo "      zipped:   $(stat -c %s "$kit") bytes"
-echo "      unpacked: $(dev "du -sk kit" | tr -d '\r' | cut -f1) KB"
-adb shell rm -rf "$DIR"
-echo "($DIR removed)"
+	echo "== the record"
+	dev "cat kit/KIT.txt" | tr -d '\r' | indent || true
+	echo "      zipped:   $(stat -c %s "$kit") bytes"
+	echo "      unpacked: $(dev "du -sk kit" | tr -d '\r' | cut -f1) KB"
+	adb shell rm -rf "$DIR"
+	echo "($DIR removed)"
 
-check_result
+	check_result
+}
+main "$@"; exit
