@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-Vocabulary: `GLOSSARY.md`. Decisions on record: ADR 0001 (the **Bundle** is fetched from **Upstream** on the device), ADR 0002 (Upstream stays untouched: hooks before patches, touchpoints ledger), ADR 0003 (a fork-built **Toolchain kit**). Upstream internals relied on: `docs/upstream-touchpoints.md`. Upstream's mod support: `docs/upstream-mods.md`.
+Vocabulary: `GLOSSARY.md`. Decisions on record: ADR 0001 (the **Bundle** is fetched from **Upstream** on the device), ADR 0002 (Upstream stays untouched: hooks before patches, touchpoints ledger), ADR 0003 (a fork-built **Toolchain kit**), ADR 0004 (Turnip through a fork-owned asset hook). Upstream internals relied on: `docs/upstream-touchpoints.md`. Upstream's mod support: `docs/upstream-mods.md`.
 
 ## Problem Statement
 
@@ -138,11 +138,12 @@ Upstream's desktop launcher, and every Upstream file, stay unchanged, so the for
 
 ### Shape
 
-- **The App is its own top-level project** (`whiterecomp-android`), beside the untouched Upstream files. Package `io.whiterecomp.android`, labelled "WhiteRecomp". Java 17, plain Android Views built in code: no Kotlin, Compose or AndroidX. Gradle; arm64-v8a only; minimum API 29; Vulkan required. GPL-3.0-or-later, so code can come from peanuts-native and ff9-recomp-android (both GPL-3.0).
+- **The App is its own top-level project** (`whiterecomp-android`), beside the untouched Upstream files. Package `io.whiterecomp.android`, labelled "WhiteRecomp". Java 17, plain Android Views built in code: no Kotlin, Compose or AndroidX. Gradle; arm64-v8a only; minimum API 29; Vulkan required. Marked as a game for Android (`isGame`, the game category), and VIBRATE declared for controller rumble (a permission Android grants without asking). No storage permission for the **Shared save folder**: on the Nova the Runtime reads it without one (ticket 05). GPL-3.0-or-later, so code can come from peanuts-native and ff9-recomp-android (both GPL-3.0).
 - **Two layers.** A **core** of plain Java, with no Android classes, makes every decision. A thin **Android shell** (Activities, Views, foreground services, the game Activity, the Dock) renders state and carries out what the core decides.
 - **Two processes.** The Launcher runs in the main process. The game runs in a separate `:game` process, so a crash leaves the Launcher alive.
 - **Android's own backup is off** (`allowBackup="false"`). Saves leave the device only through the App's Steam Cloud sync (stories 48–54), so a second, invisible cloud copy can't restore stale saves over it.
 - **The game is landscape, either way up** (`sensorLandscape`).
+- **The game starts only once its files and game library are in place.** Until then Home's button says Download or Build, so the Runtime's own "game not found" screen and its "all files access" prompt never show (ticket 05). Tapping the App's icon while the game runs returns to the running game, never a second copy.
 - **The game Activity is a Java subclass of Upstream's NativeActivity.** The Runtime keeps starting through its own NDK glue, and the subclass layers the Dock's Views on top.
 
 ### Core modules and their external interfaces
@@ -167,7 +168,7 @@ Core modules (deep modules with small interfaces):
 - **BuildPlanner**: from the unpacked Bundle layout and the build options, produces the Build plan: one compile job per translated page and runtime source, mirroring Upstream's Android compile flags, defines (`XRC_FRAME_LIMIT=60`, `XRC_NO_TOOLS`), PGO profile and link line (libraries, the NDK glue, the file-access `--wrap` list, `libmain.so`). Defaults: PGO at `-O2`, no LTO. Parallel jobs = min(cores, free RAM ÷ 512 MB). The plan can pause (battery low and no charger plugged in: a phone held at a charge limit reports "discharging" while plugged in, as the Nova did in ticket 04, so the charger's presence counts, not the charging status) and resume (finished objects are kept and skipped). Heat never pauses it: Android throttles the chip itself. The link runs ld.lld on one thread (`-Wl,--threads=1`: threaded, it aborted in 2 of 26 links on the Nova, ticket 04). A Build is stale when its inputs (pinned Upstream release, Toolchain kit, build options) differ from the last successful Build's record.
 - **BuildRunner**: carries out a plan through ProcessRunner. Progress is weighted by time and only moves forward; it keeps a per-step history and the log.
 - **CloudSync**: a three-way sync between the game's own save folder and Steam Cloud, using each file's last-synced SHA-1. A side that changed alone wins; when both changed, the newer timestamp wins; on the very first sync, Steam's copy wins. Every file about to be replaced is backed up first. Triggers: before launch, after the game exits, on a save written during play, and "Sync now". Skipped while offline. The **Shared save folder** is left to the Runtime and isn't part of the sync.
-- **OptionsTable**: the launch options as data (key, label, allowed values, default, needs-rebuild flag). Covers boosters and the graphics options Upstream allows on Android. Writes the Runtime's `.cfg` lines and reads back the in-game menu's changes from the app folder's `ff13.cfg`.
+- **OptionsTable**: the launch options as data (key, label, allowed values, default, needs-rebuild flag). Covers boosters and the graphics options Upstream allows on Android. Writes the Runtime's `.cfg` lines and reads back the in-game menu's changes from the app folder's `ff13.cfg`. Two lines it always decides: the graphics driver (`XRC_VK_DRIVER`: Turnip by default, ADR 0004, with a switch back to the phone's own), and `XRC_MOVIES=bink` whenever cutscenes are included, so whole movies play through the game's own Bink2 without relying on the Runtime's own choice (ticket 05).
 - **UpdateCheck**: reads release metadata from the configured release source (the fork's repo; a token when private), compares `vX.Y.Z[-pre]` tags numerically, offers pre-releases only with beta on, and requires a size and SHA-256 per release. It lists the releases and reads only `vX.Y.Z` tags, never GitHub's `releases/latest`: Toolchain kit releases (`toolchain-kit-*`) share the fork's Releases, and with no App release yet `releases/latest` answers with a kit. It refuses to install while a game or Build is running. Downloads are allowed only from GitHub's own hosts.
 - **Readiness**: from DeviceState and probes the shell reports (Vulkan version, driver), says whether the device is supported (Snapdragon 8 Gen 2 or newer), best effort, or unable to run.
 
@@ -179,9 +180,10 @@ Core modules (deep modules with small interfaces):
 - **A save-file watcher** in the game process tells CloudSync when the game writes a save.
 - **The Dock** is an Android View drawer opened by an edge swipe or a controller chord, closed by default. Its metrics come from Android and sysfs (battery, temperatures, CPU clocks, RAM, power), plus FPS and frame time from the Runtime hook below. Its actions are pause, open Upstream's in-game menu, and quit. It polls every 500 ms only while open.
 
-### Runtime hook (the only change to Runtime behaviour in v1)
+### Runtime hooks (the only changes to Runtime behaviour in v1)
 
 - **Frame statistics** (FPS, frame time) are exposed to the Dock through JNI. Per ADR 0002 they come from a fork-owned C file, preferably by link-time wrapping an Upstream function on the frame path. A text patch is used only if wrapping can't reach it. The hook goes in the touchpoints ledger.
+- **Turnip** (ADR 0004): a fork-owned C file, linked into the game with `-Wl,--wrap` on the Runtime's AssetManager calls, serves the Runtime's requests for `turnip/...` from the Bundle's Turnip files unpacked on the device; every other request passes through. In the touchpoints ledger.
 
 ### Releases, CI and repo
 

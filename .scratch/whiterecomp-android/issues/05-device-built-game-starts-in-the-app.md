@@ -123,3 +123,21 @@
 - **What stays on the Nova** (the owner's choice for this ticket): the game files (19.7 GB in the App's folder), the library in the App's private folder, and the `ff13.cfg` with `XRC_MOVIES=bink`.
 - **Folder names:** they are put in single quotes for the device's shell. A folder name containing `'` would break that, and the game's 7 folders have none.
 - **The fake `--sync`** is `cp -u`, which compares times as adb's does.
+
+### 2026-12-22: open decisions settled
+
+**The owner decided**
+
+1. **Turnip goes in the Build as soon as possible** (open decision 1). The owner considers it a requirement for decent performance. It is supplied through a fork-owned hook: a C file linked into the game with `-Wl,--wrap` on the Runtime's AssetManager calls serves `turnip/...` from the Bundle on the device, so the fork ships nothing. Turnip is on by default, with a way back to the phone's own driver (`XRC_VK_DRIVER=system` now; a switch in the App's options later). New work: ADR 0004; ticket 08, ahead of 06; the spec's Runtime hooks and OptionsTable.
+2. **The Runtime's own storage prompt never shows** (open decision 2). The App starts the game only once its files and library are in place; "all files access" stays only for an SD card or custom folder (stories 7-9). New work: the spec's Shape. Today's milestone-0 Launcher starts the game whenever a library exists; the setup and Home work replaces that.
+3. **No storage permission for the Shared save folder** (open decision 3). Confirmed: the App declares none, and the Runtime took in the owner's saves without one. New work: ticket 08 checks that a save is copied back out, and a refusal comes back to the owner.
+4. **The App is marked as a game** (open decision 5): `isGame` and the game category. New work: ticket 08; the spec's Shape.
+5. **VIBRATE is declared** (open decision 6), so controller rumble works. New work: ticket 08; the spec's Shape.
+
+**Decided without asking**
+
+- **Open decision 4 (Bink2 for whole movies):** the OptionsTable writes `XRC_MOVIES=bink` whenever cutscenes are included, rather than relying on the Runtime's own choice, which was never seen to work with a full set of movies. New work: the spec's OptionsTable.
+- **Tapping the icon while the game runs** returns to the running game (open decision 5's launch-mode half). New work: ticket 08; the spec's Shape.
+- **ADR 0004** records the Turnip route, since packing Upstream's build into the APK or building Turnip in CI were real alternatives.
+- **Ticket 08's place:** before 06, as the owner asked for Turnip as soon as possible. Both are unblocked; 08's only blocker is 05.
+- **The glossary:** no change. Turnip is a product name, not a project term.
