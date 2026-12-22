@@ -9,6 +9,8 @@
 #                     no App, and one opened straight over a just-woken screen can't be read by UI dumps
 #   - screen_has():   retries the UI dump; one taken while the lock screen animates away has no window to read
 #   - no_crash_logged(): a failed log read counts as a failed check, never as "no crash"
+#   - only_expected_refusals(): a device whose SELinux is permissive (the Nova) logs what Android's rules refuse an app
+#     and lets it happen, so "it ran" doesn't show that another device allows it (docs/android-constraints.md)
 #   - host_path():    with Git Bash's rewriting off (adb() above), a PC path like /tmp/... or /c/... reaches the
 #                     Windows adb untouched and can't be opened: a local file given to adb goes through this
 #   - ndk_prebuilt(): the folder of the NDK app/build.gradle pins, found once for every check that compiles
@@ -53,6 +55,23 @@ kit_matches() { # kit_matches ZIP: the zip's SHA-256 is the one in ZIP.sha256
 	[[ "$(cut -d' ' -f1 < "$1.sha256")" == "$(sha256sum "$1" | cut -d' ' -f1)" ]]
 }
 
+clear_log() { adb logcat -b main,system,crash,events -c; } # (plain -c leaves the events log, which refusals reads)
+refusals() { # what SELinux refused the App since the log was last cleared, enforced or only logged, one "{ PERMISSION } TYPE by
+	# PROGRAM" a line; fails when the log can't be read or is empty
+	local log
+	# (the events log: the main one gets these lines too, but on the Nova it rolls over in a quarter of an hour)
+	log=$(adb logcat -d -b events | tr -d '\r') && [[ -n "$log" ]] || { echo "      (the device's log can't be read)" >&2; return 1; }
+	{ grep 'avc: *denied' <<<"$log" | grep "app=$PKG" || true; } \
+		| sed -n 's/.*denied *\({[^}]*}\) for.*comm="\([^"]*\)".*tcontext=[^:]*:[^:]*:\([^:]*\):.*/\1 \3 by \2/p' | sort -u
+}
+only_expected_refusals() { # only_expected_refusals [TYPE|TYPE...]: nothing was refused but these SELinux types, each looked at and found
+	# harmless; prints the others. A permissive device logs the same refusal once for a while, so one an earlier run
+	# caused can be missing here
+	local found
+	found=$(refusals) || return 1
+	found=$(grep . <<<"$found" | grep -vE "} (${1:-none}) by " || true)
+	[[ -z "$found" ]] || { sed 's/^/      (refused: /; s/$/)/' <<<"$found"; return 1; }
+}
 push_changed() { # push_changed FILE DEVICE_PATH (FILE's own SHA-256 is the caller's to check)
 	local want
 	want=$(sha256sum "$1" | cut -d' ' -f1)
@@ -88,7 +107,7 @@ open_app() { # open the App the way its icon does, from a stopped state, with a 
 	# for a minute and more, on the Nova)
 	adb shell input keyevent KEYCODE_HOME
 	adb shell am force-stop "$PKG"
-	adb logcat -c
+	clear_log
 	tap_icon
 }
 log_has() { contains "$(adb logcat -d -s 'WhiteRecomp:*')" "$1"; } # the App's own log tag

@@ -3,7 +3,8 @@
 # A fake adb for the device checks' tests (on-device-build-test.sh, game-start-test.sh, in-app-build-test.sh): the "device" is the folder
 # FAKE_ROOT on the PC. Device paths in a command (/data/local/tmp, /sdcard, /sys/class/power_supply, /system/etc/selinux) are rewritten
 # under it, and shell commands run there with stubs/ ahead on PATH, standing in for the device-only programs
-# (app_process, readelf, run-as, getprop, am, ...). Its log is FAKE_ROOT/logcat.txt, its crash log FAKE_ROOT/crash.txt.
+# (app_process, readelf, run-as, getprop, am, ...). Its log is FAKE_ROOT/logcat.txt, its crash log FAKE_ROOT/crash.txt, its
+# events log FAKE_ROOT/events.txt, which a plain logcat neither reads nor clears, as on the Nova.
 # It answers what the checks ask: shell, exec-out, push (folders too; the files keep their times, as adb's do; --sync as cp -u: a file is copied only over
 # a missing or older one, as adb's --sync compares times), pull, install, logcat (-c, -d), get-state, get-serialno,
 # connect.
@@ -27,7 +28,9 @@ case ${1:-} in
 	pull) cp "$(map "$2")" "$3" ;;
 	logcat)
 		case "$*" in
+			*events*" -c"*) : > "$root/logcat.txt"; : > "$root/crash.txt"; echo "--------- beginning of events" > "$root/events.txt" ;;
 			*" -c"*) : > "$root/logcat.txt"; : > "$root/crash.txt" ;;
+			*"-b events"*) cat "$root/events.txt" 2> /dev/null ;;
 			*"-b crash"*) cat "$root/crash.txt" 2> /dev/null ;;
 			*) cat "$root/logcat.txt" 2> /dev/null ;;
 		esac ;;

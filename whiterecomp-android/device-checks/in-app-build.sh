@@ -110,10 +110,10 @@ main() {
 	if [[ $failed == 0 ]]; then
 		echo "== the App compiles a page and a Runtime source, and links a test library"
 		page=$(in_app "ls -S bundle/gen/src | grep ^page_ | head -1") # (the largest)
-		adb logcat -c
+		clear_log
 		step build "$settings ONLY=/(${page%.c}|xrc_rt)\\.c"
-		device_log=$(adb logcat -d | tr -d '\r') || device_log=""
-		denied=$(grep 'avc: *denied' <<<"$device_log" | grep "app=$PKG" || true)
+		# (read before this script's own run-as calls can add to the log)
+		check "nothing the Build needs was refused" only_expected_refusals "$EXPECTED"
 		check_build 2 "one page (${page:-none}) and one Runtime source"
 
 		echo "== Android's rules allow it"
@@ -121,15 +121,12 @@ main() {
 		check "the device's policy lets an app start the loader" \
 			grep -q '^(allow untrusted_app_all system_linker_exec (file (.*execute_no_trans' <<<"$policy"
 		check "and lets it load code from its own storage" grep -q '^(allow untrusted_app_all app_data_file (file (.*map execute ' <<<"$policy"
-		check "the device's log could be read" test -n "$device_log"
-		only_expected() { ! grep . <<<"$denied" | grep -vE "tcontext=[^ ]*:($EXPECTED):"; } # (shows the others)
-		check "nothing the Build needs was refused" only_expected
-		adb logcat -c
+		clear_log
 		step direct
 		indent <<<"$log"
 		refused_directly() { # by an error, or in the log of a permissive device
 			[[ "$(log_value "$log" direct)" == "refused: "*"error=13, Permission denied"* ]] && { echo "      (SELinux enforcing)"; return; }
-			adb logcat -d | tr -d '\r' | grep "app=$PKG" | grep 'avc: *denied *{ execute_no_trans } .*/kit/bin/clang.* permissive=1' > /dev/null \
+			refusals | grep '^{ execute_no_trans } app_data_file by ' > /dev/null \
 				&& echo "      (SELinux permissive: logged as refused, and run)"
 		}
 		check "Android's policy refuses to start the kit's Clang directly" refused_directly

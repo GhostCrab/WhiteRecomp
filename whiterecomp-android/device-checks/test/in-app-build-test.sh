@@ -51,7 +51,7 @@ for line in "PASS  the App's service runs in its :build process, for an app targ
 	"PASS  the App's Build of one page (page_0001.c) and one Runtime source succeeds" \
 	"PASS  it compiled one page (page_0001.c) and one Runtime source" "PASS  the library it linked is an ARM64 shared library" \
 	"PASS  the device's policy lets an app start the loader" "PASS  and lets it load code from its own storage" \
-	"PASS  the device's log could be read" "PASS  nothing the Build needs was refused" \
+	"PASS  nothing the Build needs was refused" \
 	"      (SELinux permissive: logged as refused, and run)" \
 	"PASS  Android's policy refuses to start the kit's Clang directly" "PASS  the App's test folder is deleted" "ALL PASSED"; do
 	expect "$out" "$line"
@@ -87,6 +87,7 @@ expect "$out" "FAIL  in an app's SELinux domain, not adb shell's"
 out=$(FAKE_SERVICE=unguarded run)
 expect "$out" "FAIL  Android's policy refuses to start the kit's Clang directly"
 out=$(FAKE_SERVICE=denied run)
+expect "$out" "      (refused: { execute_no_trans } app_data_file by pool-3-thread-1)"
 expect "$out" "FAIL  nothing the Build needs was refused"
 out=$(FAKE_SERVICE=enforcing run)
 expect "$out" "      (SELinux enforcing)"

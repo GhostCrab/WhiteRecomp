@@ -29,3 +29,5 @@ bink2w32.dll
 /whiterecomp-android/local.properties
 # the linters CI uses, fetched for local checks (scripts/fetch-linters.sh)
 /.tools/
+# this PC's Claude Code settings (tool paths)
+/.claude/settings.local.json

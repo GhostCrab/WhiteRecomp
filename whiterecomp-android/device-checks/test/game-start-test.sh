@@ -11,7 +11,7 @@
 #      App adds that line, the icon going back to the running game
 #   2. a rerun after a run with a wider WHOLE_MOVIES cuts that movie down again
 #   3. a Runtime log naming Upstream's package folder, with no translated function count, fails those checks
-#   4. a log with no swap chain fails the wait for it
+#   4. a log with no swap chain fails the wait for it; and a refusal of the game's in Android's log fails its check
 #   5. a manifest whose Vulkan feature isn't required, that isn't marked as a game, lacks VIBRATE, asks for storage or
 #      lets the game start twice fails that check, each on its own
 #   6. DRIVER=system: ff13.cfg names the phone's driver, and a log on it passes
@@ -141,7 +141,7 @@ for line in "PASS  the APK's manifest declares Vulkan 1.1 as required" "PASS  op
 	"      the frame rate, over 2 windows: 59.0 to 59.9 fps, the worst frame 82.7 ms" \
 	"PASS  the App's icon goes back to the running game, no second copy" \
 	"PASS  opening the App another way (a game frontend) goes back to it too" \
-	"PASS  the game process is up" "PASS  no crash logged" "ALL PASSED"; do
+	"PASS  the game process is up" "PASS  no crash logged" "PASS  Android's rules refuse the App nothing (SELinux)" "ALL PASSED"; do
 	expect "$out" "$line"
 done
 size_is "$movie/z002.win32.wmp" 4096
@@ -172,6 +172,10 @@ echo "== 4. a log with no swap chain fails the wait for it"
 out=$(FAKE_LOG=$work/log-no-swap-chain.txt run --no-push)
 expect "$out" "FAIL  the Runtime's swap chain comes up within 4 s"
 expect "$out" "SOME CHECKS FAILED"
+out=$(FAKE_REFUSED=adbd_prop run --no-push)
+expect "$out" "      (refused: { open } adbd_prop by pool-3-thread-1)"
+expect "$out" "FAIL  Android's rules refuse the App nothing (SELinux)"
+refuse "$out" "$broken"
 }
 part_manifest() {
 echo "== 5. each wrong manifest fails its own check, and only that one"

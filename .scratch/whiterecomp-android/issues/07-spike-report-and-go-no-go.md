@@ -19,6 +19,7 @@
 - [ ] The spec at `.scratch/whiterecomp-android/spec.md` is corrected where the spike disproved an assumption
 - [ ] The owner's hands-on checks left open by ticket 08 (its Comments: Turnip in play with the controller, rumble felt, the icon) are done, or their failures ticketed
 - [ ] `whiterecomp-android/device-checks/in-app-build.sh` is run on the Thor Max (ticket 06): the Nova's SELinux only logs what Android would refuse, so a device that enforces it is the last proof that the App can run the Toolchain kit. The run also shows whether the Thor Max enforces it, and `docs/android-constraints.md`'s **[to verify]** rows about it are updated
+- [ ] `whiterecomp-android/device-checks/loader-check.sh` and `game-start-check.sh` are run on the Nova with their SELinux check (ticket 06's retro), and each refusal it shows is looked at: fixed, or named as harmless in the script's call. Seen so far, probably the game's: reads of the `adaptive_haptics_prop`, `adbd_prop`, `apexd_config_prop` and `vendor_default_prop` system settings. `loader-check.sh` deletes the App's game library, so it runs first
 - [ ] A go/no-go is put to the owner, along with the v1 slices to ticket next:
   - setup flow and storage step with Home's state-driven button
   - Steam sign-in

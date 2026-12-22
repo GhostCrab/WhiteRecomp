@@ -36,6 +36,7 @@ main() {
 	check "the Launcher logs that no game library is there" log_has "no game built yet: no game library in"
 	check "the App's process is still running" main_process_up
 	check "no crash logged" no_crash_logged
+	check "Android's rules refuse the App nothing (SELinux)" only_expected_refusals
 
 	echo "== test game library"
 	"$clang" --target=aarch64-linux-android29 -shared -fPIC -Wall -Werror -Wl,-z,max-page-size=16384 \
@@ -46,6 +47,7 @@ main() {
 	check "the stub loader starts the game library" wait_for_log "starting the game library /data/user/0/$PKG/files/game/libmain.so"
 	check "the test library's startup entry runs in the :game process" wait_for_log "test game library: startup entry ran in process $PKG:game"
 	check "no crash logged" no_crash_logged
+	check "Android's rules refuse the App nothing (SELinux)" only_expected_refusals
 
 	echo "== cleanup"
 	remove_game_library
