@@ -19,6 +19,8 @@
 #   - ndk_prebuilt(): the folder of the NDK app/build.gradle pins, found once for every check that compiles
 #   - push_changed(): a big file pushed only when the device lacks its bytes, its SHA-256 checked there afterwards
 #   - arm64_library(): the ELF header's machine has two names, toybox's "arm64" and binutils' "AArch64"
+#   - on_device():    whether a path is on the device, in the device's own words. "adb shell test -e" answers "no" to a dropped
+#                     connection too: loader-check.sh once could have taken that for a missing game folder, and deleted it
 #   - indent(), phase_times(): the checks' own output, and game_build.sh's times for the record
 #   - asset_download(): the pinned Upstream asset, fetched by the PC command, which checks its SHA-256
 #   - kit_download(), kit_matches(): the Toolchain kit from the fork's release, and its SHA-256 compared with the
@@ -58,6 +60,13 @@ kit_matches() { # kit_matches ZIP: the zip's SHA-256 is the one in ZIP.sha256
 	[[ "$(cut -d' ' -f1 < "$1.sha256")" == "$(sha256sum "$1" | cut -d' ' -f1)" ]]
 }
 
+on_device() { # on_device PATH: prints "there" or "none"; fails when the device gives neither. Keep the answer in a variable first
+	# (answer=$(on_device ...)): there a failure ends the script, inside [[ ... ]] it wouldn't
+	local answer
+	answer=$(adb shell "if test -e '$1'; then echo there; else echo none; fi" | tr -d '\r')
+	[[ "$answer" == there || "$answer" == none ]] || { echo "the device doesn't say whether it has $1" >&2; return 1; }
+	echo "$answer"
+}
 clear_log() { adb logcat -b main,system,crash,events -c; } # (plain -c leaves the events log, which refusals reads)
 refusals() { # what SELinux refused the App since the log was last cleared, enforced or only logged, one "{ PERMISSION } TYPE by
 	# PROGRAM" a line; fails when the log can't be read or is empty

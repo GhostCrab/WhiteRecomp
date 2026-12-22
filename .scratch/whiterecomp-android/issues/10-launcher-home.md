@@ -94,3 +94,11 @@
 
 - **Home** is in the glossary. Android's own home screen is called that, never Home
 - **No ADR:** each of these is easy to change later
+
+### 2026-12-22: retro
+
+- **Device checks ask the device what it has:** `on_device` in `adb.sh`, a step in `scripts/check.sh` that refuses "adb shell test" as a decision, and a rule in `CODING_STANDARDS.md` on leaving a device as it was found. `loader-check.sh` and `home-check.sh --states` passed again on the Nova with it
+- **The pre-commit hook skips the fake-device tests** when they already passed on the same files. CI always runs them
+- **The fork's own files have LF everywhere** (`.gitattributes`)
+- **The spec names the files to start from** in peanuts-native and ff9-recomp-android
+- **Ticket 15** moves the choice of the Launcher's page into the core

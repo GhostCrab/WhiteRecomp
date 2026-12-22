@@ -70,7 +70,7 @@ wait_for_game() { for _ in 1 2 3 4 5 6 7 8 9 10; do in_front GameActivity && ret
 
 game_folder_aside() { adb shell "test ! -e '$GAMEDIR' || test -e '$GAMEDIR.aside' || mv '$GAMEDIR' '$GAMEDIR.aside'"; }
 game_folder_back() { # (rmdir, never rm: only the empty folder this script made may go)
-	adb shell "test ! -e '$GAMEDIR.aside' || { rmdir '$GAMEDIR' 2> /dev/null; mv '$GAMEDIR.aside' '$GAMEDIR'; }"
+	adb shell "test ! -e '$GAMEDIR.aside' || { rmdir '$GAMEDIR' 2> /dev/null; test ! -e '$GAMEDIR' && mv '$GAMEDIR.aside' '$GAMEDIR'; }"
 }
 put_back() {
 	adb shell am force-stop "$PKG" || true

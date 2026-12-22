@@ -7,7 +7,8 @@
 #                               touch a workflow or a shell script, the fake-device tests only when they touch
 #                               device-checks/, game-hooks/ or launcher_src/, the Odin checks only when they touch launcher_src/,
 #                               the App's Gradle build only when they touch what Gradle builds (whiterecomp-android/,
-#                               but not its device-checks/ or Markdown). It ends with a warning when the last
+#                               but not its device-checks/ or Markdown). Fake-device tests that already passed on the
+#                               very same files are not run again (the last pass is kept in .git). It ends with a warning when the last
 #                               finished CI run on main failed (gh, when it is there and online)
 #
 # Steps:
@@ -17,7 +18,7 @@
 #      fork-owned workflows (macos-launcher.yml is Upstream's, mirrored), shellcheck on scripts/, .githooks/ and the
 #      App's device checks (their test and its stubs too)
 #   4. every device check run from the PC ends in `main "$@"; exit` (its run one function, so an edit during a run
-#      can't change what the running copy does next), the on-device Build's flags hold every flag Upstream's Odin
+#      can't change what the running copy does next), none takes a failed adb for "not on the device", the on-device Build's flags hold every flag Upstream's Odin
 #      sources give an Android Build
 #      (whiterecomp-android/device-checks/on-device-build.sh --flags-only: an Upstream sync that changes one fails
 #      here), and the device checks' scripts run end to end against a fake device
@@ -147,6 +148,17 @@ else
 	echo "ok"
 fi
 
+step "device checks ask the device what it has"
+# (a dropped connection fails "adb shell test" as a missing file does: ticket 10's review. A check "..." line may: there a
+# failure is a FAIL. adb.sh's on_device tells the two apart)
+guessed=$(grep -nE '(^|[^#]*[^"#] )(if|while|until)( !)? adb shell "?(test|\[) |^[[:space:]]*adb shell ("(test|\[) [^"]*"|(test|\[) [^"&|]*) *(&&|\|\|)' \
+	whiterecomp-android/device-checks/*.sh || true)
+if [[ -n "$guessed" ]]; then
+	echo "\"adb shell test\" decides what a script does next (use adb.sh's on_device):"; printf '%s\n' "$guessed"; fail=1
+else
+	echo "ok"
+fi
+
 step "the on-device Build's flags match Upstream's"
 bash whiterecomp-android/device-checks/on-device-build.sh --flags-only | tail -n +2 || fail=1
 
@@ -155,21 +167,30 @@ java_ok() { # JAVA_HOME is a JDK 17 or newer; says so when not
 	[[ -n "$java_major" && "$java_major" -ge 17 ]] && return 0
 	echo "JAVA_HOME (${JAVA_HOME:-unset}) is not a JDK 17 or newer: set it to one (whiterecomp-android/README.md)"; return 1
 }
+# (what those tests read, as it is on disk now: they run the scripts, Upstream's Odin sources and the hooks, and nothing
+# Gradle builds)
+fake_tests_passed=$(git rev-parse --git-path fake-device-tests-passed)
+fake_tests_key=$(git ls-files -z --cached --others --exclude-standard -- whiterecomp-android/device-checks whiterecomp-android/game-hooks \
+	whiterecomp-android/app/build.gradle launcher_src scripts/check.sh | xargs -0 sha1sum 2> /dev/null | sha1sum | cut -d' ' -f1)
 if [[ $staged == 1 ]] && ! grep -qE '^whiterecomp-android/(device-checks|game-hooks)/|^launcher_src/' <<<"$staged_files"; then
 	printf '\n== the device checks against a fake device: skipped (no staged change under device-checks/, game-hooks/ or launcher_src/)\n'
+elif [[ $staged == 1 && "$(cat "$fake_tests_passed" 2> /dev/null)" == "$fake_tests_key" ]]; then
+	printf '\n== the device checks against a fake device: skipped (they passed on these same files)\n'
 else
 	step "the device checks on-device-build.sh, game-start-check.sh and in-app-build.sh against a fake device"
 	if ! java_ok; then
 		fail=1
 	else # (side by side: each test has its own fake device and folder)
 		outs=$(mktemp -d)
+		fake_ok=1
 		bash whiterecomp-android/device-checks/test/on-device-build-test.sh > "$outs/build" 2>&1 & build_test=$!
 		bash whiterecomp-android/device-checks/test/game-start-test.sh > "$outs/start" 2>&1 & start_test=$!
 		bash whiterecomp-android/device-checks/test/in-app-build-test.sh > "$outs/in-app" 2>&1 & in_app_test=$!
-		if wait $build_test; then echo "on-device-build ok"; else cat "$outs/build"; fail=1; fi
-		if wait $start_test; then echo "game-start ok"; else cat "$outs/start"; fail=1; fi
-		if wait $in_app_test; then echo "in-app-build ok"; else cat "$outs/in-app"; fail=1; fi
+		if wait $build_test; then echo "on-device-build ok"; else cat "$outs/build"; fake_ok=0; fi
+		if wait $start_test; then echo "game-start ok"; else cat "$outs/start"; fake_ok=0; fi
+		if wait $in_app_test; then echo "in-app-build ok"; else cat "$outs/in-app"; fake_ok=0; fi
 		rm -rf "$outs"
+		if [[ $fake_ok == 1 ]]; then echo "$fake_tests_key" > "$fake_tests_passed"; else fail=1; rm -f "$fake_tests_passed"; fi
 	fi
 fi
 

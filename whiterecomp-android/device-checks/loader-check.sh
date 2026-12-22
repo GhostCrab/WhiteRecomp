@@ -23,12 +23,6 @@ work=$(mktemp -d)
 APPDIR=/sdcard/Android/data/$PKG/files
 PROGRAM="FINAL FANTASY XIII/white_data/prog/win/bin/ffxiiiimg.exe"
 stand_in=0 # (1 once this run made the game folder)
-game_folder() { # "there" or "none", in the device's own words: a dropped connection is neither, and stops the run
-	local answer
-	answer=$(adb shell "if test -e '$APPDIR/FINAL FANTASY XIII'; then echo there; else echo none; fi" | tr -d '\r')
-	[[ "$answer" == there || "$answer" == none ]] || { echo "the device didn't say whether it has the game's folder" >&2; return 1; }
-	echo "$answer"
-}
 put_back() {
 	rm -rf "$work"
 	adb shell am force-stop "$PKG"
@@ -54,7 +48,7 @@ main() {
 	library_aside
 	open_app # (makes the App's folder on a first install)
 	local folder
-	folder=$(game_folder)
+	folder=$(on_device "$APPDIR/FINAL FANTASY XIII")
 	if [[ "$folder" == none ]]; then
 		# (mkdir without -p first: it fails on a folder that is there after all, before anything is written)
 		adb shell "cd '$APPDIR' && mkdir 'FINAL FANTASY XIII' && mkdir -p '$(dirname "$PROGRAM")' && echo stand-in > '$PROGRAM'"

@@ -1,3 +1,15 @@
+# The fork's own files have LF everywhere, so a scripted edit meets one line ending. Upstream's mirrored files keep what
+# they come with. (These lines first: a later line wins, and *.bat below needs CRLF)
+/whiterecomp-android/** text=auto eol=lf
+/docs/** text=auto eol=lf
+/.scratch/** text=auto eol=lf
+/CLAUDE.md text eol=lf
+/CODING_STANDARDS.md text eol=lf
+/GLOSSARY.md text eol=lf
+/.gitattributes text eol=lf
+/.gitignore text eol=lf
+/.recomp.json text eol=lf
+
 *.exe binary
 /WhiteRecompLauncher_linux binary
 /WhiteRecompLauncher_linux_arm64 binary

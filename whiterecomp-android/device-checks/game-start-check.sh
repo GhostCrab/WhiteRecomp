@@ -360,11 +360,10 @@ main() {
 	check "installed as $PKG" adb shell pm path "$PKG"
 
 	echo "== the App's folder"
-	had_folder=0
-	adb shell "test -d '$APPDIR'" && had_folder=1
+	had_folder=$(on_device "$APPDIR")
 	open_app
 	sleep "$PAUSE"
-	if (( had_folder )); then
+	if [[ "$had_folder" == there ]]; then
 		# (kept from an earlier run: it holds the game files, so it isn't deleted to prove the Launcher makes it again)
 		check "the App's folder $APPDIR is there (from an earlier run)" adb shell "test -d '$APPDIR'"
 	else
