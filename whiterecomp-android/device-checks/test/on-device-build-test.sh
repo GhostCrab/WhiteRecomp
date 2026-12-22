@@ -3,13 +3,16 @@
 # on-device-build.sh and game_build.sh run end to end on the PC, against a fake device (fake-adb.sh: a temporary folder
 # for /data/local/tmp, stubs/ for the device-only programs and the kit's clang), so a bug in the scripts' own logic
 # (an undefined helper, a set -e exit, a broken skip) fails here in seconds rather than minutes into a device run.
-# scripts/check.sh runs it. With no argument it runs its parts side by side; --build (1 to 3), --flags (4) or --calls (5)
-# runs one alone. It checks:
+# scripts/check.sh runs it. With no argument it runs its parts side by side; --build (1 to 3), --flags (4), --calls (5)
+# or --loader (6 and 7) runs one alone. It checks:
 #   1. a clean Build: the flags check, the pushes, the unpack, every unit compiled, the link, the library checks
 #   2. a rerun: every unit skipped
 #   3. a rerun after two objects are deleted: only those two compiled again (the resume a killed Build relies on)
 #   4. a flag dropped from game_build.sh fails the flags check
 #   5. a Runtime making an AssetManager call the Turnip hook doesn't know fails that check
+#   6. a Build through Android's loader (KIT_LOADER, as inside the App: in-app-build.sh): every compile and the link go
+#      through it, the compiler never starting the linker itself, and ONLY keeps the Build to the units it names
+#   7. there, a link command the compiler reports an error with fails the Build
 # What it can't fake: device output formats (toybox readelf, getprop), adb's own behaviour, and killing a running
 # Build by its command line (Git Bash has no pgrep): the device check itself proves those (on-device-build.sh
 # --interrupt, on the handheld). The App's private folder is a folder on the PC here, which may not be case-sensitive,
@@ -19,7 +22,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.." # (whiterecomp-android/)
 # shellcheck source=SCRIPTDIR/lib.sh
 . device-checks/test/lib.sh # (expect, refuse, broken, run_parts, test_result)
-[[ $# != 0 ]] || run_parts device-checks/test/on-device-build-test.sh build flags calls
+[[ $# != 0 ]] || run_parts device-checks/test/on-device-build-test.sh build flags calls loader
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 only_expected_fails() { # every FAIL line is one the fake device can't judge
@@ -89,6 +92,32 @@ out=$(FAKE_ASSET_CALLS="AAssetManager_open AAsset_getLength AAsset_getLength64 A
 expect "$out" "FAIL  the Runtime makes no AssetManager call the Turnip hook doesn't know (game-hooks/turnip_assets.c)"
 refuse "$out" "$broken"
 expect "$out" "SOME CHECKS FAILED"
+}
+part_loader() {
+run --clean > /dev/null # (leaves the Bundle and the kit on the fake device)
+local root=$FAKE_ROOT/data/local/tmp/whiterecomp-build
+in_app() { # in_app [NAME=VALUE...]: game_build.sh there, the kit run through the fake loader
+	rm -rf "$root/obj" "$FAKE_ROOT/linker.log"
+	env PATH="$PWD/device-checks/test/stubs:$PATH" KIT_LOADER="$PWD/device-checks/test/stubs/linker64" "$@" \
+		sh "$root/game_build.sh" "$root" 2>&1 || true
+}
+echo "== 6. a Build through Android's loader"
+out=$(in_app)
+refuse "$out" "$broken"
+expect "$out" "@units 10 todo 10 skipped 0"
+expect "$out" "Built $root/obj/libmain.so (13 bytes)"
+# (the probe, the 10 units, the link command asked for, ld.lld)
+[[ "$(grep -c . "$FAKE_ROOT/linker.log")" == 13 ]] || { echo "FAIL  not 13 programs went through the loader:"; cat "$FAKE_ROOT/linker.log" || true; failed=1; }
+grep -q "^$root/kit/bin/ld.lld -shared -o $root/obj/libmain.so .*/obj/page_0001.o" "$FAKE_ROOT/linker.log" \
+	|| { echo "FAIL  ld.lld wasn't given the objects through the loader"; failed=1; }
+out=$(in_app ONLY='/(page_0001|xrc_rt)\.c ')
+refuse "$out" "$broken"
+expect "$out" "@units 2 todo 2 skipped 0"
+expect "$out" "Built $root/obj/libmain.so (13 bytes)"
+echo "== 7. a link command that comes with an error fails"
+out=$(in_app FAKE_CLANG_FAILS=1)
+expect "$out" "clang: error: no such file or directory: 'gone.o'"
+expect "$out" "Linking failed."
 }
 
 "part_${1#--}"

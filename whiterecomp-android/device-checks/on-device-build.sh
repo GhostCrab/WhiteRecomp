@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Seam 2 for the on-device Build (ticket 04): FINAL FANTASY XIII Built on a connected handheld, through adb shell, in
-# /data/local/tmp/whiterecomp-build (where adb shell may run programs; the App itself can't: docs/android-constraints.md,
-# ticket 06). Run from the PC; it leaves the game library on the device, at obj/libmain.so in that folder.
+# /data/local/tmp/whiterecomp-build (where adb shell may start programs; the App, which may not, goes through Android's
+# loader: in-app-build.sh). Run from the PC; it leaves the game library on the device, at obj/libmain.so in that folder.
 #   1. checks that game_build.sh's flags hold every flag Upstream's Odin sources give an Android Build
 #      (launcher_src/options.odin, build_game.odin, deps.odin, cross.odin): a changed Upstream line fails here first
 #   2. fetches the pinned Upstream release asset with the PC command (its SHA-256 checked) and the Toolchain kit from
@@ -36,7 +36,7 @@ set -euo pipefail
 # (before the cd below: paths relative to where the script was started)
 KIT=${KIT:+$(realpath "$KIT")} ASSET=${ASSET:+$(realpath "$ASSET")} PC_DEX=${PC_DEX:+$(realpath "$PC_DEX")}
 cd "$(dirname "$0")/.."
-. device-checks/adb.sh # (adb, contains, check, check_result, host_path, kit_download, kit_matches: the shared helpers)
+. device-checks/adb.sh # (adb, contains, check, check_result, host_path, push_changed, arm64_library, asset_download, kit_download, kit_matches: the shared helpers)
 DIR=/data/local/tmp/whiterecomp-build
 CACHE=${CACHE:-${TMPDIR:-/tmp}/whiterecomp-device-build}
 ODIN_SRC=../launcher_src
@@ -50,7 +50,6 @@ while [[ $# -gt 0 ]]; do
 	esac
 	shift
 done
-indent() { sed 's/^/      /'; }
 dev() { adb shell "cd $DIR && $1" | tr -d '\r'; } # dev <command line>: run in the build folder
 objects() { dev "ls obj/*.o 2> /dev/null | grep -vc pgo_probe || true"; } # how many units' objects it holds
 log_value() { sed -n "s/^@$2 //p" "$1" | tail -1; } # log_value LOG KEY: the rest of the last "@KEY ..." line
@@ -110,9 +109,7 @@ main() {
 		asset=$ASSET
 		check "the asset ASSET names is there (${asset##*/}; its SHA-256 is the caller's)" test -f "$asset"
 	else
-		fetched=$(./gradlew -q :pc:run --args="fetch $(host_path "$CACHE")" | tr -d '\r')
-		asset=$(sed -n 's/^ok, SHA-256 [0-9a-f]*: //p' <<<"$fetched")
-		asset=$(cygpath -u "$asset" 2> /dev/null || printf '%s' "$asset")
+		asset=$(asset_download "$CACHE")
 		check "the PC command fetched the pinned Upstream asset, its SHA-256 checked (${asset##*/})" test -f "$asset"
 	fi
 	kit=${KIT:-$(kit_download "$CACHE")}
@@ -130,21 +127,14 @@ main() {
 	[[ $failed == 0 ]] || check_result
 
 	echo "== push to $DIR"
-	push() { # push FILE NAME: unless the device already has NAME with FILE's SHA-256 (FILE's own was checked above)
-		local want
-		want=$(sha256sum "$1" | cut -d' ' -f1)
-		[[ "$(dev "sha256sum $2 2> /dev/null || true" | cut -d' ' -f1)" == "$want" ]] && return
-		adb push "$(host_path "$1")" "$DIR/$2" > /dev/null
-		check "the device's copy of ${1##*/} has its SHA-256" test "$(dev "sha256sum $2" | cut -d' ' -f1)" == "$want"
-	}
 	adb shell mkdir -p "$DIR/tmp"
 	# (a Build still running there, from a run whose PC side died: it would race this one's objects. The Build runs
 	# detached on purpose, run_build, so only this guard keeps two apart)
 	if [[ -n "$(dev "pgrep -f '[g]ame_build.sh' || true")" ]]; then
 		echo "a Build is already running in $DIR: wait for it, or stop it (adb shell pkill -f '[g]ame_build.sh')"; exit 1
 	fi
-	push "$asset" "${asset##*/}"
-	push "$kit" kit.zip
+	push_changed "$asset" "$DIR/${asset##*/}"
+	push_changed "$kit" "$DIR/kit.zip"
 	adb push "$(host_path "$CACHE/pc-dex.zip")" device-checks/game_build.sh "$DIR/" > /dev/null
 	adb shell "rm -rf $DIR/hooks && mkdir $DIR/hooks" # (a hook deleted here goes there too)
 	adb push game-hooks/*.c "$DIR/hooks/" > /dev/null
@@ -236,12 +226,7 @@ main() {
 
 	echo "== the game library ($DIR/obj/libmain.so)"
 	lib=obj/libmain.so
-	aarch64_shared() { # (toybox's readelf, on the device, names the machine "arm64"; binutils' says "AArch64")
-		local h
-		h=$(dev "readelf -h $lib")
-		contains "$h" "ELF64" && contains "$h" "DYN" && { contains "$h" "arm64" || contains "$h" "AArch64"; }
-	}
-	check "it is an AArch64 shared library" aarch64_shared
+	check "it is an AArch64 shared library" arm64_library "$(dev "readelf -h $lib")"
 	check "it exports ANativeActivity_onCreate" contains "$(dev "readelf -s $lib | grep ANativeActivity_onCreate | grep -v UND")" "GLOBAL"
 	needed=$(dev "readelf -d $lib")
 	for l in libandroid.so liblog.so libaaudio.so libmediandk.so libm.so libdl.so libc.so; do
@@ -274,7 +259,7 @@ main() {
 		echo "bundle:   $(sed -n 's/.* in \([0-9.]* s\)$/unpacked in \1/p' <<<"$unpacked")"
 		echo "units:    $units"
 		echo "jobs:     $(log_value "$log" jobs)"
-		echo "time:     $(sed -n 's/^@time \([a-z]*\) \(.*\)$/\1 \2 s/p' "$log" | paste -sd, | sed 's/,/, /g')"
+		echo "time:     $(phase_times < "$log")"
 		echo "peak:     $(log_value "$log" peak)"
 		echo "library:  $(dev "stat -c %s $lib") bytes"
 		echo "after:    $(battery)"

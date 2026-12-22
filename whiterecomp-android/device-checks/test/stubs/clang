@@ -1,8 +1,34 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The Toolchain kit's clang, faked (on-device-build-test.sh): --version, and any compile or link writes its -o file.
+# The Toolchain kit's clang and ld.lld, faked (on-device-build-test.sh, in-app-build-test.sh): --version, and any compile
+# or link writes its -o file. A response file (@FILE) is read for the objects' names. "-###" prints the link command to
+# stderr without running it, in the real one's form (kit v0 on the Nova: four lines about the compiler, then a space and
+# every argument in double quotes). Run through the loader (stubs/linker64 sets FAKE_LOADED), a link fails as it does in
+# the App: the driver can't start ld.lld from the App's storage; and it wants -no-canonical-prefixes, without which the
+# real one looks for its headers beside the loader. FAKE_CLANG_FAILS=1: "-###" prints its command and fails, as the real
+# one does for a missing object.
 case " $* " in *" --version "*) echo "clang version 21.1.8 (fake)"; echo "Target: aarch64-unknown-linux-android29"; exit 0 ;; esac
-out="" prev=""
-for a in "$@"; do [ "$prev" = -o ] && out=$a; prev=$a; done
+out="" prev="" dry=0 shared=0 canonical=1 lld=""
+for a in "$@"; do
+	[ "$prev" = -o ] && out=$a
+	case $a in '-###') dry=1 ;; -shared) shared=1 ;; -no-canonical-prefixes) canonical=0 ;; --ld-path=*) lld=${a#--ld-path=} ;; esac
+	prev=$a
+done
 [ -n "$out" ] || { echo "fake clang: no -o" >&2; exit 1; }
-case " $* " in *" -shared "*) echo "fake libmain" > "$out" ;; *) echo "fake object" > "$out" ;; esac
+case $0 in
+	*clang) [ -z "${FAKE_LOADED:-}" ] || [ $canonical = 0 ] || { echo "fatal error: 'stddef.h' file not found" >&2; exit 1; } ;;
+esac
+if [ $dry = 1 ]; then
+	{
+		printf 'clang version 21.1.8 (fake)\nTarget: aarch64-unknown-linux-android29\nThread model: posix\nInstalledDir: /fake/kit/bin\n'
+		[ -z "${FAKE_CLANG_FAILS:-}" ] || echo "clang: error: no such file or directory: 'gone.o'"
+		printf ' "%s" "-shared" "-o" "%s" ' "$lld" "$out"
+		for a in "$@"; do case $a in @*) tr '\n' ' ' < "${a#@}" ;; esac; done
+		printf '\n'
+	} >&2
+	[ -z "${FAKE_CLANG_FAILS:-}" ]; exit
+fi
+case $0 in
+	*clang) [ $shared = 0 ] || [ -z "${FAKE_LOADED:-}" ] || { echo "clang: error: unable to execute command: Permission denied" >&2; exit 1; } ;;
+esac
+if [ $shared = 1 ]; then echo "fake libmain" > "$out"; else echo "fake object" > "$out"; fi

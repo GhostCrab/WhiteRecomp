@@ -1,16 +1,63 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# am, faked as the App (game-start-test.sh). "am start" of the Launcher makes the App's folder; with a game library
+# am, faked as the App (game-start-test.sh, in-app-build-test.sh). "am start" of the Launcher makes the App's folder; with a game library
 # in the App's private folder it adds the driver line ff13.cfg lacks (the core's OptionsTable), logs the stub loader's
 # line, writes the Runtime log FAKE_LOG (when set) into the App's folder as the game would, and marks the game up:
 # game.running holds a line per copy of the game Activity, each its process id, and game.front exists while it is in
 # front (stubs/input's Home removes it). With the game already up, the icon's intent (-c ...LAUNCHER) brings it forward,
 # as Android does for a running task; so does any other intent, unless FAKE_NOT_SINGLE_TASK plays an App whose game
 # Activity isn't singleTask: "copy" adds a second copy, "replace" gives the game a new process. "am force-stop" ends it.
+# "am start-foreground-service ... --es do STEP --es env SETTINGS" does KitCheckService's STEP at once, writing the log
+# lines the real one wrote on the Nova. FAKE_SERVICE changes that: "dead" writes nothing, as a service Android stopped;
+# "shell" reports adb shell's SELinux domain; "denied" logs a refusal of the App's own file during the build. The kit's
+# Clang started directly runs and is logged as refused, as on the Nova (SELinux permissive); with "enforcing" it is
+# refused (as Java words Android's error 13: not seen on a device yet), and with "unguarded" it runs with nothing logged.
 app=$FAKE_ROOT/sdcard/Android/data/io.whiterecomp.android/files
 running=$FAKE_ROOT/game.running
+avc() { # avc PERMISSION FILE TYPE: the log line of a refusal by a permissive device (the Nova's, 2026-12-22)
+	echo "12-22 10:41:14.537 14410 14410 I auditd  : type=1400 audit(0.0:23537): avc: denied { $1 } for comm=\"pool-3-thread-1\" path=\"/data/data/io.whiterecomp.android/files/kit-check/$2\" dev=\"dm-14\" ino=251288 scontext=u:r:untrusted_app:s0:c143,c256,c512,c768 tcontext=u:object_r:$3:s0:c143,c256,c512,c768 tclass=file permissive=1 app=io.whiterecomp.android" >> "$FAKE_ROOT/logcat.txt"
+}
 case $1 in
 	force-stop) rm -f "$running" "$FAKE_ROOT/game.front" ;;
+	start-foreground-service)
+		[ "${FAKE_SERVICE:-}" != dead ] || exit 0
+		while [ $# -gt 2 ]; do
+			[ "$1 $2" != "--es do" ] || step=$3
+			[ "$1 $2" != "--es env" ] || settings=$3
+			shift
+		done
+		inbox=$app/kit-check root=$FAKE_ROOT/appdata/files/kit-check
+		mkdir -p "$inbox"
+		{
+			case $step in
+				facts)
+					echo "@process 36 io.whiterecomp.android:build"
+					if [ "${FAKE_SERVICE:-}" = shell ]; then echo "@domain u:r:shell:s0"; else echo "@domain u:r:untrusted_app:s0:c143,c256,c512,c768"; fi
+					printf '@cpuset /foreground\n@cpus 0-7\n@cores 8\n' ;;
+				unpack)
+					rm -rf "$root/hooks" "$root/kit"
+					mkdir -p "$root/hooks"
+					(cd "$inbox" && app_process unpack WhiteRecomp-*.tar.gz "$root/bundle" > /dev/null && unzip -q kit.zip -d "$root/kit")
+					chmod 755 "$root"/kit/bin/*
+					cp "$inbox/game_build.sh" "$root/" && cp "$inbox"/*.c "$root/hooks/"
+					printf '@bundle 16 files in 0.1 s\n@kit unpacked in 0.1 s\n' ;;
+				direct)
+					case ${FAKE_SERVICE:-} in
+						enforcing) echo "@direct refused: Cannot run program \"$root/kit/bin/clang\" (in directory \"$root\"): error=13, Permission denied" ;;
+						unguarded) echo "@direct started, exit 0" ;;
+						*) echo "@direct started, exit 0"; avc execute_no_trans kit/bin/clang app_data_file ;;
+					esac ;;
+				build)
+					rm -rf "$root/obj"
+					avc search tests shell_test_data_file
+					[ "${FAKE_SERVICE:-}" != denied ] || avc execute_no_trans kit/bin/ld.lld app_data_file
+					# shellcheck disable=SC2086 # (NAME=VALUE words)
+					env $settings KIT_LOADER=linker64 sh "$root/game_build.sh" "$root" ;;
+				clean) rm -rf "$root" ;;
+			esac
+			echo $? > "$inbox/$step.status"
+		} > "$inbox/$step.log" 2>&1
+		mv "$inbox/$step.status" "$inbox/$step.exit" ;;
 	start)
 		mkdir -p "$app"
 		not_single=${FAKE_NOT_SINGLE_TASK:-}

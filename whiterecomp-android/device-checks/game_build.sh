@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # shellcheck shell=ksh
-# The game's Build, run on the handheld itself through adb shell (ticket 04): pushed by on-device-build.sh, run by the
-# device's own shell (mksh) as `sh game_build.sh ROOT`. ROOT holds:
+# The game's Build, run on the handheld itself by the device's own shell (mksh) as `sh game_build.sh ROOT`: through adb
+# shell (ticket 04, pushed by on-device-build.sh), or by the App in its ":build" process (ticket 06, in-app-build.sh).
+# ROOT holds:
 #   bundle/   the Build parts of Upstream's Bundle (gen/, runtime/, include/, vulkan/, pgo/, cross/android_arm64/),
 #             unpacked on the device by the core's UpstreamFetch
 #   kit/      the Toolchain kit (bin/clang, bin/ld.lld)
 #   hooks/    the fork's own C files (game-hooks/), linked into the game
 # and gets obj/: the objects, obj/libmain.so (the game library) and obj/samples.txt. Its log is its output, which
-# on-device-build.sh keeps on the PC.
+# the script that started it keeps on the PC.
 #
 # It is Upstream's Android Build as launcher_src/ writes it, step for step:
 #   1. the PGO probe (build_game.odin pgo_prepare): a one-line file compiled with -fprofile-instr-use; PGO is off for
@@ -37,12 +38,22 @@
 #     on the functions they stand in for. Now one: turnip_assets.c, which answers the Runtime's requests for Turnip's
 #     files from the Bundle (ADR 0004). The Bundle's folder is compiled into it, so Turnip needs the Bundle to stay
 #     where the Build found it
-# Lines starting with @ are for on-device-build.sh to read: @time <phase> <seconds>, @jobs, @units, @pgo, @peak.
+# Lines starting with @ are for on-device-build.sh and in-app-build.sh to read: @time <phase> <seconds>, @jobs, @units, @pgo, @peak.
+#
+# Inside the App, KIT_LOADER=/system/bin/linker64. Android refuses to start a program file from an app's own storage, but
+# lets Android's loader load one from there and run it (docs/android-constraints.md; ADR 0003), so every program of the
+# kit starts as "linker64 PROGRAM ARGUMENTS". Two things follow:
+#   - -no-canonical-prefixes: the compiler otherwise looks for its own headers beside the program Android started, which
+#     is the loader; with it, beside the path it was called by
+#   - the compiler can't start ld.lld either, so it only prints the link command (-###), which then goes through the
+#     loader too (link, below)
 #
 #   sh game_build.sh ROOT              the Build
 #   sh game_build.sh --print-flags     the flag sets, for on-device-build.sh to check against Upstream's Odin sources
 # Env: OPT (default 2), CPU (-mcpu=, default generic: Upstream's first Android CPU, cross.odin), PGO (0: off),
-# JOBS (default: Upstream's rule).
+# JOBS (default: Upstream's rule), KIT_LOADER (above; default none: the kit's programs are started directly), ONLY (a
+# regular expression on the units' "KIND SRC OBJ" lines: only those are built, and the library may leave symbols
+# undefined, so it proves the compiler and the linker but can't be loaded).
 set -u
 OPT=${OPT:-2}
 CPU=${CPU:-generic}
@@ -93,56 +104,66 @@ if [ "${1:-}" = --print-flags ]; then
 	exit 0
 fi
 
-# --unit KIND SRC OBJ (a worker's call, below): compiles one unit with its kind's flags from obj/KIND.flags
-if [ "${1:-}" = --unit ]; then
-	kind=$2 src=$3 o=$4
-	read -r flags < "${o%/*}/$kind.flags"
-	rm -f "$o"
-	# shellcheck disable=SC2086 # (the flags are words; no path under ROOT holds a space)
-	"$CC" $flags -c "$src" -o "$o" > "$o.err" 2>&1 && { rm -f "$o.err"; exit 0; }
-	exit 1
-fi
-
 ROOT=${1:?usage: sh game_build.sh ROOT}
 cd "$ROOT" || exit 1
 ROOT=$(pwd)
-export CC="$ROOT/kit/bin/clang"
+KIT_LOADER=${KIT_LOADER:-}
+CC=$ROOT/kit/bin/clang # (words, used unquoted: no path under ROOT holds a space)
+[ -n "$KIT_LOADER" ] && CC="$KIT_LOADER $CC -no-canonical-prefixes"
 obj=$ROOT/obj
 mkdir -p "$obj"
-now() { cut -d' ' -f1 /proc/uptime; }
+now() { date +%s.%N; } # (not /proc/uptime: an app may not read it)
 since() { awk -v a="$1" -v b="$(now)" 'BEGIN { printf "%.1f", b - a }'; }
+unit() { # unit KIND SRC OBJ: compiles one unit with its kind's flags from obj/KIND.flags
+	read -r flags < "$obj/$1.flags"
+	rm -f "$3"
+	# shellcheck disable=SC2086 # (the flags are words, as CC is)
+	$CC $flags -c "$2" -o "$3" > "$3.err" 2>&1 && rm -f "$3.err"
+}
+link() { # link: obj/libmain.so from the objects in obj/link.rsp; the messages go to obj/link.err
+	# shellcheck disable=SC2086
+	set -- $link_flags -o "$obj/libmain.so" "@$obj/link.rsp" $link_libs
+	if [ -z "$KIT_LOADER" ]; then $CC "$@" > "$obj/link.err" 2>&1; return; fi
+	# (the command is printed even beside an error, so the exit status counts too. It is its output's only line that
+	# starts with a space and a quote, quoted for a shell)
+	$CC '-###' "$@" > "$obj/link.err" 2>&1 || return 1
+	lld=$(grep '^ "' "$obj/link.err") || return 1
+	case $lld in *\`*) echo "a path with a backtick, which clang doesn't quote" >> "$obj/link.err"; return 1 ;; esac
+	eval "set -- $lld"
+	"$KIT_LOADER" "$@" > "$obj/link.err" 2>&1
+}
 t_start=$(now)
 src=$ROOT/bundle
-[ -x "$CC" ] && [ -f "$src/gen/xrc_table.c" ] || { echo "no kit or Bundle under $ROOT"; exit 1; }
+[ -x "$ROOT/kit/bin/clang" ] && [ -f "$src/gen/xrc_table.c" ] || { echo "no kit or Bundle under $ROOT"; exit 1; }
 
-# The sampler: every 2 s, the Build's memory (the resident size of every clang and ld.lld, summed), the device's
+# The sampler: every 2 s, the Build's memory (the resident size of every clang and ld.lld, summed; through the loader
+# both are named linker64), the device's
 # free memory, and the hottest CPU sensor, the battery and the board (xo-therm: the crystal beside the SoC, the
-# closest to a skin reading adb shell can read). Read once at the end for the @peak lines.
+# closest to a skin reading adb shell can read; one an app isn't allowed to read stays 0). Read once at the end for the @peak lines.
 cpu_zones="" xo_zone=""
 for z in /sys/class/thermal/thermal_zone*; do
 	read -r ty 2> /dev/null < "$z/type" || continue
 	case $ty in cpu-*) cpu_zones="$cpu_zones $z/temp" ;; xo-therm) xo_zone=$z/temp ;; esac
 done
 field() { # field FILE NAME: the number after "NAME:" in a /proc file, read by the shell itself (no program started:
-	# the sampler runs beside six compilers, and an awk per process made each round take 5 s instead of 2)
+	# the sampler runs beside a compiler per core, and an awk per process made each round take 5 s instead of 2)
 	while read -r k v _; do [ "$k" = "$2:" ] && { echo "$v"; return; }; done < "$1"
 }
 sample() {
 	while :; do
 		rss=0 n=0
-		for p in $(pidof clang ld.lld); do
+		for p in $(pidof clang ld.lld linker64); do
 			r=$(field "/proc/$p/status" VmRSS 2> /dev/null) && [ -n "$r" ] && rss=$((rss + r)) && n=$((n + 1))
 		done
 		hot=0
 		for f in $cpu_zones; do read -r t 2> /dev/null < "$f" && [ "$t" -gt "$hot" ] && hot=$t; done
 		read -r bat 2> /dev/null < /sys/class/power_supply/battery/temp || bat=0
 		xo=0; [ -n "$xo_zone" ] && { read -r xo 2> /dev/null < "$xo_zone" || xo=0; }
-		read -r up _ < /proc/uptime
-		echo "$up $n $rss $(field /proc/meminfo MemAvailable) $hot $bat $xo"
+		echo "$(now) $n $rss $(field /proc/meminfo MemAvailable) $hot $bat $xo"
 		sleep 2
 	done
 }
-echo "# uptime_s processes build_rss_kB memavailable_kB cpu_max_mC battery_dC xo_mC" > "$obj/samples.txt"
+echo "# time_s processes build_rss_kB memavailable_kB cpu_max_mC battery_dC xo_mC" > "$obj/samples.txt"
 sample >> "$obj/samples.txt" &
 sampler=$!
 trap 'kill $sampler 2> /dev/null' EXIT
@@ -154,7 +175,7 @@ if [ "${PGO:-1}" != 0 ]; then
 	echo 'int pgo_probe(int x) { return x + 1; }' > "$obj/pgo_probe.c"
 	flag_sets "$ROOT" ""
 	# shellcheck disable=SC2086
-	if "$CC" $arch "-fprofile-instr-use=$src/pgo/ff13.profdata" -c "$obj/pgo_probe.c" -o "$obj/pgo_probe.o" > "$obj/pgo_probe.err" 2>&1; then
+	if $CC $arch "-fprofile-instr-use=$src/pgo/ff13.profdata" -c "$obj/pgo_probe.c" -o "$obj/pgo_probe.o" > "$obj/pgo_probe.err" 2>&1; then
 		profile=$src/pgo/ff13.profdata
 		echo "@pgo on $profile"
 	else
@@ -178,7 +199,8 @@ done
 	for f in "$src"/gen/src/overrides/*.c; do [ -f "$f" ] && b=${f##*/} && echo "runtime $f $obj/ovr_${b%.c}.o"; done
 	for f in "$ROOT"/hooks/*.c; do [ -f "$f" ] && b=${f##*/} && echo "hook $f $obj/hook_${b%.c}.o"; done
 	echo "glue $src/cross/android_arm64/sysroot/glue/android_native_app_glue.c $obj/rt_android_native_app_glue.o"
-} | sort -k2,2 > "$obj/units.txt"
+} | sort -k2,2 | grep -E -- "${ONLY:-.}" > "$obj/units.txt"
+[ -n "${ONLY:-}" ] && link_flags="$link_flags -Wl,-z,undefs" # (the last word on undefined symbols wins)
 
 # 3. what to compile. A kind's stamp is the compiler, its flags and the profile's time (build_game.odin page_stamp,
 # rt_stamp); a changed stamp deletes that kind's objects and is written at once (see the header). The pages depend on
@@ -207,13 +229,15 @@ while read -r kind s o; do
 done < "$obj/units.txt"
 todo=$((total - skipped))
 
-cores=$(nproc)
+# (every core, not nproc's count: the Nova's chip parks cores while it is idle, and nproc leaves the parked ones out. It
+# said 6 of 8 before a Build and 8 during one, so ticket 04's Builds ran 6 jobs with two cores idle)
+cores=$(grep -c ^processor /proc/cpuinfo)
 avail_kb=$(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo)
 by_mem=$((avail_kb / (512 * 1024)))
 jobs=${JOBS:-$((by_mem < cores ? by_mem : cores))}
 [ "$jobs" -lt 1 ] && jobs=1
 echo "@units $total todo $todo skipped $skipped"
-echo "@jobs $jobs (cores this shell may use $cores of $(grep -c ^processor /proc/cpuinfo); MemAvailable $((avail_kb / 1024)) MB)"
+echo "@jobs $jobs (cores $cores; MemAvailable $((avail_kb / 1024)) MB)"
 
 # the workers: each walks the list and compiles every unit it is first to claim (mkdir succeeds for one only)
 t=$(now)
@@ -227,7 +251,7 @@ worker() {
 		i=$((i + 1))
 		[ -e "$obj/failed" ] && return
 		mkdir "$claims/$i" 2> /dev/null || continue
-		sh "$ROOT/game_build.sh" --unit "$kind" "$s" "$o" && continue
+		unit "$kind" "$s" "$o" && continue
 		# (a compiler killed by Android for memory leaves only the driver's own lines: "unable to execute command:
 		# Killed", "... failed due to signal". That counts as stopping without a word, as an empty .err does)
 		if grep -qv -e 'unable to execute command: Killed' -e 'failed due to signal' "$o.err" 2> /dev/null; then
@@ -245,7 +269,7 @@ wait $pids
 if [ ! -e "$obj/failed" ] && [ -s "$obj/retry.txt" ]; then
 	echo "units that stopped compiling without a message: $(wc -l < "$obj/retry.txt"); compiling them again, one at a time"
 	while read -r kind s o; do
-		sh "$ROOT/game_build.sh" --unit "$kind" "$s" "$o" || { echo "$o" > "$obj/failed"; break; }
+		unit "$kind" "$s" "$o" || { echo "$o" > "$obj/failed"; break; }
 	done < "$obj/retry.txt"
 fi
 if [ -e "$obj/failed" ]; then
@@ -262,8 +286,7 @@ echo "@time compile $(since "$t")"
 t=$(now)
 awk '{ printf "\"%s\"\n", $3 }' "$obj/units.txt" > "$obj/link.rsp"
 rm -f "$obj/libmain.so"
-# shellcheck disable=SC2086
-if ! "$CC" $link_flags -o "$obj/libmain.so" "@$obj/link.rsp" $link_libs > "$obj/link.err" 2>&1; then
+if ! link; then
 	head -40 "$obj/link.err"
 	echo "Linking failed."
 	echo "@time link $(since "$t")"

@@ -15,17 +15,15 @@
 # LLVM 21 because Upstream's own Linux build machine uses it (launcher_src/build.sh: llvm-*-21). That doesn't prove
 # which LLVM wrote the Bundle's PGO profile: ticket 04 confirms the kit's Clang reads it (build_game.odin pgo_prepare).
 #
-# The shared-library form (ticket 06's option (a): Clang and lld called in-process, since an app targeting API 29+
-# can't run program files from its own storage) comes from the same configuration, with no change to the options
-# below. LLVM_ENABLE_PIC (LLVM's default, stated so it stays on) makes every static library this build makes
-# position-independent, so it can go into a shared library. Ticket 06 adds a fork-owned C++ entry file and a step
-# after the programs. That step compiles the entry file with Clang's driver sources (clang/tools/driver: driver.cpp's
-# clang_main, cc1_main.cpp, cc1as_main.cpp, which are the clang program's own objects, in no archive). It links them
-# into one shared library with this build tree's archives: Clang's libraries, lld's ELF linker (lldELF, lldCommon:
-# lld::lldMain) and the LLVM libraries they need. The library exports a C entry for each, and goes into the same zip.
-# The build tree isn't kept between runs, so that form means a new run, a new kit tag and a new SHA-256 for the App.
+# The App runs these programs from its own storage through Android's loader, /system/bin/linker64, since Android doesn't
+# let an app start a program file there (ADR 0003). If a later Android closes that route, the way out is the same
+# configuration as one shared library that the App loads and calls: LLVM_ENABLE_PIC (LLVM's default, stated so it stays
+# on) already makes every static library here position-independent. It would need a fork-owned C++ entry file, linked
+# with Clang's driver sources (clang/tools/driver: clang_main, cc1_main, cc1as_main) and this build tree's Clang, lld
+# (lld::lldMain) and LLVM archives, and a new kit tag.
 #
-# Verifying on a device: whiterecomp-android/device-checks/toolchain-kit-check.sh (seam 2, over adb).
+# Verifying on a device: whiterecomp-android/device-checks/toolchain-kit-check.sh (seam 2, over adb), and
+# in-app-build.sh there (inside the App).
 name: Toolchain kit
 on:
   workflow_dispatch:

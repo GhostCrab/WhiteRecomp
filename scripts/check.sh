@@ -22,7 +22,8 @@
 #      (whiterecomp-android/device-checks/on-device-build.sh --flags-only: an Upstream sync that changes one fails
 #      here), and the device checks' scripts run end to end against a fake device
 #      (whiterecomp-android/device-checks/test/on-device-build-test.sh for the on-device Build,
-#      device-checks/test/game-start-test.sh for starting the game in the App)
+#      device-checks/test/game-start-test.sh for starting the game in the App, device-checks/test/in-app-build-test.sh
+#      for the App's own Build)
 #   5. the launcher type-checked for every target it ships on (odin check: no link, so a placeholder bundle.bin does)
 #   6. the tests of the shared/ libraries (odin test)
 #   7. the Android App (whiterecomp-android/, Gradle): the core's JVM tests, the PC commands (pc/) compiled, Android lint,
@@ -157,15 +158,17 @@ java_ok() { # JAVA_HOME is a JDK 17 or newer; says so when not
 if [[ $staged == 1 ]] && ! grep -qE '^whiterecomp-android/(device-checks|game-hooks)/|^launcher_src/' <<<"$staged_files"; then
 	printf '\n== the device checks against a fake device: skipped (no staged change under device-checks/, game-hooks/ or launcher_src/)\n'
 else
-	step "the device checks on-device-build.sh and game-start-check.sh against a fake device"
+	step "the device checks on-device-build.sh, game-start-check.sh and in-app-build.sh against a fake device"
 	if ! java_ok; then
 		fail=1
 	else # (side by side: each test has its own fake device and folder)
 		outs=$(mktemp -d)
 		bash whiterecomp-android/device-checks/test/on-device-build-test.sh > "$outs/build" 2>&1 & build_test=$!
 		bash whiterecomp-android/device-checks/test/game-start-test.sh > "$outs/start" 2>&1 & start_test=$!
+		bash whiterecomp-android/device-checks/test/in-app-build-test.sh > "$outs/in-app" 2>&1 & in_app_test=$!
 		if wait $build_test; then echo "on-device-build ok"; else cat "$outs/build"; fail=1; fi
 		if wait $start_test; then echo "game-start ok"; else cat "$outs/start"; fail=1; fi
+		if wait $in_app_test; then echo "in-app-build ok"; else cat "$outs/in-app"; fail=1; fi
 		rm -rf "$outs"
 	fi
 fi

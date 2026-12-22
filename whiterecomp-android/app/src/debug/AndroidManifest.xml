@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Added to the debug APK only (Gradle merges it into src/main's manifest): the service that proves the App can run
+     the Toolchain kit (KitCheckService, ticket 06), in the ":build" process the App's own Build will use. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- (all three granted at install, without asking; the Build needs them for the same reasons: a foreground service
+         keeps running with the App out of sight, and the wake lock keeps the CPU on with the screen off) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application>
+        <!-- (exported for adb shell alone: it holds DUMP, which an installed app gets only if it is granted over adb) -->
+        <service
+            android:name=".KitCheckService"
+            android:process=":build"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:foregroundServiceType="dataSync" />
+    </application>
+</manifest>

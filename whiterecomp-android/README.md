@@ -10,6 +10,7 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
 |---|---|
 | `core/` | Plain Java with no Android classes. It makes the App's decisions, and its JVM tests run on the PC (the spec's seam 1). |
 | `app/` | The Android shell: the APK `io.whiterecomp.android`, labelled "WhiteRecomp". Java 17, plain Views, arm64-v8a, Android 10 (API 29) and newer. |
+| `app/src/debug/` | What only the debug APK carries: the service that `device-checks/in-app-build.sh` drives. |
 | `app/src/main/jni/` | The stub game loader, the APK's only native library (built with ndk-build). |
 | `game-hooks/` | The fork's own C files that the **Build** compiles into the game and links in with `-Wl,--wrap` (ADR 0002). Now one: the Turnip hook (ADR 0004). |
 | `device-checks/` | adb scripts that check the App on a connected handheld (the spec's seam 2). |
@@ -83,6 +84,16 @@ At the end it prints the kit's `KIT.txt` and its size, then removes the scratch 
 - checks the game library it leaves at `obj/libmain.so` in that folder, and prints the Build's time per phase, parallel jobs, peak RAM and peak temperatures
 
 `--clean` starts from no objects. `--interrupt SECONDS` kills the Build that many seconds in and runs it again: the rerun must skip every object already built. `--flags-only` runs the flags check alone, with no device. `scripts/check.sh` runs that on every commit, and also `device-checks/test/on-device-build-test.sh`, which runs both scripts end to end against a fake device (`device-checks/test/fake-adb.sh`, with stubs for the device-only programs). That catches the scripts' own bugs in seconds, before a device run. The log and the 2-second samples stay in `CACHE` on the PC (by default `$TMPDIR/whiterecomp-device-build`). Needs `JAVA_HOME`, `ANDROID_HOME` (for `d8`) and `gh`.
+
+`device-checks/in-app-build.sh [--full] [--keep]` proves that the App itself can run the **Toolchain kit** (ticket 06), in its `:build` process: adb only puts the files there and starts each step. The debug APK carries a service for this, `KitCheckService` (`app/src/debug/`); a release APK doesn't. It:
+
+- installs the debug APK, and puts the pinned **Upstream** asset and the kit where the App can read them, in place of the App's own download
+- has the App unpack both into its private folder, compile one translated page and one Runtime source there, and link a test library, every program through Android's loader (ADR 0003)
+- checks that this device's SELinux policy allows it, from the policy and the log, and not just that it ran. The Nova only logs what Android would refuse, so a run that works there isn't proof enough
+- with `--full`, has the App Build the whole game (about 6 minutes on the Nova, where `on-device-build.sh` takes 19 to 20: `adb shell` programs run slower there), and prints its time per phase, parallel jobs and peak RAM
+- deletes its test folder at the end, unless `--keep` is given. The game, its library and the saves aren't touched
+
+Close the game first: the script stops when it's running. `scripts/check.sh` runs `device-checks/test/in-app-build-test.sh`, which runs the script end to end against the fake device. Needs `JAVA_HOME`, `ANDROID_HOME` and `gh`.
 
 `device-checks/game-start-check.sh [--no-push | --judge | --manifest-only]` starts the game Built by `on-device-build.sh` inside the App, and judges it by the Runtime's `ff13.log` (tickets 05 and 08). It:
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# A fake adb for the device checks' tests (on-device-build-test.sh, game-start-test.sh): the "device" is the folder
-# FAKE_ROOT on the PC. Device paths in a command (/data/local/tmp, /sdcard, /sys/class/power_supply) are rewritten
+# A fake adb for the device checks' tests (on-device-build-test.sh, game-start-test.sh, in-app-build-test.sh): the "device" is the folder
+# FAKE_ROOT on the PC. Device paths in a command (/data/local/tmp, /sdcard, /sys/class/power_supply, /system/etc/selinux) are rewritten
 # under it, and shell commands run there with stubs/ ahead on PATH, standing in for the device-only programs
 # (app_process, readelf, run-as, getprop, am, ...). Its log is FAKE_ROOT/logcat.txt, its crash log FAKE_ROOT/crash.txt.
 # It answers what the checks ask: shell, exec-out, push (folders too; the files keep their times, as adb's do; --sync as cp -u: a file is copied only over
@@ -10,7 +10,7 @@
 set -uo pipefail
 root=${FAKE_ROOT:?set FAKE_ROOT to the folder of the fake device}
 stubs=$(cd "$(dirname "$0")/stubs" && pwd)
-map() { sed "s#/data/local/tmp#$root/data/local/tmp#g; s#/sdcard#$root/sdcard#g; s#/sys/class/power_supply#$root/sys/class/power_supply#g" <<<"$1"; }
+map() { sed "s#/system/etc/selinux#$root/system/etc/selinux#g; s#/data/local/tmp#$root/data/local/tmp#g; s#/sdcard#$root/sdcard#g; s#/sys/class/power_supply#$root/sys/class/power_supply#g" <<<"$1"; }
 case ${1:-} in
 	get-state) echo device ;;
 	get-serialno) echo fake-device ;;

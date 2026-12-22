@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Seam 2 for the Toolchain kit (ticket 02): the kit run on a connected handheld through adb shell, from a scratch
-# folder there (/data/local/tmp, where adb shell may run programs; the App itself can't: docs/android-constraints.md).
+# folder there (/data/local/tmp, where adb shell may start programs; the App goes through Android's loader:
+# in-app-build.sh).
 #   1. takes the kit zip named on the command line, or downloads the fork release's (gh), and checks its SHA-256
 #      against the .sha256 file beside it
 #   2. pushes the kit, toolchain_kit_test.c and an Android sysroot to the scratch folder, and unpacks the kit there with
@@ -36,7 +37,6 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 dev() { adb shell "cd $DIR && $1"; } # dev <command line>: one shell command line, run in the scratch folder
-indent() { sed 's/^/      /'; }
 dev_says() { # dev_says <command line> <text>: the command succeeds and its output holds the text; shows it if not
 	local out
 	out=$(dev "$1" 2>&1) && contains "$out" "$2" && return 0

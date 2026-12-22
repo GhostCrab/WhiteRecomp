@@ -12,6 +12,10 @@
 #   - host_path():    with Git Bash's rewriting off (adb() above), a PC path like /tmp/... or /c/... reaches the
 #                     Windows adb untouched and can't be opened: a local file given to adb goes through this
 #   - ndk_prebuilt(): the folder of the NDK app/build.gradle pins, found once for every check that compiles
+#   - push_changed(): a big file pushed only when the device lacks its bytes, its SHA-256 checked there afterwards
+#   - arm64_library(): the ELF header's machine has two names, toybox's "arm64" and binutils' "AArch64"
+#   - indent(), phase_times(): the checks' own output, and game_build.sh's times for the record
+#   - asset_download(): the pinned Upstream asset, fetched by the PC command, which checks its SHA-256
 #   - kit_download(), kit_matches(): the Toolchain kit from the fork's release, and its SHA-256 compared with the
 #     .sha256 beside it, for every check that runs the kit (a kit that isn't the published one isn't worth running)
 # ADB overrides the adb on PATH; ANDROID_SERIAL picks the device when several are connected.
@@ -31,6 +35,12 @@ ndk_prebuilt() { # the pinned NDK's prebuilt toolchain folder (run from whiterec
 	printf '%s' "$folder"
 }
 
+asset_download() { # asset_download DIR: the pinned Upstream asset, in DIR (an intact copy there is kept); prints its path (run
+	# from whiterecomp-android/)
+	local asset
+	asset=$(./gradlew -q :pc:run --args="fetch $(host_path "$1")" | tr -d '\r' | sed -n 's/^ok, SHA-256 [0-9a-f]*: //p')
+	cygpath -u "$asset" 2> /dev/null || printf '%s' "$asset"
+}
 kit_download() { # kit_download DIR: the release KIT_TAG (default toolchain-kit-v0) of KIT_REPO (default: origin's
 	# GitHub repo) downloaded into DIR with gh, its .sha256 beside it; prints the zip's path (run from the repo)
 	local repo
@@ -42,6 +52,20 @@ kit_matches() { # kit_matches ZIP: the zip's SHA-256 is the one in ZIP.sha256
 	[[ -f "$1.sha256" ]] || { echo "      (no $1.sha256 beside the kit)"; return 1; }
 	[[ "$(cut -d' ' -f1 < "$1.sha256")" == "$(sha256sum "$1" | cut -d' ' -f1)" ]]
 }
+
+push_changed() { # push_changed FILE DEVICE_PATH (FILE's own SHA-256 is the caller's to check)
+	local want
+	want=$(sha256sum "$1" | cut -d' ' -f1)
+	device_has() { [[ "$(adb shell "sha256sum $1 2> /dev/null || true" | cut -d' ' -f1)" == "$want" ]]; }
+	device_has "$2" && return
+	adb push "$(host_path "$1")" "$2" > /dev/null
+	check "the device's copy of ${1##*/} has its SHA-256" device_has "$2"
+}
+arm64_library() { # arm64_library TEXT: readelf -h's TEXT is an ARM64 shared library's
+	contains "$1" ELF64 && contains "$1" DYN && { contains "$1" arm64 || contains "$1" AArch64; }
+}
+indent() { sed 's/^/      /'; }
+phase_times() { sed -n 's/^@time \([a-z]*\) \(.*\)$/\1 \2 s/p' | paste -sd, | sed 's/,/, /g'; } # game_build.sh's log on stdin
 
 check() { # check <description> <command...>; prints PASS or FAIL and sets failed=1 on a FAIL
 	if "${@:2}"; then echo "PASS  $1"; else echo "FAIL  $1"; failed=1; fi

@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# /system/bin/linker64 given a program to load and run, faked: runs it, and notes the call in FAKE_ROOT/linker.log.
+# FAKE_LOADED tells the kit's fake clang it runs as inside the App, where it can't start ld.lld by itself.
+echo "$*" >> "$FAKE_ROOT/linker.log"
+FAKE_LOADED=1 exec sh "$@"
