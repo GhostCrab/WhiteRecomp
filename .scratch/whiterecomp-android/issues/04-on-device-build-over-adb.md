@@ -130,3 +130,21 @@
   - The Animal Sniffer signature is declared in both `core/` and `pc/`, so each module says what it's checked against.
   - The kind-to-flags mapping stays in four places in a short script.
   - There are no platform rows for `app_process`, toybox `xargs` or toybox `readelf`: they're device-check tooling, not App design.
+
+### 2026-12-21: open decisions settled
+
+**The owner decided**
+
+1. **Heat never pauses a Build** (open decision 1): Android throttles the chip itself. New work: the spec's BuildPlanner and story 30 no longer pause "too hot".
+2. **The Nova was on its charger the whole time, held at an 80 % charge limit** (open decision 2). That is why the battery read 80 % and "Discharging". Cooling notes: plugged in, charge held at 80 %, `fan_mode` 4, `performance_mode` 1.
+3. **The threaded lld crash isn't reported to LLVM now** (open decision 5). New work: ticket 06 keeps `-Wl,--threads=1`, and the owner decides again if the in-process lld aborts too.
+4. **No issue goes to Upstream about the resumable first Build** (open decision 7). Confirmed: nothing to change.
+
+**Decided without asking**
+
+- **The battery pause:** it counts a plugged-in charger, not the charging status, since a phone held at a charge limit reports "Discharging" while plugged in. New work: the spec's BuildPlanner says so.
+- **`fan_mode` 4 and `performance_mode` 1:** recorded as raw values. Their meanings aren't documented online ([Rocknix: Retroid Pocket 5](https://rocknix.org/devices/retroid/retroid-pocket-5/) lists no values), and nothing depends on them.
+- **Open decision 4 (6 of 8 cores over `adb shell`):** new work, a checklist item on ticket 06, which records the cores the `:build` process may use.
+- **Open decision 6 (`-O2`):** new work, a checklist item on ticket 05, which records whether the game runs correctly at `-O2` and checks a fault against an `-O1` Build.
+- **Open decision 8 (clock throttling):** no new work. The Dock (spec) already reads CPU clocks, and since heat never pauses a Build, nothing waits on the answer.
+- **The glossary:** no change, since no new term came up.

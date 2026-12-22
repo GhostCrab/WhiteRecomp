@@ -14,3 +14,4 @@
 - [ ] The APK assets Upstream's Runtime reads through the AssetManager are accounted for: `assets/WhiteRecomp.cfg` and, with Turnip on, `assets/turnip/*` (`launcher_src/apk.odin`). The App's APK carries neither. Record whether the Runtime starts from the App folder's `ff13.cfg` alone, and how Turnip would be supplied
 - [ ] The manifest declares Vulkan as required (`<uses-feature android:name="android.hardware.vulkan.version" …>`, the spec's "Vulkan required")
 - [ ] The steps are scripted, so the check can be rerun (the start of seam 2's smoke test)
+- [ ] Whether the game runs correctly from a library Built at `-O2` (ticket 04's, and the spec's default) is recorded; Upstream's launcher defaults to `-O1`, so a fault seen only at `-O2` is checked against an `-O1` Build (`OPT=1 device-checks/on-device-build.sh --clean`)
