@@ -53,7 +53,7 @@ Upstream's desktop launcher, and every Upstream file, stay unchanged, so the for
 19. As a player, I want the App to download the game from Steam on the device, so that I don't need a PC.
 20. As a player, I want the download to run in the background with progress in a notification, so that I can leave the App.
 21. As a player, I want to pause and continue the download, and have it survive dropped connections and reboots, so that a 20–60 GB download is practical.
-22. As a player, I want a cutscenes switch ("Include cutscenes, +~40 GB"), on by default when there's room, so that I can save space on a small device.
+22. As a player, I want a cutscenes switch ("Include cutscenes, +~43 GB"), on by default when there's room, so that I can save space on a small device.
 23. As a player, I want every file checked against Steam's records, so that I never play on corrupt data.
 24. As a player, I want a "Repair from Steam" action that re-downloads only damaged or missing files, so that I can fix problems without starting over.
 25. As a player, I want the download to stop with a clear message when space runs out, so that it doesn't fill my device.
@@ -160,7 +160,7 @@ The core talks to the world only through these **ports** (interfaces the shell i
 Core modules (deep modules with small interfaces):
 
 - **SetupFlow**: the setup steps as data (Welcome → Storage → Steam sign-in → Download → Prepare → Build → Done). Each step has a completion test against current state. Given the state, it answers "which step now?", so setup resumes anywhere.
-- **StorageChoice**: lists the candidate roots (App storage, SD card when present, a picked folder) with free space, says whether "all files" access is needed, and plans a move between roots.
+- **StorageChoice**: lists the candidate roots (App storage, SD card when present, a picked folder) with free space, says whether "all files" access is needed, and plans a move between roots. Wherever the game goes, a Build also needs about 1.2 GB of the App's private folder at its peak (the sum of the sizes measured in milestone 0: `docs/milestone-0-report.md`), and the step counts it.
 - **DepotPlan**: given a manifest, the files already on disk and the cutscenes switch, produces the download plan: files to fetch, files already valid (size and SHA-1 match), skipped cutscene files replaced by Upstream's tiny stand-ins (the file's first 4 KB, as Upstream's packer does), and space needed (plus a 256 MB margin). The same plan drives Repair.
 - **DepotDownloader**: runs a plan through SteamPort with 8 workers, round-robin servers, 10 retries with exponential backoff (up to 30 s), writes at chunk offsets into a partial file, and renames it into place after a SHA-1 check. Pause and resume. Only depot 292122 (North America / Europe) of app 292120.
 - **UpstreamFetch**: knows the pinned Upstream release (tag, asset name, SHA-256), downloads that asset, finds the embedded Bundle in it, and unpacks the Bundle parts the Build needs. A Java reader of Upstream's `FFBUNDL2` format, with its `.lzma` blocks decoded by xz-java. The asset is Upstream's Linux ARM64 tarball (`WhiteRecomp-<tag>-linux-arm64.tar.gz`, 54 MB for v0.0.43), the smallest asset whose Bundle carries every Build part; ticket 03 found every asset carries the same ones. Unpacking into a folder an older Bundle filled also deletes the files under the Build parts that the new Bundle no longer has (Upstream's `bundle_prune`), so an Upstream upgrade leaves no stale translated pages for the Build to compile.
@@ -175,7 +175,7 @@ Core modules (deep modules with small interfaces):
 ### Android shell
 
 - **Launcher UI**: peanuts-native's layout with WhiteRecomp's own colours, icon and name. A Home game card with one state-driven button (Set up / Download / Build / Play); Settings with a sidebar on screens ≥600dp; a Builds page (Now and History). Full controller focus: D-pad, A/B, L1/R1 for tabs.
-- **Foreground services** (data sync type) run the download and the Build, with notification progress, pause and cancel.
+- **Foreground services** (data sync type) run the download and the Build, with notification progress, pause and cancel. Android 15 and newer stop such a service after 6 hours in 24: the download has to stop there and keep what it has (`docs/android-constraints.md`).
 - **Storage picking** uses the system folder picker, converted to a path. "All files" access is requested only for an SD card or custom folder.
 - **A save-file watcher** in the game process tells CloudSync when the game writes a save.
 - **The Dock** is an Android View drawer opened by an edge swipe or a controller chord, closed by default. Its metrics come from Android and sysfs (battery, temperatures, CPU clocks, RAM, power). Where a device doesn't let apps read the SoC temperature, the Dock leaves that line out (ticket 06; `docs/android-constraints.md`). FPS and frame time come from the Runtime hook below. Its actions are pause, open Upstream's in-game menu, and quit. It polls every 500 ms only while open.
@@ -196,9 +196,9 @@ Core modules (deep modules with small interfaces):
 
 - **A good test checks external behaviour only:** what the core decides or produces, given the state and the ports' answers. It never checks how a module does it, so implementations can be refactored freely.
 - **Seam 1, the core behind its ports (JVM unit tests).** Tests drive each core module through its public interface with fake ports (a scripted SteamPort, an in-memory FileStore, a fake ProcessRunner that records commands and fakes outputs, a settable DeviceState and Clock). Modules covered: SetupFlow, StorageChoice, DepotPlan, DepotDownloader (retries, resume, SHA-1 failures), UpstreamFetch (Bundle parsing against small synthetic bundles; SHA-256 refusal), BuildPlanner (job plan and parallelism from RAM and cores, pause and resume, staleness), BuildRunner (progress, resume after a failure), CloudSync (every branch of the three-way comparison, first sync, backups, offline), OptionsTable (`.cfg` write and read-back), UpdateCheck (version ordering, beta channel, refusing during play or Build, host allowlist), Readiness. They run on the PC through Gradle, and `scripts/check.sh` runs them, so CI covers every push.
-- **Seam 2, the real device judged by the Runtime's log (adb scripts).** They install, unpack the Bundle, Build and launch on a connected handheld. A pass means `libmain.so` was produced and the Runtime's `ff13.log` shows the game executable loaded with its translated function count, plus a Vulkan swap chain. Build time and peak RAM are recorded. This seam covers what fakes can't: the Toolchain kit, the Bundle's sysroot and Upstream's Runtime on real hardware. It starts as milestone 0's spike, and later becomes a smoke test before each release.
+- **Seam 2, the real device judged by the Runtime's log (adb scripts).** They install, unpack the Bundle, Build and launch on a connected handheld. A pass means `libmain.so` was produced and the Runtime's `ff13.log` shows the game executable loaded with its translated function count, plus a Vulkan swap chain. Build time and peak RAM are recorded inside the App: `adb shell` programs run about 3.5 times slower on the Nova (ticket 06). The Nova only logs what Android's security rules refuse an app, so the checks read that log too, and "it ran" isn't proof for another device. This seam covers what fakes can't: the Toolchain kit, the Bundle's sysroot and Upstream's Runtime on real hardware. It starts as milestone 0's spike, and later becomes a smoke test before each release.
 - **The Android shell is tested by hand** on the Thor Max and Nova. It's kept thin enough that this is enough.
-- **Prior art.** No Java tests exist in this repo yet. `scripts/check.sh` and its CI workflow are where they plug in. The external model is peanuts-native's plain-Java logic classes with JVM unit tests, which keep Android classes out of decision logic.
+- **Prior art.** The core's JVM tests (`whiterecomp-android/core/`), run by `scripts/check.sh` and its CI workflow. The external model is peanuts-native's plain-Java logic classes with JVM unit tests, which keep Android classes out of decision logic.
 
 ## Out of Scope
 
@@ -216,15 +216,9 @@ Core modules (deep modules with small interfaces):
 
 ## Further Notes
 
-- **Milestone 0 comes first.** It's a throwaway spike on the Retroid Pocket Nova over adb, with no Launcher UI. It must answer these before the core and Launcher work begins:
-  - Can the Toolchain kit Build the whole game on the device? How long does it take, and what are the peak RAM and temperature?
-  - Which Upstream release asset's Bundle includes the Android cross files? (Answered by ticket 03: all of them, byte for byte; the smallest, the Linux ARM64 tarball, is pinned.)
-  - Do whole `.wmp` cutscenes play?
-  - Does the Runtime work under the App's own package name?
-
-  The Runtime log already shows it finds the App's folder at run time, so that last answer is expected to be yes.
+- **Milestone 0 came first** (tickets 01 to 08): a spike on the Retroid Pocket Nova, with no Launcher UI, that Built the whole game inside the App and started it there. Its measurements, what it left unproven and the v1 slices are in `docs/milestone-0-report.md`. The checks that need the owner's devices are ticket 09.
 - **Running the Toolchain kit inside the App (settled by ticket 06).** Android doesn't let an app start a program file from its own storage, where the downloaded kit lives, but lets Android's loader, `/system/bin/linker64`, load and run it from there. So the kit stays two plain programs, `toolchain-kit-v0` works as it is, and the App keeps targeting API 36 (ADR 0003). NativeActivity also loads only libraries packaged in the APK, so a small fork-owned stub library in the APK loads the device-built game library from App storage.
-- **Device facts (Nova).** Android 13 (API 33), QCS8550 (Snapdragon 8 Gen 2), Adreno 740, about 7 GB RAM (about 4.3 GB free), 32 GB free internal storage, an SD card present. Upstream's own Android build is installed with its game data in 4 data APKs (14.7 GB, cutscenes as MP4s). The player's two saves are in the Shared save folder.
-- **Sizes.** The game is about 19 GB without cutscenes, about 40 GB more with them. The Build compiles about 230 objects, at roughly 200–400 MB of RAM each.
+- **Device facts (Nova).** Android 13 (API 33), QCS8550 (Snapdragon 8 Gen 2), Adreno 740, about 7 GB RAM (about 4.3 GB free), 13 GB free internal storage with the App's copy of the game on it (ticket 05), too little for the cutscenes, an SD card present. Upstream's own Android build is installed with its game data in 4 data APKs (14.7 GB, cutscenes as MP4s). The player's two saves are in the Shared save folder.
+- **Sizes.** The game is about 19 GB without cutscenes, about 62 GB with them. The Build compiles 300 files, at about 220 MB of RAM for each one compiled at the same time (ticket 06).
 - **Reference code.** Steam sign-in, depot download and cloud sync come from ff9-recomp-android (JavaSteam with its permissive dependencies). Setup steps, BuildService, the updater, the side panel, overlay metrics and readiness come from peanuts-native. Check peanuts-native's companion runtime folder before reusing it: its `AGENTS.md` says that part is meant to stay private.
 - **Touchpoints ledger.** Every new reliance on an Upstream internal (Bundle layout, link flags, `.cfg` keys, Runtime log lines, the hook) gets a row in `docs/upstream-touchpoints.md` in the same change.

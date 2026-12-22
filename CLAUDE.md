@@ -36,6 +36,7 @@ This fork builds a standalone Android App for FINAL FANTASY XIII on top of the u
 - `docs/adr/`: decisions on record (bundle fetched on the device, hooks before patches, the toolchain kit)
 - `docs/upstream-touchpoints.md`: every upstream internal the App relies on; start here for how upstream's Android build works
 - `docs/android-constraints.md`: Android platform rules the design must respect
+- `docs/milestone-0-report.md`: what the spike measured, what it left unproven, and v1's slices in order
 - `.scratch/whiterecomp-android/`: the spec (`spec.md`) and tickets (`issues/`)
 
 ## Checks

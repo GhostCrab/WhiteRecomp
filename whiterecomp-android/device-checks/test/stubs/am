@@ -5,7 +5,7 @@
 # line, writes the Runtime log FAKE_LOG (when set) into the App's folder as the game would, and marks the game up:
 # game.running holds a line per copy of the game Activity, each its process id, and game.front exists while it is in
 # front (stubs/input's Home removes it). With the game already up, the icon's intent (-c ...LAUNCHER) brings it forward,
-# as Android does for a running task (FAKE_REFUSED: the game is refused a file of that SELinux type, and it is logged); so does any other intent, unless FAKE_NOT_SINGLE_TASK plays an App whose game
+# as Android does for a running task (FAKE_REFUSED: the game is refused a file of that SELinux type, FAKE_REFUSED_TO being what it tried, by default open, and it is logged); so does any other intent, unless FAKE_NOT_SINGLE_TASK plays an App whose game
 # Activity isn't singleTask: "copy" adds a second copy, "replace" gives the game a new process. "am force-stop" ends it.
 # "am start-foreground-service ... --es do STEP --es env SETTINGS" does KitCheckService's STEP at once, writing the log
 # lines the real one wrote on the Nova. FAKE_SERVICE changes that: "dead" writes nothing, as a service Android stopped;
@@ -69,7 +69,7 @@ case $1 in
 		elif [ -s "$FAKE_ROOT/appdata/files/game/libmain.so" ]; then
 			grep -q '^XRC_VK_DRIVER=' "$app/ff13.cfg" 2> /dev/null || echo "XRC_VK_DRIVER=turnip" >> "$app/ff13.cfg"
 			echo "I WhiteRecomp: starting the game library /data/user/0/io.whiterecomp.android/files/game/libmain.so" >> "$FAKE_ROOT/logcat.txt"
-			[ -z "${FAKE_REFUSED:-}" ] || avc open "/fake/$FAKE_REFUSED" "$FAKE_REFUSED"
+			[ -z "${FAKE_REFUSED:-}" ] || avc "${FAKE_REFUSED_TO:-open}" "/fake/$FAKE_REFUSED" "$FAKE_REFUSED"
 			[ -n "${FAKE_LOG:-}" ] && cp "$FAKE_LOG" "$app/ff13.log"
 			echo 4242 > "$running"
 		else

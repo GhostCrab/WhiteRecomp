@@ -20,8 +20,9 @@
 #   6. waits up to WAIT seconds for the Runtime's swap chain, then judges ff13.log: the App's own folder found, the
 #      game executable loaded with its translated function count, a Vulkan swap chain, the .cfg taken from the App's
 #      folder and not from an APK asset, the graphics driver ff13.cfg names in use (Turnip: served from the Bundle by
-#      the Build's hook, game-hooks/turnip_assets.c), the game process still up and no crash. Android's log must show nothing refused to the App (SELinux: the Nova
-#      only logs it, another device would refuse it). Prints the lines a person
+#      the Build's hook, game-hooks/turnip_assets.c), the game process still up and no crash. Android's log must show nothing refused to the App but
+#      reads of the settings its graphics driver looks at (EXPECTED below; SELinux: the Nova only logs a refusal, another
+#      device would enforce it). Prints the lines a person
 #      records (the Shared save folder, controllers, rumble, cutscenes, the frame rate) and saves a screenshot to CACHE
 #   7. goes Home and opens the App again, as its icon does and as a game frontend does: the same game comes back, and no
 #      second copy of it starts
@@ -56,6 +57,14 @@ APPDIR=/sdcard/Android/data/$PKG/files # (the shell's name for it; the Runtime l
 GAMEDIR="$APPDIR/FINAL FANTASY XIII"
 PAUSE=${PAUSE:-2} # (seconds Android gets to bring an app forward)
 STANDIN=4096 # (bytes kept of a cutscene left out: Upstream's packer keeps a .wmp's first 4 KB)
+
+# What Android's rules refuse the game and it doesn't need, by SELinux type: system settings a graphics driver reads as it
+# loads. A refused one reads as empty, as an unset one does (Android's C library, docs/android-constraints.md; ticket 07). Turnip asks for some by name, one of them a vendor's; the phone's
+# own Adreno driver lists every setting there is (property_list), so which ones the log shows varies
+case $DRIVER in
+	turnip) EXPECTED='vendor_default_prop' ;;
+	system) EXPECTED='[a-z0-9_]+_prop' ;;
+esac
 
 mode=all
 case ${1:-} in
@@ -397,7 +406,7 @@ main() {
 	pull_log
 	judge
 	# (not in judge: --judge may come long after the start, when Android's log no longer holds it)
-	check "Android's rules refuse the App nothing (SELinux)" only_expected_refusals
+	check "Android's rules refuse the game nothing it needs (SELinux)" only_expected_refusals "$EXPECTED" "read|open|getattr|map"
 	adb exec-out screencap -p > "$CACHE/screen.png"
 	echo "      (the screen now: $CACHE/screen.png; the log: $LOG)"
 

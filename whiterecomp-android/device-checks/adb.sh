@@ -64,12 +64,12 @@ refusals() { # what SELinux refused the App since the log was last cleared, enfo
 	{ grep 'avc: *denied' <<<"$log" | grep "app=$PKG" || true; } \
 		| sed -n 's/.*denied *\({[^}]*}\) for.*comm="\([^"]*\)".*tcontext=[^:]*:[^:]*:\([^:]*\):.*/\1 \3 by \2/p' | sort -u
 }
-only_expected_refusals() { # only_expected_refusals [TYPE|TYPE...]: nothing was refused but these SELinux types, each looked at and found
-	# harmless; prints the others. A permissive device logs the same refusal once for a while, so one an earlier run
+only_expected_refusals() { # only_expected_refusals [TYPE|TYPE... [PERMISSION|PERMISSION...]]: nothing was refused but these SELinux
+	# types (and of them only these permissions, when given), each looked at and found harmless; prints the others. A permissive device logs the same refusal once for a while, so one an earlier run
 	# caused can be missing here
 	local found
 	found=$(refusals) || return 1
-	found=$(grep . <<<"$found" | grep -vE "} (${1:-none}) by " || true)
+	found=$(grep . <<<"$found" | grep -vE "^[{] ((${2:-[a-z_]+}) )+} (${1:-none}) by " || true)
 	[[ -z "$found" ]] || { sed 's/^/      (refused: /; s/$/)/' <<<"$found"; return 1; }
 }
 push_changed() { # push_changed FILE DEVICE_PATH (FILE's own SHA-256 is the caller's to check)

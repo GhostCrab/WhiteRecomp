@@ -102,7 +102,7 @@ Close the game first: the script stops when it's running. `scripts/check.sh` run
 - pushes the game files from the PC's Steam install (`GAME`) into that folder's `FINAL FANTASY XIII`, skipping files already there. Of the cutscenes, the ones named in `WHOLE_MOVIES` go whole (by default the opening movie, `z000`, about 550 MB), and every other `.wmp` goes as its first 4 KB, Upstream's stand-in. MP4s are never pushed. All this is about 19.7 GB, about 20 minutes over wireless adb
 - copies the game library from the Build folder (`BUILD`) into the App's private folder, writes `ff13.cfg` (`XRC_MOVIES=bink`), and opens the App the way its icon does
 - waits for the Runtime's swap chain. It then checks that the log shows the App's own folder, the game found there, the game executable loaded with its translated function count, a swap chain, options from `ff13.cfg` rather than an APK, and the game drawing on the driver `ff13.cfg` names. It prints the lines a person records (the driver, the Shared save folder, controllers, rumble, cutscenes, frame rate) and saves a screenshot to `CACHE`
-- fails when Android's log shows something refused to the App (SELinux): the Nova only logs it, another device would refuse it. A refusal looked at and found harmless is named in the script's call
+- fails when Android's log shows something refused to the App (SELinux): the Nova only logs it, another device would refuse it. The system settings a graphics driver reads as it loads are accepted, by driver (`docs/android-constraints.md`)
 - goes Home and opens the App again, as its icon does and as a game frontend does: the same game must come back, with no second copy
 
 `DRIVER=system` runs the game on the phone's own driver instead of Turnip.
