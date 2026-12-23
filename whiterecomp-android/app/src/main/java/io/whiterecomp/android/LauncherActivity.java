@@ -3,6 +3,7 @@ package io.whiterecomp.android;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
@@ -27,7 +28,8 @@ import java.util.List;
  * and Builds (TabbedPage), or the guided setup (SetupPage). Which page that is, Home's state and setup's step are the core's
  * decisions (LauncherPage.java, Home.java, SetupFlow.java), looked up again whenever the Launcher comes forward. Files that
  * are being moved to another place, or downloaded, and a Build, go on then too, if something had cut that short (MoveService, DownloadService,
- * BuildService). Setup's Prepare step starts its work when the page shows it (PrepareService). Now and then it asks the fork's releases for a
+ * BuildService). Setup's Prepare step starts its work when the page shows it, and the Build after it (PrepareService, BuildService). A download that
+ * comes upon a metered connection has its question asked here, whatever the page (Metered). Now and then it asks the fork's releases for a
  * newer App (Updates).
  *
  * Play starts the game (GameActivity, in the ":game" process) on top of the Launcher, which stays underneath, so a
@@ -73,9 +75,19 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private boolean inFront; // (between onResume and onPause)
     private int waitsLeft; // (for a game that is still leaving, before the next may start)
     private Dialog syncing; // (the question while Play waits for the saves; null when it doesn't)
+    private Metered.Asking metered;
+    private final Runnable lookAtMetered = this::askAboutMetered;
     private boolean savesLookedAt; // (since the Launcher came forward)
     /** How long Play waits for the saves before the game starts without them. */
     private static final long SYNC_MILLIS = 20_000;
+    /** In an intent: the page to open, by its kind's name, and its tab. */
+    private static final String PAGE = "page";
+    private static final String TAB = "tab";
+
+    /** Opens the Launcher at that page, for a notification. A game that runs is gone back to all the same. */
+    static Intent at(Context context, LauncherPage page) {
+        return new Intent(context, LauncherActivity.class).putExtra(PAGE, page.kind().name()).putExtra(TAB, page.tab());
+    }
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -86,8 +98,11 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         steam = new SteamPane(this, storage, download, this::lookAnew);
         updates = new UpdatesPane(this);
         build = new BuildPane(this, () -> home, new PreparePane(this::lookAnew), this::lookAnew);
+        metered = new Metered.Asking(this);
         if (saved == null) {
             goBackToRunningGame();
+            // (not once more when Android brings the App back from its list of recent ones, with the intent that opened it once)
+            if ((getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) shown = askedFor(getIntent());
             if (isTaskRoot()) forgetSeenEnding(); // (opened afresh, not over a Launcher that is still there)
         } else { // (made again after a rotation, or after Android ended the process)
             shown = LauncherPage.restored(saved.getString("page"), saved.getInt("tab"));
@@ -101,6 +116,13 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         goBackToRunningGame();
+        if (!intent.hasExtra(PAGE)) return;
+        home = lookAtDevice();
+        show(askedFor(intent));
+    }
+
+    private static LauncherPage askedFor(Intent intent) {
+        return LauncherPage.restored(intent.getStringExtra(PAGE), intent.getIntExtra(TAB, 0));
     }
 
     @Override
@@ -123,6 +145,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         inFront = true;
         looksLeft = LOOKS;
         savesLookedAt = false;
+        BuildService.takeNoticeAway(this);
         boolean moving = MoveService.continueUnfinished(this);
         DownloadService.continueUnfinished(this);
         Updates.checkNowAndThen(this, this::newerAppFound);
@@ -130,6 +153,13 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         lookAgain();
         if (moving || shown.isReadAgainInFront() || building && shown.kind() == LauncherPage.Kind.BUILDS) show(shown);
         logNextAction(); // (each time, changed or not: the device checks wait for it)
+        askAboutMetered();
+    }
+
+    /** Twice a second while the Launcher is in front: a download can come upon a metered connection at any time, and leave it. */
+    private void askAboutMetered() {
+        metered.look();
+        handler.postDelayed(lookAtMetered, 500);
     }
 
     private void logNextAction() {
@@ -141,6 +171,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         super.onPause();
         inFront = false;
         handler.removeCallbacksAndMessages(null);
+        metered.leave();
         stopWaitingForSaves(); // (gone to another app: nothing starts by itself later)
     }
 
@@ -295,16 +326,16 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     // ---- setup
 
     private SetupPage setupPage(boolean wide) {
-        SetupFlow.Step step = setupStep();
+        SetupFlow.Results now = setupResults();
         // (nobody has to know about it: it begins by itself. Only from the screen, which Android lets start such work)
-        if (step == SetupFlow.Step.PREPARE && inFront) PrepareService.runUnlessToldWhyNot(this);
-        return new SetupPage(this, step, wide, new StoragePane(this, storage, places, this::lookAnew), steam, download, new PreparePane(this::lookAnew), build,
+        if (SetupFlow.buildsByItself(now) && inFront) BuildService.beginInSetup(this);
+        return new SetupPage(this, SetupFlow.now(now), wide, new StoragePane(this, storage, places, this::lookAnew), steam, download, new PreparePane(this::lookAnew), build,
                 then -> DeviceFacts.look(this, storage, then), this);
     }
 
-    private SetupFlow.Step setupStep() {
+    private SetupFlow.Results setupResults() {
         boolean library = GameLibrary.find(new AppFolder(getFilesDir())).isPresent();
-        return SetupFlow.now(new SetupFlow.Results(welcomedMark().exists(), GameFiles.look(storage), Steam.account(this).signedIn(), PrepareService.step(this).done(), library));
+        return new SetupFlow.Results(welcomedMark().exists(), GameFiles.look(storage), Steam.account(this).signedIn(), PrepareService.step(this).done(), library);
     }
 
     private File welcomedMark() {

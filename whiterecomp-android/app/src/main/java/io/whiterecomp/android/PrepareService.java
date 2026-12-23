@@ -5,7 +5,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.SystemClock;
 import android.util.Log;
+import io.whiterecomp.android.core.MeteredQuestion;
 import io.whiterecomp.android.core.Prepare;
+import io.whiterecomp.android.core.build.GameBuild;
 import io.whiterecomp.android.core.fetch.StoppedException;
 import java.io.File;
 import java.io.IOException;
@@ -13,7 +15,7 @@ import java.nio.file.Path;
 
 /**
  * Setup's Prepare step (the core's Prepare) with the App out of sight and the screen off (WorkService). The setup page starts it
- * by itself when that step is due, and reads how far it is from {@link #status}. What ended it early leaves the step due, so
+ * by itself when that step is due, together with the Build that follows it (BuildService), and reads how far it is from {@link #status}. What ended it early leaves the step due, so
  * the page starts it again; after a problem that it showed, the Player does, or an App started afresh. A rebuild for which something is
  * missing, as for a newer pinned release, begins with it too (BuildService).
  */
@@ -21,14 +23,17 @@ public final class PrepareService extends WorkService {
     /**
      * @param stage null until there is something to say about how far it is
      * @param problem why the last run ended too early; empty when nothing is wrong
+     * @param declined that was the Player's no to a metered connection
      */
-    record Status(boolean running, Prepare.Stage stage, long done, long total, String problem) {
+    record Status(boolean running, Prepare.Stage stage, long done, long total, String problem, boolean declined) {
         int percent() {
             return WorkService.percent(done, total);
         }
     }
 
-    private static final Status IDLE = new Status(false, null, 0, 0, "");
+    private static final Status IDLE = new Status(false, null, 0, 0, "", false);
+    private static final Status DECLINED = new Status(false, null, 0, 0,
+            "Nothing is downloaded over this metered connection, as you wished. Try again once there is another one, or to say yes after all.", true);
     private static volatile Status status = IDLE;
 
     static Status status() {
@@ -43,13 +48,19 @@ public final class PrepareService extends WorkService {
     /** Does the step, unless that is happening already. */
     static void run(Context context) {
         if (status.running() || BuildService.running(context)) return; // (never under a Build: it reads what this would write over)
-        status = new Status(true, null, 0, 0, "");
+        status = new Status(true, null, 0, 0, "", false);
         context.startForegroundService(new Intent(context, PrepareService.class));
     }
 
     /** The same, unless something is wrong that the Player was told about. */
     static void runUnlessToldWhyNot(Context context) {
-        if (status.problem().isEmpty()) run(context);
+        if (!toldWhyNot(context)) run(context);
+    }
+
+    /** After a no to a metered connection, another one is all that it takes. */
+    static boolean toldWhyNot(Context context) {
+        Status now = status;
+        return !now.problem().isEmpty() && !(now.declined() && !Metered.now(context));
     }
 
     public PrepareService() {
@@ -77,29 +88,62 @@ public final class PrepareService extends WorkService {
 
     private Status prepare() {
         long began = SystemClock.elapsedRealtime();
+        MeteredQuestion metered = Metered.begin(this, Metered.What.PREPARE, step(this).meteredYes());
         try {
-            step(this).run(Updates.source(this), new Device(), this::at);
+            step(this).run(Updates.source(this), new Device(metered), (stage, done, total) -> {
+                if (metered.declined()) throw new StoppedException();
+                at(stage, done, total);
+            });
             Log.i(LauncherActivity.TAG, "Prepare is done, after " + (SystemClock.elapsedRealtime() - began) + " ms");
             return IDLE;
         } catch (StoppedException e) {
             Log.i(LauncherActivity.TAG, "Prepare was stopped");
-            return IDLE;
+            if (!metered.declined()) return IDLE;
+            takeTheBuildBack();
+            return DECLINED;
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "Prepare ended", e);
-            return new Status(false, null, 0, 0, Prepare.problem(e));
+            return new Status(false, null, 0, 0, Prepare.problem(e), false);
+        } finally {
+            Metered.end(Metered.What.PREPARE, metered);
+        }
+    }
+
+    /** The one that waited for this: otherwise it would begin by itself on some other day. */
+    private void takeTheBuildBack() {
+        try {
+            GameBuild.unwant(BuildService.files(this));
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "that no Build is wanted can't be kept", e);
         }
     }
 
     private void at(Prepare.Stage stage, long done, long total) throws StoppedException {
         if (stop) throw new StoppedException();
         if (stage != status.stage()) Log.i(LauncherActivity.TAG, "Prepare: " + stage);
-        Status now = new Status(true, stage, done, total, "");
+        Status now = new Status(true, stage, done, total, "", false);
         status = now;
+        keepAwake(!asksAboutConnection()); // (a question can be left lying for hours)
         update(stage == Prepare.Stage.UNPACKING ? 100 : now.percent());
+    }
+
+    @Override
+    boolean asksAboutConnection() {
+        return Metered.asks(Metered.What.PREPARE);
     }
 
     private final class Device implements Prepare.Device {
         private final DeviceStorage storage = new DeviceStorage(PrepareService.this);
+        private final MeteredQuestion metered;
+
+        Device(MeteredQuestion metered) {
+            this.metered = metered;
+        }
+
+        @Override
+        public boolean mayDownload(long left) {
+            return metered.mayDownload(left);
+        }
 
         @Override
         public long freeBytes(Path folder) {

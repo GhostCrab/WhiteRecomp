@@ -21,10 +21,10 @@
     <!-- The downloads: what a Build needs (PrepareService). Android grants it without asking. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Whether there is a connection, for the saves' sync with Steam Cloud (SaveSync). Android grants it without asking. -->
+    <!-- Whether there is a connection, for the saves' sync with Steam Cloud (SaveSync), and whether it is metered, before a download (Metered). Android grants it without asking. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- How far the download is, with the App out of sight. Android 13 and newer ask the Player, once, with the first download; refused,
+    <!-- How far a download or a Build is, and that a Build is over, with the App out of sight. Android 13 and newer ask the Player, once, with the first download; refused,
          it runs all the same (DownloadPane). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

@@ -134,6 +134,16 @@ class GameBuildTest {
         assertFalse(Files.exists(files.resolve("game/libmain.so")));
     }
 
+    /** What it needs would have come over a metered connection, and the Player said no: so it doesn't begin on another day either. */
+    @Test
+    void oneThatNeverBeganCanBeTakenBack() throws IOException {
+        GameBuild.want(files);
+        GameBuild.unwant(files);
+        assertFalse(GameBuild.wanted(files));
+        GameBuild.unwant(files); // (none is)
+        assertEquals(Optional.empty(), GameBuild.history(files).last());
+    }
+
     @Test
     void oneThatAndroidEndedIsStillWantedAndCutShort() throws IOException {
         GameBuild build = build(MAKE);

@@ -21,6 +21,9 @@ public record LauncherPage(Kind kind, int tab) {
     /** Settings, on its Updates tab. */
     public static final LauncherPage UPDATES = new LauncherPage(Kind.SETTINGS, 4);
 
+    /** Builds, on its Now tab: how the last Build went. */
+    public static final LauncherPage BUILD_NOW = new LauncherPage(Kind.BUILDS, 0);
+
     /**
      * The page of a Launcher that Android made again, after a rotation or after it had ended the App's process.
      *

@@ -74,7 +74,9 @@ final class UpdatesPane implements TabbedPage.Content {
         if (!released) return "This is a test build. Android puts no released version over it: they are signed with another key.";
         switch (now.stage()) {
             case CHECKING: return "Looking for a newer version\u2026";
-            case DOWNLOADING: return "Downloading version " + now.found().version().name() + ": " + mb(now.done()) + " of " + mb(now.found().apk().size()) + " MB";
+            case DOWNLOADING:
+                if (Metered.asks(Metered.What.UPDATE)) return Metered.WAITS;
+                return "Downloading version " + now.found().version().name() + ": " + mb(now.done()) + " of " + mb(now.found().apk().size()) + " MB";
             case INSTALLING: return "Android asks you now whether to install version " + now.found().version().name() + ".";
             default:
                 if (now.found() != null) return "Version " + now.found().version().name() + " is out.";

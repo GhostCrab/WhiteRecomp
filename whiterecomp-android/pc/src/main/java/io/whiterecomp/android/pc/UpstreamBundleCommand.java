@@ -150,6 +150,11 @@ public final class UpstreamBundleCommand {
                 Thread.currentThread().interrupt();
             }
         }
+
+        @Override
+        public boolean mayDownload(long left) {
+            return true; // (whoever runs this on a PC knows its connection)
+        }
     };
 
     private static void usage() {

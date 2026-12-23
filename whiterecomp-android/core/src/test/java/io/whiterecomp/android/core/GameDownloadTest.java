@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Seam 1: the game's download and repair (GameDownload, DepotPlan, DepotDownloader) over real files in a temporary folder and a
-// Steam of the test's own: begun, cut short in every way and gone on with, damaged files, no room, and cutscenes left out.
+// Steam of the test's own: begun, cut short in every way and gone on with, damaged files, no room, cutscenes left out, and a metered connection.
 package io.whiterecomp.android.core;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -63,6 +63,9 @@ class GameDownloadTest {
         long free = Long.MAX_VALUE;
         volatile boolean gameRuns;
         volatile boolean stopped;
+        volatile boolean metered;
+        /** Of the run that is under way. */
+        volatile MeteredQuestion question;
         /** What happens meanwhile, whenever the download waits. */
         volatile Runnable whileWaiting = () -> {};
         int cutscenesTold;
@@ -117,7 +120,12 @@ class GameDownloadTest {
 
         @Override
         public boolean stopped() {
-            return stopped;
+            return stopped || question.declined();
+        }
+
+        @Override
+        public boolean mayDownload(long left) {
+            return question.mayDownload(left);
         }
 
         @Override
@@ -168,6 +176,7 @@ class GameDownloadTest {
     }
 
     private void run() throws IOException {
+        device.question = new MeteredQuestion(() -> device.metered, GameDownload.meteredYes(device));
         GameDownload.run(device, steam, account, (stage, done, total) -> {
             stages.add(stage);
             if (stage == Stage.DOWNLOADING) {
@@ -630,6 +639,184 @@ class GameDownloadTest {
         assertThrows(StoppedException.class, this::run);
         assertEquals(State.RUNNING, GameDownload.unfinished(device).get().state());
         assertEquals(steam.opened, steam.closed);
+    }
+
+    // ---- a metered connection
+
+    /** The download waits for the Player's answer: {@code answers} is what they do then, and the first look at the question. */
+    private void askedThePlayer(Answer answers) {
+        device.whileWaiting = () -> {
+            if (!device.question.open().isPresent()) return;
+            assertEquals(steam.opened, steam.closed, "a connection is open");
+            try {
+                answers.to(device.question.open().getAsLong());
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        };
+    }
+
+    private interface Answer {
+        void to(long left) throws IOException;
+    }
+
+    /** The run ends with a no of the Player's. */
+    private void runUntilTheNo() throws IOException {
+        askedThePlayer(left -> device.question.no());
+        assertThrows(StoppedException.class, this::run);
+        assertTrue(device.question.declined());
+        GameDownload.decline(device);
+    }
+
+    private long size(String... names) {
+        return Arrays.stream(names).mapToLong(name -> depot.contents.get(name).length).sum();
+    }
+
+    @Test
+    void onAMeteredConnectionThePlayerIsAskedOnceBeforeAnythingIsDownloaded() throws IOException {
+        device.metered = true;
+        List<Long> asked = new ArrayList<>();
+        askedThePlayer(left -> {
+            asked.add(left);
+            assertTrue(depot.fetched.isEmpty());
+            nothingLeftOver();
+            device.question.yes();
+        });
+        download(true);
+        whole();
+        assertEquals(List.of(size(depot.contents.keySet().toArray(new String[0]))), asked);
+        assertTrue(stages.contains(Stage.METERED));
+    }
+
+    @Test
+    void aRepairAsksForWhatIsDamagedAlone() throws IOException {
+        download(true);
+        device.metered = true;
+        askedThePlayer(left -> org.junit.jupiter.api.Assertions.fail("asked for " + left + " bytes of a whole game"));
+        download(true);
+        damage(FakeDepot.PROGRAM, 5);
+        List<Long> asked = new ArrayList<>();
+        askedThePlayer(left -> {
+            asked.add(left);
+            device.question.yes();
+        });
+        download(true);
+        whole();
+        assertEquals(List.of(size(FakeDepot.PROGRAM)), asked);
+    }
+
+    @Test
+    void aNoToARepairLeavesTheGameAsItWas() throws IOException {
+        download(false);
+        damage(FakeDepot.ZONE, 5);
+        byte[] damaged = there(FakeDepot.ZONE);
+        depot.fetched.clear();
+        device.metered = true;
+        GameDownload.begin(device, true);
+        runUntilTheNo();
+        assertEquals(new GameDownload(false, State.DONE), GameDownload.last(device).get());
+        assertUntouched(FakeDepot.ZONE, damaged);
+        assertEquals(GameFiles.State.THERE, state());
+        assertTrue(GameDownload.cutscenesLeftOut(game));
+        assertTrue(depot.fetched.isEmpty());
+    }
+
+    @Test
+    void aNoToTheFirstDownloadLeavesNoneBegun() throws IOException {
+        device.metered = true;
+        GameDownload.begin(device, true);
+        runUntilTheNo();
+        assertFalse(GameDownload.last(device).isPresent());
+        try (Stream<Path> all = Files.list(game)) {
+            assertEquals(0, all.count());
+        }
+    }
+
+    @Test
+    void aNoToOneThatWasPausedLeavesItPaused() throws IOException {
+        GameDownload.begin(device, false);
+        GameDownload.pause(device, true); // (before it changed anything)
+        GameDownload.pause(device, false);
+        device.metered = true;
+        runUntilTheNo();
+        assertEquals(new GameDownload(false, State.PAUSED), GameDownload.last(device).get());
+    }
+
+    /** The Wi-Fi goes away after three chunks. */
+    private void theWifiGoes() {
+        AtomicInteger left = new AtomicInteger(3);
+        depot.fault = (chunk, bytes) -> {
+            if (left.decrementAndGet() == 0) device.metered = true;
+            return bytes;
+        };
+    }
+
+    @Test
+    void oneThatComesUponAMeteredConnectionPausesAndAsks() throws IOException {
+        theWifiGoes();
+        GameDownload.begin(device, true);
+        runUntilTheNo();
+        assertEquals(new GameDownload(true, State.PAUSED), GameDownload.last(device).get());
+        int before = depot.fetched.size();
+        assertTrue(before < CHUNKS, before + " fetched");
+        // (gone on with it asks again, for the rest)
+        GameDownload.pause(device, false);
+        askedThePlayer(left -> {
+            assertTrue(left < size(depot.contents.keySet().toArray(new String[0])));
+            device.question.yes();
+        });
+        run();
+        whole();
+        assertEquals(CHUNKS, depot.fetched.size(), "a chunk was fetched twice");
+    }
+
+    @Test
+    void anotherConnectionTakesItOnWithoutAnAnswer() throws IOException {
+        theWifiGoes();
+        askedThePlayer(left -> device.metered = false);
+        download(true);
+        whole();
+        assertTrue(stages.contains(Stage.METERED));
+    }
+
+    @Test
+    void aYesHoldsThroughPausesAndRestartsButNotForTheNextRepair() throws IOException {
+        device.metered = true;
+        AtomicInteger asked = new AtomicInteger();
+        askedThePlayer(left -> {
+            asked.incrementAndGet();
+            device.question.yes();
+        });
+        AtomicInteger left = new AtomicInteger(3);
+        depot.fault = (chunk, bytes) -> {
+            if (left.decrementAndGet() == 0) device.stopped = true;
+            return bytes;
+        };
+        GameDownload.begin(device, true);
+        assertThrows(StoppedException.class, this::run);
+        device.stopped = false;
+        GameDownload.pause(device, true);
+        GameDownload.pause(device, false);
+        run();
+        whole();
+        assertEquals(1, asked.get());
+        damage(FakeDepot.ZONE, 5);
+        download(true);
+        assertEquals(2, asked.get());
+    }
+
+    /** They are more than twice the rest: the yes was to another size. */
+    @Test
+    void cutscenesWantedLaterAreAskedAboutAnew() throws IOException {
+        GameDownload.begin(device, false);
+        GameDownload.meteredYes(device).keepYes();
+        GameDownload.begin(device, false);
+        assertTrue(GameDownload.meteredYes(device).yes());
+        GameDownload.begin(device, true);
+        assertFalse(GameDownload.meteredYes(device).yes());
+        GameDownload.meteredYes(device).keepYes();
+        GameDownload.begin(device, false);
+        assertTrue(GameDownload.meteredYes(device).yes());
     }
 
     @Test

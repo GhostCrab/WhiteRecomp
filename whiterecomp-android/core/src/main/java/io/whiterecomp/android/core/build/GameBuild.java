@@ -24,7 +24,7 @@ import java.util.function.Consumer;
  * library in its place, writes the record beside it (BuildRecord.java) and keeps the Build in the history (BuildHistory.java).
  *
  * <p>In {@link #FOLDER} two more files tell the Launcher's process about it: {@code now.txt}, how far it is, and {@code wanted.txt}, there from the moment
- * the Player asks for a Build until it is done, failed or cancelled. A Build that was cut short, by a crash or a restart
+ * the Player asks for a Build, or setup does (SetupFlow), until it is done, failed or cancelled. A Build that was cut short, by a crash or a restart
  * of the device, leaves it, and so goes on: with the objects that it had.
  */
 public final class GameBuild {
@@ -84,6 +84,11 @@ public final class GameBuild {
         Files.createDirectories(files.resolve(FOLDER));
         Files.deleteIfExists(files.resolve(FOLDER).resolve("now.txt")); // (the last one's)
         BuildHistory.write(wantedMark(files), "The Player asked for a Build, and it isn't over.\n");
+    }
+
+    /** The Player doesn't want what a Build needs downloaded now: the Build that waited for it isn't asked for any more. */
+    public static void unwant(Path files) throws IOException {
+        Files.deleteIfExists(wantedMark(files));
     }
 
     /** Whether one is asked for that isn't over. */

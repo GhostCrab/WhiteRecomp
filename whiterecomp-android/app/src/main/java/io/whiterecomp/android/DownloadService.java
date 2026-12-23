@@ -12,6 +12,7 @@ import io.whiterecomp.android.core.GameDownload;
 import io.whiterecomp.android.core.GameDownload.Stage;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameMove;
+import io.whiterecomp.android.core.MeteredQuestion;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.fetch.StoppedException;
 import io.whiterecomp.android.core.steam.SteamException;
@@ -26,7 +27,7 @@ import java.io.File;
  * Downloads the game from Steam, or repairs it (the core's GameDownload), with the App out of sight and the screen off
  * (WorkService). The pages read how far it is from {@link #status}. Whatever ends it, the download's record stays, and the
  * Launcher goes on with it the next time it is in front, unless the Player paused it or was told of a problem. While a game runs, it
- * waits with everything that would change files under it (GameProcess).
+ * waits with everything that would change files under it (GameProcess), and before a metered connection it waits for the Player (Metered).
  *
  * <p>It and a move of the game's files (MoveService) never run at the same time.
  */
@@ -150,16 +151,18 @@ public final class DownloadService extends WorkService {
 
     private Status download() {
         long began = SystemClock.elapsedRealtime();
-        Device device = new Device();
+        MeteredQuestion metered = Metered.begin(this, Metered.What.GAME, GameDownload.meteredYes(records(this)));
+        Device device = new Device(metered);
         try {
             if (paused) throw new StoppedException(); // (before it had even begun)
             GameDownload.run(device, Steam.PORT, Steam.account(this), this::at);
             Log.i(LauncherActivity.TAG, "the game is whole, after " + (SystemClock.elapsedRealtime() - began) / 1000 + " s");
             return IDLE;
         } catch (StoppedException e) {
-            if (!paused) return IDLE; // (Android's doing: it goes on by itself)
+            if (!paused && !metered.declined()) return IDLE; // (Android's doing: it goes on by itself)
             try {
-                GameDownload.pause(device, true);
+                if (metered.declined()) GameDownload.decline(device);
+                else GameDownload.pause(device, true);
             } catch (IOException wrong) {
                 Log.w(LauncherActivity.TAG, "the pause can't be kept", wrong);
             }
@@ -171,6 +174,8 @@ public final class DownloadService extends WorkService {
         } catch (RuntimeException e) { // (a defect must not leave the page saying that it runs)
             Log.e(LauncherActivity.TAG, "the game's download failed", e);
             return Status.ended("Something went wrong in the download. Try again.", false);
+        } finally {
+            Metered.end(Metered.What.GAME, metered);
         }
     }
 
@@ -178,8 +183,13 @@ public final class DownloadService extends WorkService {
         boolean another = stage != status.stage();
         if (another) Log.i(LauncherActivity.TAG, "the game's download: " + stage + ", " + done + " of " + total);
         status = new Status(true, stage, done, total, "", false);
-        if (another) keepAwake(stage != Stage.GAME_RUNS); // (a game can be left lying for hours)
+        if (another) keepAwake(stage != Stage.GAME_RUNS && stage != Stage.METERED); // (a game can be left lying for hours, and so can a question)
         if (!stop && (another || stage == Stage.DOWNLOADING)) update(stage == Stage.DOWNLOADING ? percent(done, total) : 0);
+    }
+
+    @Override
+    boolean asksAboutConnection() {
+        return Metered.asks(Metered.What.GAME);
     }
 
     @Override
@@ -225,9 +235,11 @@ public final class DownloadService extends WorkService {
 
     private final class Device extends Records implements GameDownload.Device {
         private final DeviceStorage storage = new DeviceStorage(DownloadService.this);
+        private final MeteredQuestion metered;
 
-        Device() {
+        Device(MeteredQuestion metered) {
             super(getFilesDir());
+            this.metered = metered;
         }
 
         @Override
@@ -252,7 +264,12 @@ public final class DownloadService extends WorkService {
 
         @Override
         public boolean stopped() {
-            return stop;
+            return stop || metered.declined();
+        }
+
+        @Override
+        public boolean mayDownload(long left) {
+            return metered.mayDownload(left);
         }
 
         @Override
