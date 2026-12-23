@@ -6,15 +6,15 @@
 
 **Blocked by:** 28 (Backups the Player makes, names, restores and deletes)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] First the fact, with its source: where an app may write without a permission, what outlives an uninstall, and what the App can read there after it was installed again, on Android 10, 11 and newer. It goes into the Android constraints. Expected, not checked: a folder in `Documents` from Android 11 on, whose old files need the folder picker once after a new install; Android 10 has rules of its own
-- [ ] New Backups go there. Those there are now move there, and being cut short in the middle loses none
-- [ ] After a new install the earlier Backups are listed by themselves where Android lets the App read them. Where it doesn't, the page offers to point at the folder in Android's folder picker, once, and then lists them
-- [ ] No permission is asked for, "All files" access included
-- [ ] When the folder can't be written to, Backups go into App storage as now, and the page says that those go with the App
-- [ ] Shown on the Nova with a real uninstall and install, once by a build with an ID of its own
-- [ ] JVM tests for the choice of the folder, the move, and a folder that can't be read or written
+- [x] First the fact, with its source: where an app may write without a permission, what outlives an uninstall, and what the App can read there after it was installed again, on Android 10, 11 and newer. It goes into the Android constraints. Expected, not checked: a folder in `Documents` from Android 11 on, whose old files need the folder picker once after a new install; Android 10 has rules of its own
+- [x] New Backups go there. Those there are now move there, and being cut short in the middle loses none
+- [x] After a new install the earlier Backups are listed by themselves where Android lets the App read them. Where it doesn't, the page offers to point at the folder in Android's folder picker, once, and then lists them
+- [x] No permission is asked for, "All files" access included
+- [x] When the folder can't be written to, Backups go into App storage as now, and the page says that those go with the App
+- [x] Shown on the Nova with a real uninstall and install, once by a build with an ID of its own
+- [x] JVM tests for the choice of the folder, the move, and a folder that can't be read or written
 
 **Care:** Never uninstall `io.whiterecomp.android` on a handheld for this: its game, its Build and the owner's Saves go with it. A test build with another ID has nothing to lose. Neither handheld runs Android 10 or 11, so what those do stays marked as not seen.
 
@@ -54,3 +54,16 @@ The core and the App's page are written, and the JVM tests of what changed pass.
 - A file in a Save's place that isn't a whole Save is put aside in App storage, not in the lasting folder: it is no Backup
 - When the same Save is there already without a name, it takes the name of the one that comes in
 - An old Backup that can't be deleted after it was brought in stays there, unseen
+
+### 2026-12-23: seen on the Nova
+
+With the test App (`io.whiterecomp.android.test`), made-up Saves and "All files" access never given:
+
+- **The move:** an old copy in App storage was a Backup in Documents after the page was opened, and gone from App storage. A Backup made and named on the page went there at once
+- **A real uninstall:** both files stayed, SHA-1 the same
+- **Installed again, the Nova lists and reads them by itself,** and a new name replaced an old file. That is laxer than Android's rules, so it proves nothing about other devices
+- **The strict way, forced** with `earlier-files-hidden.txt` after a second uninstall and install: the page offered "Find earlier backups", the picker opened at the folder, and after "Use this folder" and "Allow" both were in the list with name, reason and dates. Their bytes were the same under new file names, the old files were gone, and the offer too
+- **A file in the folder's place:** the page says that new Backups are deleted with the App
+- **By controller** the picker is no use here: with files listed, the D-pad doesn't get to "Use this folder". The page now says "tap". That word, and "None yet" left out beside the offer, came after the try and weren't seen running
+
+**Not seen:** Android 10 and 11, and a device that hides the files by itself. A damaged Backup and a move cut short are proved by JVM tests alone. The sentence for a device without a folder picker is neither seen nor tested

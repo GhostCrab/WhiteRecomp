@@ -58,7 +58,7 @@ final class BackupsSection implements SavesPane.Section {
             return;
         }
         if (all.isEmpty()) {
-            Ui.below(pane, Ui.body(page.activity, "None yet. Press a save above to back it up. WhiteRecomp makes one by itself before it replaces a save. " + whereTheyGo(backups)), 4);
+            Ui.below(pane, Ui.body(page.activity, (backups.earlier() ? "" : "None yet. ") + "Press a save above to back it up. WhiteRecomp makes one by itself before it replaces a save. " + whereTheyGo(backups)), 4);
             exchange.show(pane, false);
             return;
         }
@@ -86,7 +86,7 @@ final class BackupsSection implements SavesPane.Section {
 
     private void offerEarlier(LinearLayout pane) {
         Ui.below(pane, Ui.warning(page.activity, "There are files in \u201c" + BackupsFolder.name(page.activity) + "\u201d from before WhiteRecomp was installed. "
-                + "Android shows them to it only once you have picked that folder. Press the button, then \u201cUse this folder\u201d and \u201cAllow\u201d, "
+                + "Android shows them to it only once you have picked that folder. Press the button, then tap \u201cUse this folder\u201d and \u201cAllow\u201d, "
                 + "and your earlier backups are in the list again."), 4);
         Ui.below(pane, Ui.control(page.activity, 0, "Find earlier backups", Ui.Kind.TONAL, () -> {
             if (!PickedTree.ask(page.activity, EARLIER, BackupsFolder.name(page.activity))) page.say("This device has no folder picker. Your earlier backups are still in that folder.");
