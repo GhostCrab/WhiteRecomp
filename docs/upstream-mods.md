@@ -1,6 +1,6 @@
 # Upstream's mod support, and what it means for the App
 
-Upstream's desktop **Launcher** (`launcher_src/`, Features & Mods) integrates several mods. None reach Android today. **Decision (2026-12-21): v1 of the App ships no mod support; this records what exists, so a later version can add it.**
+Upstream's desktop **Launcher** (`launcher_src/`, Features & Mods) integrates several mods. None reach Android today. **v1 of the App ships no mod support (2026-12-21). What comes after it is in `.scratch/mods/spec.md` (2026-12-23); this records what exists.**
 
 ## How upstream applies mods
 
@@ -24,7 +24,7 @@ For cross builds, which include Android, upstream writes only `XRC_FORCE_BUTTONS
 | Translation packs | Native Odin (`translation.odin`, `ztr.odin`) → `XRC_MOD_DIR` | As for the Randomizer |
 | Seventh Ark data fixes | Native Odin (`ark.odin`) → `XRC_MOD_DIR` | As for the Randomizer |
 | Better Button Icons (Nexus 60, the player's ZIP) | Native: cuts one texture into `.dds` files (`buttons.odin`) | Easy: small native step, then `XRC_BUTTON_ICONS` |
-| HD Fonts and GUI (Nexus 67, the player's ZIP) | The Runtime swaps the textures by their contents (`hle_d3d9.c` `hdt_*`); the launcher only unpacks the ZIP | Easy: unpack, then `XRC_HD_DIR` |
+| HD Fonts and GUI (Nexus 67, a RAR 5 archive) | The Runtime swaps the textures by their contents (`hle_d3d9.c` `hdt_*`); the launcher only unpacks the archive, with a RAR reader of its own (`rar5/`) | Unpack, then `XRC_HD_DIR`. Java has no RAR reader |
 | HD Textures (HD Project, Nexus 17, the player's ZIP) | The mod's own **Windows `.exe` tools** (ff13tool, FFXIII_HDProject), through Wine off Windows (`hd.odin`) | Hard: no Wine on Android; build the archives on a PC and copy them over, or reimplement the tools |
 | HD Models+ (Nexus 11) / Body Sculpting (Nexus 19) | The mods' **Windows `.exe` tools** (`hdmodels.odin`, `sculpt.odin`) → `XRC_MOD_DIR` | Hard, as for HD Textures |
 
