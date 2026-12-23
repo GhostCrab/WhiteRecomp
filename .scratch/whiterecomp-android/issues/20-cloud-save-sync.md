@@ -129,3 +129,7 @@ The findings of the review of `v1-integration` that belong here.
 ### 2026-12-23: open decisions settled
 
 The owner answered them all in one interview: `.scratch/whiterecomp-android/decisions-2026-12-23.md`. What isn't named there stays as built and is confirmed. What changes comes with the next spec's tickets.
+
+### 2026-12-23: goes on in the next spec
+
+Under `.scratch/saves-and-first-beta/`: the first real Sync with the owner is now ticket 34, after tickets 26 to 33 have changed what the Sync decides. The switch stays off until then.

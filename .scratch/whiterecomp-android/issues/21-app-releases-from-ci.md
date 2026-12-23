@@ -103,3 +103,7 @@ Everything up to the signed APK is there and tried on this PC with a key that wa
 ### 2026-12-23: open decisions settled
 
 The owner answered them all in one interview: `.scratch/whiterecomp-android/decisions-2026-12-23.md`. What isn't named there stays as built and is confirmed. What changes comes with the next spec's tickets.
+
+### 2026-12-23: goes on in the next spec
+
+Under `.scratch/saves-and-first-beta/`: the signing key and the first release are now ticket 42, with the steps above. The item about a private repo is void (ADR 0005); ticket 36 takes out what was built for it.

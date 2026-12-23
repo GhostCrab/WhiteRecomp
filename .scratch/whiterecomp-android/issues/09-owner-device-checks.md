@@ -61,3 +61,7 @@ The Nova (the owner, by hand; `device-checks/game-start-check.sh --no-push` or t
 ### 2026-12-23: Saves for the checks that need a later one
 
 The owner offered copies of their Steam Saves (chapters 7 and 8) for testing. So the agent can try the boosters that need CP, the paradigms and the Dock's options in a battle: ticket P of the draft in `.scratch/whiterecomp-android/decisions-2026-12-23.md`, which has the rules for these copies.
+
+### 2026-12-23: goes on in the next spec
+
+Under `.scratch/saves-and-first-beta/`: the proof under Android's strict rules is now ticket 39, and what only a later Save shows is ticket 40. What needs the owner's hands stays here.

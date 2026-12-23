@@ -225,7 +225,7 @@ The **App** does everything v1 set out to do on my handhelds: it signs in to Ste
 7. The metered question also covers Prepare and updates, and a download that slips from Wi-Fi onto a metered connection
 8. A Build notifies only when the App isn't in front
 
-**Order.** The draft of the tickets, A to P, is in the decisions file, with what blocks what. Saves come first (A to F), and the parts of going public that need nobody (G to K) can go beside them. The message to ps4star can go out as soon as the owner approves it, since the answer may take weeks. The strict-rules run doesn't block a beta, but most phones enforce those rules, so it is worth having before the first one.
+**Order.** The tickets are 26 to 44, in `issues/` beside this file. Saves come first (26 to 34), and what needs nobody (35 to 40) can go beside them. The first beta also waits for ticket 31, so that nobody outside gets a Sync that picks a winner by itself. The message to ps4star can go out as soon as the owner approves it, since the answer may take weeks. The strict-rules run doesn't block a beta, but most phones enforce those rules, so it is worth having before the first one.
 
 **Ticket numbers** go on from 26: "ticket 20" in code, docs and commits always means v1's.
 
