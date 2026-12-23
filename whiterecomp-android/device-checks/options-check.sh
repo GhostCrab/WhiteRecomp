@@ -22,43 +22,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 . device-checks/adb.sh # (adb, check, need, open_app, press, focus_is, ...: the shared helpers)
 CACHE=${CACHE:-${TMPDIR:-/tmp}/whiterecomp-options}
-APPDIR=/sdcard/Android/data/$PKG/files
-CFG=$APPDIR/ff13.cfg
 case ${1:-} in
 	"" | --screen | --game | --touch) part=${1:-} ;;
 	*) echo "usage: device-checks/options-check.sh [--screen | --game | --touch]"; exit 2 ;;
 esac
-
-put_back() {
-	adb shell am force-stop "$PKG" || true
-	cfg_back && last_game_back || echo "NOT PUT BACK: ff13.cfg or the last game's marks and log are still aside; run this script again with the device connected"
-}
-write_cfg() { # write_cfg LINE...: the check's own ff13.cfg, over the last
-	printf '%s\n' "$@" | adb shell "cat > '$CFG'"
-}
-cfg_is() { # cfg_is LINE...: ff13.cfg is these lines and no others
-	local now
-	now=$(adb shell "cat '$CFG'" | tr -d '\r')
-	[[ "$now" == "$(printf '%s\n' "$@")" ]] || { echo "      (it is:)"; indent <<<"$now"; return 1; }
-}
-cfg_has() { # cfg_has LINE
-	local now
-	now=$(adb shell "cat '$CFG'" | tr -d '\r')
-	grep -qxF -- "$1" <<<"$now" || { echo "      (it is:)"; indent <<<"$now"; return 1; }
-}
-open_options() { # the App opened afresh, on the Options tab
-	open_app
-	wait_for_log "Home's next action: Play" && press Settings
-}
-page_up() { adb shell input swipe 900 250 900 900 150; sleep 0.7; SCREEN=""; }
-page_down() { adb shell input swipe 900 800 900 250 300; sleep 0.7; SCREEN=""; }
-shows() { # shows "NAME: VALUE"...: these rows are on the screen (Android reads out no others)
-	local row
-	for row in "$@"; do
-		read_screen && contains "$SCREEN" "content-desc=\"$row\"" || { echo "      (no \"$row\")"; return 1; }
-	done
-}
-none_shown() { read_screen && ! contains "$SCREEN" "content-desc=\"$1\""; }
 
 # (the run is one function, read whole before it starts, and the call ends the file with exit on its line: an
 # edit to this file during a run can't change what the running copy does next)
@@ -71,11 +38,8 @@ main() {
 	echo "== build and install"
 	./gradlew -q :app:assembleDebug
 	adb install -r app/build/outputs/apk/debug/app-debug.apk > /dev/null
-	trap put_back EXIT
-	cfg_back # (what a cut-off run left aside)
-	[[ "$(on_device "$CFG")" == there ]] || { echo "no ff13.cfg on the device: run device-checks/game-start-check.sh first"; exit 1; }
-	last_game_aside
-	adb shell "mv '$CFG' '$CFG.aside'"
+	trap own_state_back EXIT
+	own_state_aside
 	case $part in
 		"") screen; game; touch_buttons ;;
 		--screen) screen ;;
@@ -89,8 +53,7 @@ main() {
 buttons_are() { # buttons_are shown|hidden: by the red of a point on the on-screen A, where the bar under the opening movie is
 	# black without it. A screenshot that can't be read is neither
 	local red
-	red=$(adb exec-out screencap | tail -c +$(( 16 + (895 * 1280 + 1087) * 4 + 1 )) | head -c 1 | od -An -tu1 | tr -d ' ' || true)
-	[[ -n "$red" ]] || { echo "      (no screenshot)"; return 1; }
+	red=$(red_at 1087 895) || return 1
 	[[ "$(( red > 20 ? 1 : 0 ))" == "$([[ $1 == shown ]] && echo 1 || echo 0)" ]] || { echo "      (the point's red is $red)"; return 1; }
 }
 start_with() { # start_with TOUCH: the game started with that XRC_TOUCH, on its opening movie
@@ -163,13 +126,6 @@ screen() {
 	check "the tab shows the change, with the App open all along" shows "Frame rate: 60" "Shadows: Off"
 	page_down
 	check "and the boosters are off again" shows "Boosters: Off" "Max stats: Off"
-}
-press_below() { # press_below NAME: a control further down the page, scrolled to first
-	adb shell input swipe 900 850 900 100 150
-	adb shell input swipe 900 850 900 100 150
-	sleep 1
-	SCREEN=""
-	press "$1"
 }
 game() {
 	echo "== set in the App, by touch"

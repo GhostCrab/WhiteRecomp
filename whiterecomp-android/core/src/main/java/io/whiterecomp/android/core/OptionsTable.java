@@ -42,8 +42,9 @@ import java.util.stream.Collectors;
  *       (XRC_FORCE_BUTTONS)
  *       would only bring back the game's own pictures, or a keyboard's, without those icons
  *   <li>Save Folders (XRC_SAVE_DIRS): more places on a PC to look for saves in
- *   <li>The Input Map with the boosters' hotkeys: a screen of its own, not an option (ticket 24: XRC_PAD_MAP, XRC_KEY_MAP,
- *       XRC_BOOST_HOTKEYS, XRC_SPEED_MODE, XRC_MENU_COMBO)
+ *   <li>The Input Map with the boosters' hotkeys: a page of its own, which has a line of its own in the file (ButtonMap.java:
+ *       instead of XRC_PAD_MAP, XRC_BOOST_HOTKEYS and XRC_SPEED_MODE). A keyboard's keys (XRC_KEY_MAP), and which two
+ *       buttons open the game's menu (XRC_MENU_COMBO), stay as they are
  *   <li>Cutscene Files ({@code XRC_MOVIES}): the download's to write, not the Player's (ticket 17)
  * </ul>
  */
@@ -75,6 +76,9 @@ public final class OptionsTable {
     private static final Option ANISOTROPIC = keyed(Group.GRAPHICS, true, "Anisotropic filtering", "Sharper ground and walls at a distance.",
             "XRC_VK_ANISO", text -> OptionLines.number(text) >= 2 ? "16" : "0", "16", Arrays.asList(new Value("0", "Off"), new Value("16", "16x")));
 
+    private static final Option GAME_SPEED = keyed(Group.BOOSTERS, false, "Game speed", "Everything but the movies runs faster.", "XRC_BOOST_SPEED",
+            OptionLines::speed, "1", speeds());
+
     private final Option resolution;
     private final Option boosters;
     private final List<Option> options;
@@ -97,7 +101,7 @@ public final class OptionsTable {
 
         Collections.addAll(all,
                 boosters,
-                keyed(Group.BOOSTERS, false, "Game speed", "Everything but the movies runs faster.", "XRC_BOOST_SPEED", OptionLines::speed, "1", speeds()),
+                GAME_SPEED,
                 booster("Max stats", "The party's HP, Strength and Magic in battle.", "XRC_BOOST_STATS"),
                 booster("One-hit kills", "Any hit takes all of an enemy's HP.", "XRC_BOOST_ONE_HIT"),
                 booster("Max gil", "A save made while it is on keeps them.", "XRC_BOOST_GIL"),
@@ -151,6 +155,22 @@ public final class OptionsTable {
                 percent(Group.CUTSCENES, "Cutscene contrast", "The movies' picture.", "XRC_MOVIE_CONTRAST", 50, 150),
                 percent(Group.CUTSCENES, "Cutscene saturation", "The movies' picture.", "XRC_MOVIE_SATURATION", 50, 150));
         options = Collections.unmodifiableList(all);
+    }
+
+    // ---- for ButtonMap, whose switches need the boosters
+
+    static boolean boostersOn(RuntimeConfig config) {
+        String text = config.get(BOOST);
+        return text != null && !text.isEmpty() && OptionLines.boosterFlag(text).equals("1");
+    }
+
+    static void turnBoostersOn(RuntimeConfig config) {
+        config.set(BOOST, "1");
+    }
+
+    /** The game speed picked, as the options show it. */
+    static String gameSpeed(RuntimeConfig config) {
+        return GAME_SPEED.in(config).label();
     }
 
     // ---- the file

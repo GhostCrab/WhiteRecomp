@@ -3,7 +3,7 @@
 #
 #   scripts/check.sh            everything (what CI runs)
 #   scripts/check.sh --staged   what the staged change needs (the pre-commit hook): forbidden files, the doc
-#                               guards, the on-device Build's flags and the options' keys always; the linters only when staged files
+#                               guards, the on-device Build's flags, the options' keys and the operations' names always; the linters only when staged files
 #                               touch a workflow or a shell script, the fake-device tests only when they touch
 #                               device-checks/, game-hooks/ or launcher_src/, the Odin checks only when they touch launcher_src/,
 #                               the App's Gradle build only when they touch what Gradle builds (whiterecomp-android/,
@@ -22,7 +22,7 @@
 #      sources give an Android Build
 #      (whiterecomp-android/device-checks/on-device-build.sh --flags-only: an Upstream sync that changes one fails
 #      here), the App's options have or name as left out every key Upstream's launcher writes for the game (cfg_game_lines),
-#      and the device checks' scripts run end to end against a fake device
+#      the core and the buttons' hook name the same operations, and the device checks' scripts run end to end against a fake device
 #      (whiterecomp-android/device-checks/test/on-device-build-test.sh for the on-device Build,
 #      device-checks/test/game-start-test.sh for starting the game in the App, device-checks/test/in-app-build-test.sh
 #      for the App's own Build)
@@ -33,7 +33,8 @@
 #      Android lint doesn't check plain Java modules, and pc/ runs on the device too: device-checks/on-device-build.sh);
 #      then the debug APK's manifest (device-checks/game-start-check.sh --manifest-only: Vulkan 1.1 required, a game,
 #      VIBRATE, no storage permission, one copy of the game), and the fork's C files the Build links into the game, with
-#      the Turnip hook's test, compiled by the NDK (device-checks/turnip-hook-check.sh --compile-only)
+#      the tests of the Turnip hook and the buttons' hook, compiled by the NDK (device-checks/turnip-hook-check.sh and
+#      device-checks/buttons-check.sh, --compile-only)
 #
 # Env: ODIN (default: odin on PATH; use Odin dev-2026-12, the commit macos-launcher.yml pins as ODIN_COMMIT).
 # Linux targets need Odin's stb libraries to exist (vendor/stb/lib/stb_truetype.a, stb_rect_pack.a); a check never
@@ -169,7 +170,7 @@ odin_proc() { awk -v start="$1 :: proc" 'index($0, start) == 1 {on = 1} on {prin
 cfg_source=$(odin_proc cfg_game_lines)
 for f in $(grep -oE '[a-z0-9_]*cfg[a-z0-9_]*\(' <<<"$cfg_source" | tr -d '(' | sort -u); do cfg_source+=$'\n'$(odin_proc "$f"); done
 cfg_keys=$(grep -oE 'XRC_[A-Z0-9_]+=' <<<"$cfg_source" | tr -d = | sort -u)
-options_core=$(cat whiterecomp-android/core/src/main/java/io/whiterecomp/android/core/{OptionsTable,OptionLines,RuntimeConfig}.java)
+options_core=$(cat whiterecomp-android/core/src/main/java/io/whiterecomp/android/core/{OptionsTable,OptionLines,RuntimeConfig,ButtonMap}.java)
 unknown=""
 for k in $cfg_keys; do grep -qw "$k" <<<"$options_core" || unknown+="$k "; done
 if [[ $(wc -w <<<"$cfg_keys") -lt 40 ]]; then
@@ -178,6 +179,17 @@ elif [[ -n "$unknown" ]]; then
 	echo "keys the core doesn't know: $unknown"; echo "(add the option to OptionsTable.java, or its key and the reason to the list of what is left out in its header)"; flunk
 else
 	echo "ok ($(wc -w <<<"$cfg_keys") keys)"
+fi
+
+step "the buttons' operations have the same names in the core and in the hook"
+# (WHITERECOMP_BUTTONS in ff13.cfg: a name that only one of them has would be dropped without a word)
+core_names=$(grep -oE '\b(game|onTheMap|booster|Operation)\("[a-z_]+"' whiterecomp-android/core/src/main/java/io/whiterecomp/android/core/ButtonMap.java \
+	| grep -oE '"[a-z_]+"' | sort)
+hook_names=$(grep -oE '\{"[a-z_]+"' whiterecomp-android/game-hooks/buttons.c | grep -oE '"[a-z_]+"' | sort)
+if [[ $(wc -l <<<"$core_names") -lt 24 || "$core_names" != "$hook_names" ]]; then
+	echo "the core's (ButtonMap.java) and the hook's (game-hooks/buttons.c) differ:"; diff <(echo "$core_names") <(echo "$hook_names"); flunk
+else
+	echo "ok ($(wc -l <<<"$core_names") operations)"
 fi
 
 step "the on-device Build's flags match Upstream's"
@@ -251,6 +263,7 @@ else
 		if (cd whiterecomp-android && ./gradlew --quiet test lintDebug assembleDebug :core:animalsnifferMain :pc:animalsnifferMain); then
 			bash whiterecomp-android/device-checks/game-start-check.sh --manifest-only || flunk
 			bash whiterecomp-android/device-checks/turnip-hook-check.sh --compile-only || flunk
+			bash whiterecomp-android/device-checks/buttons-check.sh --compile-only || flunk
 		else
 			flunk
 		fi

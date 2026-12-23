@@ -88,6 +88,7 @@ Upstream's desktop launcher, and every Upstream file, stay unchanged, so the for
 45. As a player, I want the graphics options Upstream allows on Android (resolution, FPS, shadows and the like), so that I can balance looks against battery.
 46. As a player, I want options I change in the game's own menu to show up in the App's options screen, so that the two never disagree.
 47. As a player, I want options that need a rebuild marked as such, and everything else applied at the next launch, so that I know what a change costs.
+47a. As a player, I want to choose which button does what in the game, and give my handheld's extra buttons a job (another button's, turbo, or a booster's switch such as game speed), so that the controls suit my hands and my device.
 
 ### Saves
 
@@ -185,6 +186,7 @@ Core modules (deep modules with small interfaces):
 
 - **Frame statistics** (FPS, frame time) are exposed to the Dock through JNI. Per ADR 0002 they come from a fork-owned C file, preferably by link-time wrapping an Upstream function on the frame path. A text patch is used only if wrapping can't reach it. The hook goes in the touchpoints ledger.
 - **On-screen buttons** (ticket 12): a fork-owned C file wraps the Runtime's `xrc_touch_show`, so that "Always on" keeps them while a controller is used. In the touchpoints ledger.
+- **Buttons** (ticket 24): the core's ButtonMap keeps which button does what in a line of `ff13.cfg` of the fork's own, and a fork-owned C file, which wraps the way the game reads its controller, does it. A button outside the usual 16 is known by the number Android reports, never by a guessed name. In the touchpoints ledger.
 - **Turnip** (ADR 0004): a fork-owned C file, linked into the game with `-Wl,--wrap` on the Runtime's AssetManager calls, serves the Runtime's requests for `turnip/...` from the Bundle's Turnip files unpacked on the device; every other request passes through. The folder's path is compiled into the game, so the App keeps the Bundle's Turnip folder (16.6 MB) after the Build, whatever else of the Bundle it deletes. In the touchpoints ledger.
 
 ### Releases, CI and repo

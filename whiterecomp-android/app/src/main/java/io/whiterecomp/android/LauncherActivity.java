@@ -10,6 +10,7 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.Display;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import io.whiterecomp.android.core.GameRun;
 import io.whiterecomp.android.core.Home;
@@ -40,7 +41,7 @@ import java.util.List;
  * the App, so the game files can be put there before the game first starts.
  *
  * Controllers: the D-pad moves the focus (Android's own focus search), A presses, B goes back, L1/R1 step through a
- * page's tabs.
+ * page's tabs. The Buttons page gets every button first while it asks for one.
  */
 public final class LauncherActivity extends Activity implements HomePage.Actions {
     static final String TAG = "WhiteRecomp";
@@ -265,7 +266,13 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     // ---- controllers
 
     @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        return page.takesMotion(e) || super.dispatchGenericMotionEvent(e);
+    }
+
+    @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        if (page.takesKey(e)) return true;
         boolean pressed = e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0;
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_BUTTON_A:

@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The buttons hook's test (game-hooks/buttons.c), run on a device by buttons-check.sh --hook. It reads the controller and the
+// key events as the Runtime does, linked with the Build's own --wrap flags, so its calls reach the hook. The Runtime's and
+// Android's side is played by the three parts of this file before the cases, each compiled into an object of its own
+// (-DSTAND_IN, -DSTAND_IN_TOUCH, -DSTAND_IN_PLAYER: --wrap redirects a call only when the function is in another one). The hook reads its line once a process, so each case is a run of its own, named
+// by the argument. Prints "ok", or each failed line and "FAILED".
+#include <android/input.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+typedef struct {
+	int key, scan, action;
+} Key;
+extern struct Side { // (what the stand-ins give, and what reached them)
+	const char *line;             // WHITERECOMP_BUTTONS
+	short axis[6], touch_axis[6]; // the controllers', and the on-screen buttons'
+	unsigned char btn[15], touch_btn[15];
+	int menu_open, boosters, speed_picked, releases;
+} side;
+extern int xrc_boost_speed;
+extern unsigned xrc_boost_press, xrc_osd_hot;
+int xrc_android_player(short axis[6], unsigned char btn[15]);
+int xrc_touch_pad(short axis[6], unsigned char btn[15]);
+void xrc_input_release_all(void);
+
+#ifdef STAND_IN
+struct Side side;
+int xrc_boost_speed = 100;
+unsigned xrc_boost_press, xrc_osd_hot;
+const char *xrc_getenv_str(const char *name) { return strcmp(name, "WHITERECOMP_BUTTONS") == 0 ? side.line : NULL; }
+int xrc_menu_is_open(void) { return side.menu_open; }
+int xrc_boost_on(void) { return side.boosters; }
+void xrc_input_release_all(void) { side.releases++; }
+int xrc_boost_speed_value(void) { return side.speed_picked; }
+int32_t AKeyEvent_getKeyCode(const AInputEvent *event) { return ((const Key *)event)->key; }
+int32_t AKeyEvent_getScanCode(const AInputEvent *event) { return ((const Key *)event)->scan; }
+int32_t AKeyEvent_getAction(const AInputEvent *event) { return ((const Key *)event)->action; }
+#elif defined(STAND_IN_TOUCH) // (apart from its caller below, as xrc_touch.c is from xrc_android.c)
+int xrc_touch_pad(short axis[6], unsigned char btn[15]) {
+	if (axis) memcpy(axis, side.touch_axis, sizeof side.touch_axis);
+	if (btn) memcpy(btn, side.touch_btn, sizeof side.touch_btn);
+	return 1;
+}
+#elif defined(STAND_IN_PLAYER)
+int xrc_android_player(short axis[6], unsigned char btn[15]) { // (merged as the Runtime does, a stick by its first axis alone)
+	int any = xrc_touch_pad(axis, btn);
+	for (int i = 0; axis && i < 6; i++) if (side.axis[i] > axis[i]) axis[i] = side.axis[i];
+	for (int i = 0; btn && i < 15; i++) btn[i] |= side.btn[i];
+	return any;
+}
+#else
+static int failures;
+#define EXPECT(condition) ((condition) ? (void)0 : (void)(failures++, printf("line %d: not so: %s\n", __LINE__, #condition)))
+static short axis[6];
+static unsigned char btn[15];
+static void look(void) { EXPECT(xrc_android_player(axis, btn) == 1); }
+static int32_t key(int code, int scan, int action) {
+	Key event = {code, scan, action};
+	return AKeyEvent_getKeyCode((const AInputEvent *)&event);
+}
+enum { DOWN = AKEY_EVENT_ACTION_DOWN, UP = AKEY_EVENT_ACTION_UP, C = AKEYCODE_BUTTON_C };
+
+static void press_once(void) { // (the button C, looked at several times as the game does)
+	key(C, 306, DOWN); look(); look(); xrc_android_player(axis, NULL);
+	key(C, 306, UP); look();
+}
+
+int main(int argc, char **argv) {
+	const char *name = argc > 1 ? argv[1] : "";
+	side.btn[2] = side.btn[14] = 1; // X and D-pad right are held in every case, and the stick
+	side.axis[0] = 12345;
+	side.speed_picked = 100;
+	side.boosters = 1;
+
+	if (strcmp(name, "none") == 0) { // without a line, nothing changes: the on-screen buttons stay among the controllers'
+		side.touch_btn[0] = 1;
+		side.axis[4] = 20000;
+		look();
+		EXPECT(btn[0] && btn[2] && btn[14] && !btn[1] && axis[0] == 12345 && axis[4] == 20000);
+		EXPECT(key(C, 306, DOWN) == C);
+		xrc_touch_pad(NULL, btn);
+		EXPECT(btn[0] == 1);
+	} else if (strcmp(name, "swap") == 0) {
+		side.line = "a=x,x=a,lt=right,right=lt,rs=none,b=k98,y=s194";
+		look();
+		EXPECT(btn[0] && !btn[2] && !btn[1] && axis[0] == 12345);
+		EXPECT(axis[4] == 32767 && !btn[14]); // (a button pulls a trigger all the way)
+		side.axis[4] = 20000; side.btn[8] = 1;
+		look();
+		EXPECT(btn[14] && !btn[8]); // (a trigger past half way is a button; R3 does nothing)
+		side.axis[4] = 9000;
+		look();
+		EXPECT(!btn[14]);
+		// the ones outside the 16, by key code and by the kernel's number
+		EXPECT(key(C, 306, DOWN) == AKEYCODE_BUTTON_MODE); // (taken, and nothing to the game)
+		look();
+		EXPECT(btn[1] && !btn[3]);
+		EXPECT(key(AKEYCODE_UNKNOWN, 194, DOWN) == AKEYCODE_BUTTON_MODE);
+		key(C, 306, UP);
+		look();
+		EXPECT(!btn[1] && btn[3]);
+		EXPECT(key(AKEYCODE_UNKNOWN, 195, UP) == AKEYCODE_UNKNOWN); // (another key: Y stays)
+		EXPECT(key(AKEYCODE_VOLUME_UP, 194, UP) == AKEYCODE_VOLUME_UP);
+		look();
+		EXPECT(btn[3]);
+		xrc_input_release_all(); // (the focus lost: nothing stays held, and the Runtime lets go of its own)
+		look();
+		EXPECT(!btn[3] && side.releases == 1);
+	} else if (strcmp(name, "touch") == 0) { // the on-screen buttons keep their own meaning
+		side.line = "a=x,x=a";
+		side.btn[2] = 0;
+		side.touch_btn[2] = 1;
+		side.touch_axis[1] = -20000;
+		side.touch_axis[5] = 32767;
+		look();
+		EXPECT(btn[2] && !btn[0]);
+		EXPECT(axis[0] == 0 && axis[1] == -20000 && axis[5] == 32767); // (the stick pushed furthest, both ways)
+		side.btn[2] = 1;
+		look();
+		EXPECT(btn[2] && btn[0]);
+	} else if (strcmp(name, "turbo") == 0) { // 10 presses a second while it is held, and none after
+		side.line = "turbo_a=k98";
+		key(C, 306, DOWN);
+		struct timespec start, now, pause = {0, 4000000};
+		long long ms = 0;
+		int presses = 0, was = 0;
+		clock_gettime(CLOCK_MONOTONIC, &start);
+		look();
+		EXPECT(btn[0]); // (at once)
+		while (ms < 1980) {
+			look();
+			presses += btn[0] && !was;
+			was = btn[0];
+			nanosleep(&pause, NULL);
+			clock_gettime(CLOCK_MONOTONIC, &now);
+			ms = (now.tv_sec - start.tv_sec) * 1000 + (now.tv_nsec - start.tv_nsec) / 1000000;
+		}
+		EXPECT(presses == 20);
+		if (presses != 20) printf("%d presses in %lld ms\n", presses, ms);
+		key(C, 306, UP);
+		look();
+		EXPECT(!btn[0]);
+		side.btn[0] = 1; // (A itself still accepts)
+		look();
+		EXPECT(btn[0]);
+	} else if (strcmp(name, "speed") == 0) {
+		side.line = "speed=k98";
+		press_once();
+		EXPECT(xrc_boost_speed == 200 && xrc_osd_hot == 1); // (none picked: 2x)
+		press_once();
+		EXPECT(xrc_boost_speed == 100);
+		side.speed_picked = 400;
+		press_once();
+		EXPECT(xrc_boost_speed == 400);
+		side.menu_open = 1;
+		press_once();
+		EXPECT(xrc_boost_speed == 400);
+		side.menu_open = side.boosters = 0;
+		press_once();
+		EXPECT(xrc_boost_speed == 400);
+	} else if (strcmp(name, "boosters") == 0) { // (ovr_game.c: 2 stats, 4 gil, 8 one-hit, 16 CP, 32 its multiplier, 64 drops)
+		side.line = "stats=a,gil=b,one_hit=y,cp=lb,cpx=k98,drops=rt,a=none";
+		look();
+		EXPECT(xrc_boost_press == 0);
+		static const int buttons[] = {0, 1, 3, 9};
+		for (int i = 0; i < 4; i++) {
+			side.btn[buttons[i]] = 1;
+			look(); look();
+			EXPECT(xrc_boost_press == 2u << i);
+			xrc_boost_press = 0;
+			look();
+			EXPECT(xrc_boost_press == 0); // (once a press)
+		}
+		EXPECT(!btn[0]);
+		press_once();
+		EXPECT(xrc_boost_press == 32);
+		side.axis[5] = 32767;
+		look();
+		EXPECT(xrc_boost_press == (32 | 64));
+	} else {
+		EXPECT(!"a case of this test");
+	}
+	puts(failures == 0 ? "ok" : "FAILED");
+	return failures != 0;
+}
+#endif

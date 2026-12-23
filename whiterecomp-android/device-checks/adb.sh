@@ -14,17 +14,20 @@
 #   - key(), focus_is(): a controller's buttons, and which control has the focus after them
 #   - library_aside(), library_back(): the device's own game library put out of the way for a check, and back
 #   - last_game_aside(), last_game_back(): the same for what the App knows of the last game
-#   - pad_press():    Android's injected gamepad keys (input keyevent) don't reach the game; this writes to the kernel's own
+#   - pad_press(), pad_events(): Android's injected gamepad keys (input keyevent) don't reach the game; this writes to the kernel's own
 #                     device, which is the same to the game as a finger on the button
 #   - cfg_back(), applog_says(), touch_at(), quit_from_menu(): the device's own ff13.cfg put back, the Runtime's log waited
 #                     for, and touches the running game takes
-#   - shot():         a screenshot into the check's CACHE folder
+#   - own_state_aside(), own_state_back(): what a check with an ff13.cfg of its own (write_cfg, cfg_is, cfg_has) does first and last
+#   - open_options(), page_up(), page_down(), press_below(), shows(): Settings' Options tab, and what is on the screen of it
+#   - shot(), red_at(): a screenshot into the check's CACHE folder, and one point of the screen
 #   - no_crash_logged(): a failed log read counts as a failed check, never as "no crash"
 #   - only_expected_refusals(): a device whose SELinux is permissive (the Nova) logs what Android's rules refuse an app
 #     and lets it happen, so "it ran" doesn't show that another device allows it (docs/android-constraints.md)
 #   - host_path():    with Git Bash's rewriting off (adb() above), a PC path like /tmp/... or /c/... reaches the
 #                     Windows adb untouched and can't be opened: a local file given to adb goes through this
-#   - ndk_prebuilt(): the folder of the NDK app/build.gradle pins, found once for every check that compiles
+#   - ndk_prebuilt(), ndk_clang(): the folder of the NDK app/build.gradle pins, and its Clang, found once for every check that
+#                     compiles
 #   - push_changed(): a big file pushed only when the device lacks its bytes, its SHA-256 checked there afterwards
 #   - arm64_library(): the ELF header's machine has two names, toybox's "arm64" and binutils' "AArch64"
 #   - on_device():    whether a path is on the device, in the device's own words. "adb shell test -e" answers "no" to a dropped
@@ -49,6 +52,13 @@ ndk_prebuilt() { # the pinned NDK's prebuilt toolchain folder (run from whiterec
 	folder=$(ls -d "${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}"/ndk/"$version"/toolchains/llvm/prebuilt/* 2>/dev/null | head -1 || true)
 	[[ -n "$folder" ]] || { echo "no NDK $version under $ANDROID_HOME/ndk" >&2; return 1; }
 	printf '%s' "$folder"
+}
+ndk_clang() { # the pinned NDK's Clang (run from whiterecomp-android/)
+	local folder clang
+	folder=$(ndk_prebuilt) || return 1
+	clang=$(ls "$folder"/bin/clang{,.exe} 2> /dev/null | head -1 || true)
+	[[ -n "$clang" ]] || { echo "no Clang in $folder/bin" >&2; return 1; }
+	printf '%s' "$clang"
 }
 
 asset_download() { # asset_download DIR: the pinned Upstream asset, in DIR (an intact copy there is kept); prints its path (run
@@ -180,7 +190,7 @@ screen_shows() { # screen_shows <text>: somewhere in a View's text of the App's,
 	done
 	return 1
 }
-press() { # press <name>: a tap on the control of that name (the Launcher's controls carry it as their description)
+press() { # press <name> [long]: a tap, or a long press, on the control of that name (the Launcher's controls carry it as their description)
 	local node x1 y1 x2 y2
 	for _ in 1 2 3 4 5; do
 		read_screen || true
@@ -192,7 +202,8 @@ press() { # press <name>: a tap on the control of that name (the Launcher's cont
 	[[ -n "$node" ]] || { echo "      (no \"$1\" to press on the screen)"; return 1; }
 	read -r x1 y1 x2 y2 < <(sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' <<<"$node")
 	SCREEN=""
-	adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
+	x1=$(( (x1 + x2) / 2 )) y1=$(( (y1 + y2) / 2 ))
+	if [[ "${2:-}" == long ]]; then adb shell input swipe $x1 $y1 $x1 $y1 900; else adb shell input tap $x1 $y1; fi
 }
 key() { # key NAME...: pressed one after the other
 	local k
@@ -230,9 +241,52 @@ last_game_back() { # puts them back, over those of the check's own games; does n
 	adb shell "run-as $PKG sh -c 'test ! -e files/last-game.aside || mv files/last-game.aside files/last-game.txt'"
 	adb shell "test ! -e $APPLOG.aside || mv $APPLOG.aside $APPLOG"
 }
+CFG=/sdcard/Android/data/$PKG/files/ff13.cfg
 cfg_back() { # the device's own ff13.cfg, if a check (or a run of it cut short) moved it aside, over the check's own
-	local cfg=/sdcard/Android/data/$PKG/files/ff13.cfg
-	adb shell "test ! -e '$cfg.aside' || mv '$cfg.aside' '$cfg'"
+	adb shell "test ! -e '$CFG.aside' || mv '$CFG.aside' '$CFG'"
+}
+own_state_aside() { # ff13.cfg and what the App knows of the last game, out of the way for a check with files of its own
+	cfg_back # (what a cut-off run left aside)
+	[[ "$(on_device "$CFG")" == there ]] || { echo "no ff13.cfg on the device: run device-checks/game-start-check.sh first"; exit 1; }
+	last_game_aside
+	adb shell "mv '$CFG' '$CFG.aside'"
+}
+own_state_back() { # such a check's EXIT trap: the App closed, and both put back
+	adb shell am force-stop "$PKG" || true
+	cfg_back && last_game_back || echo "NOT PUT BACK: ff13.cfg or the last game's marks and log are still aside; run this script again with the device connected"
+}
+write_cfg() { # write_cfg LINE...: the check's own ff13.cfg, over the last
+	printf '%s\n' "$@" | adb shell "cat > '$CFG'"
+}
+cfg_is() { # cfg_is LINE...: ff13.cfg is these lines and no others
+	local now
+	now=$(adb shell "cat '$CFG'" | tr -d '\r')
+	[[ "$now" == "$(printf '%s\n' "$@")" ]] || { echo "      (it is:)"; indent <<<"$now"; return 1; }
+}
+cfg_has() { # cfg_has LINE
+	local now
+	now=$(adb shell "cat '$CFG'" | tr -d '\r')
+	grep -qxF -- "$1" <<<"$now" || { echo "      (it is:)"; indent <<<"$now"; return 1; }
+}
+open_options() { # the App opened afresh, on the Options tab
+	open_app
+	wait_for_log "Home's next action: Play" && press Settings
+}
+page_up() { adb shell input swipe 900 250 900 900 150; sleep 0.7; SCREEN=""; }
+page_down() { adb shell input swipe 900 800 900 250 300; sleep 0.7; SCREEN=""; }
+shows() { # shows "NAME: VALUE"...: these rows are on the screen (Android reads out no others)
+	local row
+	for row in "$@"; do
+		read_screen && contains "$SCREEN" "content-desc=\"$row\"" || { echo "      (no \"$row\")"; return 1; }
+	done
+}
+none_shown() { read_screen && ! contains "$SCREEN" "content-desc=\"$1\""; }
+press_below() { # press_below NAME: a control further down the page, scrolled to first
+	adb shell input swipe 900 850 900 100 150
+	adb shell input swipe 900 850 900 100 150
+	sleep 1
+	SCREEN=""
+	press "$1"
 }
 applog_says() { # applog_says <text> <seconds>: the Runtime's log comes to hold it. A check takes the log away before it starts a
 	# game (last_game_aside), so what it finds is never an earlier game's
@@ -244,15 +298,26 @@ applog_says() { # applog_says <text> <seconds>: the Runtime's log comes to hold 
 	done
 	return 1
 }
-pad_press() { # pad_press CODE: a button of the Nova's built-in controller, by its number in Linux's input-event-codes.h (310 is LB)
-	adb shell "event=\$(grep -A4 'Name=\"Xbox Wireless Controller\"' /proc/bus/input/devices | grep -o 'event[0-9]*' | head -1) && test -n \"\$event\" &&
-		for down in 1 0; do sendevent /dev/input/\$event 1 $1 \$down; sendevent /dev/input/\$event 0 0 0; sleep 0.15; done"
+pad_events() { # pad_events CODE:DOWN|SECONDS...: buttons of the Nova's built-in controller put down (1) and let go (0), by their
+	# numbers in Linux's input-event-codes.h (310 is LB), and waits between them
+	local step steps=""
+	for step in "$@"; do
+		if [[ "$step" == *:* ]]; then steps+="sendevent \$e 1 ${step%:*} ${step#*:}; sendevent \$e 0 0 0; "; else steps+="sleep $step; "; fi
+	done
+	adb shell "e=/dev/input/\$(grep -A4 'Name=\"Xbox Wireless Controller\"' /proc/bus/input/devices | grep -o 'event[0-9]*' | head -1); test -c \$e && { $steps }"
 }
+pad_press() { pad_events "$1:1" "${2:-0.15}" "$1:0" 0.15; } # pad_press CODE [SECONDS held]
 touch_at() { adb shell input swipe "$1" "$2" "$1" "$2" 150; } # (held 150 ms, as in play.sh)
 quit_from_menu() { touch_at 1130 795; sleep 1; touch_at 1130 795; } # QUIT GAME in the Runtime's open menu, which asks once (the Nova's screen)
 game_process_up() { adb shell pidof "$PKG:game" > /dev/null; }
 no_game_running() { ! game_process_up; }
 activities() { adb shell dumpsys activity activities | tr -d '\r'; }
+red_at() { # red_at X Y: how red that point of the Nova's 1280x960 screen is, 0 to 255; fails when no screenshot can be read
+	local red
+	red=$(adb exec-out screencap | tail -c +$(( 16 + ($2 * 1280 + $1) * 4 + 1 )) | head -c 1 | od -An -tu1 | tr -d ' ' || true)
+	[[ -n "$red" ]] || { echo "      (no screenshot)" >&2; return 1; }
+	echo "$red"
+}
 shot() { adb exec-out screencap -p > "$CACHE/$1.png"; } # shot <name>
 same_launcher() { # same_launcher PID: the Launcher's process is still that one
 	local now

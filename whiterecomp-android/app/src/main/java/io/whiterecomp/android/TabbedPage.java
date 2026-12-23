@@ -3,6 +3,8 @@ package io.whiterecomp.android;
 
 import android.app.Activity;
 import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.HorizontalScrollView;
@@ -22,6 +24,15 @@ final class TabbedPage implements Page {
 
         /** B pressed: true when the tab itself had something to go back from. */
         default boolean back() {
+            return false;
+        }
+
+        /** As the Page's own (Page.java). */
+        default boolean takesKey(KeyEvent e) {
+            return false;
+        }
+
+        default boolean takesMotion(MotionEvent e) {
             return false;
         }
     }
@@ -111,6 +122,16 @@ final class TabbedPage implements Page {
     @Override
     public boolean back() {
         return tabs.get(picked).content().back();
+    }
+
+    @Override
+    public boolean takesKey(KeyEvent e) {
+        return tabs.get(picked).content().takesKey(e);
+    }
+
+    @Override
+    public boolean takesMotion(MotionEvent e) {
+        return tabs.get(picked).content().takesMotion(e);
     }
 
     @Override

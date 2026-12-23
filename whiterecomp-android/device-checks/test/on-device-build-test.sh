@@ -64,6 +64,7 @@ done
 
 grep -q 'hook_turnip_assets\.o' "$FAKE_ROOT/data/local/tmp/whiterecomp-build/obj/link.rsp" || { echo "FAIL  the Turnip hook isn't linked in"; failed=1; }
 grep -q 'hook_touch_controls\.o' "$FAKE_ROOT/data/local/tmp/whiterecomp-build/obj/link.rsp" || { echo "FAIL  the on-screen buttons' hook isn't linked in"; failed=1; }
+grep -q 'hook_buttons\.o' "$FAKE_ROOT/data/local/tmp/whiterecomp-build/obj/link.rsp" || { echo "FAIL  the buttons' hook isn't linked in"; failed=1; }
 
 echo "== 2. a rerun skips every unit"
 out=$(run)

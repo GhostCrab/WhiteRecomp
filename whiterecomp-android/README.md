@@ -12,7 +12,7 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
 | `app/` | The Android shell: the APK `io.whiterecomp.android`, labelled "WhiteRecomp". Java 17, plain Views, arm64-v8a, Android 10 (API 29) and newer. |
 | `app/src/debug/` | What only the debug APK carries: the service that `device-checks/in-app-build.sh` drives. |
 | `app/src/main/jni/` | The stub game loader, the APK's only native library (built with ndk-build). |
-| `game-hooks/` | The fork's own C files that the **Build** compiles into the game and links in with `-Wl,--wrap` (ADR 0002). Now two: the Turnip hook (ADR 0004), and one that keeps the on-screen buttons shown. |
+| `game-hooks/` | The fork's own C files that the **Build** compiles into the game and links in with `-Wl,--wrap` (ADR 0002). Now three: the Turnip hook (ADR 0004), one that keeps the on-screen buttons shown, and one that gives each button its operation. |
 | `device-checks/` | adb scripts that check the App on a connected handheld (the spec's seam 2). |
 | `pc/` | Commands run on the PC that drive the core against the real world. Never part of the APK. |
 
@@ -43,6 +43,14 @@ Settings' Options tab (`OptionsPane`) shows the core's `OptionsTable`: boosters,
 - The tab reads the file each time it opens, so a change made in the game's menu is there. Boosters are the exception: the game never keeps what is changed there.
 - A choice is written at once, leaves every line alone that isn't the App's to write, and applies the next time the game starts. While the game runs, the App never writes the file.
 - A new option is one entry in `OptionsTable`. Its header says what Upstream's launcher has that isn't there, and why.
+
+### Buttons
+
+The Buttons page (`ButtonsPane`, opened from the Options tab) shows the core's `ButtonMap`: the game's own operations, turbo and the boosters' switches, each with the button that does it. It is kept in one line of `ff13.cfg`, `WHITERECOMP_BUTTONS`, which only the Build's own hook reads (`game-hooks/buttons.c`): a game Built without it takes the buttons as they are.
+
+- The 16 usual buttons are saved by their names, and any other by the number Android reports for it: its key code or, where it has none, the kernel's scan code. So any button of any handheld can be given, but the page can't say what is printed on one outside the 16. A button that sends the same number as another can't be told apart from it.
+- A button has one operation. Giving one that is in use swaps the two, and Accept always keeps one.
+- The on-screen buttons keep their own meaning, and so do the buttons in the game's own menu (Start + Select).
 
 ### Turnip
 
@@ -78,12 +86,13 @@ Each script's header is its manual: what it checks, its options and environment 
 
 | Script (`device-checks/`) | What it proves | Time |
 |---|---|---|
-| `run.sh` | Nothing by itself: it runs several of these in a row, closes the game between them, and sums up | 7 minutes for its own set |
+| `run.sh` | Nothing by itself: it runs several of these in a row, closes the game between them, and sums up | 11 minutes for its own set |
 | `home-check.sh` | The **Launcher**'s pages, by controller and by touch, and Home's states | 1 minute per half |
 | `loader-check.sh` | The stub loader, and what Home says after each way a game can end, with a stand-in game library | half a minute per half |
 | `game-end-check.sh` | The same for the real game's crash and quit | 45 seconds |
 | `game-start-check.sh` | The real game starts in the App: files, options, graphics driver, and one copy only | 40 seconds; the first push of 19.7 GB about 20 minutes |
 | `options-check.sh` | The Options tab, `ff13.cfg` and the game's own menu say the same, and options set in the App take effect in the game | 1 minute per part |
+| `buttons-check.sh` | The buttons' hook alone, the Buttons page by touch and by controller, and in the real game that a button does what it was given | seconds for the hook, half a minute to a minute for each other part |
 | `turnip-hook-check.sh` | The Turnip hook alone, without a **Build** or the game | seconds |
 | `toolchain-kit-check.sh` | A **Toolchain kit** runs on the device | not recorded |
 | `in-app-build.sh` | The App itself can run the kit; with `--full`, it Builds the whole game | 6 minutes for the `--full` Build |

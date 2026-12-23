@@ -2,12 +2,11 @@
 package io.whiterecomp.android;
 
 import android.app.Activity;
-import android.graphics.Rect;
 import android.util.Log;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewParent;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import io.whiterecomp.android.core.Option;
 import io.whiterecomp.android.core.OptionsTable;
 import java.io.IOException;
@@ -17,20 +16,24 @@ import java.util.Map;
 
 /**
  * Settings' Options tab, over the core's OptionsTable: the first options, the rest behind Advanced, and a list of values
- * to pick from. One of these three is shown at a time, and B goes back through them. An option with two values only
- * changes over when it is pressed.
+ * to pick from. One of these three is shown at a time, or the Buttons page (ButtonsPane), and B goes back through them. An
+ * option with two values only changes over when it is pressed.
  *
  * Every time a list of options is shown it is read from ff13.cfg again, so what the game's own menu changed is there. A
  * choice is written at once, and never while the game runs (OptionsTable.choose).
  */
 final class OptionsPane implements TabbedPage.Content {
+    private static final String BUTTONS = "Buttons";
+
     private final Activity activity;
     private final OptionsTable table;
     private final OptionsTable.ConfigFile file; // (null while the App's folder on shared storage can't be reached)
     private LinearLayout pane;
+    private PaneScroll scroll;
+    private ButtonsPane buttons; // (while the Buttons page is shown)
     private boolean advanced;
     private Option picking; // (the option whose values are shown; null: a list of options)
-    private int listScroll; // (how far down the list of options was when its values were opened)
+    private int listScroll; // (how far down the list of options was when something was opened from it)
     private String problem = ""; // (why the last choice wasn't written: shown over its option)
 
     OptionsPane(Activity activity, OptionsTable table, OptionsTable.ConfigFile file) {
@@ -42,6 +45,8 @@ final class OptionsPane implements TabbedPage.Content {
     @Override
     public void show(LinearLayout pane) {
         this.pane = pane;
+        scroll = new PaneScroll(pane);
+        buttons = null;
         advanced = false;
         picking = null;
         problem = "";
@@ -50,11 +55,18 @@ final class OptionsPane implements TabbedPage.Content {
 
     @Override
     public boolean back() {
+        if (buttons != null) {
+            if (buttons.back()) return true;
+            buttons = null;
+            showOptions(BUTTONS);
+            scroll.to(listScroll);
+            return true;
+        }
         if (picking != null) {
             Option from = picking;
             picking = null;
             showOptions(from.label());
-            scrollTo(listScroll);
+            scroll.to(listScroll);
             return true;
         }
         if (advanced) {
@@ -63,6 +75,16 @@ final class OptionsPane implements TabbedPage.Content {
             return true;
         }
         return false;
+    }
+
+    @Override
+    public boolean takesKey(KeyEvent e) {
+        return buttons != null && buttons.takesKey(e);
+    }
+
+    @Override
+    public boolean takesMotion(MotionEvent e) {
+        return buttons != null && buttons.takesMotion(e);
     }
 
     /** @param focus the name of the row that gets the controller's focus; null: none does */
@@ -92,22 +114,31 @@ final class OptionsPane implements TabbedPage.Content {
             if (option.label().equals(focus)) row.requestFocus();
         }
         if (!advanced) {
+            Ui.below(pane, Ui.section(activity, Option.Group.CONTROLS.label), 18);
+            View own = Ui.below(pane, Ui.control(activity, 0, BUTTONS, Ui.Kind.TONAL, this::openButtons), 8);
+            if (BUTTONS.equals(focus)) own.requestFocus();
             View more = Ui.below(pane, Ui.control(activity, 0, "Advanced", Ui.Kind.TONAL, this::openAdvanced), 18);
             if ("Advanced".equals(focus)) more.requestFocus();
         }
+    }
+
+    private void openButtons() {
+        problem = "";
+        listScroll = scroll.now();
+        buttons = new ButtonsPane(activity, file, pane);
     }
 
     private void openAdvanced() {
         advanced = true;
         problem = "";
         showOptions(table.options().stream().filter(Option::advanced).findFirst().map(Option::label).orElse(null));
-        scrollTo(0);
+        scroll.to(0);
     }
 
     private void press(Option option) {
         problem = "";
         if (option.values().size() > 2) {
-            listScroll = scroll().getScrollY();
+            listScroll = scroll.now();
             picking = option;
             showValues(false);
             return;
@@ -118,9 +149,9 @@ final class OptionsPane implements TabbedPage.Content {
         } catch (IOException e) {
             notWritten(e);
         }
-        int at = scroll().getScrollY();
+        int at = scroll.now();
         showOptions(option.label());
-        scrollTo(at);
+        scroll.to(at);
     }
 
     /** @param all with the values that are shown only when asked for */
@@ -156,7 +187,7 @@ final class OptionsPane implements TabbedPage.Content {
         if (!extended && !option.others().isEmpty()) {
             Ui.below(pane, Ui.control(activity, 0, "Show other shapes", Ui.Kind.TONAL, () -> showValues(true)), 12);
         }
-        if (!all) scrollTo(0);
+        if (!all) scroll.to(0);
         if (focus != null) focus.requestFocus();
     }
 
@@ -171,23 +202,5 @@ final class OptionsPane implements TabbedPage.Content {
     private void notWritten(IOException e) {
         Log.w(LauncherActivity.TAG, "an option can't be written", e);
         problem = "Not changed: the options can't be saved now. Is the device's storage full?";
-    }
-
-    // ---- the page scrolls as a whole, the pane with it
-
-    private ScrollView scroll() {
-        ViewParent at = pane.getParent();
-        while (!(at instanceof ScrollView)) at = at.getParent();
-        return (ScrollView) at;
-    }
-
-    /** Once the new rows have their places. The focus, when it moved, has had its own scrolling by then. */
-    private void scrollTo(int y) {
-        ScrollView scroll = scroll();
-        scroll.post(() -> {
-            scroll.scrollTo(0, y);
-            View focused = pane.findFocus();
-            if (focused != null) focused.requestRectangleOnScreen(new Rect(0, 0, focused.getWidth(), focused.getHeight()), true);
-        });
     }
 }
