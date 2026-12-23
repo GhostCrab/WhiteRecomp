@@ -94,3 +94,7 @@ The findings of the review of `v1-integration` that belong here.
 **Open decisions (owner)**
 
 8. **The wording** "Looking at this device…", for the moment before the answer
+
+### 2026-12-23: open decisions settled
+
+The owner answered them all in one interview: `.scratch/whiterecomp-android/decisions-2026-12-23.md`. What isn't named there stays as built and is confirmed. What changes comes with the next spec's tickets.

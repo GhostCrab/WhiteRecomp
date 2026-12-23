@@ -106,3 +106,7 @@ The findings of the review of `v1-integration` that belong here.
 - **Play pressed during a repair,** with a 6-byte file of the game taken away: the repair read the card for 3.5 minutes beside the running game, found the file missing and waited (`GAME_RUNS`). The game's program stayed in its place. 2 s after the game had ended it went on with no press, and the file was back with its old SHA-1
 - **Pause right after "Check and repair":** it stayed paused
 - **Not tried:** Wi-Fi going away while it waits for the game
+
+### 2026-12-23: open decisions settled
+
+The owner answered them all in one interview: `.scratch/whiterecomp-android/decisions-2026-12-23.md`. What isn't named there stays as built and is confirmed. What changes comes with the next spec's tickets.

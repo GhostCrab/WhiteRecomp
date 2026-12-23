@@ -52,6 +52,22 @@ _Avoid_: internal storage, app data, private folder (the App's other one, where 
 `WhiteRecomp Saves` at the top of the device's storage, where the **Runtime** copies every save and from which it takes in newer ones; shared by every app built on the Runtime. Steam Cloud sync uses the game's own save folder, not this one.
 _Avoid_: cloud folder, backup folder
 
+**Save**:
+One of the game's numbered saved games, told apart by its chapter, place, play time and date.
+_Avoid_: slot (the number it has), save data, savegame
+
+**Backup**:
+A copy of one **Save** that the **App** keeps apart from the game: made by the **Player**, or by the App before it replaces a Save. It says why it was made, and never goes to Steam.
+_Avoid_: replaced save, put-aside save, snapshot
+
+**Sync**:
+Bringing the **Saves** on the device and on Steam Cloud into step, by itself or at a press of the **Player**'s.
+_Avoid_: upload, cloud backup
+
+**Conflict**:
+A **Save** that differs between the device and Steam where neither is simply the later state of the other: both changed since the last **Sync**, or there was none yet. The **Player** decides it, never the dates.
+_Avoid_: collision, mismatch
+
 **Operation**:
 Something a controller's button does in the game: one of the game's own (Accept, Map), turbo, or a booster's switch. Each has one button or none, and a button has one operation at most.
 _Avoid_: action (Home's next action), function, binding, command (the game's battle commands)

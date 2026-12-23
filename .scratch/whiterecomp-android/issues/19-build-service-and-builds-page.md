@@ -122,3 +122,7 @@ The findings of the review of `v1-integration` that belong here.
 **Open decisions (owner)**
 
 11. **One Build's log goes as a file, with private things taken out.** Other: only the Help tab shares logs. Where: `BuildLog.shareButton`
+
+### 2026-12-23: open decisions settled
+
+The owner answered them all in one interview: `.scratch/whiterecomp-android/decisions-2026-12-23.md`. What isn't named there stays as built and is confirmed. What changes comes with the next spec's tickets.

@@ -75,3 +75,7 @@ The findings of the review of `v1-integration` that belong here.
 - **Test (seam 1):** `SteamAccountTest`: 40 connections of two handhelds, 40 numbers
 
 **Not proved:** two connections of one account side by side against Steam itself
+
+### 2026-12-23: open decisions settled
+
+The owner answered them all in one interview: `.scratch/whiterecomp-android/decisions-2026-12-23.md`. What isn't named there stays as built and is confirmed. What changes comes with the next spec's tickets.

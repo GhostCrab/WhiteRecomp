@@ -125,3 +125,7 @@ The findings of the review of `v1-integration` that belong here.
 **Decided without asking**
 
 - **Such a sync doesn't count as "everything in step",** so the time of the last sync stays as it was. It isn't due again either: only a game changes anything about it
+
+### 2026-12-23: open decisions settled
+
+The owner answered them all in one interview: `.scratch/whiterecomp-android/decisions-2026-12-23.md`. What isn't named there stays as built and is confirmed. What changes comes with the next spec's tickets.

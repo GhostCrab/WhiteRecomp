@@ -93,3 +93,7 @@ The finding of the review of `v1-integration` that belongs here.
 - **What an update would cut short** is asked of each service (`WorkService.endedByAnUpdate`), in place of a test for one class
 
 **Not proved:** the press itself on a device. It needs a released App and a newer one
+
+### 2026-12-23: open decisions settled
+
+The owner answered them all in one interview: `.scratch/whiterecomp-android/decisions-2026-12-23.md`. What isn't named there stays as built and is confirmed. What changes comes with the next spec's tickets.

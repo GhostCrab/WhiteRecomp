@@ -99,3 +99,7 @@ Everything up to the signed APK is there and tried on this PC with a key that wa
 - **A `.sha256` file** is published beside the APK, as with the Toolchain kit
 - **`CLAUDE.md` doesn't list the new workflow** among the fork's own files yet: that file is the owner's to change
 - **No review by the review skill:** no second reviewer was started for this ticket
+
+### 2026-12-23: open decisions settled
+
+The owner answered them all in one interview: `.scratch/whiterecomp-android/decisions-2026-12-23.md`. What isn't named there stays as built and is confirmed. What changes comes with the next spec's tickets.

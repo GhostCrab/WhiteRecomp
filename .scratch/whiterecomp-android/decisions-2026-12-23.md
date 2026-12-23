@@ -1,77 +1,76 @@
-# Decisions waiting for the owner, 2026-12-23
+# The owner's decisions of 2026-12-23, and a draft for the next spec
 
-Tickets 16, 17 and 19 to 23 were built overnight. Everything below already has something built, so nothing stands still until you answer. **Answer by number, for example "1: ask first, 4: yes".** What you don't mention stays as built. The ticket in brackets has the details, and where in the code each one is changed.
+Notes from the interview after tickets 16, 17 and 19 to 23. **Nothing here is built yet.** It is written for `/to-spec` and `/to-tickets`. The earlier list of open decisions is in this file's history (`8bf9633`); its numbers are in brackets. ADR 0005 and `GLOSSARY.md` (Save, Backup, Sync, Conflict) hold what belongs there.
 
-## Decide these first
+## Decided
 
-They can cost you something, or get harder to change later.
+**Saves**
 
-1. **Mobile data** (17). A download runs over it without asking, and it is 19 to 62 GB. *Other:* ask first, or wait for Wi-Fi.
-2. **The Build without its last proof** (19, 09). Both your handhelds only log what stricter Android devices would refuse, so nobody knows yet whether the Build runs on such a device. *Built:* as if it does. *Other:* hold v1 until it was tried on a borrowed phone: install the App, Builds, Build, about 6 minutes. No game files are needed.
-3. **When the repo goes private** (21, 22). A GitHub fork can't be made private, so it means a new repo. Easiest before the first release: Apps released earlier go on asking the old one, and private releases need a token in every App.
-4. **The libraries' licenses** (21) are shown nowhere yet. Several ask for their text to go along with the APK, so this comes before anybody but you gets one. *Suggested:* a page under Settings, Help.
-5. **Save sync, on by default later?** (20) *Built:* off until it is switched on under Settings, Saves. *Other:* on for everyone who signs in, or asked once in setup. Decide after your first run (below).
+- **A Conflict is always asked about** [6, 7, 11a]: on the first Sync, on a later one and before Play. The question shows both sides' chapter, place, play time and date. The Player keeps one, keeps both, or skips it: then the game can be played, and that Save isn't synced yet. The one that loses becomes a Backup. This replaces "Steam's copy wins on the first sync" and "the newer one wins"
+- **Keep both** gives one of them a free number
+- **The App has a Saves page to manage Saves and Backups:** make, name, restore, delete, export to a folder, import from one, and "Back up all". A Backup is of one Save. Restoring backs up the present one first
+- **Backups that the Player made, and those of a Conflict,** stay until the Player deletes them. Of the App's own, the newest 10 for each Save stay [11]
+- **Backups outlive an uninstall**
+- **Steam Cloud is part of that page,** with Syncs the Player starts. The agent's reading, **to be confirmed:** each Save says whether it is in step with Steam, only on one side or in Conflict; "Sync now" is for all, "Send to Steam" and "Get from Steam" for one; these work with the automatic Sync switched off, and back up whatever they replace
 
-## Saves and Steam Cloud (20)
+**Going public** (ADR 0005)
 
-6. **Both sides changed:** the newer save wins without asking, and the other one is kept as a backup. *Other:* ask which.
-7. **Played before the first sync has happened:** Steam's save still wins that first sync, as the spec says, and what was just played is put aside. *Other:* the newer one wins.
-8. **Switching the sync on** does nothing by itself: it begins with Sync now or Play. *Other:* sync at once.
-9. **Play waits for the sync,** 20 seconds at most, with Play now beside it. A failed sync never stops the game. *Other:* no wait, or a question when it failed.
-10. **Problems with the sync** show on the Saves page alone. *Other:* a line on Home too.
-11. **Backups:** a save that lost to the other side is kept for good; of the ordinary earlier versions, the newest 10 for each save. Uninstalling the App deletes them.
-11a. **A newer save in `WhiteRecomp Saves`** (the folder all WhiteRecomps share) is left alone, here and on Steam, until the next game has taken it in; the sync after that game settles it, and the Saves page says so. Before, an older save on Steam won. On the very first sync Steam's still wins. *Other:* no wait, and Steam's wins as before; or the App copies the newer save in itself.
+- For everyone in the end [3]. It stays in this repo; the page for a GitHub token and the plan of a private repo go
+- ps4star is asked before the first beta. The owner approves the text. No means nothing is published; four weeks without an answer means the owner decides again
+- Name "WhiteRecomp for Android (unofficial)", an icon of its own that the owner picks from three, the ID stays `io.whiterecomp.android`
+- Releases begin as betas, with a page of the libraries' licenses in the App [4]. The first normal release waits for a longer playtest, the first real Sync and the test under strict rules
+- New commits use GitHub's private address for the owner's email. The history stays as it is
+- `.github/workflows/app-release.yml` goes into CLAUDE.md's list [35]
 
-## Download and repair (17), signing in (16)
+**The rest**
 
-12. **A repair that finds something wrong** makes Home say Download until it is fixed, so nobody plays on damaged files. Cutscenes don't count. *Other:* leave the game playable.
-13. **Cutscenes can be added later, not taken away.** *Other:* a button that frees their 43 GB.
-14. **An account without the game, or with another regional edition,** isn't kept, and the page says why. *Other:* stay signed in.
-14a. **A download or repair while the game runs** waits for the game's end with everything but new cutscenes, says so, and goes on by itself. Before, it could change files under the game, or stopped with "Close the game first". If a repair sets the game aside just as Play is pressed, Home comes back with Download. *Other:* Play asks whether to pause the repair, or isn't offered during one.
+- A download asks once when Android calls the connection metered [1]
+- In setup the Build begins by itself after Prepare; a later one waits for a press [16]
+- A notification when a Build is done, and one when it failed [19]
+- Home has a line for a problem with the Sync that the Player has to fix, not for being offline [10]
+- The strict rules are tried on the Nova with its maker's own switch, then switched off again [2]
+- Everything else stays as built: [8, 9, 11 to 15, 17, 18, 20 to 33a]. A pushed tag publishes at once [23]
+- **Left for later:** whether the Sync is on by default [5], after the first real one; a smaller APK [25]; the wording [34]
 
-## The Build (19)
+## Found out
 
-15. **What stays after a Build:** everything, 0.93 GB, so an App update can Build again in seconds and offline. *Other:* delete it, and download 111 MB again for each Build.
-16. **In setup, the Build waits for a press.** *Other:* it begins by itself after Prepare.
-17. **A Build that was cut short goes on by itself** when the App is opened. *Other:* ask.
-18. **The game can be played while a new Build runs,** and will stutter. *Other:* pause the Build, or ask.
-19. **No notification when a Build is done or failed.** *Other:* one for each.
-20. **An App update that changes the fork's own C files** calls the Build out of date, though Upstream's release is the same.
-21. **A Build is offered before the game is downloaded,** on the Builds page, so that both can run at once.
-22. **Low battery** pauses a Build at 15 % with no charger.
+- **The owner's Saves clash in every number that both sides have.** Steam has 00 to 03: chapters 7 and 8, 11 h 48 min to 12 h 18 min, from 2015 and 2022. The Thor Max has 00 (chapter 1, 4 min) and the Nova 00 to 02 (chapter 1, up to 3 h 10 min), all of December 2026. The rules as built would have replaced those of the handhelds, and "the newest wins" those on Steam. **The Sync stays off on both until Conflicts are asked about**
+- **A Save names itself:** from byte 8 on, plain text with the chapter's number and title, the place and "Play Time: 011:48:30" (read in eight of the owner's)
+- **The game loads a Save under another number:** a copy of 00 as 05 was listed first by its date and loaded on the Nova. It still calls itself "Save Data 01", so that number is inside the file. The copy is deleted again, and the owner's Saves are as they were
+- **The Runtime copied that new Save into the Shared save folder by itself,** at once. So "Keep both" and an import show up there too
+- **Both handhelds have a system setting `enforce_switch_selinux`,** 0 now, so the maker's settings app should have a switch. Not found on the screen yet, and never tried
+- **Upstream still has no license.** GitHub's "Other" is its list of third-party licenses
 
-## Releases and updates (21, 22)
+## Still to find out, by the agent
 
-23. **A pushed version tag publishes at once.** *Other:* it leaves a draft that you publish by hand.
-24. **"What's new"** is the tag's own message. *Other:* a file in the repo.
-25. **Making the APK smaller** (32 MB now) is off: it may break the Steam parts in ways only a real sign-in shows.
-26. **The App asks GitHub for updates by itself,** at most every 6 hours, when it is opened. *Other:* only on a press, or a switch for it.
-27. **Download and Install are two presses,** there is no "skip this version", and the Update button is in Home's header.
-28. **An update also waits** for a download, a move, Prepare and a save sync, not only for a game or a Build.
+- Which folder an app may write to without a permission that outlives an uninstall, and whether the App can read it after it was installed again (Android 10, 11 and newer)
+- Which file the game writes when the Player saves over one whose number inside differs from its name
+- How many numbers the game knows, for "Keep both" when none is free
 
-## The device check and the logs (23)
+## Draft of the tickets
 
-29. **A device that can't run the game** is told so, and can still press "Set up anyway". *Other:* no way on.
-30. **Only a missing Vulkan 1.1 counts as "can't run".** Under 4 GB of memory, another chip or another graphics maker is "best effort". "Supported" is a list: 8 Gen 2, 8 Gen 3, 8 Elite, 8 Gen 5, 8 Elite Gen 5.
-31. **Too little free space** has its own line and doesn't change "This device is supported."
-32. **Sharing the logs** is on the Help page alone. *Other:* on Home too, after a crash.
-33. **The shared file** has the device's model, folder names and the save files' names and dates in it. Your account, tokens and saves aren't in it (checked with your real account on the Thor Max).
-33a. **One Build's log,** shared from the Builds page, goes as a file too, with your account and tokens taken out. Before, it went as text, as it was. *Other:* only the one file on the Help page.
+Seams: the two there are. Seam 1, the core's JVM tests with a scripted Steam, a scripted cloud and real files in a temporary folder; seam 2, the handhelds. No new one.
 
-## Wording to look at
+| | Ticket | Blocked by |
+|---|---|---|
+| A | The Saves page lists each Save by chapter, place, play time and date | none |
+| B | Backups: make, back up all, name, restore, delete; in a folder that outlives an uninstall, with those there are brought along | A |
+| C | Backups exported to a folder and imported from one | B |
+| D | A Conflict is asked about: keep one, keep both, skip; also before Play | A, B |
+| E | Each Save's state on Steam, "Sync now", "Send to Steam" and "Get from Steam", also with the automatic Sync off; Home's line for a problem to fix | D |
+| F | The first real Sync, with the owner, after a copy of both sides (from ticket 20) | D, E |
+| G | A metered connection is asked about; the Build begins by itself in setup; its two notifications | none |
+| H | The token's page and the private repo's plan go | none |
+| I | The name and the icon, picked by the owner | none |
+| J | The libraries' licenses in the App | none |
+| K | The Build and the game under strict rules on the Nova (from ticket 09) | none |
+| L | The message to ps4star, approved and sent by the owner | none |
+| M | The signing key and the first beta, with the owner (from ticket 21) | H, I, J, L |
+| N | An update from one beta to the next, by the owner on the Nova (from ticket 22) | M |
+| O | The first normal release | F, K, N, a longer playtest |
 
-34. Settings: Steam, Saves, Updates and Help; Builds; setup's Steam sign-in, Download and Build steps
+## Hands-on, by the owner
 
-## A line for CLAUDE.md
-
-35. Its list of the fork's own files lacks `.github/workflows/app-release.yml`. Left for you, since it is your instructions file: say yes and it is added.
-
-## Only you can do
-
-Each has its steps in the ticket.
-
-- **Sign in by password on the Nova** (16), then Repair there (17): it should download nothing
-- **The first save sync** (20), after copying both sides. **Don't switch the sync on before that:** it works on your real saves
-- **The signing key, its backup and GitHub's secrets** (21), then the first tag
-- **The first update by hand on the Nova** (22). It needs two releases, and the first one means uninstalling the test App, which deletes its folder: game, options and saves. Copy what you want to keep
-- **What only play shows** (09)
+- **Done:** a while of play on the Thor Max, "it looked good"
+- **When there is time:** sign in by password on the Nova, then Repair there with cutscenes off; the Dock by hand, and a pause with sound in a battle and in a cutscene; Home and back into the game; the Power line unplugged, on both; the game with the Nova's Wi-Fi off; the wording
+- **Later:** F, I, L, M, N
