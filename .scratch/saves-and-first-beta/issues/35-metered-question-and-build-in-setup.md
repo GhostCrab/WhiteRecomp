@@ -62,3 +62,7 @@ Afterwards the Wi-Fi's setting was as before, the test App uninstalled, and the 
 - A Build that ends while the game or the Launcher is in front gives no notification. Opening the App takes an unread one away
 - A notification pressed while the game runs goes back to the game, as every other way into the App does
 - Prepare that fails for another reason in setup leaves the Build asked for, so both go on when the App is opened again, also on Home
+
+### 2026-12-23: the question by controller (ticket 28's run on the Thor Max)
+
+Its focus is on "Not now", ring and all, and the press of A that led to it doesn't answer it. B and Android's Back each counted as no in the log, with nothing downloaded. A pressed on "Not now" wasn't seen: two tries over adb lost that press. The same dialog's A pressed only the focused button in ticket 28's questions.

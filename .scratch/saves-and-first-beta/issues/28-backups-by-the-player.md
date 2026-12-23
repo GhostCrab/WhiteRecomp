@@ -8,17 +8,17 @@
 
 **Blocks:** 29 (Backups outlive an uninstall), 30 (Export and import), 31 (A Conflict is asked about), 63 (The Randomizer)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A Backup of one Save, and "Back up all", are one press each. A name can be given then, changed later, or left out
-- [ ] Each Backup shows its name if it has one, its Save's number, chapter, place, play time and date, when it was made, and why: by the Player, from a Conflict, by the App before it replaced a Save, imported, or put aside by the game itself
-- [ ] Restoring makes it the game's Save again, under its own number. The one it replaces is backed up first; when that can't be written, nothing is replaced
-- [ ] No restore while the game runs, and the page says why
-- [ ] Deleting asks once. Only Backups can be deleted, never a Save
-- [ ] The Player's, a Conflict's and imported ones stay until the Player deletes them. Of the App's own, the newest 10 for each Save stay
-- [ ] The Saves that the App has put aside so far are in the list: those that had lost to the other side count as a Conflict's and stay, those that were in step count as the App's own. Being cut short in the middle of that loses none
-- [ ] The Runtime's own copies are listed and can be restored, as now
-- [ ] JVM tests for each of these. The owner gets a screenshot
+- [x] A Backup of one Save, and "Back up all", are one press each. A name can be given then, changed later, or left out
+- [x] Each Backup shows its name if it has one, its Save's number, chapter, place, play time and date, when it was made, and why: by the Player, from a Conflict, by the App before it replaced a Save, imported, or put aside by the game itself
+- [x] Restoring makes it the game's Save again, under its own number. The one it replaces is backed up first; when that can't be written, nothing is replaced
+- [x] No restore while the game runs, and the page says why
+- [x] Deleting asks once. Only Backups can be deleted, never a Save
+- [x] The Player's, a Conflict's and imported ones stay until the Player deletes them. Of the App's own, the newest 10 for each Save stay
+- [x] The Saves that the App has put aside so far are in the list: those that had lost to the other side count as a Conflict's and stay, those that were in step count as the App's own. Being cut short in the middle of that loses none
+- [x] The Runtime's own copies are listed and can be restored, as now
+- [x] JVM tests for each of these. The owner gets a screenshot
 
 ## Comments
 
@@ -59,3 +59,18 @@ The core and the App's page are written, and the JVM tests pass. **No screen of 
 - The same Save for the same number isn't kept twice: backing up one that a kept Backup has already gives that one, and one of the App's own becomes the Player's
 - A file in a Save's place that isn't a whole Save can be no Backup. It is put aside in the Backups' folder as it is, and not listed, as before
 - Backups are made on a thread of their own, so they don't wait for a Sync. A restore does
+
+### 2026-12-23: on the Thor Max
+
+The test App (`-PtestApp`, Android 13) with made-up Saves, one pass:
+
+- **The old copies:** 12 of them, put there under their old names, were Backups a moment after the page was opened, with the right reasons and dates, and none was left under its old name. The Runtime's copy stayed in its folder
+- **By touch:** one Save backed up with one press, and a name given on the keyboard, where B only puts the keyboard away
+- **By controller:** "Back up all", a Conflict's Backup restored (the Save then read chapter 2), and the named one deleted after its question. The game's three Saves were still there
+- **The real App** with the owner's Save, only looked at: listed, with "Back up", and no Backup made. The device was the same as the baseline afterwards, and the test App is uninstalled
+
+**A fault found and fixed there:** a question opened with the controller had no ring on any button, though A pressed the last one. Android gave the new window its word that the screen had been touched last. The Thor Max sends a tap from outside the screen by itself whenever another display gets the focus (seen in its log), which is the likely reason. `ConfirmDialog` now goes by the page it is over, and the ring showed on Restore and on Delete
+
+**Not seen on a device:** the sentence for a restore while a game runs, a full storage, and a move of the old copies that is cut short. JVM tests hold these. Nor the Nova's smaller screen, "Show all", or an old copy that couldn't be brought along
+
+**Release notes:** no new permission, download or address. The files in `save-backups` get another form at the first look at the Saves page; an older App doesn't list the new ones. A Backup that can't be written stops what would have replaced the Save, and a damaged one isn't restored (fails closed)
