@@ -33,7 +33,7 @@ Notes from an interview, for three specs of their own: metrics, then the second 
 - While the Randomizer is on, the automatic Sync pauses and the Saves page says so. "Send to Steam" still works at a press
 - When the mods' turn comes, the owner downloads the ZIPs from Nexus, and the agent sets up Upstream's launcher on the owner's PC in a folder of its own, without changing the Steam game (approved). HD Textures needs about 25 GB there while it is made. The PC program is for Windows at first
 
-**A throwaway test of the paradigm shift** on the Thor Max comes before the second screen's spec: read the deck, shift once, with a copy of a Steam Save and the Sync off. It stays out of the App
+**A throwaway test of the paradigm shift** on the Thor Max comes before the second screen's spec: read the deck, shift once, with a copy of a Steam Save and the Sync off. It stays out of the App. **On hold (the owner, 2026-12-23: "Don't implement anything"):** not begun, no code written and no device touched. Only the owner starts it
 
 ## Found out
 
