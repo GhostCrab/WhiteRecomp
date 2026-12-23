@@ -111,10 +111,10 @@ class PrepareTest {
 
     @Test
     void aKitThatCannotBeFetchedKeepsTheBundlesDownload() throws Exception {
-        github.bodies.remove(kit.url());
+        byte[] zip = github.bodies.remove(kit.url()); // (zipped anew, its times and so its SHA-256 could differ)
         assertEquals("GitHub doesn't give out one of the files (HTTP 404). Try again later, or look for a newer WhiteRecomp.", problem());
         assertFalse(prepare().done());
-        github.bodies.put(kit.url(), ToolchainKitFetchTest.kit());
+        github.bodies.put(kit.url(), zip);
         github.asked.clear();
         run();
         assertEquals(List.of("kit.zip 0"), github.asked);

@@ -5,11 +5,15 @@ import android.app.Activity;
 import android.text.format.DateUtils;
 import android.widget.LinearLayout;
 import io.whiterecomp.android.core.CloudSync;
+import io.whiterecomp.android.core.SaveBackups.Backup;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Settings' Saves tab, made of sections one below the other: the sync with Steam Cloud (SaveSyncSection), the game's Saves on
- * this device (SaveListSection) and those that were replaced (ReplacedSavesSection). Here is what they share.
+ * this device (SaveListSection) and the Backups (BackupsSection). Here is what they share.
  */
 final class SavesPane implements TabbedPage.Content {
     /** A part of the page. It reads what it shows each time it is shown, and leaves itself out when it has nothing to say. */
@@ -21,22 +25,33 @@ final class SavesPane implements TabbedPage.Content {
     final CloudSync sync;
     private final Runnable changed;
     private final List<Section> sections;
+    private final BackupsSection backups = new BackupsSection(this);
     /** What came of the last press; it outlives the page being drawn anew, and is shown once. */
     private static String said = "";
+    /** The Backups that this press made: the page offers to name them. */
+    private static List<Backup> made = Collections.emptyList();
+    /** (not the syncs' own thread: a Backup doesn't wait for Steam) */
+    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(work -> new Thread(work, "save-backups"));
 
     /** @param changed the page is to be drawn anew */
     SavesPane(Activity activity, Runnable changed) {
         this.activity = activity;
         this.changed = changed;
         sync = SaveSync.of(activity);
-        sections = List.of(new SaveSyncSection(this), new SaveListSection(this), new ReplacedSavesSection(this));
+        sections = List.of(new SaveSyncSection(this), new SaveListSection(this), backups);
     }
 
     @Override
     public void show(LinearLayout pane) {
         Ui.below(pane, Ui.heading(activity, "Saves"), 0);
         if (!said.isEmpty()) Ui.below(pane, Ui.warning(activity, said), 6);
+        if (!made.isEmpty()) {
+            List<Backup> these = made;
+            Ui.below(pane, Ui.control(activity, 0, these.size() == 1 ? "Give it a name" : "Give them a name", Ui.Kind.TONAL,
+                    () -> backups.askForName(sync.backups(), these)), 8);
+        }
         said = "";
+        made = Collections.emptyList();
         for (Section section : sections) section.show(pane);
     }
 
@@ -45,12 +60,29 @@ final class SavesPane implements TabbedPage.Content {
         changed.run();
     }
 
-    /** From any thread: the page is drawn anew with {@code what} at its top. */
-    void say(String what) {
+    void drawAnewFromAnyThread() {
         activity.runOnUiThread(() -> {
-            said = what;
             if (!activity.isDestroyed()) drawAnew();
         });
+    }
+
+    /** From any thread: the page is drawn anew with {@code what} at its top. */
+    void say(String what) {
+        say(what, Collections.emptyList());
+    }
+
+    /** @param made the Backups that this is about, which can be named there */
+    void say(String what, List<Backup> made) {
+        activity.runOnUiThread(() -> {
+            said = what;
+            SavesPane.made = made;
+            if (!activity.isDestroyed()) drawAnew();
+        });
+    }
+
+    /** One after the other, away from the thread that draws: whatever writes to the storage. */
+    void work(Runnable work) {
+        WORKER.execute(work);
     }
 
     String time(long at) {

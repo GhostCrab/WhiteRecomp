@@ -19,6 +19,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -348,10 +349,15 @@ final class Ui {
 
     /** Puts the keyboard away. Whether it was there; before Android 11 nobody can tell, and its own Back key closes it. */
     static boolean hideKeyboard(Activity activity) {
-        View decor = activity.getWindow().getDecorView();
+        return hideKeyboard(activity.getWindow());
+    }
+
+    /** @param window the page's, or a dialog's own */
+    static boolean hideKeyboard(Window window) {
+        View decor = window.getDecorView();
         WindowInsets insets = decor.getRootWindowInsets();
         boolean shown = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && insets != null && insets.isVisible(WindowInsets.Type.ime());
-        InputMethodManager keyboard = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+        InputMethodManager keyboard = (InputMethodManager) window.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
         keyboard.hideSoftInputFromWindow(decor.getWindowToken(), 0);
         return shown;
     }

@@ -3,59 +3,95 @@ package io.whiterecomp.android;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * A question over the page that has to be answered before anything else: a button that does it, which has the focus, one
- * that doesn't and, where there is another way to do it, one for that. A presses the focused one; B, Android's Back and a tap beside it leave everything as it is.
- * A question that comes up by itself has the focus on the button that doesn't.
+ * that doesn't and, where there are other ways to do it, one for each; or something to type. A presses the focused one; B, Android's Back
+ * and a tap beside it leave everything as it is, once the keyboard is away. In a question that comes up by itself, the button that doesn't has the focus.
  */
 final class ConfirmDialog {
     private ConfirmDialog() {}
 
+    /** A button, and what it does once the question is gone. */
+    record Choice(String label, Runnable onPress) {}
+
     static Dialog show(Activity a, String question, String explanation, String yes, Runnable onYes) {
-        return show(a, question, explanation, yes, onYes, null, null);
+        return show(a, question, explanation, List.of(new Choice(yes, onYes)));
     }
 
     /** @param other the other way to do it; null for none */
     static Dialog show(Activity a, String question, String explanation, String yes, Runnable onYes, String other, Runnable onOther) {
-        return show(a, question, explanation, yes, onYes, other, onOther, "Cancel", true);
+        Choice does = new Choice(yes, onYes);
+        return show(a, question, explanation, other == null ? List.of(does) : List.of(new Choice(other, onOther), does));
+    }
+
+    /** @param choices from left to right, beside Cancel; the last one has the focus */
+    static Dialog show(Activity a, String question, String explanation, List<Choice> choices) {
+        return show(a, question, explanation, null, choices, "Cancel", false);
     }
 
     /** One that no press of the Player's brought up: A, on its way to something else, must not say yes. */
     static Dialog showUnasked(Activity a, String question, String explanation, String yes, String no, Runnable onYes) {
-        return show(a, question, explanation, yes, onYes, null, null, no, false);
+        return show(a, question, explanation, null, List.of(new Choice(yes, onYes)), no, true);
     }
 
-    private static Dialog show(Activity a, String question, String explanation, String yes, Runnable onYes, String other, Runnable onOther, String no, boolean yesFirst) {
+    /**
+     * Asks for a line of text, with the keyboard open.
+     *
+     * @param label what the field and the button that takes it are called
+     * @param text what is in it at first
+     */
+    static void ask(Activity a, String question, String explanation, String label, String text, int longest, Consumer<String> onText) {
+        EditText field = Ui.field(a, label, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, null);
+        field.setFilters(new InputFilter[] {new InputFilter.LengthFilter(longest)});
+        field.setText(text);
+        field.setSelection(field.length());
+        show(a, question, explanation, field, List.of(new Choice(label, () -> onText.accept(field.getText().toString()))), "Cancel", false);
+    }
+
+    /**
+     * @param field null for none
+     * @param no the button that leaves everything as it is; {@code noFirst}: it has the focus
+     */
+    private static Dialog show(Activity a, String question, String explanation, EditText field, List<Choice> choices, String no, boolean noFirst) {
         Dialog dialog = new Dialog(a);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = Ui.card(a);
         Ui.below(card, Ui.heading(a, question), 0);
         Ui.below(card, Ui.body(a, explanation), 8);
+        if (field != null) Ui.below(card, field, 12);
         LinearLayout buttons = new LinearLayout(a);
         buttons.setGravity(Gravity.END);
         View cancel = Ui.control(a, 0, no, Ui.Kind.TONAL, dialog::cancel);
-        View confirm = Ui.control(a, 0, yes, Ui.Kind.TONAL, () -> {
-            dialog.dismiss();
-            onYes.run();
-        });
+        View last = cancel;
         buttons.addView(cancel);
-        View otherWay = other == null ? null : Ui.control(a, 0, other, Ui.Kind.TONAL, () -> {
-            dialog.dismiss();
-            onOther.run();
-        });
-        if (otherWay != null) buttons.addView(otherWay, gapBefore(a));
-        buttons.addView(confirm, gapBefore(a));
+        for (Choice choice : choices) {
+            last = Ui.control(a, 0, choice.label(), Ui.Kind.TONAL, () -> {
+                dialog.dismiss();
+                choice.onPress().run();
+            });
+            buttons.addView(last, gapBefore(a));
+        }
+        View confirm = last;
+        View first = noFirst ? cancel : confirm; // (also what A presses after a touch, when nothing has the focus)
         Ui.below(card, buttons, 18);
         dialog.setContentView(card);
         dialog.setCanceledOnTouchOutside(true);
@@ -68,19 +104,25 @@ final class ConfirmDialog {
             if (code != KeyEvent.KEYCODE_BUTTON_A && code != KeyEvent.KEYCODE_BUTTON_B) return false;
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) pressedHere.add(code);
             if (e.getAction() == KeyEvent.ACTION_UP && pressedHere.remove(code) && !e.isCanceled()) {
-                if (code == KeyEvent.KEYCODE_BUTTON_B) dialog.cancel();
-                else if (cancel.isFocused()) cancel.performClick();
-                else if (otherWay != null && otherWay.isFocused()) otherWay.performClick();
-                else confirm.performClick();
+                View focused = dialog.getCurrentFocus();
+                if (code == KeyEvent.KEYCODE_BUTTON_A && focused != null && focused == field) openKeyboard(field);
+                else if (code == KeyEvent.KEYCODE_BUTTON_A) (focused == null ? first : focused).performClick();
+                else if (field == null || !Ui.hideKeyboard(dialog.getWindow())) dialog.cancel();
             }
             return true;
         });
         Window window = dialog.getWindow();
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT)); // (the card has its own edge)
+        if (field != null) window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         dialog.show();
-        window.setLayout(Math.min(Ui.dp(a, 420), a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 40)), ViewGroup.LayoutParams.WRAP_CONTENT);
-        (yesFirst ? confirm : cancel).requestFocus();
+        window.setLayout(Math.min(Ui.dp(a, choices.size() > 2 ? 480 : 420), a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 40)), ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (field != null) Ui.whenDone(field, confirm::performClick);
+        (field == null ? first : field).requestFocus();
         return dialog;
+    }
+
+    private static void openKeyboard(EditText field) {
+        ((InputMethodManager) field.getContext().getSystemService(Context.INPUT_METHOD_SERVICE)).showSoftInput(field, 0);
     }
 
     private static LinearLayout.LayoutParams gapBefore(Activity a) {

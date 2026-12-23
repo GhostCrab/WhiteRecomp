@@ -2,7 +2,7 @@
 package io.whiterecomp.android.core;
 
 import io.whiterecomp.android.core.SaveBackups.Backup;
-import io.whiterecomp.android.core.SaveBackups.From;
+import io.whiterecomp.android.core.SaveBackups.Why;
 import io.whiterecomp.android.core.files.Sha1;
 import io.whiterecomp.android.core.steam.CloudFile;
 import io.whiterecomp.android.core.steam.SteamAccount;
@@ -28,7 +28,7 @@ import java.util.TreeSet;
  * <p>Each save is decided by itself, from three things: what is in it here, what is in it on Steam, and what was in both when
  * they were last in step (SaveSyncRecord). A side that changed alone wins. When both changed the newer one does, but on the very
  * first sync Steam's. A save that one side doesn't have comes from the other: nothing is ever deleted. Whatever is about to
- * be replaced, on either side, is put aside first (SaveBackups). The record is written after each save, so that a sync cut short
+ * be replaced, on either side, is backed up first (SaveBackups). The record is written after each save, so that a sync cut short
  * anywhere is simply done again.
  *
  * <p>While the game runs, saves only go to Steam: the game doesn't expect them to change under it. {@link #gameStarts} sees to that
@@ -84,7 +84,7 @@ public final class CloudSync {
 
     /**
      * @param toSteam how many saves went there; {@code fromSteam}: how many came from there
-     * @param bothChanged the saves that had changed on both sides, so that one of them was put aside
+     * @param bothChanged the saves that had changed on both sides, so that one of them was replaced and is a Backup now
      * @param waiting how many saves on Steam are to come here once no game runs
      * @param notTakenIn how many newer ones are in the Shared save folder, for the next game to take in: these were left alone
      * @param problem what went wrong; empty when nothing did
@@ -112,7 +112,7 @@ public final class CloudSync {
                 text.append(notTakenIn == 1 ? "1 newer save is" : notTakenIn + " newer saves are").append(" in the shared save folder: the next game takes ")
                         .append(notTakenIn == 1 ? "it in, and it is" : "them in, and they are").append(" synced after that. ");
             }
-            for (String save : bothChanged) text.append(Save.title(save)).append(" had changed here and on Steam: the one that was replaced is below. ");
+            for (String save : bothChanged) text.append(Save.title(save)).append(" had changed here and on Steam: the one that was replaced is among the backups. ");
             text.append(problem);
             if (text.length() == 0) text.append("Your saves are the same here and on Steam.");
             return text.toString().trim();
@@ -125,7 +125,7 @@ public final class CloudSync {
 
     /** Where the Runtime has the game keep its saves, in the App's folder on shared storage. */
     public static final String SAVES = "cdrive/Users/Player/AppData/Local/SquareEnix/FinalFantasyXIII/save";
-    /** The saves put aside, likewise. */
+    /** The Backups, likewise. */
     public static final String BACKUPS = "save-backups";
 
     private static final String STORAGE_FULL = "A save can't be read or written on this device: its storage may be full.";
@@ -136,12 +136,14 @@ public final class CloudSync {
     private final Records records;
     private final SteamPort steam;
     private final SteamAccount account;
-    /** Held for a whole sync, or while a save is put back. */
+    /** Held for a whole sync, or while a Backup is restored. */
     private final Object oneAtATime = new Object();
     /** Held only for a moment: for the record, and while a save here is replaced. */
     private final Object lock = new Object();
     private Run current;
     private long startedAt;
+    private SaveBackups backups;
+    private Path backupsOf;
 
     public CloudSync(Device device, Records records, SteamPort steam, SteamAccount account) {
         this.device = device;
@@ -187,15 +189,14 @@ public final class CloudSync {
 
     /**
      * A game is about to start. From when this returns no save here is replaced any more, by a sync under way or a later one, until
-     * that game has ended; and there is something to sync then.
+     * that game has ended; and with the sync on there is something to sync then.
      */
     public void gameStarts() throws IOException {
-        if (!on()) return;
         synchronized (lock) {
             startedAt = device.now();
         }
         cutShort();
-        change(r -> r.due(true));
+        if (on()) change(r -> r.due(true));
     }
 
     private void cutShort() {
@@ -309,13 +310,22 @@ public final class CloudSync {
             }
         }
 
-        void putBack(Path app, Backup old) throws IOException {
+        void restore(Path app, Backup backup) throws IOException {
             backups = backups(app);
-            Path file = app.resolve(SAVES).resolve(old.save());
+            Path file = app.resolve(SAVES).resolve(backup.save());
+            long changedAt = Files.exists(file) ? Files.getLastModifiedTime(file).toMillis() : 0;
             byte[] mine = Files.exists(file) ? Files.readAllBytes(file) : null;
-            byte[] theirs = Files.readAllBytes(old.file()); // (before the copies are thinned out)
-            if (mine != null) backups.keep(From.HERE, old.save(), mine, device.now());
+            byte[] theirs = backups.read(backup);
+            // (the same bytes replace nothing; they still go there, for the time that the Runtime goes by)
+            if (mine != null && !Arrays.equals(mine, theirs)) backUp(Why.APP, backup.save(), mine, changedAt);
             replace(file, mine, theirs);
+            backups.thinOut(backup.save());
+        }
+
+        /** A Save of this device's that is about to be replaced. */
+        private void backUp(Why why, String save, byte[] mine, long changedAt) throws IOException {
+            if (mine.length == Save.BYTES) backups.keep(why, save, mine, changedAt);
+            else backups.putAside(save, mine);
         }
 
         private void everySave() throws IOException {
@@ -402,15 +412,16 @@ public final class CloudSync {
             }
             if (take) {
                 byte[] theirs = download(name, there);
-                if (mine != null) backups.keep(changedHere ? From.HERE : From.BOTH, name, mine, device.now());
+                if (mine != null) backUp(changedHere ? Why.CONFLICT : Why.APP, name, mine, changedAt);
                 replace(file, mine, theirs);
                 fromSteam++;
             } else {
-                if (there != null) backups.keep(changedThere ? From.STEAM : From.BOTH, name, download(name, there), device.now());
+                if (there != null) backups.keep(changedThere ? Why.CONFLICT : Why.APP, name, download(name, there), there.changedAt());
                 cloud.upload(there == null ? name : there.name(), mine, changedAt);
                 toSteam++;
             }
             synced(name, take ? there.sha1() : sha1);
+            backups.thinOut(name);
             if (both) bothChanged.add(name);
         }
 
@@ -426,18 +437,20 @@ public final class CloudSync {
             }
         }
 
-        /** @param mine what was put aside, so that nothing else is replaced; null when there was no file */
+        /** @param mine what was backed up, so that nothing else is replaced; null when there was no file */
         private void replace(Path file, byte[] mine, byte[] theirs) throws IOException {
-            Path spare = backups.spare(file.getFileName().toString());
-            SaveBackups.write(spare, theirs);
             Files.createDirectories(file.getParent());
-            synchronized (lock) {
-                boolean asItWas = mine == null ? !Files.exists(file) : Files.exists(file) && Arrays.equals(mine, Files.readAllBytes(file));
-                if (stopped || !mayReplace() || !asItWas) {
-                    Files.delete(spare);
-                    throw new Refused(State.STOPPED, "");
+            // (on the same volume, or it couldn't be moved in one step, and not among the game's Saves)
+            Path spare = file.getParent().resolveSibling(file.getFileName() + ".new");
+            try {
+                SaveBackups.write(spare, theirs);
+                synchronized (lock) {
+                    boolean asItWas = mine == null ? !Files.exists(file) : Files.exists(file) && Arrays.equals(mine, Files.readAllBytes(file));
+                    if (stopped || !mayReplace() || !asItWas) throw new Refused(State.STOPPED, "");
+                    Files.move(spare, file, StandardCopyOption.ATOMIC_MOVE);
                 }
-                Files.move(spare, file, StandardCopyOption.ATOMIC_MOVE);
+            } finally {
+                Files.deleteIfExists(spare);
             }
         }
 
@@ -446,46 +459,57 @@ public final class CloudSync {
         }
     }
 
-    // ---- the saves put aside
+    // ---- the Backups
 
-    /** Null when the storage can't be reached now. */
+    /** With the sync on or off and signed in or not; null when the storage can't be reached now. */
     public SaveBackups backups() {
         Path app = device.appFolder();
         return app == null ? null : backups(app);
     }
 
+    /** The same one each time, since it lets only one at a time change something. */
+    private SaveBackups backups(Path app) {
+        synchronized (lock) {
+            if (!app.equals(backupsOf)) backups = new SaveBackups(app.resolve(BACKUPS), app.resolve(SAVES), device::now);
+            backupsOf = app;
+            return backups;
+        }
+    }
+
+    /** Why no Backup can be restored now, for the Player; empty when one can. */
+    public String whyNoRestore() {
+        return mayReplace() ? "" : "The game is running. Quit it before you restore a backup: it doesn't expect its saves to change.";
+    }
+
     /**
-     * That save is the game's again, and the one it replaces is put aside in turn. To the next sync it is a change here, so it
-     * goes to Steam too. Waits for a sync under way: not for a thread that draws.
+     * The Backup's Save is the game's again, under its own number, and the one it replaces is backed up first. To the next sync it is
+     * a change here, so it goes to Steam too. Waits for a sync under way: not for a thread that draws.
      *
      * @return why it can't be; empty when it was done
      */
-    public String putBack(Backup old) {
+    public String restore(Backup backup) {
         synchronized (oneAtATime) {
             Path app = device.appFolder();
             if (app == null) return "This device's storage can't be reached now.";
-            if (!mayReplace()) return "Quit the game first: it doesn't expect its saves to change while it runs.";
             Run run = new Run();
             synchronized (lock) {
+                if (!mayReplace()) return whyNoRestore();
                 current = run;
             }
             try {
-                run.putBack(app, old);
+                run.restore(app, backup);
                 return "";
             } catch (Refused e) {
                 return "The game started meanwhile, and its saves are as they were.";
+            } catch (SaveBackups.Damaged e) {
+                return "That backup is damaged. Your saves are as they were.";
             } catch (IOException e) {
-                return "That save can't be put back: this device's storage may be full.";
+                return "That backup can't be restored: this device's storage may be full. Your saves are as they were.";
             } finally {
                 synchronized (lock) {
                     current = null;
                 }
             }
         }
-    }
-
-    private static SaveBackups backups(Path app) {
-        Path saves = app.resolve(SAVES);
-        return new SaveBackups(app.resolve(BACKUPS), saves.resolveSibling(saves.getFileName() + "_cloud_backup"));
     }
 }
