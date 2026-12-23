@@ -13,17 +13,18 @@ The install is never changed. The Launcher prepares files in its data folder, an
 | `XRC_BUTTON_ICONS` | A folder with the button-prompt textures (`buttons.odin`; runtime `hle_d3d9.c`) |
 | `XRC_FORCE_BUTTONS` | Forces console button prompts; no files needed |
 
-For cross builds, which include Android, upstream writes only `XRC_FORCE_BUTTONS`. It leaves the other three out because their paths point into the PC's data folder (`build_game.odin` `cfg_game_lines`), not because the runtime lacks them. **[inferred]** The runtime mechanism is the same on every platform, so an App that prepares the files on the device and writes device paths should work. Confirm this before building on it.
+For cross builds, which include Android, upstream writes only `XRC_FORCE_BUTTONS`. It leaves the other three out because their paths point into the PC's data folder (`build_game.odin` `cfg_game_lines`), not because the runtime lacks them. The Runtime's code for them has no exception for Android (read in v0.0.43's `hle_kernel32_io.c` and `hle_d3d9.c`), so an App that prepares the files on the device and writes device paths should work. **[to verify on a device]**
 
 ## The mods
 
 | Mod | Where upstream does the work | Path to Android |
 |---|---|---|
-| Hard Mode options (`XRC_HARD`) and their tables | Native Odin (`mods.odin`) → `XRC_MOD_DIR` | Port the table editing, or run it off the device |
-| Randomizer (seed + options) | Native Odin (`rando.odin`) → `XRC_MOD_DIR` | Same as Hard Mode |
-| Translation packs | Native Odin (`translation.odin`, `ztr.odin`) → `XRC_MOD_DIR` | Same as Hard Mode |
-| Seventh Ark data fixes | Native Odin (`ark.odin`) → `XRC_MOD_DIR` | Same as Hard Mode |
+| Hard Mode options (`XRC_HARD`) | The Runtime itself, in memory, for a game begun with HARD on the title (`HARD_MODS` in `mods.odin` lists the options) | Easy: a `.cfg` line, no files |
+| Randomizer (seed + options) | Native Odin (`rando.odin`) → `XRC_MOD_DIR` | Port the table editing and the overlay's writer (`mods.odin`) |
+| Translation packs | Native Odin (`translation.odin`, `ztr.odin`) → `XRC_MOD_DIR` | As for the Randomizer |
+| Seventh Ark data fixes | Native Odin (`ark.odin`) → `XRC_MOD_DIR` | As for the Randomizer |
 | Better Button Icons (Nexus 60, the player's ZIP) | Native: cuts one texture into `.dds` files (`buttons.odin`) | Easy: small native step, then `XRC_BUTTON_ICONS` |
+| HD Fonts and GUI (Nexus 67, the player's ZIP) | The Runtime swaps the textures by their contents (`hle_d3d9.c` `hdt_*`); the launcher only unpacks the ZIP | Easy: unpack, then `XRC_HD_DIR` |
 | HD Textures (HD Project, Nexus 17, the player's ZIP) | The mod's own **Windows `.exe` tools** (ff13tool, FFXIII_HDProject), through Wine off Windows (`hd.odin`) | Hard: no Wine on Android; build the archives on a PC and copy them over, or reimplement the tools |
 | HD Models+ (Nexus 11) / Body Sculpting (Nexus 19) | The mods' **Windows `.exe` tools** (`hdmodels.odin`, `sculpt.odin`) → `XRC_MOD_DIR` | Hard, as for HD Textures |
 

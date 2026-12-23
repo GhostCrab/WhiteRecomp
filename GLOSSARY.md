@@ -75,3 +75,15 @@ _Avoid_: action (Home's next action), function, binding, command (the game's bat
 **Dock**:
 The drawer that slides in over the running game, with the game's frame rate, the device's numbers and three actions: pause, the **App**'s options, and quit. The game is paused only while the Dock is open.
 _Avoid_: overlay, side panel, quick menu, HUD
+
+**Companion**:
+The pages that the **App** shows on a device's second screen while the game runs on the first: the battle, the party, quick actions and metrics.
+_Avoid_: second launcher, DS view, bottom-screen app
+
+**Metrics display**:
+The frame rate and the device's numbers shown over the running game all the time, at a level of detail the **Player** picks. The **Dock** shows such numbers only while it is open.
+_Avoid_: HUD (the game's own), overlay (alone), stats
+
+**Mod**:
+A change to the game's own data or pictures that somebody else made or a seed decides, put into the running game while the game's files stay as they are. Hard Mode, which the **Runtime** does by itself, is offered beside them.
+_Avoid_: patch, booster (a switch of the **Runtime**'s that makes the game easier), hack
