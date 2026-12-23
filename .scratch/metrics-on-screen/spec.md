@@ -192,6 +192,6 @@ PILL Full     ( 60 FPS ▂▂▅▂  1% low 52   68 °C   81 %  7.4 W   9.8 GB )
 
 **License.** peanuts-native is GPL-3.0-or-later like the App, so its overlay's code may be taken over with its notice. Its companion runtime stays private, and nothing is taken from there.
 
-**Order.** The owner wants the Saves tickets (26 to 34) first. Nothing here depends on them, and only the options and buttons pages are touched by both. Ticket numbers go on from 45.
+**Order.** The owner wants the Saves tickets (26 to 34) first. Nothing here depends on them, and only the options and buttons pages are touched by both. The tickets are 45 to 50, in `issues/` beside this file. Ticket 47, drawing into the game's own picture, is built only if the measurements in 45 and 46 ask for it, or the owner finds the graph too choppy; a run over this spec is complete without it otherwise.
 
 **Replaces in v1's spec:** "metrics drawn inside the game's own frame" being out of scope.
