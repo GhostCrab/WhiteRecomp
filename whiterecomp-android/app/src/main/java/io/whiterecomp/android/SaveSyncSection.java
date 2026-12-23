@@ -68,6 +68,7 @@ final class SaveSyncSection implements SavesPane.Section {
         if (running) return "Syncing\u2026";
         Result last = SaveSync.last();
         long at = page.sync.lastSynced();
+        if (at == 0 && last != null) return last.text(); // (something came or went, but not everything is in step)
         String when = at == 0 ? "Not synced yet." : "Last synced: " + page.time(at) + ".";
         if (last != null) return when + " " + last.text();
         return page.sync.due() ? when + " There may be a newer save here." : when;

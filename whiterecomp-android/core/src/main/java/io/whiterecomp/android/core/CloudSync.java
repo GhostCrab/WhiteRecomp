@@ -127,7 +127,8 @@ public final class CloudSync {
                         .append(notTakenIn == 1 ? "it in, and it is" : "them in, and they are").append(" synced after that. ");
             }
             if (!problem.isEmpty()) text.append(problem).append(' ');
-            for (Conflict c : conflicts) text.append(c.title()).append(" differs here and on Steam: it waits for your decision. ");
+            if (conflicts.size() == 1) text.append(conflicts.get(0).title()).append(" differs here and on Steam: it waits for your decision. ");
+            if (conflicts.size() > 1) text.append(conflicts.size()).append(" saves differ here and on Steam: they wait for your decision. ");
             if (text.length() == 0) text.append("Your saves are the same here and on Steam.");
             return text.toString().trim();
         }

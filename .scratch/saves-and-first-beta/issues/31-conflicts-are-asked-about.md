@@ -8,19 +8,19 @@
 
 **Blocks:** 32 (Keep both), 33 (Steam on the Saves page), 42 (The signing key and the first beta), 63 (The Randomizer)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] No question when both sides hold the same Save, when only one side changed since the last Sync, or when only one side has it. Everything else is a Conflict, on the first Sync as on any later one
-- [ ] The question shows both sides. A Save that came from Steam shows the date Steam has for it, not when it arrived here
-- [ ] Keeping one gives it to both sides; the other is a Conflict's Backup first
-- [ ] An answer counts only for the two Saves that were shown. If either has changed meanwhile, nothing is replaced and the question comes again
-- [ ] With the automatic Sync on, Play syncs first and then asks about the Conflicts one after the other. "Decide later and play" leaves all that remain and starts the game. They are asked about again before the next Play
-- [ ] A Conflict that waits is left alone on both sides, the other Saves are synced, and the Saves page names it and lets the Player decide there
-- [ ] During play nothing is asked and nothing here is replaced. A Save written then goes to Steam if only this device changed; otherwise it is a Conflict for the Launcher
-- [ ] A newer Save in the Shared save folder, one the game will take in next, holds its number back as now: no question and no Sync for it until a game has run
-- [ ] The page's and the switch's sentences no longer say that Steam's or the newer one wins
-- [ ] JVM tests for every branch above. The old tests of "Steam's wins" and "the newer one wins" are replaced by their opposite; those that guard the Saves (nothing deleted, nothing replaced under a running game or by a damaged download, a Sync cut short anywhere) stay as they are
-- [ ] The owner gets screenshots of the question
+- [x] No question when both sides hold the same Save, when only one side changed since the last Sync, or when only one side has it. Everything else is a Conflict, on the first Sync as on any later one
+- [x] The question shows both sides. A Save that came from Steam shows the date Steam has for it, not when it arrived here
+- [x] Keeping one gives it to both sides; the other is a Conflict's Backup first
+- [x] An answer counts only for the two Saves that were shown. If either has changed meanwhile, nothing is replaced and the question comes again
+- [x] With the automatic Sync on, Play syncs first and then asks about the Conflicts one after the other. "Decide later and play" leaves all that remain and starts the game. They are asked about again before the next Play
+- [x] A Conflict that waits is left alone on both sides, the other Saves are synced, and the Saves page names it and lets the Player decide there
+- [x] During play nothing is asked and nothing here is replaced. A Save written then goes to Steam if only this device changed; otherwise it is a Conflict for the Launcher
+- [x] A newer Save in the Shared save folder, one the game will take in next, holds its number back as now: no question and no Sync for it until a game has run
+- [x] The page's and the switch's sentences no longer say that Steam's or the newer one wins
+- [x] JVM tests for every branch above. The old tests of "Steam's wins" and "the newer one wins" are replaced by their opposite; those that guard the Saves (nothing deleted, nothing replaced under a running game or by a damaged download, a Sync cut short anywhere) stay as they are
+- [x] The owner gets screenshots of the question
 
 **Care:** The scripted cloud only. No Sync with the real Steam Cloud before ticket 34; on both handhelds the switch stays off. Show the screens on a device with made-up data.
 
@@ -66,3 +66,18 @@ The core and the App's screens are written, and the JVM tests pass. **No screen 
 - A restored Save shows the date it was written, not when it was restored
 - A Conflict whose Save on Steam can't be fetched to describe it is asked about all the same, and says that it can't be read
 - With a Conflict waiting, "Last synced" stays as it was
+
+### 2026-12-23: tried on the Thor Max
+
+With the test App, made-up Saves 40 to 42 and the folder that stands in for Steam. Each step was done once, judged by the screen, the log and the SHA-1 of every file on both sides.
+
+- **First Sync with two Conflicts:** the Save that only Steam had came here, the two that differ stayed as they were on both sides, and the page named both
+- **On the Saves tab:** "Decide", then "Keep Steam's" by controller. Steam's was here, and this device's among the Backups with the date it was written
+- **Before Play:** the wait, the question, B back to Home without a game, then A on "Decide later and play": the game was started, nothing was replaced, and the next Play asked again. "Keep this device's": Steam had it, its old one was a Backup, and the game was started after that. The game is a stand-in that can't load, so Home said so
+- **Ticket 32's fourth button** is in the same question: all four fit in a row at 1920x1080, and the text fits the height
+
+**Changed after seeing it:** several Conflicts are one sentence ("2 saves differ here and on Steam: they wait for your decision."), since each also has its row; the line no longer begins with "Not synced yet." when something has just been synced; a Conflict's Backup says "From a conflict: the other side's was kept". The JVM tests cover the first; none of the three was looked at on a device again.
+
+**Not seen on a device:** the question on the Nova's smaller screen (with ticket 33); a Conflict found during play, an answer that has gone stale, one that fails, and "Play anyway" (all but the last by JVM tests); two questions in a row before Play; anything with the real Steam (ticket 34).
+
+The device was the same as the baseline afterwards. The test App, its Backups and its folder in Documents are gone.

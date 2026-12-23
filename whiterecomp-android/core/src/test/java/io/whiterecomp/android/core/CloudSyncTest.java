@@ -549,7 +549,9 @@ class CloudSyncTest {
             gameWrites(name, 1, NOON);
             cloud.put(name, save(2), NOON);
         }
-        List<Conflict> all = sync.sync().conflicts();
+        Result found = sync.sync();
+        assertEquals("3 saves differ here and on Steam: they wait for your decision.", found.text());
+        List<Conflict> all = found.conflicts();
 
         assertCounts(1, 1, List.of(), sync.settle(List.of(new Answer(all.get(0), Keep.HERE), new Answer(all.get(2), Keep.STEAMS))));
 
