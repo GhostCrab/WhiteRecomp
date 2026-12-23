@@ -44,7 +44,8 @@ final class DeviceReadings {
         }
     }
 
-    DeviceMetrics.Readings now() {
+    /** @param frames the running game's, which go with them */
+    DeviceMetrics.Readings now(DeviceMetrics.Frames frames) {
         List<Integer> temperatures = new ArrayList<>();
         for (File sensor : sensors) {
             Integer raw = number(sensor);
@@ -57,7 +58,7 @@ final class DeviceReadings {
         }
         ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
         context.getSystemService(ActivityManager.class).getMemoryInfo(memory);
-        return new DeviceMetrics.Readings(battery(), temperatures, cores, new DeviceMetrics.Memory(memory.totalMem, memory.availMem));
+        return new DeviceMetrics.Readings(frames, battery(), temperatures, cores, new DeviceMetrics.Memory(memory.totalMem, memory.availMem));
     }
 
     private DeviceMetrics.Battery battery() {

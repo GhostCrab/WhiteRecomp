@@ -5,6 +5,7 @@ import android.app.NativeActivity;
 import android.os.Bundle;
 import android.os.Process;
 import android.util.Log;
+import io.whiterecomp.android.core.DeviceMetrics;
 import io.whiterecomp.android.core.Dock;
 import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.GameRun;
@@ -17,7 +18,8 @@ import io.whiterecomp.android.core.PlayingOptions;
  * through its own NativeActivity glue as in Upstream's APK.
  *
  * The Dock (DockDrawer) opens over it when the Build's own hook asks (game-hooks/dock.c), and does its work through the native
- * methods here, which that hook registers as the game starts. A game library Built without the hook never asks.
+ * methods here, which that hook and those it starts (options.c, frames.c) register as the game starts. A game library Built
+ * without the hook never asks, and one without those two lacks their methods alone.
  *
  * It leaves marks of the run (the core's GameRun), from which Home tells afterwards how the game ended. It starts a game
  * only when Play asked for one: when Android makes this Activity again by itself, after it ended the process of a game
@@ -28,6 +30,7 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     private boolean asked;
     private boolean finished;
     private DockDrawer dock; // (null: not opened yet)
+    private boolean countsFrames = true; // (until the game library says otherwise)
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -63,7 +66,7 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
             if (dock == null) {
                 // (this process is the game's: nobody else writes the file while it lives)
                 RuntimeConfigFile config = new RuntimeConfigFile(getExternalFilesDir(null), () -> false);
-                dock = new DockDrawer(this, this, new PlayingOptions(OptionsPane.table(this), config, this));
+                dock = new DockDrawer(this, this, this::frames, new PlayingOptions(OptionsPane.table(this), config, this));
             }
             if (!dock.open(byTouch, axesHeld)) takeInput(axesHeld);
         });
@@ -80,7 +83,19 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
         }
     }
 
-    // ---- what the Dock asks of the game: game-hooks/dock.c and options.c have the other half, by these names and signatures
+    /** Null before the game's first, and always from a game library Built without game-hooks/frames.c. */
+    private DeviceMetrics.Frames frames() {
+        if (!countsFrames) return null;
+        try {
+            long[] times = frameTimes();
+            return times == null ? null : new DeviceMetrics.Frames((int) times[0], times[1], times[2], times[3]);
+        } catch (UnsatisfiedLinkError e) {
+            countsFrames = false; // (Android logs an error for each try)
+            return null;
+        }
+    }
+
+    // ---- what the Dock asks of the game: game-hooks/dock.c, options.c and frames.c have the other half, by these names and signatures
     @Override
     public native void hold(boolean on);
 
@@ -105,6 +120,9 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
 
     @Override
     public native void returnToCradle();
+
+    /** Those of the last second: how many, how long together, the longest, and how long ago the last came, in microseconds. */
+    private native long[] frameTimes();
 
     @Override
     protected void onStart() {

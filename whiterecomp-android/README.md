@@ -12,7 +12,7 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
 | `app/` | The Android shell: the APK `io.whiterecomp.android`, labelled "WhiteRecomp". Java 17, plain Views, arm64-v8a, Android 10 (API 29) and newer. |
 | `app/src/debug/` | What only the debug APK carries: the service that `device-checks/in-app-build.sh` drives. |
 | `app/src/main/jni/` | The stub game loader, the APK's only native library (built with ndk-build). |
-| `game-hooks/` | The fork's own C files that the **Build** compiles into the game and links in with `-Wl,--wrap` (ADR 0002). Now four: the Turnip hook (ADR 0004), one that keeps the on-screen buttons shown, one that gives each button its operation, and the game's side of the **Dock**. |
+| `game-hooks/` | The fork's own C files that the **Build** compiles into the game and links in with `-Wl,--wrap` (ADR 0002). Now six: the Turnip hook (ADR 0004), one that keeps the on-screen buttons shown, one that gives each button its operation, and the game's side of the **Dock**, its options and its FPS. |
 | `device-checks/` | adb scripts that check the App on a connected handheld (the spec's seam 2). |
 | `pc/` | Commands run on the PC that drive the core against the real world. Never part of the APK. |
 
@@ -68,12 +68,13 @@ The Buttons page (`ButtonsPane`, opened from the Options tab) shows the core's `
 
 ### The Dock
 
-The Dock (`DockDrawer`) opens over the running game at the right: with Start + Select, with the on-screen options button, or with a swipe from the screen's right edge. It shows the device's numbers and has three actions: Pause, Options (the App's own, "Options" above, in the same drawer) and Quit game. The Runtime's own menu can't be opened any more, by a keyboard's F1 either. The core's `Dock` decides what each button and touch does, and `DeviceMetrics` makes the lines out of what `DeviceReadings` reads, leaving out what the device doesn't give.
+The Dock (`DockDrawer`) opens over the running game at the right: with Start + Select, with the on-screen options button, or with a swipe from the screen's right edge. It shows the game's FPS and frame time, then the device's numbers, and has three actions: Pause, Options (the App's own, "Options" above, in the same drawer) and Quit game. The Runtime's own menu can't be opened any more, by a keyboard's F1 either. The core's `Dock` decides what each button and touch does, and `DeviceMetrics` makes the lines out of what `DeviceReadings` reads, leaving out what the device doesn't give.
 
 - **It is a window of its own.** NativeActivity hands the game window's keys, touches and drawing to native code, so a View there would be neither seen nor pressed. The Build's own hook (`game-hooks/dock.c`) sees the game's input first and asks `GameActivity` to open the Dock; closed, there is no window, no thread and nothing read.
 - **While it is open, the game gets no buttons.** The hook sees to that, and to what is still held as it closes. Start or Select pressed alone reach the game 150 ms late, so that the first one of the pair does nothing there.
 - **Pause lasts as long as the Dock is open.** The hook holds the game's main thread, its sound and its clocks where they are. Closing the Dock lets the game go on.
-- A game library Built without the hook has no Dock, and Start + Select opens the Runtime's menu as Upstream has it. One Built with `dock.c` but without `options.c` has the Dock, whose Options opens that menu.
+- **FPS and frame time are the last second's.** The Build's hook (`game-hooks/frames.c`) writes down when each frame came, by a clock that stands still during a pause: paused, the two lines keep what they said last (after Home and back, the few frames drawn for the new window are among them). "Worst" is the longest frame of that second.
+- A game library Built without the hook has no Dock, and Start + Select opens the Runtime's menu as Upstream has it. One Built with `dock.c` but without `options.c` has the Dock, whose Options opens that menu, and one from before `frames.c` has no FPS and frame time in it.
 
 ### Turnip
 

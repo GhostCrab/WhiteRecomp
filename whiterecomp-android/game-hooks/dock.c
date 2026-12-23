@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The game's side of the Dock (ticket 13): linked into the game by the Build (device-checks/game_build.sh, or the App's own
 // Build later). The Dock itself is the App's (app/.../DockDrawer.java), a window over the game's. This file opens it, keeps the
-// controller from the game meanwhile, and does what the Dock is asked: hold the game, quit. Its options are options.c's, which this file starts.
+// controller from the game meanwhile, and does what the Dock is asked: hold the game, quit. Its options are options.c's and its frame numbers frames.c's, which this file starts.
 //
 // The stub loader (app/src/main/jni/game_loader.c) calls whiterecomp_dock_start before the game starts. From then on:
 //   - Every way into the Runtime's menu goes through xrc_menu_show: Start + Select (or XRC_MENU_COMBO's pair) from
@@ -67,6 +67,9 @@ enum { BUTTONS = 15, SELECT = 4, START = 6 }; // (the Runtime's numbering, SDL's
 int whiterecomp_dock_takes(unsigned char btn[BUTTONS], long long now_ms); // (for buttons.c)
 int whiterecomp_options_start(JNIEnv *env, jclass activity); // (options.c's, as the next)
 void whiterecomp_options_frame(void);
+long long whiterecomp_played_100ns(void); // (for frames.c, whose the next two are)
+void whiterecomp_frames_start(JNIEnv *env, jclass activity);
+void whiterecomp_frames_frame(void);
 
 static JavaVM *vm; // (NULL: no Dock)
 static atomic_int dock_open; // (from the moment it is asked for until the App says that it is closed)
@@ -242,6 +245,11 @@ static long long now_100ns(void) {
 	return (long long)t.tv_sec * 10000000 + t.tv_nsec / 100;
 }
 
+long long whiterecomp_played_100ns(void) { // (the same clock, from another start, which can be back for a moment as a hold ends)
+	long long since = atomic_load(&held_since), out = atomic_load(&left_out); // (in this order: see changed)
+	return (since != 0 ? since : now_100ns()) - out;
+}
+
 unsigned long long __wrap_xrc_bench_time(unsigned long long real) {
 	static atomic_llong last;
 	long long since = atomic_load(&held_since), out = atomic_load(&left_out); // (in this order: see changed)
@@ -289,6 +297,7 @@ static void set_hold(int on) {
 
 void __wrap_xrc_android_frame(void) {
 	wait_while_held(1);
+	whiterecomp_frames_frame(); // (after the hold, whose time its clock leaves out)
 	whiterecomp_options_frame();
 	__real_xrc_android_frame();
 }
@@ -382,6 +391,7 @@ void whiterecomp_dock_start(ANativeActivity *from) {
 	int ok = open_dock != NULL && (*env)->RegisterNatives(env, game_activity, methods, sizeof methods / sizeof methods[0]) == JNI_OK;
 	if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env); // (left pending, the next JNI call would abort)
 	ok = ok && whiterecomp_options_start(env, game_activity);
+	if (ok) whiterecomp_frames_start(env, game_activity); // (an App that doesn't know it has the Dock all the same)
 	(*env)->DeleteLocalRef(env, game_activity);
 	if (!ok) return; // (an App without the Dock, or without its options: the menu opens as before)
 	int32_t density = ACONFIGURATION_DENSITY_MEDIUM;

@@ -8,11 +8,21 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * The lines of numbers the Dock shows about the device, from what it reads (app/.../DeviceReadings.java). What a device doesn't
- * give has no line. Makers disagree on units and signs, so those are settled here.
+ * The lines of numbers the Dock shows: the game's frames first, by the Build's own hook (game-hooks/frames.c), then the device,
+ * from what it reads (app/.../DeviceReadings.java). What a game or a device doesn't give has no line. Makers disagree on units
+ * and signs, so those are settled here.
  */
 public final class DeviceMetrics {
     private DeviceMetrics() {}
+
+    /**
+     * The frames the game drew in the last second, by the game's clock, which stands still while the Dock holds it. In microseconds.
+     *
+     * @param total how long they took together
+     * @param longest the one that took longest
+     * @param sinceLast how long ago the last one came
+     */
+    public record Frames(int count, long total, long longest, long sinceLast) {}
 
     /**
      * The battery, as Android's BatteryManager has it; null for what it doesn't say.
@@ -29,16 +39,19 @@ public final class DeviceMetrics {
     public record Memory(long total, long available) {}
 
     /**
+     * @param frames null: none yet, or this game doesn't count them
      * @param battery null: none known
      * @param processorSensors what the sensors that {@link #isProcessorSensor} knows say, as they say it
      * @param cores in the device's order
      * @param memory null: not known
      */
-    public record Readings(Battery battery, List<Integer> processorSensors, List<Core> cores, Memory memory) {}
+    public record Readings(Frames frames, Battery battery, List<Integer> processorSensors, List<Core> cores, Memory memory) {}
 
     /** A line of the Dock. */
     public record Line(String label, String value) {}
 
+    /** A frame this long in coming (microseconds) counts at once: a game that stands still isn't at 60 FPS. */
+    private static final long LATE = 100_000;
     /** Below this many microamperes no game runs: the number is in milliamperes. */
     private static final int LEAST_MICROAMPERES = 10_000;
     private static final int COLDEST = 1;
@@ -56,6 +69,7 @@ public final class DeviceMetrics {
 
     public static List<Line> lines(Readings readings) {
         List<Line> lines = new ArrayList<>();
+        if (readings.frames() != null) addFrames(lines, readings.frames());
         if (readings.battery() != null) {
             add(lines, "Battery", battery(readings.battery()));
             add(lines, "Power", power(readings.battery()));
@@ -71,6 +85,15 @@ public final class DeviceMetrics {
 
     private static void add(List<Line> lines, String label, String value) {
         if (!value.isEmpty()) lines.add(new Line(label, value));
+    }
+
+    private static void addFrames(List<Line> lines, Frames frames) {
+        boolean late = frames.sinceLast() > LATE;
+        long total = frames.total() + (late ? frames.sinceLast() : 0);
+        long longest = late ? Math.max(frames.longest(), frames.sinceLast()) : frames.longest();
+        if (total <= 0) return; // (none yet)
+        add(lines, "FPS", number(frames.count() * 1e6 / total));
+        add(lines, "Frame time", number(total / 1e3 / Math.max(1, frames.count())) + " ms · worst " + number(longest / 1e3) + " ms");
     }
 
     private static String battery(Battery battery) {

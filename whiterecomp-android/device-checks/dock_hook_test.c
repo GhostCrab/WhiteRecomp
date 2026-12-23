@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The test of the Dock's hooks (game-hooks/dock.c, options.c), run on a device by dock-check.sh --hook. It takes the keys and touches as the
+// The test of the Dock's hooks (game-hooks/dock.c, options.c, frames.c), run on a device by dock-check.sh --hook. It takes the keys and touches as the
 // NativeActivity glue does, hands over frames and asks for the sound as the Runtime does, and is GameActivity to the hook,
 // linked with the Build's own --wrap flags, so its calls reach the hook. The Runtime's, Android's and Java's side is played by the
 // part of this file before the cases, compiled into an object of its own (-DSTAND_IN: --wrap redirects a call only when
@@ -34,6 +34,8 @@ extern struct Side { // (what the stand-ins give, and what reached them)
 	int no_dock;              // (an App without openDock)
 	JNINativeMethod natives[12];
 	int no_options;           // (an App without the options page: its class lacks their methods)
+	int no_frames;            // (an App that doesn't know of the frames' numbers)
+	jlong frame_times[4];     // (what the App gets of them)
 	int menu_keys;            // (keys that reached the Runtime's menu)
 	const char *keys[8], *values[8]; // (xrc_setenv's)
 	int sets, minimaps, huds, touches, touch_cancels, shows, speed, returns;
@@ -159,6 +161,7 @@ static jint register_natives(JNIEnv *env, jclass class, const JNINativeMethod *m
 	(void)env;
 	(void)class;
 	if (side.no_options && strcmp(methods[0].name, "setOption") == 0) return JNI_ERR;
+	if (side.no_frames && strcmp(methods[0].name, "frameTimes") == 0) return JNI_ERR;
 	int have = 0;
 	while (side.natives[have].name) have++;
 	memcpy(side.natives + have, methods, (size_t)count * sizeof *methods);
@@ -167,6 +170,11 @@ static jint register_natives(JNIEnv *env, jclass class, const JNINativeMethod *m
 static const char *characters(JNIEnv *env, jstring text, jboolean *copy) { (void)env; (void)copy; return (const char *)text; }
 static void release(JNIEnv *env, jstring text, const char *chars) { (void)env; (void)text; (void)chars; }
 static jstring new_string(JNIEnv *env, const char *text) { (void)env; return (jstring)text; }
+static jlongArray new_longs(JNIEnv *env, jsize count) { (void)env; return count == 4 ? (jlongArray)side.frame_times : NULL; }
+static void set_longs(JNIEnv *env, jlongArray array, jsize from, jsize count, const jlong *values) {
+	(void)env;
+	memcpy((jlong *)array + from, values, (size_t)count * sizeof *values);
+}
 static void call(JNIEnv *env, jobject object, jmethodID id, ...) {
 	(void)env;
 	(void)object;
@@ -182,7 +190,8 @@ static jboolean exception(JNIEnv *env) { (void)env; return JNI_FALSE; }
 static void delete_ref(JNIEnv *env, jobject object) { (void)env; (void)object; }
 static const struct JNINativeInterface functions = {.GetObjectClass = object_class, .GetMethodID = method, .RegisterNatives = register_natives,
 	.CallVoidMethod = call, .ExceptionCheck = exception, .DeleteLocalRef = delete_ref,
-	.GetStringUTFChars = characters, .ReleaseStringUTFChars = release, .NewStringUTF = new_string};
+	.GetStringUTFChars = characters, .ReleaseStringUTFChars = release, .NewStringUTF = new_string,
+	.NewLongArray = new_longs, .SetLongArrayRegion = set_longs};
 static JNIEnv env_of_java = &functions;
 JNIEnv *const java = &env_of_java;
 static jint get_env(JavaVM *vm, void **env, jint version) { (void)vm; (void)version; *env = java; return JNI_OK; }
@@ -281,6 +290,25 @@ static long long counter_ms(void) { // (the game's performance counter, as the R
 	clock_gettime(CLOCK_MONOTONIC, &t);
 	return (long long)xrc_bench_time((unsigned long long)t.tv_sec * 10000000ull + (unsigned long long)t.tv_nsec / 100) / 10000;
 }
+static const jlong *frame_times(void) { // (count, total, longest, since the last, in microseconds; NULL: none)
+	return (const jlong *)((jlongArray (*)(JNIEnv *, jobject))native("frameTimes"))(java, app.clazz);
+}
+static void draw(int count, int ms) {
+	for (int i = 0; i < count; i++) {
+		usleep((useconds_t)ms * 1000);
+		xrc_android_frame();
+	}
+}
+static jlong since_last[2]; // (early and late in a pause)
+static void *a_pause(void *unused) {
+	(void)unused;
+	usleep(50000);
+	since_last[0] = frame_times()[3];
+	usleep(300000);
+	since_last[1] = frame_times()[3];
+	hold(0);
+	return NULL;
+}
 static int sound_goes_on(void) {
 	int before = side.mixes;
 	usleep(60000);
@@ -305,6 +333,7 @@ int main(int argc, char **argv) {
 		puts(failures == 0 ? "ok" : "FAILED");
 		return failures != 0;
 	}
+	side.no_frames = strcmp(name, "old_app") == 0;
 	whiterecomp_dock_start(&app);
 
 	if (strcmp(name, "menu") == 0) { // the ways into the menu open the Dock, and none the menu
@@ -447,6 +476,38 @@ int main(int argc, char **argv) {
 		dock_closed(0);
 		btn[4] = 0;
 		EXPECT(!whiterecomp_dock_takes(btn, 4040) && !btn[4] && btn[0]);
+	} else if (strcmp(name, "frames") == 0) { // the last second's: how many, how long, and no pause among them
+		EXPECT(frame_times() == NULL); // (before the first)
+		xrc_android_frame();
+		const jlong *times = frame_times();
+		EXPECT(times[0] == 0 && times[1] == 0 && times[2] == 0 && times[3] < 30000);
+		draw(1, 60);
+		draw(20, 10);
+		frame_times();
+		EXPECT(times[0] == 21 && times[1] >= 260000 && times[1] < 600000 && times[2] >= 60000 && times[2] < 200000 && times[3] < 30000);
+		usleep(50000);
+		frame_times();
+		EXPECT(times[0] == 21 && times[3] >= 50000 && times[3] < 200000); // (the one that hasn't come is told apart)
+		draw(100, 10); // (the first ones, the long one with them, are more than a second old)
+		frame_times();
+		EXPECT(times[0] >= 60 && times[0] <= 100 && times[1] >= 950000 && times[1] < 1060000 && times[2] < 60000);
+		pthread_t other;
+		hold(1);
+		pthread_create(&other, NULL, a_pause, NULL);
+		xrc_android_frame(); // (waits for the pause to end)
+		pthread_join(other, NULL);
+		EXPECT(since_last[1] == since_last[0]); // (held, the numbers stay as they were)
+		draw(1, 10);
+		frame_times();
+		EXPECT(times[2] < 60000);
+		draw(1500, 0); // (more than are kept)
+		frame_times();
+		EXPECT(times[0] == 512 && times[1] > 0 && times[1] < 1000000);
+	} else if (strcmp(name, "old_app") == 0) { // one that doesn't know the frames' numbers has the Dock all the same
+		draw(3, 1);
+		EXPECT(side.frames == 3);
+		xrc_menu_show(1);
+		EXPECT(side.asked == 1 && side.menus == 0);
 	} else if (strcmp(name, "hold") == 0) { // the picture and the sound stand still, and go on
 		pthread_t main_thread, mixer;
 		pthread_create(&main_thread, NULL, game, &side);

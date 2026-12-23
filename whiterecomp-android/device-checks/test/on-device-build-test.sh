@@ -3,16 +3,17 @@
 # on-device-build.sh and game_build.sh run end to end on the PC, against a fake device (fake-adb.sh: a temporary folder
 # for /data/local/tmp, stubs/ for the device-only programs and the kit's clang), so a bug in the scripts' own logic
 # (an undefined helper, a set -e exit, a broken skip) fails here in seconds rather than minutes into a device run.
-# scripts/check.sh runs it. With no argument it runs its parts side by side; --build (1 to 3), --flags (4), --calls (5)
-# or --loader (6 and 7) runs one alone. It checks:
+# scripts/check.sh runs it. With no argument it runs its parts side by side; --build (1 to 3), --flags (4), --calls (5 and 6)
+# or --loader (7 and 8) runs one alone. It checks:
 #   1. a clean Build: the flags check, the pushes, the unpack, every unit compiled, the link, the library checks
 #   2. a rerun: every unit skipped
 #   3. a rerun after two objects are deleted: only those two compiled again (the resume a killed Build relies on)
 #   4. a flag dropped from game_build.sh fails the flags check
 #   5. a Runtime making an AssetManager call the Turnip hook doesn't know fails that check
-#   6. a Build through Android's loader (KIT_LOADER, as inside the App: in-app-build.sh): every compile and the link go
+#   6. a Runtime that no longer calls the function the Dock's hook counts frames in fails that check
+#   7. a Build through Android's loader (KIT_LOADER, as inside the App: in-app-build.sh): every compile and the link go
 #      through it, the compiler never starting the linker itself, and ONLY keeps the Build to the units it names
-#   7. there, a link command the compiler reports an error with fails the Build
+#   8. there, a link command the compiler reports an error with fails the Build
 # What it can't fake: device output formats (toybox readelf, getprop), adb's own behaviour, and killing a running
 # Build by its command line (Git Bash has no pgrep): the device check itself proves those (on-device-build.sh
 # --interrupt, on the handheld). The App's private folder is a folder on the PC here, which may not be case-sensitive,
@@ -47,7 +48,7 @@ export ADB=$PWD/device-checks/test/fake-adb.sh KIT=$work/kit.zip ASSET=$work/Whi
 export CACHE=$work/cache POLL=1 JOBS=2
 run() { device-checks/on-device-build.sh "$@" 2>&1 | tr -d '\r' || true; }
 
-units=$((9 + $(find game-hooks -name '*.c' | wc -l))) # (the fake Bundle's 9 sources, and the fork's hooks)
+units=$((10 + $(find game-hooks -name '*.c' | wc -l))) # (the fake Bundle's 10 sources, and the fork's hooks)
 
 part_build() {
 echo "== 1. a clean Build"
@@ -56,7 +57,8 @@ refuse "$out" "$broken"
 only_expected_fails "$out"
 for line in "PASS  game_build.sh passes each of the 79 flags Upstream's Odin sources give an Android Build" \
 	"PASS  the device unpacks the Bundle's Build parts" \
-	"PASS  the Runtime makes no AssetManager call the Turnip hook doesn't know (game-hooks/turnip_assets.c)" "      @units $units todo $units skipped 0" "PASS  the Build succeeds" \
+	"PASS  the Runtime makes no AssetManager call the Turnip hook doesn't know (game-hooks/turnip_assets.c)" \
+	"PASS  the Runtime hands each frame to xrc_android_frame, from another file (game-hooks/frames.c, dock.c)" "      @units $units todo $units skipped 0" "PASS  the Build succeeds" \
 	"PASS  it is an AArch64 shared library" "PASS  it exports ANativeActivity_onCreate" "PASS  every LOAD segment is 16 KB-aligned" \
 	"PASS  the Java heap growth limit (256m) is above the unpack's 69 MB dictionary" "== the record"; do
 	expect "$out" "$line"
@@ -96,6 +98,11 @@ out=$(FAKE_ASSET_CALLS="AAssetManager_open AAsset_getLength AAsset_getLength64 A
 expect "$out" "FAIL  the Runtime makes no AssetManager call the Turnip hook doesn't know (game-hooks/turnip_assets.c)"
 refuse "$out" "$broken"
 expect "$out" "SOME CHECKS FAILED"
+echo "== 6. a Runtime that doesn't call xrc_android_frame fails its check"
+rm "$FAKE_ROOT/data/local/tmp/whiterecomp-build/bundle/runtime/vk_d3d9.c" # (made again without the call)
+out=$(FAKE_NO_FRAME_CALL=1 run)
+expect "$out" "FAIL  the Runtime hands each frame to xrc_android_frame, from another file (game-hooks/frames.c, dock.c)"
+refuse "$out" "$broken"
 }
 part_loader() {
 run --clean > /dev/null # (leaves the Bundle and the kit on the fake device)
@@ -105,7 +112,7 @@ in_app() { # in_app [NAME=VALUE...]: game_build.sh there, the kit run through th
 	env PATH="$PWD/device-checks/test/stubs:$PATH" KIT_LOADER="$PWD/device-checks/test/stubs/linker64" "$@" \
 		sh "$root/game_build.sh" "$root" 2>&1 || true
 }
-echo "== 6. a Build through Android's loader"
+echo "== 7. a Build through Android's loader"
 out=$(in_app)
 refuse "$out" "$broken"
 expect "$out" "@units $units todo $units skipped 0"
@@ -118,7 +125,7 @@ out=$(in_app ONLY='/(page_0001|xrc_rt)\.c ')
 refuse "$out" "$broken"
 expect "$out" "@units 2 todo 2 skipped 0"
 expect "$out" "Built $root/obj/libmain.so (13 bytes)"
-echo "== 7. a link command that comes with an error fails"
+echo "== 8. a link command that comes with an error fails"
 out=$(in_app FAKE_CLANG_FAILS=1)
 expect "$out" "clang: error: no such file or directory: 'gone.o'"
 expect "$out" "Linking failed."

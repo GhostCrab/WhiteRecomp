@@ -1,12 +1,13 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # app_process running the PC command's "unpack ASSET DIR", faked: a small Bundle layout with every part game_build.sh
-# reads, and in runtime/xrc_android.c the AssetManager calls the real one makes (FAKE_ASSET_CALLS: others). Files already there are left alone, as the real unpack leaves unchanged files (their times kept).
+# reads, and in runtime/xrc_android.c the AssetManager calls the real one makes (FAKE_ASSET_CALLS: others) and its xrc_android_frame,
+# which runtime/vk_d3d9.c calls (FAKE_NO_FRAME_CALL=1: it doesn't). Files already there are left alone, as the real unpack leaves unchanged files (their times kept).
 for a in "$@"; do asset=$dir; dir=$a; done
 [ -f "$asset" ] || { echo "no asset $asset" >&2; exit 1; }
 n=0
 for f in gen/src/page_0001.c gen/src/page_0002.c gen/src/page_0003.c gen/xrc_table.c gen/match/match_table.c \
-	gen/src/overrides/ovr_game.c runtime/xrc_rt.c runtime/xrc_android.c runtime/xrc_rt.h runtime/xrc_alloc.h include/xrc.h pgo/ff13.profdata \
+	gen/src/overrides/ovr_game.c runtime/xrc_rt.c runtime/xrc_android.c runtime/vk_d3d9.c runtime/xrc_rt.h runtime/xrc_alloc.h include/xrc.h pgo/ff13.profdata \
 	vulkan/include/vulkan.h cross/android_arm64/sysroot/glue/android_native_app_glue.c \
 	cross/android_arm64/sysroot/builtins/libclang_rt.builtins-aarch64-android.a \
 	cross/android_arm64/sysroot/usr/include/linux/netfilter/xt_connmark.h; do
@@ -14,4 +15,6 @@ for f in gen/src/page_0001.c gen/src/page_0002.c gen/src/page_0003.c gen/xrc_tab
 	mkdir -p "$dir/$(dirname "$f")" && echo "/* $f */" > "$dir/$f" && n=$((n + 1))
 done
 grep -q AAsset "$dir/runtime/xrc_android.c" || echo "${FAKE_ASSET_CALLS:-AAssetManager_open AAsset_getLength AAsset_getLength64 AAsset_read AAsset_close}" >> "$dir/runtime/xrc_android.c"
+grep -q xrc_android_frame "$dir/runtime/xrc_android.c" || echo "void xrc_android_frame(void) {" >> "$dir/runtime/xrc_android.c"
+[ -n "${FAKE_NO_FRAME_CALL:-}" ] || grep -q xrc_android_frame "$dir/runtime/vk_d3d9.c" || printf '\txrc_android_frame();\n' >> "$dir/runtime/vk_d3d9.c"
 echo "$n files written into ${PWD#"$FAKE_ROOT"}/$dir in 0.1 s"

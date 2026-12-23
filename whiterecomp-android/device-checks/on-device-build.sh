@@ -10,7 +10,8 @@
 #   3. converts the PC command (pc/) to Android bytecode with the SDK's d8, and pushes it with the asset, the kit,
 #      game_build.sh and the fork's C files the Build links in (game-hooks/). The device unpacks the Bundle itself, running the same command with app_process: its storage is
 #      case-sensitive, so the sysroot's header names that differ only by case all stay (a Windows unpack loses 8).
-#      Then it checks that the Runtime there makes no AssetManager call the Turnip hook doesn't know
+#      Then it checks that the Runtime there makes no AssetManager call the Turnip hook doesn't know, and still hands every
+#      frame to the function the Dock's hook counts them in
 #   4. runs game_build.sh there, detached, so a dropped wireless adb connection doesn't stop it, and follows it. With
 #      --interrupt SECONDS it first kills a Build that many seconds in, then runs it again: the rerun must skip the
 #      objects the first one finished
@@ -186,6 +187,11 @@ main() {
 	check "the Runtime makes no AssetManager call the Turnip hook doesn't know (game-hooks/turnip_assets.c)" test \
 		"$(dev "grep -rohE '[A-Za-z0-9_]*AAsset[A-Za-z0-9_]*' bundle/runtime bundle/gen/src/overrides bundle/cross/android_arm64/sysroot/glue | grep _ | sort -u" | paste -sd' ')" \
 		== "AAssetManager_open AAsset_close AAsset_getLength AAsset_getLength64 AAsset_read"
+	# (gone altogether, it would fail the link; no longer called, or called from its own file, where --wrap doesn't reach, the
+	# game would run and the Dock would lose its FPS and its Pause)
+	check "the Runtime hands each frame to xrc_android_frame, from another file (game-hooks/frames.c, dock.c)" test \
+		"$(dev "grep -lE '^void xrc_android_frame\(void\) \{' bundle/runtime/*.c; grep -lE '^[[:space:]]+xrc_android_frame\(\);' bundle/runtime/*.c" | paste -sd' ')" \
+		== "bundle/runtime/xrc_android.c bundle/runtime/vk_d3d9.c"
 	check "the device unpacks the kit" contains "$(dev "rm -rf kit && unzip -q kit.zip -d kit && chmod 755 kit/bin/* && kit/bin/clang --version")" "clang version"
 
 	echo "== the device before the Build"

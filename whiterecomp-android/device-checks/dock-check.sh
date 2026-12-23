@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Seam 2 for the Dock (ticket 13): it opens over the running game, and what it asks of the game happens.
-#   --hook    the game's side alone (game-hooks/dock.c, options.c), in seconds, with no Build and no game: compiled with dock_hook_test.c by
+#   --hook    the game's side alone (game-hooks/dock.c, options.c, frames.c), in seconds, with no Build and no game: compiled with dock_hook_test.c by
 #             the pinned NDK's Clang, linked with the --wrap flags the Build passes (game_build.sh --print-flags), and run through
 #             adb shell in a scratch folder that it then removes. Any ARM64 device
 #   --game    the real game on its opening movie, by controller: Start + Select opens the Dock and presses nothing in the game,
@@ -36,7 +36,7 @@ compiled() {
 	work=$(mktemp -d)
 	trap clean_up EXIT
 	need "the Dock's hook and its test compile and link with the Build's --wrap flags" \
-		hook_test_build "$(host_path "$work/dock_test")" "dock.c options.c" dock_hook_test.c "xrc_menu_show xrc_boost_on" "" CASES STAND_IN
+		hook_test_build "$(host_path "$work/dock_test")" "dock.c options.c frames.c" dock_hook_test.c "xrc_menu_show xrc_boost_on" "" CASES STAND_IN
 }
 hook() {
 	echo "== the hook alone"
@@ -51,6 +51,8 @@ hook() {
 	check "what is held as it closes presses nothing in the game" case_passes held
 	check "Start and Select reach the game late alone, and not at all together" case_passes controller
 	check "Pause holds picture and sound, a closed window gets its frame, and quitting lets go" case_passes hold
+	check "the last second's frames are counted, and a pause is none of them" case_passes frames
+	check "an App that doesn't know of the frames' numbers has the Dock all the same" case_passes old_app
 	clean_up
 	trap - EXIT # (the other parts have one of their own)
 }
@@ -115,8 +117,8 @@ game() {
 	need "the game starts" start_with 0
 	start_and_select
 	need "Start + Select opens the Dock (a game library Built without the hook fails here)" dock_says "is open"
-	check "with the battery, the processor's temperature, the clocks and the memory" eval \
-		'wait_for_log "the Dock shows" 3 && log_has "label=Battery" && log_has "label=Processor" && log_has "label=CPU clocks" && log_has "label=Memory"'
+	check "with the FPS, the frame time, the battery, the processor's temperature, the clocks and the memory" eval \
+		'wait_for_log "the Dock shows" 3 && log_has "label=FPS" && log_has "label=Frame time" && log_has "label=Battery" && log_has "label=Processor" && log_has "label=CPU clocks" && log_has "label=Memory"'
 	check "the movie goes on behind it: Start, which skips it, didn't reach the game" moves
 	check "a thread reads the numbers" threads_are 1
 	shot open

@@ -35,8 +35,8 @@
 #     (flag_sets)
 #   - Android 13's toybox xargs has no -P: JOBS workers claim units with mkdir, which only one of them can win
 #   - the fork's hooks/*.c (hook_*) are compiled too, with a kind and a stamp of their own, and linked in with -Wl,--wrap
-#     on the functions they stand in for. Now four: buttons.c, which gives each button its operation, dock.c, the game's
-#     side of the Dock, touch_controls.c, which can keep the on-screen buttons shown, and turnip_assets.c, which answers
+#     on the functions they stand in for. Now six: buttons.c, which gives each button its operation, dock.c, the game's
+#     side of the Dock, options.c and frames.c, its options and its FPS, touch_controls.c, which can keep the on-screen buttons shown, and turnip_assets.c, which answers
 #     the Runtime's requests for Turnip's files from the Bundle (ADR 0004). The Bundle's folder is compiled into it, so Turnip needs the Bundle to stay
 #     where the Build found it
 # Lines starting with @ are for on-device-build.sh and in-app-build.sh to read: @time <phase> <seconds>, @jobs, @units, @pgo, @peak.
@@ -98,7 +98,7 @@ flag_sets() {
 	link_flags="$link_flags -Wl,--wrap=xrc_android_player,--wrap=xrc_touch_pad,--wrap=xrc_input_release_all,--wrap=AKeyEvent_getKeyCode"
 	# (nor these: the boosters' states and their main switch, sent to hooks/options.c)
 	link_flags="$link_flags -Wl,--wrap=xrc_boost_on,--wrap=xrc_osd_show"
-	# (nor these: the ways into the Runtime's menu, its input, its window and its sound, sent to hooks/dock.c)
+	# (nor these: the ways into the Runtime's menu, its input, its window and its sound, sent to hooks/dock.c; xrc_android_frame for hooks/frames.c too)
 	link_flags="$link_flags -Wl,--wrap=xrc_menu_show,--wrap=xrc_menu_key,--wrap=AInputQueue_getEvent,--wrap=xrc_android_frame,--wrap=host_audio_queued_ms"
 	link_flags="$link_flags,--wrap=xrc_vk_window_lost,--wrap=xrc_vk_window_new,--wrap=xrc_bench_time,--wrap=xrc_bench_on,--wrap=AAudioStreamBuilder_setDataCallback"
 	# (not Upstream's: one linker thread. The kit's ld.lld, threaded, aborted in 2 of 26 links of the same objects on

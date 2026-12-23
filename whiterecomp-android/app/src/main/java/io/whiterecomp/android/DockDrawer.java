@@ -29,9 +29,10 @@ import io.whiterecomp.android.core.DeviceMetrics;
 import io.whiterecomp.android.core.Dock;
 import io.whiterecomp.android.core.PlayingOptions;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
- * The Dock on the screen: a drawer that slides in at the right over the running game, with the device's numbers and three
+ * The Dock on the screen: a drawer that slides in at the right over the running game, with the game's frame rate, the device's numbers and three
  * actions, one of which shows the App's options in the drawer (OptionsPane), a little wider. What each button and touch does is the core's Dock; what the game does about it is the Build's own hook
  * (game-hooks/dock.c), which opens the Dock too, through GameActivity.
  *
@@ -47,6 +48,7 @@ final class DockDrawer {
 
     private final Activity activity;
     private final Dock dock;
+    private final Supplier<DeviceMetrics.Frames> frames;
     private final OptionsPane options;
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -59,8 +61,10 @@ final class DockDrawer {
     private HandlerThread reader; // (null: nothing is read)
     private boolean logged; // (the first numbers of this opening are in the App's log: the device checks read them there)
 
-    DockDrawer(Activity activity, Dock.Game game, PlayingOptions playing) {
+    /** @param frames gives the game's, or null when it has none to tell; asked on the thread that reads the device */
+    DockDrawer(Activity activity, Dock.Game game, Supplier<DeviceMetrics.Frames> frames, PlayingOptions playing) {
         this.activity = activity;
+        this.frames = frames;
         dock = new Dock(game);
         options = new OptionsPane(activity, null, null, playing, this::close);
     }
@@ -360,7 +364,7 @@ final class DockDrawer {
             @Override
             public void run() {
                 if (readings == null) readings = new DeviceReadings(activity);
-                List<DeviceMetrics.Line> lines = DeviceMetrics.lines(readings.now());
+                List<DeviceMetrics.Line> lines = DeviceMetrics.lines(readings.now(frames.get()));
                 main.post(() -> {
                     if (reader != thread) return; // (closed meanwhile)
                     show(lines);
