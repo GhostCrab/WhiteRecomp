@@ -17,3 +17,8 @@
 - [ ] It counts, like the other answers, only for the two Saves that were shown
 - [ ] Afterwards the two are ordinary Saves: no question about either until something changes
 - [ ] JVM tests for each of these. On the Nova: the game lists and loads both
+
+**From ticket 26:** nothing for the owner to decide here. Saving over a moved Save writes to the file it was loaded from, never to the inner number, so playing on from the moved one can't touch the other.
+
+- The free number is looked for in 00 to 98. The game doesn't know 99
+- The game's list goes by the name inside the file. So the moved Save shows there under its **old** name, the same as the one that kept the number, until the Player saves over it. "Which name it will have in the game's list" is therefore the old one at first: the question can only tell the two apart by chapter, play time and date, or say that the name follows with the next save

@@ -22,3 +22,5 @@
 - [ ] Afterwards the Thor Max has the App and the game library of `main` again, the test Save is gone from the game's folder and the Shared save folder, and the owner's Saves have the SHA-1 they had before
 
 **Care:** A copy of a Steam Save only, under a number nobody uses, the automatic Sync off, and no saving in the game: ticket 26 says which file the game would write.
+
+**From ticket 26:** a Steam Save from chapter 8 loads and plays on a handheld. If the game does save, it writes to the file it was loaded from.

@@ -122,7 +122,7 @@ The **App** does everything v1 set out to do on my handhelds: it signs in to Ste
 
 - **A Save describes itself.** A new core module reads a Save's description from its own bytes: from byte 8 on, plain text of up to three parts (chapter with its title, place, "Play Time: 011:48:30"), ended by a zero. It is shown as the game wrote it, whatever the language: only the play time is taken apart, and only when it has the known shape. Between the parts of a place stand two bytes of the game's own (`85 57`), a dash to the Player. A Save it can't read is listed by its name alone. Read in all eight of the owner's Saves, all English.
 - **The date isn't in the Save.** The device's file gives it for one written here. A Save that came from Steam has the time it arrived here, on purpose: otherwise the **Runtime** would put the one it replaced back. So the record of the Sync keeps the date Steam gave it, for as long as the file is still that one.
-- **The number inside a Save** ("Save Data 01") stays as it was when the Save is kept under another number. The App goes by the file's number everywhere.
+- **The number inside a Save** ("Save Data 01") stays as it was when the Save is kept under another number, until the Player saves over it in the game, which writes the right one (ticket 26). The App goes by the file's number everywhere.
 - **A Save itself is never deleted by the App,** here or on Steam. Only Backups are.
 
 ### Backups
@@ -212,9 +212,9 @@ The **App** does everything v1 set out to do on my handhelds: it signs in to Ste
 **Facts to find first, by the agent.** Each can change a ticket, so it is settled at that ticket's start:
 
 - **The Backups' folder.** Which place on shared storage an app may write to without a permission, and what the App can read there after it was installed again, on Android 10, 11 and newer. What is expected, not checked: a folder in `Documents` works from Android 11 on, and after an uninstall Android no longer counts those files as the App's own, so the folder picker is needed once. Android 10 has its own rules. Both handhelds run Android 13.
-- **A moved Save.** Which file the game writes when the Player saves over one whose number inside differs from the file's. If it writes to the inner number, "keep both" could overwrite the other Save, and the owner is asked again before it is built.
-- **How many numbers the game knows,** for the free one.
-- **Whether a Save of the PC game loads on the handhelds.** Made for it, never tried. If it doesn't, syncing with a PC has no point, so this comes before anything else in the Sync.
+- **A moved Save.** Which file the game writes when the Player saves over one whose number inside differs from the file's. If it writes to the inner number, "keep both" could overwrite the other Save, and the owner is asked again before it is built. **Found (ticket 26):** it writes to the file it was loaded from.
+- **How many numbers the game knows,** for the free one. **Found (ticket 26):** 99, from 00 to 98.
+- **Whether a Save of the PC game loads on the handhelds.** Made for it, never tried. If it doesn't, syncing with a PC has no point, so this comes before anything else in the Sync. **Found (ticket 26):** it loads, seen with one from chapter 8 on the Nova.
 
 **Settled while writing this, for the owner to look over.** They follow from the answers but weren't asked one by one:
 

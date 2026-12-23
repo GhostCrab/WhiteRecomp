@@ -20,3 +20,5 @@
 - [ ] The Nova then does the same with its three
 - [ ] What Steam names the Saves and where it keeps them is noted in the touchpoints ledger, whose row has never been seen
 - [ ] The owner decides whether the automatic Sync stays off for new Players from the start
+
+**From ticket 26:** the way from the PC to the handheld is shown to work, with a copy of Steam's `ff13-03.dat`: loaded, walked around in, saved over. The way back, a Save written on the handheld and loaded by the PC game, is still untried: this ticket is the first to show it. The Nova is signed in to Steam too now.

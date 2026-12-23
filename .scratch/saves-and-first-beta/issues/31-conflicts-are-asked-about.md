@@ -23,3 +23,5 @@
 - [ ] The owner gets screenshots of the question
 
 **Care:** The scripted cloud only. No Sync with the real Steam Cloud before ticket 34; on both handhelds the switch stays off. Show the screens on a device with made-up data.
+
+**From ticket 26:** a Save of the PC game loads on the handheld, so the plan for the Sync stands.

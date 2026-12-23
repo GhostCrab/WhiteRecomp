@@ -21,4 +21,4 @@
 - [ ] Home's line shows, with the automatic Sync on, that Steam ended the sign-in, a Conflict waits, the storage is full, or Steam keeps the Saves in a way the App doesn't know. It leads to where that can be fixed. Being offline shows nothing
 - [ ] JVM tests for each state, each press and each of Home's reasons. The owner gets screenshots
 
-**Care:** On the Thor Max the App is signed in to the owner's account, so opening the finished page there is the first real call to their Steam Cloud, though it only reads. Tell the owner before that. The Nova isn't signed in. The three buttons aren't pressed on a real account before ticket 34.
+**Care:** On the Thor Max the App is signed in to the owner's account, so opening the finished page there is the first real call to their Steam Cloud, though it only reads. Tell the owner before that. The same goes for the Nova since 2026-12-23, 08:47 (found in ticket 26). The three buttons aren't pressed on a real account before ticket 34.
