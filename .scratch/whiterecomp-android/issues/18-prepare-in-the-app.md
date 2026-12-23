@@ -79,3 +79,15 @@ Built beside ticket 14, on the branch `ticket-18` in a worktree of its own, with
 - **The prepared files stay** after the Build, so that a rebuild needs no download. What to delete is ticket 19's to decide
 - **The PC command's `fetch` for another release** takes the asset's size too
 - **The Thor Max keeps** its prepared `files/build`, for ticket 19
+
+### 2026-12-22: open decisions settled
+
+**The owner decided**
+
+1. **Prepare starts by itself,** on mobile data too. Confirmed
+2. **No pause or cancel button.** Confirmed
+3. **The wording stays,** open to change at any time. Confirmed
+
+**Decided without asking**
+
+- No new glossary term and no ADR: "Prepare" is the name of a setup step, and each of these is easy to change later
