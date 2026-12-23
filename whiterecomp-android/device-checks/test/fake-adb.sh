@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# A fake adb for the device checks' tests (on-device-build-test.sh, game-start-test.sh, in-app-build-test.sh): the "device" is the folder
+# A fake adb for the device checks' tests (on-device-build-test.sh, game-start-test.sh): the "device" is the folder
 # FAKE_ROOT on the PC. Device paths in a command (/data/local/tmp, /sdcard, /sys/class/power_supply, /system/etc/selinux) are rewritten
 # under it, and shell commands run there with stubs/ ahead on PATH, standing in for the device-only programs
 # (app_process, readelf, run-as, getprop, am, ...). Its log is FAKE_ROOT/logcat.txt, its crash log FAKE_ROOT/crash.txt, its

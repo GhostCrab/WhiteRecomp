@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # shellcheck shell=ksh
 # The game's Build, run on the handheld itself by the device's own shell (mksh) as `sh game_build.sh ROOT`: through adb
-# shell (ticket 04, pushed by on-device-build.sh), or by the App in its ":build" process (ticket 06, in-app-build.sh).
+# shell (ticket 04, pushed by on-device-build.sh). The App's own Build is the same in Java (the core's BuildPlanner and BuildRunner,
+# ticket 19): a change here is one there too, or BuildPlannerTest fails.
 # ROOT holds:
 #   bundle/   the Build parts of Upstream's Bundle (gen/, runtime/, include/, vulkan/, pgo/, cross/android_arm64/),
 #             unpacked on the device by the core's UpstreamFetch
@@ -37,7 +38,7 @@
 #   - the fork's hooks/*.c (hook_*) are compiled too, with a kind and a stamp of their own, and linked in with -Wl,--wrap
 #     on the functions they stand in for. Each one's header says what it does. The Bundle's folder is compiled into turnip_assets.c
 #     (ADR 0004), so Turnip needs the Bundle to stay where the Build found it
-# Lines starting with @ are for on-device-build.sh and in-app-build.sh to read: @time <phase> <seconds>, @jobs, @units, @pgo, @peak.
+# Lines starting with @ are for on-device-build.sh to read: @time <phase> <seconds>, @jobs, @units, @pgo, @peak.
 #
 # Inside the App, KIT_LOADER=/system/bin/linker64. Android refuses to start a program file from an app's own storage, but
 # lets Android's loader load one from there and run it (docs/android-constraints.md; ADR 0003), so every program of the
@@ -48,13 +49,16 @@
 #     loader too (link, below)
 #
 #   sh game_build.sh ROOT              the Build
-#   sh game_build.sh --print-flags     the flag sets, for on-device-build.sh to check against Upstream's Odin sources
-# Env: OPT (default 2), CPU (-mcpu=, default generic: Upstream's first Android CPU, cross.odin), PGO (0: off),
+#   sh game_build.sh --print-flags     the flag sets, for on-device-build.sh to check against Upstream's Odin sources, and for the
+#                                      core's BuildPlannerTest, which holds the App's own Build (BuildPlanner.java) to them
+#   sh game_build.sh --print-units ROOT  the units, for that test too
+# Env: OPT (default 2), LTO (1: link-time optimization, Upstream's -flto=thin; default 0), CPU (-mcpu=, default generic: Upstream's first Android CPU, cross.odin), PGO (0: off),
 # JOBS (default: Upstream's rule), KIT_LOADER (above; default none: the kit's programs are started directly), ONLY (a
 # regular expression on the units' "KIND SRC OBJ" lines: only those are built, and the library may leave symbols
 # undefined, so it proves the compiler and the linker but can't be loaded).
 set -u
 OPT=${OPT:-2}
+LTO=${LTO:-0}
 CPU=${CPU:-generic}
 
 # flag_sets ROOT PROFILE: sets page_flags, match_flags, rt_flags, glue_flags, link_flags and link_libs for a bundle
@@ -66,10 +70,11 @@ flag_sets() {
 	rt=$src/runtime
 	arch="--target=aarch64-linux-android29 --sysroot=$sysroot" # (build_game.odin spec_arch_flags; cross.odin triple)
 	# options.odin common_flags: the target CPU, fast math without the parts that change the game's rounding, then the
-	# Android branch (a shared library: position-independent, only the activity's entry exported); no LTO (the
+	# Android branch (a shared library: position-independent, only the activity's entry exported); LTO when asked for (off is the
 	# Options tab's default, and the spec's), PGO when the probe passed
 	common="-mcpu=$CPU -ffast-math -fno-associative-math -fno-reciprocal-math -fsigned-zeros -fno-finite-math-only -ffp-contract=off"
 	common="$common -fPIC -fvisibility=hidden -mbranch-protection=none -fno-stack-protector"
+	[ "$LTO" = 1 ] && common="$common -flto=thin"
 	[ -n "$2" ] && common="$common -fprofile-instr-use=$2"
 	# options.odin page_option_flags, then build_game.odin's include
 	page_flags="$arch -O$OPT $common -w -fno-strict-aliasing -fwrapv -fno-addrsig -I $inc"
@@ -103,12 +108,28 @@ flag_sets() {
 	# the Nova, in realloc: "Pointer tag ... was truncated", a corrupted heap pointer. With --threads=1 it linked 20 of
 	# 20, the same library byte for byte, in 1.7 s)
 	link_flags="$link_flags -Wl,--threads=1"
+	# (options.odin link_option_flags again. --threads=1 would have the optimizer work on one core too)
+	[ "$LTO" = 1 ] && link_flags="$link_flags -flto=thin -O$OPT -Wl,--thinlto-jobs=${JOBS:-4}"
 	link_libs="$sysroot/builtins/libclang_rt.builtins-aarch64-android.a -landroid -llog -laaudio -lmediandk -lm -ldl -lc"
+}
+print_units() {
+	for f in "$src"/gen/src/*.c; do b=${f##*/}; echo "page $f $obj/${b%.c}.o"; done
+	echo "runtime $src/gen/xrc_table.c $obj/xrc_table.o"
+	for f in "$src"/gen/match/*.c; do [ -f "$f" ] && b=${f##*/} && echo "match $f $obj/m_${b%.c}.o"; done
+	for f in "$src"/runtime/*.c; do b=${f##*/}; echo "runtime $f $obj/rt_${b%.c}.o"; done
+	for f in "$src"/gen/src/overrides/*.c; do [ -f "$f" ] && b=${f##*/} && echo "runtime $f $obj/ovr_${b%.c}.o"; done
+	for f in "$ROOT"/hooks/*.c; do [ -f "$f" ] && b=${f##*/} && echo "hook $f $obj/hook_${b%.c}.o"; done
+	echo "glue $src/cross/android_arm64/sysroot/glue/android_native_app_glue.c $obj/rt_android_native_app_glue.o"
 }
 
 if [ "${1:-}" = --print-flags ]; then
 	flag_sets /ROOT /ROOT/bundle/pgo/ff13.profdata
 	printf 'page %s\nmatch %s\nruntime %s\nglue %s\nhook %s\nlink %s %s\n' "$page_flags" "$match_flags" "$rt_flags" "$glue_flags" "$hook_flags" "$link_flags" "$link_libs"
+	exit 0
+fi
+if [ "${1:-}" = --print-units ]; then
+	ROOT=$2 src=$2/bundle obj=$2/obj
+	print_units | LC_ALL=C sort -k2,2
 	exit 0
 fi
 
@@ -199,15 +220,7 @@ for k in page match runtime glue hook; do
 done
 
 # 2. the units: "KIND SRC OBJ" lines, sorted by source
-{
-	for f in "$src"/gen/src/*.c; do b=${f##*/}; echo "page $f $obj/${b%.c}.o"; done
-	echo "runtime $src/gen/xrc_table.c $obj/xrc_table.o"
-	for f in "$src"/gen/match/*.c; do [ -f "$f" ] && b=${f##*/} && echo "match $f $obj/m_${b%.c}.o"; done
-	for f in "$src"/runtime/*.c; do b=${f##*/}; echo "runtime $f $obj/rt_${b%.c}.o"; done
-	for f in "$src"/gen/src/overrides/*.c; do [ -f "$f" ] && b=${f##*/} && echo "runtime $f $obj/ovr_${b%.c}.o"; done
-	for f in "$ROOT"/hooks/*.c; do [ -f "$f" ] && b=${f##*/} && echo "hook $f $obj/hook_${b%.c}.o"; done
-	echo "glue $src/cross/android_arm64/sysroot/glue/android_native_app_glue.c $obj/rt_android_native_app_glue.o"
-} | sort -k2,2 | grep -E -- "${ONLY:-.}" > "$obj/units.txt"
+print_units | sort -k2,2 | grep -E -- "${ONLY:-.}" > "$obj/units.txt"
 [ -n "${ONLY:-}" ] && link_flags="$link_flags -Wl,-z,undefs" # (the last word on undefined symbols wins)
 
 # 3. what to compile. A kind's stamp is the compiler, its flags and the profile's time (build_game.odin page_stamp,

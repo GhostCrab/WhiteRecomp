@@ -101,6 +101,6 @@ class SetupFlowTest {
     }
 
     private Home home(GameLibraryTest.FakeFolder folder) {
-        return Home.look(storage, folder, java.util.Optional.empty(), LastGame.NOTHING);
+        return Home.look(storage, folder, java.util.Optional.empty(), new BuildRecord("v0.0.43", "", null, ""), false, LastGame.NOTHING);
     }
 }

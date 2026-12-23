@@ -18,9 +18,11 @@ import java.util.Optional;
  * @param finished the game closed its Activity itself, as every orderly end does
  * @param broughtBack Android made the Activity again after the process was gone
  * @param seen Home has shown the Player how it ended: the App, once closed and opened afresh, says no more about it
+ * @param newLibrary a Build made another game library since: what there is to tell was about the one before. The game still may
+ *     not start without Play
  * @param loadFailure why the game library couldn't be loaded, in the loader's words
  */
-public record GameRun(int pid, long startedAt, boolean finished, boolean broughtBack, boolean seen,
+public record GameRun(int pid, long startedAt, boolean finished, boolean broughtBack, boolean seen, boolean newLibrary,
         Optional<String> loadFailure) {
     /** The marks' place inside the App's private folder. */
     public static final String PATH = "last-game.txt";
@@ -28,6 +30,7 @@ public record GameRun(int pid, long startedAt, boolean finished, boolean brought
     public static final String FINISHED = "finished=1\n";
     public static final String BROUGHT_BACK = "brought-back=1\n";
     public static final String SEEN = "seen=1\n";
+    public static final String NEW_LIBRARY = "new-library=1\n";
 
     public static String started(int pid, long now) {
         return "pid=" + pid + "\nstarted=" + now + "\n";
@@ -44,6 +47,7 @@ public record GameRun(int pid, long startedAt, boolean finished, boolean brought
         boolean finished = false;
         boolean broughtBack = false;
         boolean seen = false;
+        boolean newLibrary = false;
         Optional<String> loadFailure = Optional.empty();
         for (String line : text.split("\n")) {
             int equals = line.indexOf('=');
@@ -57,11 +61,12 @@ public record GameRun(int pid, long startedAt, boolean finished, boolean brought
                 case "finished": finished = true; break;
                 case "brought-back": broughtBack = true; break;
                 case "seen": seen = true; break;
+                case "new-library": newLibrary = true; break;
                 case "cannot-load": loadFailure = Optional.of(value); break;
                 default: break;
             }
         }
-        return new GameRun(pid, startedAt, finished, broughtBack, seen, loadFailure);
+        return new GameRun(pid, startedAt, finished, broughtBack, seen, newLibrary, loadFailure);
     }
 
     private static long number(String text) {

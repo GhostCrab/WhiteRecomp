@@ -8,7 +8,7 @@ A Retroid Pocket Nova Builds the whole game inside the App in 5.4 minutes, and t
 
 An AYN Thor Max Builds it in 5.4 minutes too (ticket 09, 2026-12-22).
 
-One proof is missing: **neither handheld enforces Android's security rules.** Both log what Android would refuse an app, and let it happen. Their rulebooks allow what the App does, and their logs show nothing refused that the App needs, but nobody has seen it run where the rules are enforced. The Build is the part with the most at stake, because it relies on a special way of starting programs. `in-app-build.sh` checks it in about a minute on a device that enforces them (ticket 09).
+One proof is missing: **neither handheld enforces Android's security rules.** Both log what Android would refuse an app, and let it happen. Their rulebooks allow what the App does, and their logs show nothing refused that the App needs, but nobody has seen it run where the rules are enforced. The Build is the part with the most at stake, because it relies on a special way of starting programs. `in-app-build.sh` checks it with the App's own Build on a device that enforces them (ticket 09).
 
 The owner decided **go** on 2026-12-22. Of the v1 tickets below, only the Build service (19) waits for that proof.
 

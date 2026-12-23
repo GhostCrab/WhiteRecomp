@@ -55,7 +55,7 @@ echo "== 1. a clean Build"
 out=$(run --clean)
 refuse "$out" "$broken"
 only_expected_fails "$out"
-for line in "PASS  game_build.sh passes each of the 79 flags Upstream's Odin sources give an Android Build" \
+for line in "PASS  game_build.sh passes each of the 82 flags Upstream's Odin sources give an Android Build" \
 	"PASS  the device unpacks the Bundle's Build parts" \
 	"PASS  the Runtime makes no AssetManager call the Turnip hook doesn't know (game-hooks/turnip_assets.c)" \
 	"PASS  the Runtime hands each frame to xrc_android_frame, from another file (game-hooks/frames.c, dock.c)" "      @units $units todo $units skipped 0" "PASS  the Build succeeds" \

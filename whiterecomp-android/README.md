@@ -10,7 +10,7 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
 |---|---|
 | `core/` | Plain Java with no Android classes. It makes the App's decisions, and its JVM tests run on the PC (the spec's seam 1). |
 | `app/` | The Android shell: the APK `io.whiterecomp.android`, labelled "WhiteRecomp". Java 17, plain Views, arm64-v8a, Android 10 (API 29) and newer. |
-| `app/src/debug/` | What only the debug APK carries: the service that `device-checks/in-app-build.sh` drives, and a way to a stand-in for GitHub (`app/src/release/` has the release APK's own class in its place). |
+| `app/src/debug/` | What only the debug APK carries: a way to a stand-in for GitHub (`app/src/release/` has the release APK's own class in its place). |
 | `app/src/main/jni/` | The stub game loader, the APK's only native library (built with ndk-build). |
 | `game-hooks/` | The fork's own C files that the **Build** compiles into the game and links in with `-Wl,--wrap` (ADR 0002). Each file's header says what it does. |
 | `device-checks/` | adb scripts that check the App on a connected handheld (the spec's seam 2). |
@@ -38,7 +38,7 @@ Everything else the game uses is in the App's folder on shared storage, `Android
 
 ### Setup and storage
 
-Setup (`SetupPage`) goes through Welcome, Storage, Steam sign-in, Download, Prepare, Build and Done. The core's `SetupFlow` works the step out from what is on the device, each time, so setup goes on where it was left, passes over what is there already, and goes back when files were deleted. Only Welcome leaves a mark of its own, `files/setup-welcomed.txt`. Build says that it comes later, until ticket 19.
+Setup (`SetupPage`) goes through Welcome, Storage, Steam sign-in, Download, Prepare, Build and Done. The core's `SetupFlow` works the step out from what is on the device, each time, so setup goes on where it was left, passes over what is there already, and goes back when files were deleted. Only Welcome leaves a mark of its own, `files/setup-welcomed.txt`.
 
 Steam sign-in (`SteamPane`, also Settings' Steam tab) shows a QR code for the Steam app, or takes a password and Steam Guard's approval or code. The core's `SteamSignIn` decides each step over a `SteamPort`, whose adapter is `JavaSteamPort`:
 
@@ -59,6 +59,15 @@ Prepare gets what a **Build** needs, with nothing to press (`PrepareService`, th
 - It downloads two pinned release assets, 111 MB together: Upstream's, which the **Bundle** is in (`UpstreamRelease.PINNED`), and the **Toolchain kit** (`ToolchainKitFetch.PINNED`). A new pin also means new unpacked sizes in `Prepare`. A download cut short goes on where it stopped, and one whose SHA-256 isn't the pinned one is deleted.
 - It unpacks them into `files/build/bundle` and `files/build/kit` in the App's private folder, 0.85 GB, and deletes the downloads (`files/build/download`).
 - `files/build/prepared.txt` names the SHA-256 that each was unpacked from. A folder with its line there is passed over. An App that pins another release does only that one again, and files that an older Bundle left are deleted.
+
+Build makes the game library, and so does the Builds page's Now tab, with the same pane (`BuildPane`) over `BuildService` in the `:build` process:
+
+- **The core's `GameBuild`** runs it: `BuildPlanner` gives the units, their flags and the link, the same as `device-checks/game_build.sh` (`BuildPlannerTest` compares them), and `BuildRunner` carries them out, as many compilers at once as there are cores and half gigabytes of free memory.
+- **It Builds in `files/build`**, beside what Prepare unpacked: the fork's own C files from the APK (`hooks/`) and the objects (`obj/`, 0.2 GB). All of it stays after a Build, so the next one compiles only what changed. An object gets its name once it is whole, so a Build cut short at any moment goes on from those it had.
+- **The library goes to `files/game/libmain.so`** once it is linked, and then its record beside it (`BuildRecord`): the Upstream release, the kit, the options and the App's C files it was made from. When one of them is another now, Home says so and keeps Play, and the Builds page offers a new Build. One that needs another release or kit runs Prepare first, and never while a Build runs.
+- **`files/builds`** has the last 20 Builds, a record and a log each (`BuildHistory`, the History tab), `now.txt`, how far the running one is, for the Launcher in its own process, and `wanted.txt`, there until the Build that the Player asked for is done, failed or cancelled. With it there, a Build that a crash or a restart cut short goes on when the App is opened.
+- **It pauses** at 15 % battery or less with no charger plugged in: no new compiler starts, and the device may sleep. Heat never pauses it.
+- **Its two options** are on the Options tab, behind Advanced: the optimization level and link-time optimization (`BuildOptions`, in `files/build-options.txt`). `ff13.cfg` has nothing of them.
 
 The Storage step and Settings' Storage tab are the same pane (`StoragePane`), a list of the core's `StorageChoice`:
 
@@ -179,11 +188,11 @@ Each script's header is its manual: what it checks, its options and environment 
 | `dock-check.sh` | The Dock's hooks alone, and in the real game the Dock by controller and by touch: it opens, holds the game, changes an option and quits | seconds for the hook, about a minute for each other part |
 | `turnip-hook-check.sh` | The Turnip hook alone, without a **Build** or the game | seconds |
 | `toolchain-kit-check.sh` | A **Toolchain kit** runs on the device | not recorded |
-| `in-app-build.sh` | The App itself can run the kit; with `--full`, it Builds the whole game | 6 minutes for the `--full` Build |
+| `in-app-build.sh` | The App Builds the game by itself, from its Builds page, and Android's rules allow it | half a minute; 6 minutes with `--full` or on a device without a Build |
 | `on-device-build.sh` | The whole Build through `adb shell`, against Upstream's flags | 19 to 20 minutes for the Build; with `--hooks`, 10 seconds for a changed hook, into the App too |
 | `frames-check.sh` | What a change costs in frames: two game libraries in turn, A B B A, standing in the field | 8 minutes |
 | `play.sh` | Nothing by itself: it presses the running game's on-screen buttons or the Nova's controller, loads the newest save, opens the Dock, and takes screenshots | |
 
-`scripts/check.sh` runs what needs no device: the manifest, the flags, the hooks' compile, and three of the scripts end to end against a fake device (`device-checks/test/`), which catches a script's own bugs in seconds.
+`scripts/check.sh` runs what needs no device: the manifest, the flags, the hooks' compile, and two of the scripts end to end against a fake device (`device-checks/test/`), which catches a script's own bugs in seconds.
 
 A new device check sources `device-checks/adb.sh`, whose header lists the device and Git Bash problems each helper handles. One that presses or looks at fixed places calls `nova_only` first. Through it every script runs on the Nova and the Thor Max alone, and on another device only with `DEVICE_OK=1`, once the owner has agreed to that device.

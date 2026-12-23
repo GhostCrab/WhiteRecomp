@@ -246,6 +246,11 @@ final class Ui {
      * D-pad scrolls it then.
      */
     static View log(Context c, String lines) {
+        return log(c, lines, "The game's log");
+    }
+
+    /** @param name what a screen reader calls it */
+    static ScrollView log(Context c, String lines, String name) {
         TextView t = text(c, lines, 11, R.color.text_quiet, 400);
         t.setTypeface(Typeface.MONOSPACE);
         ScrollView box = new ScrollView(c);
@@ -255,7 +260,7 @@ final class Ui {
         // (the ring is part of the background: Android scrolls a foreground away with the text)
         box.setBackground(new LayerDrawable(new Drawable[] {round(c.getColor(R.color.background), dp(c, 14)), focusRing(c, 14)}));
         box.setDefaultFocusHighlightEnabled(false);
-        box.setContentDescription("The game's log");
+        box.setContentDescription(name);
         box.setFocusable(true);
         box.setNestedScrollingEnabled(true); // (or a swipe on it would scroll the page round it)
         box.setScrollbarFadingEnabled(false);

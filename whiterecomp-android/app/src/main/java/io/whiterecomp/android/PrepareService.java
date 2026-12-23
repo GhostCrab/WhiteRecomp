@@ -14,7 +14,8 @@ import java.nio.file.Path;
 /**
  * Setup's Prepare step (the core's Prepare) with the App out of sight and the screen off (WorkService). The setup page starts it
  * by itself when that step is due, and reads how far it is from {@link #status}. What ended it early leaves the step due, so
- * the page starts it again; after a problem that it showed, the Player does, or an App started afresh.
+ * the page starts it again; after a problem that it showed, the Player does, or an App started afresh. A rebuild for which something is
+ * missing, as for a newer pinned release, begins with it too (BuildService).
  */
 public final class PrepareService extends WorkService {
     /**
@@ -41,7 +42,7 @@ public final class PrepareService extends WorkService {
 
     /** Does the step, unless that is happening already. */
     static void run(Context context) {
-        if (status.running()) return;
+        if (status.running() || BuildService.running(context)) return; // (never under a Build: it reads what this would write over)
         status = new Status(true, null, 0, 0, "");
         context.startForegroundService(new Intent(context, PrepareService.class));
     }
@@ -58,8 +59,20 @@ public final class PrepareService extends WorkService {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         show(0);
-        perform(startId, () -> status = prepare());
+        perform(startId, () -> {
+            status = prepare();
+            if (status.problem().isEmpty()) goOnToTheBuild();
+        });
         return START_NOT_STICKY;
+    }
+
+    /** A Build that waited for this begins, also with the App out of sight where Android allows that; elsewhere once the App is in front. */
+    private void goOnToTheBuild() {
+        try {
+            if (step(this).done()) BuildService.continueUnfinished(this);
+        } catch (IllegalStateException e) { // (Android 12 and newer: a service may not start from the background)
+            Log.i(LauncherActivity.TAG, "the Build begins when the App is opened");
+        }
     }
 
     private Status prepare() {

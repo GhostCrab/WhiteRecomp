@@ -11,7 +11,7 @@
 The Thor Max (an agent runs it, over wireless adb or by USB; it is free to use for testing, the owner, 2026-12-22):
 
 - [x] `whiterecomp-android/device-checks/in-app-build.sh` passes. It shows whether the Thor Max enforces Android's rules ("SELinux enforcing" or "permissive"). If it is permissive too, the proof is still missing, and the owner is told. **It is permissive too**
-- [ ] The proof itself, on a device that enforces Android's rules: `in-app-build.sh` says "SELinux enforcing" and passes, and so does `loader-check.sh`. Which device is the owner's choice (Comments)
+- [ ] The proof itself, on a device that enforces Android's rules: `in-app-build.sh` says "SELinux enforcing" and passes, and so does `loader-check.sh`. (Since ticket 19 it drives the App's own Build, so on a device without one it is the whole Build, and needs internet for the 111 MB before it. It needs no game files.) Which device is the owner's choice (Comments)
 - [x] `whiterecomp-android/device-checks/loader-check.sh` passes on the Thor Max: it loads a game library from the App's storage
 - [x] With the owner's agreement, `in-app-build.sh --full`: a second handheld's Build time, memory and heat for the report
 - [x] `docs/android-constraints.md`'s **[to verify]** rows about the Thor Max are updated: SELinux, the temperature sensors, and what it does with an App marked as a game. So is `docs/milestone-0-report.md`

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core;
 
-import io.whiterecomp.android.core.upstream.UpstreamRelease;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -42,8 +41,10 @@ public record Home(Action next, String line, List<String> log) {
      * Looks at the device.
      *
      * @param lastBuild the last successful Build's record; empty when there is none, as for a library that adb put there
+     * @param now what a Build would be made from now
+     * @param building whether a Build runs
      */
-    public static Home look(GameFiles.Storage storage, GameLibrary.PrivateFolder privateFolder, Optional<BuildRecord> lastBuild,
+    public static Home look(GameFiles.Storage storage, GameLibrary.PrivateFolder privateFolder, Optional<BuildRecord> lastBuild, BuildRecord now, boolean building,
             LastGame lastGame) {
         GameFiles files = GameFiles.look(storage);
         switch (files.state()) {
@@ -61,13 +62,10 @@ public record Home(Action next, String line, List<String> log) {
                 break;
         }
         if (!GameLibrary.find(privateFolder).isPresent()) {
-            return new Home(Action.BUILD, "The game's files are here. Next comes the Build for this device.");
+            return new Home(Action.BUILD, building ? "The Build is running." : "The game's files are here. Next comes the Build for this device.");
         }
         // (an out-of-date game still plays: a Build takes minutes and may need a download, and the Player may be offline)
-        String outOfDate = lastBuild.map(BuildRecord::upstreamTag)
-                .filter(tag -> !tag.equals(UpstreamRelease.PINNED.tag()))
-                .map(tag -> " This Build is from an older release (" + tag + ").")
-                .orElse("");
+        String outOfDate = building ? " A new Build is running." : lastBuild.map(b -> b.outOfDate(now)).filter(why -> !why.isEmpty()).map(why -> " " + why).orElse("");
         if (lastGame.ending().bad()) {
             return new Home(Action.PLAY, lastGame.ending().sentence + outOfDate, lastGame.log());
         }

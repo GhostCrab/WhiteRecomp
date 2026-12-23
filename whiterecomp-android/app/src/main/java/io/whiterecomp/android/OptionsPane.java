@@ -10,9 +10,11 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.LinearLayout;
+import io.whiterecomp.android.core.BuildOptions;
 import io.whiterecomp.android.core.Option;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.PlayingOptions;
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,7 +28,8 @@ import java.util.Map;
  * Every time a list of options is shown it is read from ff13.cfg again, so what was changed over the game is there. A
  * choice is written at once: in Settings never while the game runs (OptionsTable.choose), in the Dock with the running game told
  * as well (the core's PlayingOptions), and marked where that can only take it at its next start. The Dock's has one group more, for
- * while the game runs, and narrower rows.
+ * while the game runs, and narrower rows. Settings' has the two that a Build is made with (the core's BuildOptions), from a file
+ * of their own.
  */
 final class OptionsPane implements TabbedPage.Content {
     private static final String BUTTONS = "Buttons";
@@ -60,11 +63,26 @@ final class OptionsPane implements TabbedPage.Content {
     }
 
     private List<Option> options() {
-        return playing == null ? table.options() : playing.options();
+        if (playing != null) return playing.options();
+        List<Option> all = new ArrayList<>(table.options());
+        all.addAll(BuildOptions.rows());
+        return all;
     }
 
     private Map<Option, Option.Value> read() throws IOException {
-        return playing == null ? table.read(file) : playing.read();
+        if (playing != null) return playing.read();
+        Map<Option, Option.Value> all = table.read(file);
+        all.putAll(BuildOptions.read(DeviceStorage.text(buildOptions())));
+        return all;
+    }
+
+    /** What the next Build is made with, apart from the Runtime's options. */
+    private File buildOptions() {
+        return new File(activity.getFilesDir(), BuildOptions.PATH);
+    }
+
+    private static String note(Option option) {
+        return option.needsRebuild() ? option.note() + " Takes a new Build." : option.note();
     }
 
     @Override
@@ -135,7 +153,7 @@ final class OptionsPane implements TabbedPage.Content {
                 if (group == Option.Group.PLAYING) Ui.below(pane, Ui.body(activity, "Not kept: off again at the next start."), 4);
             }
             if (!problem.isEmpty() && option.label().equals(focus)) Ui.below(pane, Ui.warning(activity, problem), 8);
-            String note = option.needsRebuild() ? option.note() + " Takes a new Build." : option.note();
+            String note = note(option);
             String value = values.get(option).label();
             View row = Ui.below(pane, playing == null ? Ui.row(activity, option.label(), note, value, () -> press(option))
                     : Ui.narrowRow(activity, option.label(), note, waits(option, values.get(option)) ? NEXT_TIME : "", value, () -> press(option)), 8);
@@ -213,7 +231,7 @@ final class OptionsPane implements TabbedPage.Content {
         if (!values.contains(now)) values.add(0, now); // (set by hand in the file: it can be kept)
         pane.removeAllViews();
         Ui.below(pane, Ui.heading(activity, option.label()), 0);
-        Ui.below(pane, Ui.body(activity, option.note()), 6);
+        Ui.below(pane, Ui.body(activity, note(option)), 6);
         boolean allWait = playing != null && playing.alwaysWaits(option);
         if (allWait) Ui.below(pane, Ui.section(activity, NEXT_TIME), 6);
         View focus = null;
@@ -238,7 +256,8 @@ final class OptionsPane implements TabbedPage.Content {
 
     private void choose(Option option, Option.Value value) {
         try {
-            if (playing != null) playing.choose(option, value);
+            if (option.needsRebuild()) DeviceStorage.write(buildOptions(), BuildOptions.choose(DeviceStorage.text(buildOptions()), option, value));
+            else if (playing != null) playing.choose(option, value);
             else if (!table.choose(file, option, value)) problem = "Not changed: the game is running. Close it first.";
         } catch (IOException e) {
             notWritten(e);

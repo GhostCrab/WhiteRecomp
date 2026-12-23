@@ -23,7 +23,7 @@ public final class GameLibrary {
     }
 
     /** The game library's place inside the private folder (Upstream names it {@code libmain.so}). */
-    static final String PATH = "game/libmain.so";
+    public static final String PATH = "game/libmain.so";
 
     private GameLibrary() {}
 

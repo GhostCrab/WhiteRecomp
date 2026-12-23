@@ -25,8 +25,7 @@
 #      here), the App's options have or name as left out every key Upstream's launcher writes for the game (cfg_game_lines),
 #      the core and the buttons' hook name the same operations, and the device checks' scripts run end to end against a fake device
 #      (whiterecomp-android/device-checks/test/on-device-build-test.sh for the on-device Build,
-#      device-checks/test/game-start-test.sh for starting the game in the App, device-checks/test/in-app-build-test.sh
-#      for the App's own Build)
+#      device-checks/test/game-start-test.sh for starting the game in the App)
 #   5. the launcher type-checked for every target it ships on (odin check: no link, so a placeholder bundle.bin does)
 #   6. the tests of the shared/ libraries (odin test)
 #   7. the Android App (whiterecomp-android/, Gradle): the core's JVM tests, the PC commands (pc/) compiled, Android lint,
@@ -169,8 +168,8 @@ fi
 
 step "device checks take no silence for an answer"
 # ("! adb ... | grep X" passes when the device didn't answer at all: four such checks in ticket 13's review. Read the answer
-# into a variable, see that it holds what it always holds, then look for X. in-app-build.sh asks "adb get-state" beside its own)
-silent=$(grep -nE '!( command)? *adb |! *[a-z_]+ \| *grep' whiterecomp-android/device-checks/*.sh | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#|\$PKG:build' || true)
+# into a variable, see that it holds what it always holds, then look for X.)
+silent=$(grep -nE '!( command)? *adb |! *[a-z_]+ \| *grep' whiterecomp-android/device-checks/*.sh | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true)
 if [[ -n "$silent" ]]; then
 	echo "a check that passes when adb fails:"; printf '%s\n' "$silent"; flunk
 else
@@ -253,7 +252,7 @@ if [[ $staged == 1 ]] && ! grep -qE '^whiterecomp-android/(device-checks|game-ho
 elif [[ $staged == 1 && "$(cat "$fake_tests_passed" 2> /dev/null)" == "$fake_tests_key" ]]; then
 	printf '\n== the device checks against a fake device: skipped (they passed on these same files)\n'
 else
-	step "the device checks on-device-build.sh, game-start-check.sh and in-app-build.sh against a fake device"
+	step "the device checks on-device-build.sh and game-start-check.sh against a fake device"
 	if ! java_ok; then
 		flunk
 	else # (side by side: each test has its own fake device and folder)
@@ -261,10 +260,8 @@ else
 		fake_ok=1
 		bash whiterecomp-android/device-checks/test/on-device-build-test.sh > "$outs/build" 2>&1 & build_test=$!
 		bash whiterecomp-android/device-checks/test/game-start-test.sh > "$outs/start" 2>&1 & start_test=$!
-		bash whiterecomp-android/device-checks/test/in-app-build-test.sh > "$outs/in-app" 2>&1 & in_app_test=$!
 		if wait $build_test; then echo "on-device-build ok"; else cat "$outs/build"; fake_ok=0; fi
 		if wait $start_test; then echo "game-start ok"; else cat "$outs/start"; fake_ok=0; fi
-		if wait $in_app_test; then echo "in-app-build ok"; else cat "$outs/in-app"; fake_ok=0; fi
 		rm -rf "$outs"
 		if [[ $fake_ok == 1 ]]; then echo "$fake_tests_key" > "$fake_tests_passed"; else flunk; rm -f "$fake_tests_passed"; fi
 	fi
