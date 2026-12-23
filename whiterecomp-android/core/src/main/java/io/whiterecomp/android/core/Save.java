@@ -32,6 +32,11 @@ public record Save(String name, SaveDescription description, long writtenAt) {
         return NAME.matcher(file.toLowerCase(Locale.ROOT)).matches();
     }
 
+    /** The name of a Save whose file is called that, whichever case it is in: "FF13-02.DAT" is ff13-02.dat. */
+    static String name(String file) {
+        return file.toLowerCase(Locale.ROOT);
+    }
+
     /** What the game calls it: its list begins with "Save Data 01", which is ff13-00.dat. */
     public static String title(String name) {
         return String.format(Locale.ROOT, "Save Data %02d", Integer.parseInt(name.substring(5, 7)) + 1);

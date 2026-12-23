@@ -11,11 +11,16 @@ import java.io.IOException;
 
 /** The App's one Steam account and the sign-in under way, in the Launcher's process: they outlive a page and a rotation. */
 final class Steam {
-    static final SteamPort PORT = new JavaSteamPort();
+    private static SteamPort port;
     private static SteamAccount account;
     private static SteamSignIn signIn;
 
     private Steam() {}
+
+    static synchronized SteamPort port(Context context) {
+        if (port == null) port = SteamWay.port(context);
+        return port;
+    }
 
     static synchronized SteamAccount account(Context context) {
         if (account == null) account = new SteamAccount(new AccountFile(new File(context.getFilesDir(), "steam-account.txt")));
@@ -24,7 +29,7 @@ final class Steam {
 
     static synchronized SteamSignIn signIn(Context context) {
         if (signIn == null) {
-            signIn = new SteamSignIn(PORT, account(context), work -> new Thread(work, "steam-sign-in").start(),
+            signIn = new SteamSignIn(port(context), account(context), work -> new Thread(work, "steam-sign-in").start(),
                     e -> Log.w(LauncherActivity.TAG, "Steam sign-in", e));
         }
         return signIn;

@@ -10,20 +10,24 @@ import android.system.StructStat;
 import android.util.Log;
 import io.whiterecomp.android.core.CloudSync;
 import io.whiterecomp.android.core.CloudSync.Result;
+import io.whiterecomp.android.core.Conflict.Answer;
+import io.whiterecomp.android.core.SaveBackups;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * The App's one CloudSync, in the Launcher's process, and the thread it works on. Every sync goes through {@link #run}: before a
  * game (LauncherActivity), once it has ended, when it writes a save and when the device is online again (SaveSyncService), and
- * "Sync now" (SaveSyncSection). Whether there is any is the core's decision, which refuses all of them until the Player has switched
- * the sync on.
+ * "Sync now" (SaveSyncSection). What the Player decides about a Conflict goes through {@link #settle}. Whether there is any is the core's
+ * decision, which refuses all of them until the Player has switched the sync on.
  */
 final class SaveSync {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(work -> new Thread(work, "save-sync"));
@@ -37,7 +41,7 @@ final class SaveSync {
 
     /** Also in the game's process, but only to ask whether it is on. */
     static synchronized CloudSync of(Context context) {
-        if (sync == null) sync = new CloudSync(new Device(context.getApplicationContext()), new RecordFile(context), Steam.PORT, Steam.account(context));
+        if (sync == null) sync = new CloudSync(new Device(context.getApplicationContext()), new RecordFile(context), Steam.port(context), Steam.account(context));
         return sync;
     }
 
@@ -51,6 +55,18 @@ final class SaveSync {
 
     /** @param done told how it ended, on the thread of the syncs. One that found no connection is done again by itself once there is one */
     static void run(Context context, Consumer<Result> done) {
+        work(context, CloudSync::sync, result -> {
+            if (result.state() == CloudSync.State.OFFLINE) SaveSyncService.onceOnline(context);
+            done.accept(result);
+        });
+    }
+
+    /** @param done told how it ended, on the thread of the syncs */
+    static void settle(Context context, List<Answer> answers, Consumer<Result> done) {
+        work(context, sync -> sync.settle(answers), done);
+    }
+
+    private static void work(Context context, Function<CloudSync, Result> work, Consumer<Result> done) {
         CloudSync sync = of(context);
         synchronized (SaveSync.class) {
             asked++;
@@ -58,8 +74,8 @@ final class SaveSync {
         WORKER.execute(() -> {
             Result result = new Result(CloudSync.State.FAILED, 0, 0, Collections.emptyList(), 0, 0, "Something went wrong in the sync. Try again.");
             try {
-                result = sync.sync();
-                Log.i(LauncherActivity.TAG, "save sync: " + result);
+                result = work.apply(sync);
+                Log.i(LauncherActivity.TAG, "save sync: " + result.state() + ": " + result.text());
             } catch (RuntimeException e) { // (a defect must not leave Play waiting, or the page saying that it runs)
                 Log.e(LauncherActivity.TAG, "save sync", e);
             } finally {
@@ -67,7 +83,6 @@ final class SaveSync {
                     asked--;
                     if (result.state() != CloudSync.State.OFF) last = result;
                 }
-                if (result.state() == CloudSync.State.OFFLINE) SaveSyncService.onceOnline(context);
                 done.accept(result);
             }
         });
@@ -107,6 +122,11 @@ final class SaveSync {
         @Override
         public Path sharedSaves() {
             return Paths.get("/storage/emulated/0/WhiteRecomp Saves");
+        }
+
+        @Override
+        public SaveBackups.Lasting lastingBackups() {
+            return BackupsFolder.of(context);
         }
 
         @Override

@@ -25,3 +25,44 @@
 **Care:** The scripted cloud only. No Sync with the real Steam Cloud before ticket 34; on both handhelds the switch stays off. Show the screens on a device with made-up data.
 
 **From ticket 26:** a Save of the PC game loads on the handheld, so the plan for the Sync stands.
+
+## Comments
+
+### 2026-12-23: built, the device part is to come
+
+The core and the App's screens are written, and the JVM tests pass. **No screen of it has been seen running yet.**
+
+**Built**
+
+- The core's `CloudSync` compares each Save once (`Standing`): in step, only here, only on Steam, changed here, changed on Steam, Conflict, held back by the Shared save folder. The dates decide nothing any more, and there is no special first Sync
+- `CloudSync.sync` returns the Conflicts as data (`Conflict`: both sides' SHA-1, description and date). `CloudSync.settle` takes the answers, compares both SHA-1s again, and touches no other Save. `CloudSync.conflicts` says what waits without asking Steam
+- Three methods alone replace a Save: `take` and `restore` here, `send` on Steam. Each makes the Backup first and then looks once more whether that Save is still the one it backed up. For Steam that means asking for its list again right before each upload, which is new: until now a Save that another device had sent since the Sync began would have been replaced without a Backup
+- The record (`SaveSyncRecord`) keeps the waiting Conflicts, what Steam's Saves say of themselves, by SHA-1 so that each is fetched once, and when a Save from Steam was written. The list, the question and the Backups show that date
+- Before Play: `LauncherActivity` syncs, asks one after the other (`ConflictQuestions`, `ConflictQuestion`), then carries all the answers out together. On the Saves tab each waiting Conflict is a row with "Decide"
+- For looking at it without Steam: in the test App a folder stands in for Steam Cloud (`SteamStandIn`, `app/src/debug/`). The release APK doesn't contain it, and the debug APK under the real ID ignores it
+
+**Tests** (seam 1): `CloudSyncTest` and `ConflictQuestionsTest`. Every branch of the comparison; both answers; an answer that has gone stale on either side; several at once; later; one found during play; an answer cut short after each step (the list, the download, the upload, each write of the record, a Backup that can't be written), with both Saves whole somewhere each time. The old tests of "Steam's wins" and "the newer one wins" now hold the opposite
+
+**Release notes:** `files/save-sync.txt` has new lines; an older one is read as it is. No new permission, download or address. New failures, all closed: an answer that can't be carried out leaves both Saves as they are, and the question comes again.
+
+**Not proved:** that Steam's list shows an upload at once. If it lagged, the next Sync could take the older Save back; the newer one would be a Backup. As before this ticket; to watch in ticket 34
+
+**For later tickets**
+
+- 32: a third value of `Conflict.Keep`, and its branch in `CloudSync.Run.answered`, which has the Save here, the one on Steam and all the names. The question's buttons are in `ConflictQuestion`
+- 33: `Standing` is what each Save's state on the page is. `take` and `send` are what "Get from Steam" and "Send to Steam" need, with the reason for the Backup. `SaveSyncRecord.describe` keeps the description of any Save on Steam. `settle` and `conflicts` ask `on()`, which has to loosen for Syncs by press
+
+**Open decisions (owner)**
+
+- Without a connection Play asks nothing and starts, also when a Conflict waits: no answer could be carried out. The same after the 20 seconds that Play waits for a Sync at most
+- "Decide later" has the focus, so pressing A without reading changes nothing
+- B at a question before Play goes back to Home without starting the game. What was answered until then is still carried out
+- When an answer can't be carried out, the game doesn't start by itself: the App says why and offers "Play anyway"
+- While a game runs, no Conflict can be decided on the Saves tab
+
+**Decided without asking**
+
+- Restoring the Backup that both sides had last isn't undone by the next Sync: when Steam's has changed too, it is a Conflict. By the plain rule only Steam's would have changed, and it would have replaced what the Player had just chosen
+- A restored Save shows the date it was written, not when it was restored
+- A Conflict whose Save on Steam can't be fetched to describe it is asked about all the same, and says that it can't be read
+- With a Conflict waiting, "Last synced" stays as it was

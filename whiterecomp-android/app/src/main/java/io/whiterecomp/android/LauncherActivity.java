@@ -12,6 +12,10 @@ import android.util.Log;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import io.whiterecomp.android.core.CloudSync;
+import io.whiterecomp.android.core.CloudSync.Result;
+import io.whiterecomp.android.core.Conflict;
+import io.whiterecomp.android.core.ConflictQuestions;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.GameRun;
@@ -22,6 +26,7 @@ import io.whiterecomp.android.core.SetupFlow;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * The Launcher: the App's icon opens this, in the main process. It shows one page at a time: Home (HomePage), Settings
@@ -35,7 +40,8 @@ import java.util.List;
  * Play starts the game (GameActivity, in the ":game" process) on top of the Launcher, which stays underneath, so a
  * game that ends comes back to Home, also after a crash (UnderGameActivity sees to that). Before that it writes the options' defaults
  * that the game doesn't have by itself into ff13.cfg (the core's OptionsTable, which Settings' Options tab shows).
- * With the saves' sync switched on, Play first waits for it, and the game that has ended is followed by another (SaveSync).
+ * With the saves' sync switched on, Play first waits for it and then asks about each Conflict (ConflictQuestion), and the game that has
+ * ended is followed by another sync (SaveSync).
  * Back on Home, the core tells how that game ended (LastGame.java); the log of one that ended badly is kept for sharing (LogShare).
  * The Launcher can be in front before the game's
  * process is gone, and Android writes its record a moment after that: until then it looks again, twice a second.
@@ -61,6 +67,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private SteamPane steam;
     private DownloadPane download;
     private UpdatesPane updates;
+    private SavesPane saves;
     private BuildPane build;
     private Home home; // (what Home shows, or showed last)
     private Page page;
@@ -74,7 +81,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private boolean building; // (a Build runs)
     private boolean inFront; // (between onResume and onPause)
     private int waitsLeft; // (for a game that is still leaving, before the next may start)
-    private Dialog syncing; // (the question while Play waits for the saves; null when it doesn't)
+    private Dialog syncing; // (what is shown while Play waits for the saves; null when it doesn't)
     private Metered.Asking metered;
     private final Runnable lookAtMetered = this::askAboutMetered;
     private boolean savesLookedAt; // (since the Launcher came forward)
@@ -97,6 +104,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         download = new DownloadPane(this, storage, this::lookAnew);
         steam = new SteamPane(this, storage, download, this::lookAnew);
         updates = new UpdatesPane(this);
+        saves = new SavesPane(this, saved, this::lookAnew);
         build = new BuildPane(this, () -> home, new PreparePane(this::lookAnew), this::lookAnew);
         metered = new Metered.Asking(this);
         if (saved == null) {
@@ -131,12 +139,14 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         out.putString("page", shown.kind().name());
         out.putInt("tab", shown.tab());
         places.save(out);
+        saves.save(out);
     }
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         places.onActivityResult(request, result, data);
+        saves.onActivityResult(request, result, data);
     }
 
     @Override
@@ -278,7 +288,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 new TabbedPage.Tab("Storage", new StoragePane(this, storage, places, this::lookAnew)),
                 new TabbedPage.Tab("Steam", steam),
                 // (its place in the list: LauncherPage.SAVES)
-                new TabbedPage.Tab("Saves", new SavesPane(this, this::lookAnew)),
+                new TabbedPage.Tab("Saves", saves),
                 // (its place in the list: LauncherPage.UPDATES)
                 new TabbedPage.Tab("Updates", updates),
                 new TabbedPage.Tab("Help", new HelpPane(this, storage)));
@@ -401,22 +411,70 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     // ---- the saves (SaveSync), which nothing here asks Steam for until the Player has switched the sync on
 
-    /** Whether the game has to wait. It starts when the sync is over, however that ended, or when the Player doesn't want to wait. */
+    /**
+     * Whether the game has to wait. It starts when the sync is over, however that ended, and the Player has answered its Conflicts or put
+     * them off; or at once when the Player doesn't want to wait. Without a connection nothing is asked: no answer could be carried out.
+     */
     private boolean syncBeforePlay() {
         if (!SaveSync.of(this).on() || !SaveSync.online(this)) return false;
+        waitForSaves("Syncing your saves", "The game starts by itself once your saves are the same here and on Steam.", done -> SaveSync.run(this, done), SYNC_MILLIS,
+                result -> askThenPlay(new ConflictQuestions(result.conflicts()), false));
+        return true;
+    }
+
+    /**
+     * @param work what Play waits for, told whom to tell its end
+     * @param most how long at most before the game starts without it; 0 for no such end
+     */
+    private void waitForSaves(String what, String explanation, Consumer<Consumer<Result>> work, long most, Consumer<Result> then) {
         Runnable start = () -> {
             stopWaitingForSaves();
             play(true);
         };
-        Dialog waiting = ConfirmDialog.show(this, "Syncing your saves", "The game starts by itself once your saves are the same here and on Steam.", "Play now", start);
-        waiting.setOnCancelListener(d -> stopWaitingForSaves()); // (no game then; the sync goes on)
+        Dialog waiting = ConfirmDialog.show(this, what, explanation, "Play now", start);
+        waiting.setOnCancelListener(d -> stopWaitingForSaves()); // (no game then; the work goes on)
         syncing = waiting;
-        Runnable goOn = () -> {
+        work.accept(result -> handler.post(() -> {
+            if (syncing != waiting) return;
+            stopWaitingForSaves();
+            then.accept(result);
+        }));
+        if (most == 0) return;
+        handler.postDelayed(() -> {
             if (syncing == waiting) start.run();
-        };
-        SaveSync.run(this, result -> handler.post(goOn));
-        handler.postDelayed(goOn, SYNC_MILLIS);
-        return true;
+        }, most);
+    }
+
+    /** @param again these were answered, and have changed since */
+    private void askThenPlay(ConflictQuestions questions, boolean again) {
+        Conflict c = questions.next();
+        if (c == null) {
+            settleThenPlay(questions.answers());
+            return;
+        }
+        Dialog question = ConflictQuestion.show(this, c, again, questions.more(), "Decide later and play", () -> {
+            questions.later();
+            askThenPlay(questions, again);
+        }, keep -> {
+            questions.answer(keep);
+            askThenPlay(questions, again);
+        });
+        question.setOnCancelListener(d -> { // (no game then, but what was decided so far holds)
+            if (!questions.answers().isEmpty()) SaveSync.settle(this, questions.answers(), result -> {});
+        });
+    }
+
+    /** The game doesn't start by itself in the save that the Player has just decided against: when this fails, they are asked. */
+    private void settleThenPlay(List<Conflict.Answer> answers) {
+        if (answers.isEmpty()) {
+            play(true);
+            return;
+        }
+        waitForSaves("Keeping what you chose", "The game starts by itself once it is done. If you play now, what isn't done yet waits for you again.",
+                done -> SaveSync.settle(this, answers, done), 0, result -> {
+                    if (result.state() != CloudSync.State.DONE) ConfirmDialog.show(this, "Your choice wasn't carried out", result.text(), "Play anyway", () -> play(true));
+                    else askThenPlay(new ConflictQuestions(result.conflicts()), true);
+                });
     }
 
     private void stopWaitingForSaves() {
