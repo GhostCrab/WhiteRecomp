@@ -62,6 +62,10 @@ They can cost you something, or get harder to change later.
 
 34. Settings: Steam, Saves, Updates and Help; Builds; setup's Steam sign-in, Download and Build steps
 
+## A line for CLAUDE.md
+
+35. Its list of the fork's own files lacks `.github/workflows/app-release.yml`. Left for you, since it is your instructions file: say yes and it is added.
+
 ## Only you can do
 
 Each has its steps in the ticket.

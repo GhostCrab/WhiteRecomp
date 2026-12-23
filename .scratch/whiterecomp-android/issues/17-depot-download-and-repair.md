@@ -90,7 +90,7 @@ The findings of the review of `v1-integration` that belong here.
 
 **Not proved**
 
-- **All of it on a device:** the Nova isn't signed in to Steam. On the Thor Max: put `steam_appid.txt` of the game's folder aside, press "Check and repair", then Play. `adb logcat -s WhiteRecomp` has to say `GAME_RUNS`, the file has to stay away and the game's program in its place while the game runs; after Quit it has to say `CONNECTING`, `CHECKING`, `DOWNLOADING` and "the game is whole" with nothing pressed
+- **On the Nova,** which isn't signed in to Steam. It was tried on the Thor Max (below)
 - **The moment between Play and the game's process:** by the code alone, in the App's own part of it
 
 **Open decisions (owner)**
@@ -100,3 +100,9 @@ The findings of the review of `v1-integration` that belong here.
 **Decided without asking**
 
 - **The connection is closed while it waits,** and the files are compared again afterwards. Those found whole aren't read again
+
+**Tried on the Thor Max afterwards** (the merged App)
+
+- **Play pressed during a repair,** with a 6-byte file of the game taken away: the repair read the card for 3.5 minutes beside the running game, found the file missing and waited (`GAME_RUNS`). The game's program stayed in its place. 2 s after the game had ended it went on with no press, and the file was back with its old SHA-1
+- **Pause right after "Check and repair":** it stayed paused
+- **Not tried:** Wi-Fi going away while it waits for the game

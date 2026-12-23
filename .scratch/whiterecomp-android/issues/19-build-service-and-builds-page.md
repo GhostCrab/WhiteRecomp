@@ -50,7 +50,9 @@ Built overnight, side by side with tickets 20 to 23, ahead of ticket 09's proof 
 | Level 2, no LTO, clean (305 files) | 285.6 s | 0.4 s | **4 min 46 s** (ticket 06: 5.4 min) |
 | The same again by `in-app-build.sh --full`, on a device still hot from the row below | | | 4 min 58 s, the compilers' memory 1.9 GB at most |
 | Level 3 with LTO, in three goes | 167 s | 365 s | 8 min 52 s |
+| The Thor Max (Android 13, on its charger), level 2, no LTO, clean, with its screen off | 313 s | 1 s | 5 min 14 s |
 
+- **On the Thor Max** the game Built there started from the SD card and played its opening movie; the save was untouched. With the sign-in and the download of tickets 16 and 17, the whole way from Steam to the game was done on that device, by the App alone
 - The library is 69,540,544 bytes, and 77,674,464 with level 3 and LTO. The linker took 1.2 GB for that. That game starts and loads a save too; its speed wasn't measured
 - Prepare from nothing: 11.8 s. `files/build` is 0.93 GB afterwards, 0.12 GB of it objects
 - **The process killed** at 73 files: the compilers ended with it, and opening the App went on from 73 by itself
