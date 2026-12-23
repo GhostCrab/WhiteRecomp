@@ -16,7 +16,7 @@ import java.util.concurrent.Executors;
 /**
  * Long work that goes on with the App out of sight and the screen off: a foreground service of the data sync type with a wake
  * lock, a notification of how far it is, and one thread that does one thing after the other. It runs in the Launcher's process,
- * whose pages read how far it is from a status that the subclass keeps. What it does must be able to go on after being cut short
+ * whose pages read how far it is from a status that the subclass keeps; the Build alone has a process of its own (BuildService). What it does must be able to go on after being cut short
  * anywhere: Android may end it, and from Android 15 on it does after 6 hours.
  */
 abstract class WorkService extends Service {
@@ -28,7 +28,7 @@ abstract class WorkService extends Service {
     /** The work has to end as soon as it can, and goes on another time. */
     volatile boolean stop;
     private PowerManager.WakeLock awake;
-    private int shownPercent = -1;
+    private String shownText;
 
     /**
      * @param channel the name of its kind of notification to Android; {@code channelName} is the one in Android's settings
@@ -55,7 +55,13 @@ abstract class WorkService extends Service {
                 new NotificationChannel(channel, channelName, NotificationManager.IMPORTANCE_LOW));
         awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WhiteRecomp:" + channel);
         awake.setReferenceCounted(false);
-        awake.acquire(6 * 60 * 60 * 1000L); // (released when the service ends)
+        keepAwake(true);
+    }
+
+    /** The processor stays on with the screen off, from the beginning until the service ends; the work may let it go while it only waits. */
+    final void keepAwake(boolean on) {
+        if (on && !awake.isHeld()) awake.acquire(6 * 60 * 60 * 1000L);
+        if (!on && awake.isHeld()) awake.release();
     }
 
     /** Does {@code work} after what is being done already, and ends the service when nothing else was asked of it since. */
@@ -72,9 +78,15 @@ abstract class WorkService extends Service {
 
     /** Brings the notification up to date when that changes what it says: this is called many times a second. */
     final void update(int percent) {
-        if (percent == shownPercent) return;
-        shownPercent = percent;
+        String text = text(percent);
+        if (text.equals(shownText)) return;
+        shownText = text;
         show(percent);
+    }
+
+    /** What the notification says below its title. */
+    String text(int percent) {
+        return percent + " %";
     }
 
     /**
@@ -86,7 +98,7 @@ abstract class WorkService extends Service {
         if (action() != null) n.addAction(action());
         startForeground(notification, n
                 .setContentTitle(title)
-                .setContentText(percent + " %")
+                .setContentText(text(percent))
                 .setProgress(100, percent, false)
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
@@ -120,7 +132,7 @@ abstract class WorkService extends Service {
     public void onDestroy() {
         stop = true;
         worker.shutdown();
-        awake.release();
+        keepAwake(false);
         super.onDestroy();
     }
 }

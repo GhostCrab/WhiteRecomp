@@ -27,6 +27,18 @@ public final class Folders {
         return found;
     }
 
+    /** The files right in {@code folder} whose names end in {@code ending}, by name; none when it isn't there. */
+    public static List<Path> list(Path folder, String ending) throws IOException {
+        List<Path> found = new ArrayList<>();
+        if (!Files.isDirectory(folder)) return found;
+        try (Stream<Path> all = Files.list(folder)) {
+            all.filter(p -> p.getFileName().toString().endsWith(ending) && Files.isRegularFile(p)).sorted().forEach(found::add);
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        }
+        return found;
+    }
+
     /** How large the files in it are together. */
     public static long bytes(Path folder) throws IOException {
         long sum = 0;

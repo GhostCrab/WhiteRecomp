@@ -4,12 +4,14 @@ package io.whiterecomp.android.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import io.whiterecomp.android.core.upstream.UpstreamRelease;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class HomeTest {
+    private static final BuildRecord NOW = new BuildRecord("v0.0.43", "toolchain-kit-v0", new BuildOptions(2, false), "a1");
+    private static final BuildRecord OLDER = new BuildRecord("v0.0.42", "toolchain-kit-v0", new BuildOptions(2, false), "a1");
+
     private static final String GAME_FOLDER = FakeStorage.APP + "/FINAL FANTASY XIII";
     private static final String GAME_EXE = GAME_FOLDER + "/white_data/prog/win/bin/ffxiiiimg.exe";
 
@@ -26,7 +28,7 @@ class HomeTest {
     }
 
     private Home home() {
-        return Home.look(storage, privateFolder, Optional.empty(), LastGame.NOTHING);
+        return Home.look(storage, privateFolder, Optional.empty(), NOW, false, LastGame.NOTHING);
     }
 
     @Test
@@ -88,8 +90,7 @@ class HomeTest {
     void aBuildOfThePinnedReleaseIsSimplyReady() {
         gameFilesThere();
         libraryThere();
-        BuildRecord current = new BuildRecord(UpstreamRelease.PINNED.tag());
-        assertEquals(new Home(Home.Action.PLAY, "Ready to play."), Home.look(storage, privateFolder, Optional.of(current), LastGame.NOTHING));
+        assertEquals(new Home(Home.Action.PLAY, "Ready to play."), Home.look(storage, privateFolder, Optional.of(NOW), NOW, false, LastGame.NOTHING));
     }
 
     @Test
@@ -97,14 +98,31 @@ class HomeTest {
         gameFilesThere();
         libraryThere();
         assertEquals(new Home(Home.Action.PLAY, "Ready to play. This Build is from an older release (v0.0.42)."),
-                Home.look(storage, privateFolder, Optional.of(new BuildRecord("v0.0.42")), LastGame.NOTHING));
+                Home.look(storage, privateFolder, Optional.of(OLDER), NOW, false, LastGame.NOTHING));
+    }
+
+    @Test
+    void aBuildWithOtherOptionsStillPlaysAndSaysSo() {
+        gameFilesThere();
+        libraryThere();
+        BuildRecord fast = new BuildRecord("v0.0.43", "toolchain-kit-v0", new BuildOptions(1, false), "a1");
+        assertEquals(new Home(Home.Action.PLAY, "Ready to play. The Build options were changed since this Build."),
+                Home.look(storage, privateFolder, Optional.of(fast), NOW, false, LastGame.NOTHING));
+    }
+
+    @Test
+    void whileABuildRunsItSaysThatInstead() {
+        gameFilesThere();
+        assertEquals(new Home(Home.Action.BUILD, "The Build is running."), Home.look(storage, privateFolder, Optional.empty(), NOW, true, LastGame.NOTHING));
+        libraryThere();
+        assertEquals(new Home(Home.Action.PLAY, "Ready to play. A new Build is running."),
+                Home.look(storage, privateFolder, Optional.of(OLDER), NOW, true, LastGame.NOTHING));
     }
 
     @Test
     void aBuildsRecordWithoutItsLibraryIsNoGame() {
         gameFilesThere();
-        BuildRecord current = new BuildRecord(UpstreamRelease.PINNED.tag());
-        assertEquals(Home.Action.BUILD, Home.look(storage, privateFolder, Optional.of(current), LastGame.NOTHING).next());
+        assertEquals(Home.Action.BUILD, Home.look(storage, privateFolder, Optional.of(NOW), NOW, false, LastGame.NOTHING).next());
     }
 
     @Test
@@ -113,9 +131,9 @@ class HomeTest {
         libraryThere();
         LastGame crashed = new LastGame(LastGame.Ending.CRASHED, List.of("the last line"));
         assertEquals(new Home(Home.Action.PLAY, "The game crashed.", List.of("the last line")),
-                Home.look(storage, privateFolder, Optional.empty(), crashed));
+                Home.look(storage, privateFolder, Optional.empty(), NOW, false, crashed));
         assertEquals("The game crashed. This Build is from an older release (v0.0.42).",
-                Home.look(storage, privateFolder, Optional.of(new BuildRecord("v0.0.42")), crashed).line());
+                Home.look(storage, privateFolder, Optional.of(OLDER), NOW, false, crashed).line());
     }
 
     @Test
@@ -124,7 +142,7 @@ class HomeTest {
         libraryThere();
         for (LastGame.Ending ending : List.of(LastGame.Ending.QUIT, LastGame.Ending.NOT_KNOWN_YET)) {
             assertEquals(new Home(Home.Action.PLAY, "Ready to play."),
-                    Home.look(storage, privateFolder, Optional.empty(), new LastGame(ending, List.of())));
+                    Home.look(storage, privateFolder, Optional.empty(), NOW, false, new LastGame(ending, List.of())));
         }
     }
 
@@ -133,7 +151,7 @@ class HomeTest {
         gameFilesThere();
         LastGame crashed = new LastGame(LastGame.Ending.CRASHED, List.of("the last line"));
         assertEquals(new Home(Home.Action.BUILD, "The game's files are here. Next comes the Build for this device."),
-                Home.look(storage, privateFolder, Optional.empty(), crashed));
+                Home.look(storage, privateFolder, Optional.empty(), NOW, false, crashed));
     }
 
     @Test

@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * One launch option: a row of the options screen, and how it stands in the Runtime's {@code ff13.cfg}. All of them are
- * in OptionsTable.
+ * in OptionsTable, but for the two that a Build is made with, which have a file of their own (BuildOptions).
  *
  * @param group the heading it is under
  * @param advanced behind the Advanced button, not on the first screen (the owner's choice, ticket 12)
@@ -33,7 +33,9 @@ public record Option(Group group, boolean advanced, String label, String note, L
         SOUND("Sound"),
         CONTROLS("Controls"),
         GAMEPLAY("Gameplay"),
-        CUTSCENES("Cutscenes");
+        CUTSCENES("Cutscenes"),
+        /** How the game is Built (BuildOptions.java): not in ff13.cfg, and not over the running game. */
+        BUILD("The Build");
 
         public final String label;
 

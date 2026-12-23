@@ -3,6 +3,8 @@
 // decides; the stub game loader (src/main/jni/) is the APK's only native library, built with the NDK's ndk-build.
 // arm64-v8a only and Android 10 (API 29) or newer: the devices the spec targets, and the API Upstream's game
 // library is linked for.
+import javax.inject.Inject
+
 plugins {
     id 'com.android.application'
 }
@@ -66,6 +68,27 @@ android {
 // build too, and the old APK was tested: ticket 18)
 tasks.withType(JavaCompile).configureEach {
     options.compilerArgs << '-XDsuppressNotes'
+}
+
+// The fork's own C files that every Build on the device compiles into the game (BuildService): in the APK as assets/game-hooks/
+abstract class CopyGameHooks extends DefaultTask {
+    @InputDirectory abstract DirectoryProperty getHooks()
+    @OutputDirectory abstract DirectoryProperty getAssets()
+    @Inject abstract FileSystemOperations getFiles()
+
+    @TaskAction
+    void copy() {
+        files.sync {
+            it.from(hooks)
+            it.into(assets.dir('game-hooks'))
+        }
+    }
+}
+def gameHooks = tasks.register('gameHooks', CopyGameHooks) {
+    hooks = rootProject.file('game-hooks')
+}
+androidComponents.onVariants(androidComponents.selector().all()) {
+    it.sources.assets.addGeneratedSourceDirectory(gameHooks) { it.assets }
 }
 
 dependencies {

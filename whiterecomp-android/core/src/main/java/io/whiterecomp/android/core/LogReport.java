@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core;
 
+import io.whiterecomp.android.core.build.GameBuild;
 import io.whiterecomp.android.core.steam.SteamAccount;
 import io.whiterecomp.android.core.update.UpdateSettings;
 import io.whiterecomp.android.core.upstream.UpstreamRelease;
@@ -29,7 +30,7 @@ import java.util.regex.Pattern;
  */
 public record LogReport(String app, String device, Readiness readiness, LogText.File buildLog, Optional<BadGame> badGame, LogText.File gameLog) {
     /** The Build service's folder inside the App's private one: each Build's log is in it as {@code <when it began>.log} (ticket 19). */
-    private static final String BUILDS = "builds";
+    private static final String BUILDS = GameBuild.FOLDER;
     private static final Pattern BUILD_LOG = Pattern.compile("(\\d{1,18})\\.log");
     /** What the Runtime writes in the App's folder on shared storage, over again with each game. */
     public static final String GAME_LOG = "ff13.log";

@@ -26,8 +26,9 @@ import java.util.List;
  * The Launcher: the App's icon opens this, in the main process. It shows one page at a time: Home (HomePage), Settings
  * and Builds (TabbedPage), or the guided setup (SetupPage). Which page that is, Home's state and setup's step are the core's
  * decisions (LauncherPage.java, Home.java, SetupFlow.java), looked up again whenever the Launcher comes forward. Files that
- * are being moved to another place, or downloaded, go on then too, if something had cut that short (MoveService, DownloadService). Setup's Prepare step
- * starts its work when the page shows it (PrepareService). Now and then it asks the fork's releases for a newer App (Updates).
+ * are being moved to another place, or downloaded, and a Build, go on then too, if something had cut that short (MoveService, DownloadService,
+ * BuildService). Setup's Prepare step starts its work when the page shows it (PrepareService). Now and then it asks the fork's releases for a
+ * newer App (Updates).
  *
  * Play starts the game (GameActivity, in the ":game" process) on top of the Launcher, which stays underneath, so a
  * game that ends comes back to Home, also after a crash (UnderGameActivity sees to that). Before that it writes the options' defaults
@@ -52,24 +53,23 @@ import java.util.List;
 public final class LauncherActivity extends Activity implements HomePage.Actions, SetupPage.Actions {
     static final String TAG = "WhiteRecomp";
 
-    private static final List<TabbedPage.Tab> BUILDS = List.of(
-            TabbedPage.Tab.later("Now", "No Build is running. Building the game on this device comes in a later version."),
-            TabbedPage.Tab.later("History", "Past Builds are listed here in a later version."));
-
     private LauncherPage shown = LauncherPage.OPENED;
     private DeviceStorage storage;
     private PlacePicker places;
     private SteamPane steam;
     private DownloadPane download;
     private UpdatesPane updates;
+    private BuildPane build;
     private Home home; // (what Home shows, or showed last)
     private Page page;
 
     /** How often to look again for how the game ended, 500 ms apart: a crash report takes Android a few seconds. */
     private static final int LOOKS = 20;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable look = this::lookAgain;
     private int looksLeft;
     private LastGame lastGame;
+    private boolean building; // (a Build runs)
     private boolean inFront; // (between onResume and onPause)
     private int waitsLeft; // (for a game that is still leaving, before the next may start)
     private Dialog syncing; // (the question while Play waits for the saves; null when it doesn't)
@@ -85,6 +85,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         download = new DownloadPane(this, storage, this::lookAnew);
         steam = new SteamPane(this, storage, download, this::lookAnew);
         updates = new UpdatesPane(this);
+        build = new BuildPane(this, () -> home, new PreparePane(this::lookAnew), this::lookAnew);
         if (saved == null) {
             goBackToRunningGame();
             if (isTaskRoot()) forgetSeenEnding(); // (opened afresh, not over a Launcher that is still there)
@@ -125,8 +126,9 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         boolean moving = MoveService.continueUnfinished(this);
         DownloadService.continueUnfinished(this);
         Updates.checkNowAndThen(this, this::newerAppFound);
+        boolean building = BuildService.continueUnfinished(this);
         lookAgain();
-        if (moving || shown.showsPlaces()) show(shown);
+        if (moving || shown.showsPlaces() || building && shown.kind() == LauncherPage.Kind.BUILDS) show(shown);
         logNextAction(); // (each time, changed or not: the device checks wait for it)
     }
 
@@ -167,13 +169,28 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             if (!GameRun.parse(marks.read()).seen()) marks.add(GameRun.SEEN);
         }
         boolean endingKnown = lastGame.ending() != LastGame.Ending.NOT_KNOWN_YET;
-        if (!endingKnown && looksLeft > 0) handler.postDelayed(this::lookAgain, 500);
+        if (!endingKnown && looksLeft > 0) lookIn(500);
+        else followTheBuild();
     }
 
-    /** The game's place is another, or a move of its files or setup's Prepare step began or ended: the page is drawn anew, whichever it is. */
+    private void lookIn(long millis) {
+        handler.removeCallbacks(look);
+        handler.postDelayed(look, millis);
+    }
+
+    /** Home says that a Build runs, until it doesn't. */
+    private void followTheBuild() {
+        if (building && inFront) lookIn(2000);
+    }
+
+    /** The game's place is another, or a move of its files, setup's Prepare step or a Build began or ended: the page is drawn anew, whichever it is. */
     private void lookAnew() {
-        if (inFront) DownloadService.continueUnfinished(this); // (signed in again, or the move is over)
+        if (inFront) {
+            DownloadService.continueUnfinished(this); // (signed in again, or the move is over)
+            BuildService.continueUnfinished(this); // (what it needs is there now)
+        }
         home = lookAtDevice();
+        followTheBuild();
         show(shown);
     }
 
@@ -181,8 +198,9 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         File shared = getExternalFilesDir(null); // (makes the folder on the first ask)
         if (shared == null) Log.w(TAG, "the App's folder on shared storage can't be reached now");
         AppFolder folder = new AppFolder(getFilesDir());
+        building = BuildService.running(this);
         lastGame = LastGame.look(traces(), looksLeft > 0);
-        return Home.look(storage, folder, folder.lastBuild(), lastGame);
+        return Home.look(storage, folder, folder.lastBuild(), BuildService.now(this), building, lastGame);
     }
 
     private GameTraces traces() {
@@ -214,7 +232,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             }
             case SETUP: page = setupPage(wide); break;
             case SETTINGS: page = new TabbedPage(this, "Settings", settings(), wide, next.tab(), this::picked, this::goHome); break;
-            case BUILDS: page = new TabbedPage(this, "Builds", BUILDS, false, next.tab(), this::picked, this::goHome); break;
+            case BUILDS: page = new TabbedPage(this, "Builds", builds(), false, next.tab(), this::picked, this::goHome); break;
         }
         View start = page.firstFocus();
         start.setFocusedByDefault(true); // (where the first press of the D-pad goes after a touch)
@@ -234,6 +252,10 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 new TabbedPage.Tab("Help", new HelpPane(this, storage)));
     }
 
+    private List<TabbedPage.Tab> builds() {
+        return List.of(new TabbedPage.Tab("Now", build::show), new TabbedPage.Tab("History", new BuildHistoryPane(this)));
+    }
+
     private void picked(int tab) {
         shown = new LauncherPage(shown.kind(), tab);
     }
@@ -241,6 +263,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     @Override
     public void goHome() {
         home = lookAtDevice(); // (a card put in or taken out while another page was open)
+        followTheBuild();
         show(LauncherPage.Kind.HOME);
     }
 
@@ -274,7 +297,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         SetupFlow.Step step = setupStep();
         // (nobody has to know about it: it begins by itself. Only from the screen, which Android lets start such work)
         if (step == SetupFlow.Step.PREPARE && inFront) PrepareService.runUnlessToldWhyNot(this);
-        return new SetupPage(this, step, wide, new StoragePane(this, storage, places, this::lookAnew), steam, download, new PreparePane(this::lookAnew),
+        return new SetupPage(this, step, wide, new StoragePane(this, storage, places, this::lookAnew), steam, download, new PreparePane(this::lookAnew), build,
                 () -> DeviceFacts.readiness(this, storage), this);
     }
 

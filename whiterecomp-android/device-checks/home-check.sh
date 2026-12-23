@@ -157,11 +157,11 @@ states() {
 	check "Build can be pressed" press "Build"
 	# (setup's Prepare step runs by itself the first time: 111 MB from GitHub, 12 s on the Thor Max. Then the page goes on to Build)
 	[[ "$was_prepared" == "done" ]] || check "setup prepares the Build by itself" wait_for_log "Prepare is done" 180
-	state Build "The game's files are here. Next comes the Build for this device." "Building the game on this device comes in a later version of WhiteRecomp." home-build
+	state Build "The game's files are here. Next comes the Build for this device." "Build the game" home-build
 	key BUTTON_B
 	check "B goes back to Home" screen_has "The game's files are here. Next comes the Build for this device."
 	key DPAD_DOWN BUTTON_A
-	check "by controller, Build leads there too, on OK" focus_is "OK"
+	check "by controller, Build leads there too, on its button" focus_is "Build"
 	shot home-build-later
 	key DPAD_UP; check "up: Back" focus_is "Back"
 	key BUTTON_A; check "A on Back goes to Home" press "Build"

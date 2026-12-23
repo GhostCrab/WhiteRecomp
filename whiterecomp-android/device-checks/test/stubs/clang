@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The Toolchain kit's clang and ld.lld, faked (on-device-build-test.sh, in-app-build-test.sh): --version, and any compile
+# The Toolchain kit's clang and ld.lld, faked (on-device-build-test.sh): --version, and any compile
 # or link writes its -o file. A response file (@FILE) is read for the objects' names. "-###" prints the link command to
 # stderr without running it, in the real one's form (kit v0 on the Nova: four lines about the compiler, then a space and
 # every argument in double quotes). Run through the loader (stubs/linker64 sets FAKE_LOADED), a link fails as it does in

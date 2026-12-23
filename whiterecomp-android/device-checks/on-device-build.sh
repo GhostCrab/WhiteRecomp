@@ -4,7 +4,8 @@
 # /data/local/tmp/whiterecomp-build (where adb shell may start programs; the App, which may not, goes through Android's
 # loader: in-app-build.sh). Run from the PC; it leaves the game library on the device, at obj/libmain.so in that folder.
 #   1. checks that game_build.sh's flags hold every flag Upstream's Odin sources give an Android Build
-#      (launcher_src/options.odin, build_game.odin, deps.odin, cross.odin): a changed Upstream line fails here first
+#      (launcher_src/options.odin, build_game.odin, deps.odin, cross.odin): a changed Upstream line fails here first. The App's own
+#      Build passes the same ones: the core's BuildPlannerTest compares them with that script's
 #   2. fetches the pinned Upstream release asset with the PC command (its SHA-256 checked) and the Toolchain kit from
 #      the fork's release (its .sha256 checked), into CACHE on the PC
 #   3. converts the PC command (pc/) to Android bytecode with the SDK's d8, and pushes it with the asset, the kit,
@@ -133,6 +134,10 @@ main() {
 		expect link "$target" $(odin_flags options.odin 'append(&f, "-shared", "-fuse-ld=lld"' 1) "${wrap:-ANDROID_APKFS_WRAP?}" \
 			$(odin_flags deps.odin 'CROSS_ANDROID_SYS_LIBS :=') "/ROOT/bundle/cross/android_arm64/sysroot/builtins/${builtins:-builtins?}"
 	}
+	# (link-time optimization, the App's option: off by default, so its flag is on neither line above)
+	lto=$(grep -F 'lto_flag :: proc' "$ODIN_SRC/options.odin" | grep -o '"-flto=[a-z]*"' | head -1 | tr -d '"' || true)
+	flags=$(LTO=1 sh device-checks/game_build.sh --print-flags)
+	for set in page runtime link; do expect $set "${lto:-lto_flag?}"; done
 	# (every flag the anchors gave, all at once: a missing anchor is reported among them)
 	anchors=$(grep -o 'MISSING-ANCHOR:[^ ]*' <<<"$common$missing" | sort -u || true)
 	missing=$(grep -v 'MISSING-ANCHOR' <<<"$missing" || true)

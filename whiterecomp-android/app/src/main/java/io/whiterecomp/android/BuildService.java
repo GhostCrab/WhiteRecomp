@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android;
+
+import android.app.ActivityManager;
+import android.app.Notification;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.content.res.AssetManager;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.SystemClock;
+import android.util.Log;
+import io.whiterecomp.android.core.BuildOptions;
+import io.whiterecomp.android.core.BuildRecord;
+import io.whiterecomp.android.core.build.BuildHistory;
+import io.whiterecomp.android.core.build.BuildProgress;
+import io.whiterecomp.android.core.build.GameBuild;
+import io.whiterecomp.android.core.build.GameHooks;
+import io.whiterecomp.android.core.build.ProcessRunner;
+import io.whiterecomp.android.core.fetch.ToolchainKitFetch;
+import io.whiterecomp.android.core.files.Streams;
+import io.whiterecomp.android.core.upstream.UpstreamRelease;
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Builds the game (the core's GameBuild) with the App out of sight and the screen off (WorkService), in a process of its own,
+ * ":build". So the Launcher, in the main process, asks Android whether it runs, and reads how far it is from the files that
+ * GameBuild keeps. The kit's programs start through Android's loader, one process for each compiler (ADR 0003).
+ *
+ * <p>A Build that the Player asked for goes on until it is over: {@link #continueUnfinished} runs setup's Prepare step first when
+ * something is missing for it (PrepareService), and takes up one that a crash or a restart cut short. The two never run at the same time.
+ */
+public final class BuildService extends WorkService {
+    private static final String LOADER = "/system/bin/linker64";
+    private static final String CANCEL = "cancel";
+    /** Android's own level for its low-battery warning. */
+    private static final int LOW_BATTERY = 15;
+    /** How often the App takes a Build up again by itself before it leaves that to the Player: one may end the process each time. */
+    private static final int TAKEN_UP = 3;
+
+    // ---- for the Launcher's process
+
+    private static int takenUp;
+    private static volatile long startedAt; // (0: none was started that Android hasn't told of yet)
+    private static GameHooks hooks;
+
+    static boolean running(Context context) {
+        // (this gives an app its own services only, whatever process they are in: once that process is up, a moment after the start)
+        for (ActivityManager.RunningServiceInfo s : context.getSystemService(ActivityManager.class).getRunningServices(Integer.MAX_VALUE)) {
+            if (s.service.getClassName().equals(BuildService.class.getName())) {
+                startedAt = 0;
+                return true;
+            }
+        }
+        return startedAt != 0 && SystemClock.elapsedRealtime() - startedAt < 10_000 && GameBuild.wanted(files(context));
+    }
+
+    static Path files(Context context) {
+        return context.getFilesDir().toPath();
+    }
+
+    static BuildHistory history(Context context) {
+        return GameBuild.history(files(context));
+    }
+
+    /** What a Build would be made from now. */
+    static BuildRecord now(Context context) {
+        return new BuildRecord(UpstreamRelease.PINNED.tag(), ToolchainKitFetch.PINNED.tag(),
+                BuildOptions.parse(DeviceStorage.text(new File(context.getFilesDir(), BuildOptions.PATH))), hooks(context).id());
+    }
+
+    /** The Player asks for a Build. */
+    static synchronized void begin(Context context) throws IOException {
+        if (running(context)) return;
+        takenUp = 0;
+        GameBuild.want(files(context));
+        if (PrepareService.step(context).done()) start(context);
+        else PrepareService.run(context);
+    }
+
+    static void cancel(Context context) {
+        if (running(context)) context.startService(new Intent(context, BuildService.class).setAction(CANCEL));
+    }
+
+    /** Goes on with a Build that isn't over. True when something began. */
+    static synchronized boolean continueUnfinished(Context context) {
+        if (!GameBuild.wanted(files(context)) || running(context) || PrepareService.status().running() || takenUp >= TAKEN_UP) return false;
+        if (PrepareService.step(context).done()) {
+            takenUp++;
+            start(context);
+        } else {
+            PrepareService.runUnlessToldWhyNot(context);
+        }
+        return true;
+    }
+
+    private static void start(Context context) {
+        startedAt = SystemClock.elapsedRealtime();
+        context.startForegroundService(new Intent(context, BuildService.class));
+    }
+
+    /** The App brings them along (app/build.gradle). */
+    private static synchronized GameHooks hooks(Context context) {
+        if (hooks != null) return hooks;
+        Map<String, byte[]> files = new HashMap<>();
+        AssetManager assets = context.getAssets();
+        try {
+            for (String name : assets.list("game-hooks")) {
+                try (InputStream in = assets.open("game-hooks/" + name)) {
+                    ByteArrayOutputStream all = new ByteArrayOutputStream();
+                    Streams.copyAll(in, all);
+                    files.put(name, all.toByteArray());
+                }
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("the App's own files can't be read", e);
+        }
+        return hooks = new GameHooks(files);
+    }
+
+    // ---- in the ":build" process
+
+    private volatile GameBuild build;
+    private volatile boolean cancelled;
+    private volatile BuildProgress progress = BuildProgress.BEGINNING;
+
+    public BuildService() {
+        super("build", "Building the game", 6, "Building FINAL FANTASY XIII");
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && CANCEL.equals(intent.getAction())) {
+            cancelled = true;
+            if (build != null) build.cancel();
+            perform(startId, () -> {}); // (the Build before it in the queue ends first)
+            return START_NOT_STICKY;
+        }
+        cancelled = false;
+        progress = BuildProgress.BEGINNING;
+        show(0);
+        perform(startId, this::build);
+        return START_NOT_STICKY;
+    }
+
+    private void build() {
+        Path files = files(this);
+        // (asked for twice, and the first is done; or not prepared: the Launcher sees to that first)
+        if (!GameBuild.wanted(files) || !PrepareService.step(this).done()) return;
+        try {
+            build = new GameBuild(files, now(this), hooks(this), Collections.singletonList(LOADER), this::runProgram, new Device(), this::at);
+            if (cancelled) build.cancel();
+            Log.i(LauncherActivity.TAG, "the Build begins");
+            BuildHistory.Entry ended = build.run();
+            Log.i(LauncherActivity.TAG, "the Build ended: " + ended.result() + ", " + ended.compiled() + " of " + ended.units() + " files compiled, " + ended.times() + " " + ended.problem());
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "the Build's history can't be kept", e);
+        } finally {
+            build = null;
+        }
+    }
+
+    private void at(BuildProgress now) {
+        progress = now;
+        keepAwake(!now.paused()); // (while it waits for a charger the device may sleep: plugged in, it wakes up)
+        update(now.percent());
+    }
+
+    @Override
+    String text(int percent) {
+        return progress.line();
+    }
+
+    @Override
+    Notification.Action action() {
+        PendingIntent cancel = PendingIntent.getService(this, 0, new Intent(this, BuildService.class).setAction(CANCEL), PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Action.Builder(null, "Cancel", cancel).build();
+    }
+
+    /** It goes on when the App is opened. */
+    @Override
+    void timedOut() {
+        if (build != null) build.interrupt();
+    }
+
+    @Override
+    public void onDestroy() {
+        if (build != null) build.interrupt();
+        super.onDestroy();
+    }
+
+    /** One of the kit's programs, as ProcessRunner has it. */
+    private int runProgram(List<String> command, Path output) throws IOException, InterruptedException {
+        ProcessBuilder b = new ProcessBuilder(command).directory(getCacheDir()).redirectErrorStream(true).redirectOutput(output.toFile());
+        b.environment().put("TMPDIR", getCacheDir().getPath());
+        Process program = b.start();
+        try {
+            return program.waitFor();
+        } catch (InterruptedException e) {
+            program.destroyForcibly().waitFor(); // (killed: it is gone at once)
+            throw e;
+        }
+    }
+
+    private final class Device implements GameBuild.Device {
+        private final DeviceStorage storage = new DeviceStorage(BuildService.this);
+
+        @Override
+        public int cores() {
+            return Runtime.getRuntime().availableProcessors();
+        }
+
+        /** The kernel's own count, which Upstream's rule goes by. */
+        @Override
+        public long availableMemory() {
+            try (BufferedReader in = new BufferedReader(new FileReader("/proc/meminfo"))) {
+                for (String line; (line = in.readLine()) != null; ) {
+                    if (line.startsWith("MemAvailable:")) return Long.parseLong(line.replaceAll("\\D", "")) * 1024;
+                }
+            } catch (IOException e) {
+                Log.w(LauncherActivity.TAG, "the free memory can't be read", e);
+            }
+            ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+            getSystemService(ActivityManager.class).getMemoryInfo(memory);
+            return memory.availMem;
+        }
+
+        @Override
+        public long freeBytes(Path folder) {
+            return storage.freeBytes(folder.toString());
+        }
+
+        /** By whether a charger is there: a device held at a charge limit says that it discharges while it is plugged in (ticket 04). */
+        @Override
+        public boolean batteryLow() {
+            Intent last = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)); // (Android keeps the last one)
+            if (last == null || last.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) return false;
+            int level = last.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            return level >= 0 && level * 100 <= LOW_BATTERY * last.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+        }
+
+        @Override
+        public long now() {
+            return SystemClock.elapsedRealtime();
+        }
+
+        @Override
+        public void pause(long millis) throws InterruptedException {
+            Thread.sleep(millis);
+        }
+
+        @Override
+        public void flush() throws IOException {
+            DeviceStorage.flush();
+        }
+
+        @Override
+        public long wallClock() {
+            return System.currentTimeMillis();
+        }
+
+        @Override
+        public String describe() {
+            String version = "?";
+            try {
+                version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (PackageManager.NameNotFoundException e) {
+                Log.w(LauncherActivity.TAG, "the App doesn't know itself", e);
+            }
+            return "WhiteRecomp " + version + " on " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE;
+        }
+    }
+}

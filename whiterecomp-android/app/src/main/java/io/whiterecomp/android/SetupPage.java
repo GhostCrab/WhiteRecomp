@@ -15,7 +15,7 @@ import java.util.function.Supplier;
 
 /**
  * The guided setup, at the step the core says is due (SetupFlow.java): the steps in a list at the left on a wide screen, or one
- * line above on a narrow one, and the step itself in a card. A step whose ticket hasn't come yet says so.
+ * line above on a narrow one, and the step itself in a card.
  */
 final class SetupPage implements Page {
     interface Actions {
@@ -31,9 +31,11 @@ final class SetupPage implements Page {
     private View firstFocus;
     private final SteamPane steam; // (null but at its step)
 
-    /** @param storage the Storage step's content; {@code steam}, {@code download} and {@code prepare} are those of their steps; {@code readiness} is
-     *     asked for at the Welcome step */
-    SetupPage(Activity a, Step now, boolean wide, StoragePane storage, SteamPane steam, DownloadPane download, PreparePane prepare,
+    /**
+     * @param storage the Storage step's content; {@code steam}, {@code download}, {@code prepare} and {@code build} are those of their steps
+     * @param readiness asked for at the Welcome step
+     */
+    SetupPage(Activity a, Step now, boolean wide, StoragePane storage, SteamPane steam, DownloadPane download, PreparePane prepare, BuildPane build,
             Supplier<Readiness> readiness, Actions actions) {
         this.steam = now == Step.STEAM ? steam : null;
         LinearLayout column = Ui.column(a);
@@ -75,7 +77,11 @@ final class SetupPage implements Page {
                 if (first != null) firstFocus = first;
                 break;
             }
-            case BUILD: later(card, now, "Building the game on this device comes in a later version of WhiteRecomp.", actions); break;
+            case BUILD: {
+                View first = build.show(card);
+                if (first != null) firstFocus = first;
+                break;
+            }
             case DONE:
                 Ui.below(card, Ui.heading(a, "Ready to play"), 0);
                 Ui.below(card, Ui.body(a, "The game is on this device, Built for it."), 6);
@@ -100,14 +106,6 @@ final class SetupPage implements Page {
         Ui.below(card, Ui.body(c, "About 25 minutes to download at 100 Mbit/s, or an hour and a half with the cutscenes. "
                 + "The Build takes about 6 minutes on a Snapdragon 8 Gen 2."), 2);
         primary(card, device.level() == Readiness.Level.UNABLE ? "Set up anyway" : "Start", actions::welcomed);
-    }
-
-    private void later(LinearLayout card, Step step, String text, Actions actions) {
-        Context c = card.getContext();
-        Ui.below(card, Ui.heading(c, step.label), 0);
-        Ui.below(card, Ui.warning(c, "Not in this version yet"), 6);
-        Ui.below(card, Ui.body(c, text), 4);
-        primary(card, "OK", actions::goHome);
     }
 
     private static void changePlace(LinearLayout card, Actions actions) {

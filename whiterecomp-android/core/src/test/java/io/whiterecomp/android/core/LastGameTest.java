@@ -76,6 +76,22 @@ class LastGameTest {
     }
 
     @Test
+    void aNewGameLibraryClearsWhatThereWasToSayOfTheLastGame() {
+        traces.marks = RAN + GameRun.cannotLoad("dlopen failed");
+        assertEquals(Ending.CANNOT_LOAD, LastGame.look(traces, false).ending());
+        traces.marks += GameRun.NEW_LIBRARY;
+        assertEquals(LastGame.NOTHING, LastGame.look(traces, false));
+        assertEquals(Ending.QUIT, ending(RAN + GameRun.NEW_LIBRARY, NATIVE_CRASH, 11));
+    }
+
+    @Test
+    void whileTheGameOfTheOldLibraryStillRunsItIsNotOverYet() {
+        traces.marks = RAN + GameRun.NEW_LIBRARY;
+        traces.running = true;
+        assertEquals(Ending.NOT_KNOWN_YET, LastGame.look(traces, true).ending());
+    }
+
+    @Test
     void aNormalQuitSaysNothing() {
         assertEquals(Ending.QUIT, ending(RAN + GameRun.FINISHED, EXIT_SELF, 0));
         assertEquals(Ending.QUIT, ending(RAN, EXIT_SELF, 0)); // (its last mark didn't make it out in time)

@@ -111,6 +111,9 @@ public record LastGame(Ending ending, List<String> log) {
         if (traces.gameRuns()) {
             return new LastGame(Ending.NOT_KNOWN_YET, Collections.emptyList());
         }
+        if (run.newLibrary()) {
+            return NOTHING;
+        }
         if (run.loadFailure().isPresent()) {
             return new LastGame(Ending.CANNOT_LOAD, Collections.singletonList(run.loadFailure().get()));
         }
