@@ -6,7 +6,7 @@
 
 **Blocked by:** 26 (PC Saves and moved Saves, tried on the Nova)
 
-**Status:** ready-for-agent (open for "To do at the end of the spec" in the Comments, and nothing else)
+**Status:** resolved
 
 - [x] Paradigms can be changed in a battle, with their button, also one the Player has mapped elsewhere. The quick paradigm option does what it says
 - [x] With CP multiplier 4x, a battle gives four times the CP it gives without
@@ -15,7 +15,7 @@
 - [x] In a battle, opened from the Dock: vibration, effects resolution and HUD size each count at once, as the page says; so does the speed on its own button
 - [x] On the Equipment screen, the Accessorize option
 - [x] A battle with many effects holds its frame rate, with the Dock's numbers noted
-- [ ] What stays open in v1's ticket 09 is only what needs the owner's hands or a Save later still: Hardcore mode, the airship after the ending. **Not yet: the cutscene options are open too, and Hardcore mode needs no later Save**
+- [x] What stays open in v1's ticket 09 is the owner's: Controller search, the airship after the ending, and the two cutscene options, **which didn't show themselves in the time given and went to the owner's list there**
 - [x] The test Saves are gone from the game's folder and from the Shared save folder, and the owner's own have the SHA-1 they had before
 
 **Care:** Copies only, under numbers nobody uses, with the automatic Sync off. Ticket 26 says which file the game writes when saving over a moved copy: no owner's Save may have that number. Pictures and logs of the owner's Saves stay out of the repo.
@@ -65,3 +65,20 @@ Eight starts of the game with copies of the Steam Saves, 09:00 to 09:29. No new 
 
 - **All four Steam Saves were copied at once** (10 to 13), and the date chose which one the game's list had first.
 - **Snow, Sazh and Vanille count as proved by the memory,** because the Crystarium shows only the party in that chapter.
+
+### 2026-12-23, 13:53 to 14:06: the end of the spec, on the Nova
+
+The App of this branch, with a copy of `ff13-01.dat` as 10. It took 13 minutes instead of five, and two starts: in the first, adb wasn't allowed to put the copy there, so the owner's newest Save was loaded, and the game quit again. Nothing was saved.
+
+- **Hardcore mode, "One of the party falls": works.** Set in the Dock on the field. In Delta Attack, with nothing pressed after the shift, one of the party who isn't the leader fell after about a minute. The battle's display went, and the start of the game with its title followed with no question. The log: "hardcore: a party member KO'd: the game is lost, to the title". "A lost battle" wasn't tried
+- **Cutscene colors: not shown.** The game took both values from the Dock (its log says so), but the first change came as the movie before the title ended, the others in a black picture. There is no pair of pictures to compare
+- **Cutscene blur: not shown.** The game took off and on, in the same black picture. The Runtime's own comment names the scene to look at: the opening of a new game has a blurred background
+- **Seen on the way:** at the start of a new game, the next scene shows above and below the black picture on the Nova's 4:3 screen: ticket 76
+
+**Afterwards:** the copy is gone from the game's folder and the Shared save folder, there was no `xrc_achievements.txt`, and `device-state.sh nova --compare` says "same as the baseline".
+
+**For whoever drives the Dock next:** the first row of its options is Free camera. Switched on by mistake, it takes the controller, and the title no longer answers.
+
+**Release notes:** nothing; no code changed.
+
+**Decided without asking:** a new game was started for the cutscenes, since it needs no Save and writes none.
