@@ -155,7 +155,7 @@ public final class DownloadService extends WorkService {
         Device device = new Device(metered);
         try {
             if (paused) throw new StoppedException(); // (before it had even begun)
-            GameDownload.run(device, Steam.PORT, Steam.account(this), this::at);
+            GameDownload.run(device, Steam.port(this), Steam.account(this), this::at);
             Log.i(LauncherActivity.TAG, "the game is whole, after " + (SystemClock.elapsedRealtime() - began) / 1000 + " s");
             return IDLE;
         } catch (StoppedException e) {

@@ -58,7 +58,7 @@ class LastingBackupsTest {
 
     /** The App started anew: only what was written stays. */
     private void start() {
-        backups = new SaveBackups(inApp, new SaveBackups.Lasting(lasting, file -> !hidden.contains(file)), saves, () -> now);
+        backups = new SaveBackups(inApp, new SaveBackups.Lasting(lasting, file -> !hidden.contains(file)), saves, () -> now, (save, bytes, fileTime) -> fileTime);
     }
 
     private static List<Path> filesIn(Path folder) throws IOException {
@@ -156,7 +156,7 @@ class LastingBackupsTest {
 
     @Test
     void withoutSuchAFolderTheyGoWithTheApp() throws IOException {
-        backups = new SaveBackups(inApp, null, saves, () -> now);
+        backups = new SaveBackups(inApp, null, saves, () -> now, (save, bytes, fileTime) -> fileTime);
         assertTrue(backups.goWithTheApp());
         keep(Why.PLAYER, FIRST, 1);
         assertEquals(0, backups.bringAlong());
@@ -202,7 +202,7 @@ class LastingBackupsTest {
     // ---- the move there
 
     private void fromBeforeThereWasSuchAFolder() throws IOException {
-        SaveBackups before = new SaveBackups(inApp, null, saves, () -> now);
+        SaveBackups before = new SaveBackups(inApp, null, saves, () -> now, (save, bytes, fileTime) -> fileTime);
         now = NOON;
         before.keep(Why.APP, FIRST, save(1), NOON);
         now += HOUR;
