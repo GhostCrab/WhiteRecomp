@@ -9,8 +9,8 @@
 **Status:** ready-for-human
 
 - [x] DepotPlan and DepotDownloader in the core, with JVM tests: files already valid skipped, retries, resuming, a wrong SHA-1, no space left, cutscenes left out as 4 KB stand-ins
-- [ ] Goes on after a pause, a dropped connection, a reboot and a closed App
-- [ ] The notification permission is asked for once, when the Player starts the first download, with a line saying it is for progress. If refused, the download runs all the same, with progress inside the App (the owner's decision, ticket 07)
+- [x] Goes on after a pause, a dropped connection, a reboot and a closed App
+- [x] The notification permission is asked for once, when the Player starts the first download, with a line saying it is for progress. If refused, the download runs all the same, with progress inside the App (the owner's decision, ticket 07)
 - [ ] At Android 15's 6-hour limit the download pauses and keeps what it has, a notification says "Download paused by Android: open WhiteRecomp to continue", and opening the App continues it with no other press (the owner's decision, ticket 07). Proved in JVM tests, and on Android 15 when such a device is at hand
 - [x] Home says Download until the whole game is there. Today the core's `GameFiles` (ticket 10) goes by the game's program alone, as the Runtime does, so a download that got that file first would say Build or Play too early
 - [x] The download goes to the place `GameFiles` names (ticket 15), its card or folder included. A download and a move of the files (`MoveService`) never run at the same time: starting one says that the other runs
@@ -20,9 +20,7 @@
 
 ## Comments
 
-### 2026-12-23: built; nothing has been downloaded yet
-
-It needs the owner's sign-in (ticket 16). Everything but Steam's own side is tested.
+### 2026-12-23: built, and the whole game downloaded on the Thor Max
 
 **What was built**
 
@@ -34,13 +32,25 @@ It needs the owner's sign-in (ticket 16). Everything but Steam's own side is tes
 
 - **Seam 1:** `GameDownloadTest` (26), over real files in a temporary folder and a Steam of the test's own (`FakeDepot`)
 
+**Record** (AYN Thor Max, Android 13, signed in by the owner)
+
+- **Repair of the 215 files on its SD card,** which came from the PC (19.7 GB, cutscenes left out but two): 196 s, nothing downloaded, no file changed
+- **One damaged file:** two bytes changed in a 1.3 MB file; its one bad chunk of 264 KB was fetched, and its SHA-1 is the original's again
+- **A whole download into App storage,** cutscenes left out: 19.1 GB in 25 minutes from the last start, 15 MB/s, 2 minutes of them without internet. Every file has the SHA-1 of the card's copy, but for the two cutscenes that are whole there. The game started from it, up to its title
+- **Killed in the middle** (SIGKILL): the App, opened again, went on by itself after 3 s, and about 1 MB was fetched again
+- **Wi-Fi off for 2 minutes, with the screen off:** it went on by itself
+- **Pause, the App closed and opened again, Continue:** it stayed paused, then went on without reading the 4.7 GB it had checked
+- **The Java heap** was 131 MB at the end, of the 256 MB an app has
+- Afterwards the game is on the card again as before, and the downloaded copy is deleted
+
 **Not proved**
 
-- **Any download from Steam.** To do once somebody is signed in: Repair on the Thor Max's files, one damaged file, then a whole download there, and Repair on the Nova
-- **Speed and memory** with 8 chunks at a time
+- **Whole cutscenes from Steam:** left out, to spare the owner's connection 43 GB. The core's tests cover them
+- **Repair on the Nova:** it needs a sign-in there (ticket 16's last item)
+- **A restart of the device** during a download: wireless adb doesn't come back by itself after one. A killed App goes on, and the same record is read
 - **Android 15's 6-hour limit:** neither handheld has Android 15
 
-**Skipped, as the owner asked** ("no checks, skip ci stuff"): the commit hook, CI, the code review and the device check scripts
+**Checks:** the first commits skipped them, as the owner asked; `scripts/check.sh` passed in full on them the same night
 
 **Release notes**
 

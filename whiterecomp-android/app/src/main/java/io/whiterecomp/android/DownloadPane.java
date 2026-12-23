@@ -51,7 +51,7 @@ final class DownloadPane {
         GameFiles game = GameFiles.look(storage);
         boolean there = game.state() == GameFiles.State.THERE;
         if (now.running()) showRunning(pane, there);
-        else if (unfinished.isPresent()) showUnfinished(pane, now, unfinished.get());
+        else if (unfinished.isPresent()) showUnfinished(pane, now, unfinished.get(), there);
         else showBeginning(pane, now, game, there);
         return first;
     }
@@ -72,10 +72,10 @@ final class DownloadPane {
         }), 14);
     }
 
-    private void showUnfinished(LinearLayout pane, DownloadService.Status now, GameDownload download) {
-        Ui.below(pane, Ui.heading(activity, now.problem().isEmpty() ? "The download is paused" : "The download stopped"), 0);
+    private void showUnfinished(LinearLayout pane, DownloadService.Status now, GameDownload download, boolean there) {
+        Ui.below(pane, Ui.heading(activity, (there ? "The repair " : "The download ") + (now.problem().isEmpty() ? "is paused" : "stopped")), 0);
         if (!now.problem().isEmpty()) Ui.below(pane, Ui.warning(activity, now.problem()), 6);
-        Ui.below(pane, Ui.body(activity, "What is downloaded already stays."), 6);
+        Ui.below(pane, Ui.body(activity, there ? "It goes on where it was." : "What is downloaded already stays."), 6);
         if (cutscenes == null) cutscenes = download.cutscenes();
         boolean with = cutscenes;
         cutscenesRow(pane, with);

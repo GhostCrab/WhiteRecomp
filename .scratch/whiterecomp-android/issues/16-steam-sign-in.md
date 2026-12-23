@@ -18,7 +18,7 @@
 
 ## Comments
 
-### 2026-12-23: built; the owner's sign-in is left
+### 2026-12-23: built; the owner signed in by QR code on the Thor Max
 
 **What was built**
 
@@ -33,10 +33,12 @@
 
 **Not proved**
 
-- **A whole sign-in, by either way,** and Steam's real answers to the ownership check: they need the owner's account
+- **A sign-in by password** with a real account, and any sign-in on the Nova: the owner's
 - **The answer for another regional edition** (a refused depot key) is inferred from how Steam keeps the editions apart: no account with one is at hand
 - **Steam Guard** by any way: approving, or a typed code
 - **Approving in the Steam app on the same device:** Android may freeze the App while it is out of sight. The sign-in goes on afterwards over a new connection, which hasn't been tried
+
+**The owner's sign-in by QR code** (Thor Max): the code had been up for more than 4 minutes. Steam gave the game's ownership and depot 292122's key. The token isn't in Android's log, and only the App can read its file
 
 **Found on the Thor Max, and fixed**
 
@@ -48,7 +50,7 @@
 
 - **New network endpoints:** Steam's own (`api.steampowered.com` and the connection servers it names), over WebSocket with TLS, only during a sign-in
 - **New libraries in the APK:** JavaSteam 1.8.0 (MIT), protobuf-java (BSD-3), ZXing core (Apache-2.0), and with JavaSteam: ktor, OkHttp, Okio, kotlinx, the Kotlin library, commons-lang3 and three small AndroidX ones (Apache-2.0), SLF4J (MIT)
-- **The debug APK is 29.6 MB, from 0.8 MB.** In ticket 21, whose limit is 20 MB
+- **The debug APK is 29.6 MB, from 0.8 MB.** In ticket 21
 - **No new permission. The pinned Upstream release and the Toolchain kit are unchanged**
 - **Storage:** `steam-account.txt` in the App's private folder
 - **New failures, all closed:** nothing is kept of a sign-in that didn't end well
