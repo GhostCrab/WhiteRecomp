@@ -2,6 +2,7 @@
 package io.whiterecomp.android;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.text.format.DateUtils;
 import android.widget.LinearLayout;
@@ -100,6 +101,10 @@ final class SavesPane implements TabbedPage.Content {
     }
 
     String time(long at) {
-        return DateUtils.formatDateTime(activity, at, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME | DateUtils.FORMAT_ABBREV_MONTH);
+        return time(activity, at);
+    }
+
+    static String time(Context context, long at) {
+        return DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME | DateUtils.FORMAT_ABBREV_MONTH);
     }
 }

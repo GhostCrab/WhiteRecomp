@@ -4,9 +4,15 @@ package io.whiterecomp.android;
 import android.util.Log;
 import android.widget.LinearLayout;
 import io.whiterecomp.android.core.CloudSync.Result;
+import io.whiterecomp.android.core.Conflict;
 import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
 
-/** The Saves tab's sync with Steam Cloud (SaveSync): its switch, how the last one went, and "Sync now". */
+/**
+ * The Saves tab's sync with Steam Cloud (SaveSync): its switch, how the last one went, the Conflicts that wait for
+ * the Player, and "Sync now".
+ */
 final class SaveSyncSection implements SavesPane.Section {
     private final SavesPane page;
 
@@ -26,10 +32,36 @@ final class SaveSyncSection implements SavesPane.Section {
         if (!on) return;
         boolean running = SaveSync.running();
         Ui.keepUpToDate(Ui.below(pane, Ui.body(page.activity, line(running)), 12), () -> SaveSync.running() == running ? line(running) : null, page::drawAnew);
+        for (Conflict c : conflicts()) {
+            Ui.below(pane, Ui.row(page.activity, c.title() + " differs here and on Steam", "It stays as it is on both sides until you decide which one to keep.", "Decide",
+                    () -> decide(c)), 12);
+        }
         if (!running) Ui.below(pane, Ui.control(page.activity, 0, "Sync now", Ui.Kind.TONAL, () -> {
             SaveSync.run(page.activity.getApplicationContext(), result -> {});
             page.drawAnew();
         }), 12);
+    }
+
+    private List<Conflict> conflicts() {
+        try {
+            return page.sync.conflicts();
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "the saves that wait for a decision can't be read", e);
+            return Collections.emptyList();
+        }
+    }
+
+    /** What came of it is in the line about the last sync; one that has changed meanwhile is still in the list, as it is now. */
+    private void decide(Conflict c) {
+        String whyNot = page.sync.whyNoAnswer();
+        if (!whyNot.isEmpty()) {
+            page.say(whyNot);
+            return;
+        }
+        ConflictQuestion.show(page.activity, c, false, 0, "Decide later", () -> {}, keep -> {
+            SaveSync.settle(page.activity.getApplicationContext(), Collections.singletonList(new Conflict.Answer(c, keep)), result -> {});
+            page.drawAnew();
+        });
     }
 
     private String line(boolean running) {
@@ -47,7 +79,7 @@ final class SaveSyncSection implements SavesPane.Section {
             return;
         }
         ConfirmDialog.show(page.activity, "Sync your saves with Steam?",
-                "The first time, the saves on Steam win: one here that differs is replaced by Steam's. After that, the side that changed wins, or the newer save if both did. "
+                "A save that has changed on one side only is copied to the other. When one differs and neither is simply the later one, you are asked which to keep, also the first time. "
                         + "Every save that is replaced is backed up first, and can be restored from this page. Nothing is synced until you press \u201cSync now\u201d or Play.",
                 "Switch on", () -> change(page.sync::switchOn));
     }

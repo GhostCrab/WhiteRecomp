@@ -24,8 +24,9 @@ import java.util.function.Consumer;
 
 /**
  * A question over the page that has to be answered before anything else: a button that does it, which has the focus, one
- * that doesn't and, where there are other ways to do it, one for each; or something to type. A presses the focused one; B, Android's Back
- * and a tap beside it leave everything as it is, once the keyboard is away. In a question that comes up by itself, the button that doesn't has the focus.
+ * that doesn't and, where there are other ways to do it, one for each; or something to type, or to choose from. A presses the focused one;
+ * B, Android's Back and a tap beside it leave everything as it is, once the keyboard is away. In a question that comes up by itself,
+ * or that has no usual answer, the button that changes nothing has the focus.
  */
 final class ConfirmDialog {
     private ConfirmDialog() {}
@@ -45,12 +46,23 @@ final class ConfirmDialog {
 
     /** @param choices from left to right, beside Cancel; the last one has the focus */
     static Dialog show(Activity a, String question, String explanation, List<Choice> choices) {
-        return show(a, question, explanation, null, choices, "Cancel", false);
+        return show(a, question, explanation, null, null, choices, "Cancel", false, false);
     }
 
     /** One that no press of the Player's brought up: A, on its way to something else, must not say yes. */
     static Dialog showUnasked(Activity a, String question, String explanation, String yes, String no, Runnable onYes) {
-        return show(a, question, explanation, null, List.of(new Choice(yes, onYes)), no, true);
+        return show(a, question, explanation, null, null, List.of(new Choice(yes, onYes)), no, true, false);
+    }
+
+    /**
+     * For a question where no answer is the usual one. It has no Cancel: the first choice, which has the focus, is the one that changes
+     * nothing.
+     *
+     * @param about what is chosen from, below the explanation
+     * @param stacked the choices one below the other, for a narrow screen
+     */
+    static Dialog choose(Activity a, String question, String explanation, View about, List<Choice> choices, boolean stacked) {
+        return show(a, question, explanation, about, null, choices, null, true, stacked);
     }
 
     /**
@@ -64,34 +76,38 @@ final class ConfirmDialog {
         field.setFilters(new InputFilter[] {new InputFilter.LengthFilter(longest)});
         field.setText(text);
         field.setSelection(field.length());
-        show(a, question, explanation, field, List.of(new Choice(label, () -> onText.accept(field.getText().toString()))), "Cancel", false);
+        show(a, question, explanation, field, field, List.of(new Choice(label, () -> onText.accept(field.getText().toString()))), "Cancel", false, false);
     }
 
     /**
-     * @param field null for none
-     * @param no the button that leaves everything as it is; {@code noFirst}: it has the focus
+     * @param about what stands above the buttons; null for nothing
+     * @param field the same, when it is to be typed in; null when it isn't
+     * @param no the button that leaves everything as it is, before the choices; null when one of them does
+     * @param firstHasFocus the first button, not the last
+     * @param stacked the buttons one below the other
      */
-    private static Dialog show(Activity a, String question, String explanation, EditText field, List<Choice> choices, String no, boolean noFirst) {
+    private static Dialog show(Activity a, String question, String explanation, View about, EditText field, List<Choice> choices, String no, boolean firstHasFocus,
+            boolean stacked) {
         Dialog dialog = new Dialog(a);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = Ui.card(a);
         Ui.below(card, Ui.heading(a, question), 0);
         Ui.below(card, Ui.body(a, explanation), 8);
-        if (field != null) Ui.below(card, field, 12);
+        if (about != null) Ui.below(card, about, 12);
         LinearLayout buttons = new LinearLayout(a);
         buttons.setGravity(Gravity.END);
-        View cancel = Ui.control(a, 0, no, Ui.Kind.TONAL, dialog::cancel);
-        View last = cancel;
-        buttons.addView(cancel);
+        if (stacked) buttons.setOrientation(LinearLayout.VERTICAL);
+        if (no != null) buttons.addView(Ui.control(a, 0, no, Ui.Kind.TONAL, dialog::cancel));
         for (Choice choice : choices) {
-            last = Ui.control(a, 0, choice.label(), Ui.Kind.TONAL, () -> {
+            View button = Ui.control(a, 0, choice.label(), Ui.Kind.TONAL, () -> {
                 dialog.dismiss();
                 choice.onPress().run();
             });
-            buttons.addView(last, gapBefore(a));
+            if (stacked) Ui.below(buttons, button, 8);
+            else buttons.addView(button, gapBefore(a, buttons.getChildCount() == 0));
         }
-        View confirm = last;
-        View first = noFirst ? cancel : confirm; // (also what A presses after a touch, when nothing has the focus)
+        View confirm = buttons.getChildAt(buttons.getChildCount() - 1);
+        View first = firstHasFocus ? buttons.getChildAt(0) : confirm; // (also what A presses after a touch, when nothing has the focus)
         Ui.below(card, buttons, 18);
         dialog.setContentView(card);
         dialog.setCanceledOnTouchOutside(true);
@@ -115,7 +131,7 @@ final class ConfirmDialog {
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT)); // (the card has its own edge)
         if (field != null) window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         dialog.show();
-        window.setLayout(Math.min(Ui.dp(a, choices.size() > 2 ? 480 : 420), a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 40)), ViewGroup.LayoutParams.WRAP_CONTENT);
+        window.setLayout(Math.min(Ui.dp(a, no == null ? 620 : choices.size() > 2 ? 480 : 420), a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 40)), ViewGroup.LayoutParams.WRAP_CONTENT);
         if (field != null) Ui.whenDone(field, confirm::performClick);
         (field == null ? first : field).requestFocus();
         return dialog;
@@ -125,9 +141,9 @@ final class ConfirmDialog {
         ((InputMethodManager) field.getContext().getSystemService(Context.INPUT_METHOD_SERVICE)).showSoftInput(field, 0);
     }
 
-    private static LinearLayout.LayoutParams gapBefore(Activity a) {
+    private static LinearLayout.LayoutParams gapBefore(Activity a, boolean first) {
         LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        at.leftMargin = Ui.dp(a, 10);
+        at.leftMargin = first ? 0 : Ui.dp(a, 10);
         return at;
     }
 }

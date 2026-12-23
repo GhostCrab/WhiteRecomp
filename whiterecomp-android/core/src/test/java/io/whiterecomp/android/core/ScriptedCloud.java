@@ -20,6 +20,8 @@ final class ScriptedCloud implements SteamPort.Cloud {
     String breaksAt = "";
     /** What happens elsewhere while a save is on its way here. */
     Runnable whileDownloading = () -> {};
+    /** What happens there once a save was downloaded, and before anything else is asked. */
+    Runnable onceDownloaded = () -> {};
     /** What a download gives instead of what is there. */
     byte[] garbled;
     private final Map<String, Integer> calls = new TreeMap<>();
@@ -34,6 +36,17 @@ final class ScriptedCloud implements SteamPort.Cloud {
 
     int calls(String kind) {
         return calls.getOrDefault(kind, 0);
+    }
+
+    void forgetCalls() {
+        calls.clear();
+    }
+
+    /** As new. */
+    void reset() {
+        files.clear();
+        forgetCalls();
+        breaksAt = "";
     }
 
     private void called(String kind) throws SteamException {
@@ -55,7 +68,9 @@ final class ScriptedCloud implements SteamPort.Cloud {
     public byte[] download(CloudFile file) throws SteamException {
         called("download");
         whileDownloading.run();
-        return garbled != null ? garbled : bytes(file.name()).clone();
+        byte[] bytes = garbled != null ? garbled : bytes(file.name()).clone();
+        onceDownloaded.run();
+        return bytes;
     }
 
     @Override

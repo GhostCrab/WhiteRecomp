@@ -111,19 +111,26 @@ public final class SaveBackups {
     private final LongSupplier now;
     /** Where new ones go; null until it was tried. */
     private volatile Path place;
+    private final Dates dates;
+
+    /** When a Save of the game's was written, which its file doesn't always say: one from Steam has the time it came here. */
+    interface Dates {
+        long writtenAt(String save, byte[] bytes, long fileTime);
+    }
 
     /**
      * @param inApp in the App's own folder; made when something goes there
      * @param lasting null where Android has no such folder for an App
      * @param saves the game's own save folder, which is only read here
      */
-    SaveBackups(Path inApp, Lasting lasting, Path saves, LongSupplier now) {
+    SaveBackups(Path inApp, Lasting lasting, Path saves, LongSupplier now, Dates dates) {
         this.inApp = inApp;
         this.lasting = lasting;
         this.place = lasting == null ? inApp : null;
         this.saves = saves;
         this.runtimes = saves.resolveSibling(saves.getFileName() + "_cloud_backup");
         this.now = now;
+        this.dates = dates;
     }
 
     // ---- what there is
@@ -220,10 +227,10 @@ public final class SaveBackups {
     public synchronized Backup make(String save) throws IOException {
         Path file = Files.isDirectory(saves) ? Save.files(saves).get(save) : null;
         if (file == null) throw new NoSuchFileException(save);
-        long writtenAt = Files.getLastModifiedTime(file).toMillis(); // (before its bytes: the game may write it in between)
+        long fileTime = Files.getLastModifiedTime(file).toMillis(); // (before its bytes: the game may write it in between)
         byte[] bytes = Files.readAllBytes(file);
         if (bytes.length != Save.BYTES) throw new IOException(save + " isn't a whole save");
-        return keep(Why.PLAYER, save, bytes, writtenAt);
+        return keep(Why.PLAYER, save, bytes, dates.writtenAt(save, bytes, fileTime));
     }
 
     /** Of each of the game's Saves. When one can't be made, those before it stay. */

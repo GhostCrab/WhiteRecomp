@@ -47,7 +47,7 @@ class SaveBackupsTest {
 
     /** The App started anew: only what was written stays. */
     private SaveBackups open() {
-        return new SaveBackups(own, null, saves, () -> now);
+        return new SaveBackups(own, null, saves, () -> now, (save, bytes, fileTime) -> fileTime);
     }
 
     private static byte[] save(int game) {
