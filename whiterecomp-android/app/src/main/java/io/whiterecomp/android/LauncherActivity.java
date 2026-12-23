@@ -485,7 +485,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         }
         waitForSaves("Keeping what you chose", "The game starts by itself once it is done. If you play now, what isn't done yet is finished by the next sync, or you are asked again.",
                 done -> SaveSync.settle(this, answers, done), 0, result -> {
-                    if (result.state() != CloudSync.State.DONE) ConfirmDialog.show(this, "Your choice wasn't carried out", result.text(), "Play anyway", () -> play(true));
+                    if (result.state() != CloudSync.State.DONE) ConfirmDialog.showUnasked(this, "Your choice wasn't carried out", result.text(), "Play anyway", "Cancel", () -> play(true));
                     else askThenPlay(new ConflictQuestions(result.conflicts()), true);
                 });
     }

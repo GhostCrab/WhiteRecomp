@@ -66,3 +66,8 @@ Afterwards the Wi-Fi's setting was as before, the test App uninstalled, and the 
 ### 2026-12-23: the question by controller (ticket 28's run on the Thor Max)
 
 Its focus is on "Not now", ring and all, and the press of A that led to it doesn't answer it. B and Android's Back each counted as no in the log, with nothing downloaded. A pressed on "Not now" wasn't seen: two tries over adb lost that press. The same dialog's A pressed only the focused button in ticket 28's questions.
+
+### 2026-12-23: fixes after the review of the whole branch
+
+
+`device-checks/home-check.sh` still expected setup to wait at the Build after Prepare. Where Prepare wasn't done before, it now takes the Build back while Prepare runs, so that none begins. **The script wasn't run:** to do at the end of the spec, or before a release.

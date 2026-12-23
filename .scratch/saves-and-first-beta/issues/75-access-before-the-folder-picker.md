@@ -42,3 +42,8 @@
 
 - Cancel on the question leaves the page as it is and says nothing, as with an SD card. The sentence that nothing was changed comes after Android's settings
 - The question after the picker stays for one case: the access taken away while the picker was open
+
+### 2026-12-23: fixes after the review of the whole branch
+
+
+`docs/android-constraints.md` still said that the access is asked for once a folder is picked. It says now that it comes before the picker.

@@ -74,3 +74,14 @@ The test App (`-PtestApp`, Android 13) with made-up Saves, one pass:
 **Not seen on a device:** the sentence for a restore while a game runs, a full storage, and a move of the old copies that is cut short. JVM tests hold these. Nor the Nova's smaller screen, "Show all", or an old copy that couldn't be brought along
 
 **Release notes:** no new permission, download or address. The files in `save-backups` get another form at the first look at the Saves page; an older App doesn't list the new ones. A Backup that can't be written stops what would have replaced the Save, and a damaged one isn't restored (fails closed)
+
+### 2026-12-23: fixes after the review of the whole branch
+
+
+- The Backup just made is never thinned out, also when the clock was ahead while ten others were made
+- Besides the newest 10 of the App's own, the one with the longest play time of each Save stays: one session of play can make more than ten, and would have pushed out the one from before it
+- A restore is refused, with a sentence why, while a newer Save of that number waits in the Shared save folder, as "Get from Steam" and "Send to Steam" are
+
+JVM tests hold all three. None was looked at on a device.
+
+**Open decision (owner):** the Backup with the longest play time stays besides the newest 10, which the spec doesn't say. The Saves page says so now

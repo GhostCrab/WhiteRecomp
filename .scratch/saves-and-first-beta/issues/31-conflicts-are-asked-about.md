@@ -81,3 +81,13 @@ With the test App, made-up Saves 40 to 42 and the folder that stands in for Stea
 **Not seen on a device:** the question on the Nova's smaller screen (with ticket 33); a Conflict found during play, an answer that has gone stale, one that fails, and "Play anyway" (all but the last by JVM tests); two questions in a row before Play; anything with the real Steam (ticket 34).
 
 The device was the same as the baseline afterwards. The test App, its Backups and its folder in Documents are gone.
+
+### 2026-12-23: fixes after the review of the whole branch
+
+
+- **Steam's list may be late.** After "Keep this device's" (or any upload) a list that still names the replaced Save made it look changed on Steam, and the next Sync brought it back. The record now keeps the SHA-1 that an upload replaced. While Steam lists exactly that one, the number is left alone: nothing sent, replaced or asked. It ends once Steam lists anything else. If an hour after the upload it is still listed, the Player is asked as in a Conflict, since another device may really have put it back. Whether Steam is ever late isn't known (ticket 34)
+- **"Your choice wasn't carried out"** comes up by itself, so "Cancel" has the focus now, not "Play anyway"
+
+JVM tests hold the first; neither was looked at on a device.
+
+**Decided without asking:** the hour; the page's line "The last one sent isn't on Steam's list yet: this number is left alone until it is"; the Sync stays due meanwhile, so that opening the App looks again.

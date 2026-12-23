@@ -23,6 +23,7 @@ import java.util.TreeSet;
  * last=1766491200123
  * synced.ff13-00.dat=SHA-1
  * conflict.ff13-00.dat=SHA-1 SIZE TIME, of the one on Steam
+ * replaced.ff13-00.dat=SHA-1 TIME, of what an upload from here replaced on Steam, and when
  * both.ff13-00.dat=ff13-04.dat SHA-1 SHA-1, of the one here, which moves to that name, and of the one on Steam
  * described.SHA-1=chapter TAB place TAB play time, of one on Steam
  * written.ff13-00.dat=SHA-1 TIME
@@ -36,6 +37,7 @@ final class SaveSyncRecord {
     private static final String BOTH = "both.";
     private static final String DESCRIBED = "described.";
     private static final String SYNCED = "synced.";
+    private static final String REPLACED = "replaced.";
     private static final String WRITTEN = "written.";
     private static final String ON_STEAM = "steam.";
     private static final String OF = "of.";
@@ -51,9 +53,10 @@ final class SaveSyncRecord {
             if (equals > 0) values.put(line.substring(0, equals), line.substring(equals + 1));
         }
         String last = values.getOrDefault("account", "");
-        if (signedIn.isEmpty() || last.isEmpty() || signedIn.equals(last)) return;
+        if (signedIn.isEmpty() || signedIn.equals(last)) return;
+        // (no last one: something was written for an account that had no record of its own, and the others' still wait)
         for (String key : new ArrayList<>(values.keySet())) {
-            if (!key.startsWith(WRITTEN) && !key.startsWith(OF)) values.put(of(last) + key, values.remove(key));
+            if (!last.isEmpty() && !key.startsWith(WRITTEN) && !key.startsWith(OF)) values.put(of(last) + key, values.remove(key));
         }
         for (String key : keys(of(signedIn))) values.put(key, values.remove(of(signedIn) + key));
     }
@@ -123,11 +126,39 @@ final class SaveSyncRecord {
 
     void synced(String save, String sha1) {
         values.put(SYNCED + save, sha1);
+        values.remove(REPLACED + save);
     }
 
     /** As if it never was. */
     void notSynced(String save) {
         values.remove(SYNCED + save);
+    }
+
+    // ---- an upload that Steam's list doesn't have yet
+
+    /** How long after an upload Steam's list may lack it. From then on another device may as well have put the old one back. */
+    private static final long LATE_MILLIS = 3_600_000;
+
+    /** An upload from here has just replaced the one with that SHA-1. */
+    void replaced(String save, String sha1, long at) {
+        values.put(REPLACED + save, sha1 + " " + at);
+    }
+
+    /** Whether Steam has listed {@code there} at every look since an upload from here replaced it. */
+    boolean replaced(String save, CloudFile there) {
+        return values.getOrDefault(REPLACED + save, "").startsWith(there.sha1() + " ");
+    }
+
+    /** Whether the last of these looks was so soon after the upload that Steam's list may only be late. */
+    boolean justReplaced(String save, CloudFile there) {
+        if (!replaced(save, there)) return false;
+        try {
+            // (by the time of the look, not of now: without another one there is nothing new to go by)
+            long since = looked() - Long.parseLong(values.get(REPLACED + save).substring(there.sha1().length() + 1));
+            return since >= 0 && since < LATE_MILLIS;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     // ---- the Conflicts that wait for the Player
@@ -210,6 +241,9 @@ final class SaveSyncRecord {
     /** All that it has. */
     void steamHas(Map<String, CloudFile> all, long at) {
         values.keySet().removeIf(key -> key.startsWith(ON_STEAM));
+        for (String save : keys(REPLACED)) {
+            if (!all.containsKey(save) || !replaced(save, all.get(save))) values.remove(REPLACED + save);
+        }
         all.forEach(this::steamHas);
         values.put("looked", Long.toString(at));
     }

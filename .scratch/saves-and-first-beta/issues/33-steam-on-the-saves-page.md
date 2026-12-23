@@ -86,3 +86,10 @@ With the test App, seven made-up Saves (03 and 40 to 45) and the folder that sta
 **Not seen on a device:** the page without a connection, the lines about a full storage and an unknown way, "Get from Steam" refused under a game, a number that waits for the game (all by JVM tests); anything with the real Steam (ticket 34).
 
 The device was the same as the baseline afterwards. The test App, its Backups and its folder in Documents are gone.
+
+### 2026-12-23: fixes after the review of the whole branch
+
+
+- With another account signed in, a restore before the first look at Steam wrote a record that belonged to no account, and the first account's (its switch, what was in step) wasn't found again. It is now, also in a file that was already written so. JVM test
+- What tells the test App from the real one stands in one place, `TestApp`, for its Backups' folder and its stand-in for Steam
+- A new state of a Save, "sent, but not on Steam's list yet": ticket 31's Comments

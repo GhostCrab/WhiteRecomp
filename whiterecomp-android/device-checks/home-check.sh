@@ -13,7 +13,8 @@
 #      the next run puts them back first. What the App knows of the last game is moved aside the same way, and so is game_dir.txt
 #      where the game is on an SD card or in another folder. Where setup's Prepare step was never done, it downloads and unpacks what
 #      a Build needs first (111 MB, internet needed), and that is deleted again at the end
-#      (a run cut short leaves it: the App's next use of the step takes it up)
+#      (a run cut short leaves it: the App's next use of the step takes it up). In setup the Build follows that step by itself (ticket 35):
+#      this check takes it back while the step runs, since it takes minutes and stays in the Builds' history
 #   5. a screen narrower than 600dp (the display density raised for a moment): Settings has its tabs in a row. Android
 #      makes the Launcher again for that, here on a setup whose last step is done by then: it says so
 #   6. A on Play starts the game, which is then stopped
@@ -53,6 +54,7 @@ tabs_in_a_row() { # tabs_in_a_row: Settings' first two tabs stand beside each ot
 tabs_in_a_sidebar() { ! tabs_in_a_row && screen_has "Options"; }
 wait_for_game() { for _ in 1 2 3 4 5 6 7 8 9 10; do in_front GameActivity && return 0; sleep 1; done; return 1; }
 
+no_build_wanted() { adb shell "run-as $PKG rm -f files/builds/wanted.txt"; } # (as the App does after a no to a metered connection)
 game_folder_aside() { adb shell "test ! -e '$GAMEDIR' || test -e '$GAMEDIR.aside' || mv '$GAMEDIR' '$GAMEDIR.aside'"; }
 game_folder_back() { # (rmdir, never rm: only the empty folder this script made may go)
 	adb shell "test ! -e '$GAMEDIR.aside' || { rmdir '$GAMEDIR' 2> /dev/null; test ! -e '$GAMEDIR' && mv '$GAMEDIR.aside' '$GAMEDIR'; }"
@@ -75,6 +77,7 @@ put_back() {
 	adb shell wm density reset || true
 	adb shell "run-as $PKG sh -c 'if grep -qx home-check files/setup-welcomed.txt 2> /dev/null; then rm files/setup-welcomed.txt; fi'" || true
 	[[ "$was_prepared" != never ]] || adb shell "run-as $PKG rm -rf files/build" || true # (this check's own)
+	[[ "$was_prepared" != never && "$was_prepared" != begun ]] || no_build_wanted || true
 	game_folder_back && place_back && library_back && last_game_back || echo "NOT PUT BACK: the game's files, library or last game's marks are still aside; run this script again with the device connected"
 }
 state() { # state <action> <line> <text> <screenshot>: opened afresh, Home shows the first two, and the button leads to setup at the
@@ -155,8 +158,13 @@ states() {
 	was_prepared=$(adb shell "run-as $PKG sh -c 'if [ ! -e files/build ]; then echo never; elif [ -e files/build/download ] || [ \$(grep -c = files/build/prepared.txt) != 2 ]; then echo begun; else echo done; fi'" | tr -d '\r')
 	open_app
 	check "Build can be pressed" press "Build"
-	# (setup's Prepare step runs by itself the first time: 111 MB from GitHub, 12 s on the Thor Max. Then the page goes on to Build)
-	[[ "$was_prepared" == "done" ]] || check "setup prepares the Build by itself" wait_for_log "Prepare is done" 180
+	# (setup's Prepare step runs by itself the first time: 111 MB from GitHub, 12 s on the Thor Max. The Build would follow by itself, and
+	# is taken back meanwhile. With the step done before, setup waits at the Build for a press)
+	if [[ "$was_prepared" != "done" ]]; then
+		check "setup prepares the Build by itself" wait_for_log "Prepare: "
+		no_build_wanted
+		check "and gets it done" wait_for_log "Prepare is done" 180
+	fi
 	state Build "The game's files are here. Next comes the Build for this device." "Build the game" home-build
 	key BUTTON_B
 	check "B goes back to Home" screen_has "The game's files are here. Next comes the Build for this device."

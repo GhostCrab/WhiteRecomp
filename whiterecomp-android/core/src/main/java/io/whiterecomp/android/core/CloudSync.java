@@ -45,11 +45,14 @@ import java.util.TreeSet;
  * <p>While the game runs, saves only go to Steam: the game doesn't expect them to change under it. {@link #gameStarts} sees to that
  * from the moment a game is about to start.
  *
+ * <p>After an upload Steam's list may go on naming what that replaced. By the rule above it would come back, so the number is left alone
+ * for as long as exactly that one is listed. It can also be another device that has put it back: after an hour the Player is asked.
+ *
  * <p>The Shared save folder is the Runtime's: before each game it takes in a save there that arrived later than the time of the
  * one here (docs/upstream-touchpoints.md). To this class that is a change here like any other. For the same reason a save that
  * comes from Steam has the time it came here, not Steam's: the Runtime would put the one it replaced back. A save that waits
  * there for the next game would then count as the older one and be lost to Steam's, so it is looked for first, and nothing is done
- * or asked about its slot, on either side, until the game has taken it in. Nothing here ever writes to that folder. When a save from
+ * or asked about its number, on either side, until the game has taken it in. Nothing here ever writes to that folder. When a save from
  * Steam was written, which its file can't say, is in the record.
  */
 public final class CloudSync {
@@ -382,12 +385,13 @@ public final class CloudSync {
             boolean whole = !sha1.isEmpty();
             if (there != null && there.size() != Save.BYTES) return Standing.STRANGE;
             if (!whole && there == null) return Standing.NOWHERE;
+            if (there != null && record().justReplaced(name, there)) return Standing.SENT; // (whatever is here by now)
             if (whole && there != null && there.sha1().equals(sha1)) return Standing.IN_STEP;
             if (isTakenInNext(shared.get(name), mine, changedAt)) return Standing.NOT_TAKEN_IN;
             if (!whole) return Standing.ONLY_THERE;
             if (there == null) return Standing.ONLY_HERE;
             String last = record().synced(name);
-            if (sha1.equals(last)) return Standing.CHANGED_THERE;
+            if (sha1.equals(last)) return record().replaced(name, there) ? Standing.CONFLICT : Standing.CHANGED_THERE;
             return there.sha1().equals(last) ? Standing.CHANGED_HERE : Standing.CONFLICT;
         }
 
@@ -605,6 +609,8 @@ public final class CloudSync {
         private int fromSteam;
         private int waiting;
         private int notTakenIn;
+        /** Those that were sent and aren't on Steam's list yet. */
+        private int late;
         private int strange;
         private final List<Look> conflicts = new ArrayList<>();
         /** Those that weren't any more what the Player had decided about. */
@@ -657,18 +663,27 @@ public final class CloudSync {
             for (Conflict c : notFree) {
                 text.append(c.movesTo().isEmpty() ? "No number is free" : Save.title(c.movesTo()) + " isn't free any more").append(", so ").append(c.title()).append(" was left as it is. ");
             }
+            if (late > 0) {
+                text.append(late == 1 ? "1 save that was sent isn't on Steam's list yet, and is left alone until it is. "
+                        : late + " saves that were sent aren't on Steam's list yet, and are left alone until they are. ");
+            }
             if (strange > 0) text.append("Something on Steam that isn't a whole save was left alone.");
             return text.toString().trim();
         }
 
-        void restore(Path app, Backup backup) throws IOException {
+        /** @return why it can't be; empty when it was done */
+        String restore(Path app, Backup backup) throws IOException {
             backups = backups(app);
             Path file = app.resolve(SAVES).resolve(backup.save());
             long changedAt = Files.exists(file) ? Files.getLastModifiedTime(file).toMillis() : 0;
             byte[] mine = Files.exists(file) ? Files.readAllBytes(file) : null;
+            Sides now = new Sides(app.resolve(SAVES));
+            if (now.isTakenInNext(now.shared.get(backup.save()), mine, changedAt)) {
+                return "A newer " + Save.title(backup.save()) + " is in the shared save folder, and the next game takes it in first. Restore this backup after that.";
+            }
             byte[] theirs = backups.read(backup);
             // (the same bytes replace nothing; they still go there, for the time that the Runtime goes by)
-            if (mine != null && !Arrays.equals(mine, theirs)) backUp(Why.APP, backup.save(), mine, changedAt);
+            Backup made = mine != null && !Arrays.equals(mine, theirs) ? backUp(Why.APP, backup.save(), mine, changedAt) : null;
             // (the one both sides had last would count as unchanged here, and Steam's replace what the Player has just chosen)
             String sha1 = Sha1.of(theirs);
             if (sha1.equals(record().synced(backup.save()))) change(r -> r.notSynced(backup.save()));
@@ -678,13 +693,19 @@ public final class CloudSync {
             } catch (IOException e) {
                 // (it is restored all the same, and shows its file's time)
             }
-            backups.thinOut(backup.save());
+            backups.thinOut(backup.save(), made);
+            return "";
         }
 
-        /** A Save of this device's that is about to be replaced. */
-        private void backUp(Why why, String save, byte[] mine, long changedAt) throws IOException {
-            if (mine.length == Save.BYTES) backups.keep(why, save, mine, record().writtenAt(save, Sha1.of(mine), changedAt));
-            else backups.putAside(save, mine);
+        /**
+         * A Save of this device's that is about to be replaced.
+         *
+         * @return null for what is no whole one
+         */
+        private Backup backUp(Why why, String save, byte[] mine, long changedAt) throws IOException {
+            if (mine.length == Save.BYTES) return backups.keep(why, save, mine, record().writtenAt(save, Sha1.of(mine), changedAt));
+            backups.putAside(save, mine);
+            return null;
         }
 
         private Map<String, CloudFile> listed() throws IOException {
@@ -716,9 +737,11 @@ public final class CloudSync {
             if (waiting > 0) return;
             synchronized (lock) {
                 boolean gameOver = mayReplace();
+                boolean on = on();
                 change(r -> {
-                    if (notTakenIn == 0 && conflicts.isEmpty()) r.last(device.now());
-                    if (gameOver) r.due(false);
+                    if (notTakenIn == 0 && conflicts.isEmpty() && late == 0) r.last(device.now());
+                    if (late > 0 && on) r.due(true); // (for the next time the App is opened)
+                    else if (gameOver) r.due(false);
                 });
             }
         }
@@ -741,7 +764,7 @@ public final class CloudSync {
                 Look at = sides.look(name, there.get(name));
                 remember(at);
                 if (at.standing() == Standing.IN_STEP) inStep(at);
-                else if (at.there() != null && at.standing() != Standing.STRANGE && !record().describes(at.there().sha1())) describe(at.there());
+                else if (at.there() != null && at.standing() != Standing.STRANGE && at.standing() != Standing.SENT && !record().describes(at.there().sha1())) describe(at.there());
             }
         }
 
@@ -761,6 +784,7 @@ public final class CloudSync {
         private void leave(String name, boolean another) throws IOException {
             Look now = sides.look(name, there.get(name));
             if (now.standing() == Standing.NOT_TAKEN_IN) notTakenIn++;
+            else if (now.standing() == Standing.SENT) late++;
             else if (another) changed.add(name);
             if (now.standing() == Standing.CONFLICT && sides.decided(now, there.keySet()) == null) conflicts.add(now);
             remember(now);
@@ -791,6 +815,7 @@ public final class CloudSync {
                     else waiting++; // (the rest of it, once no game runs)
                     break;
                 case NOT_TAKEN_IN: notTakenIn++; break;
+                case SENT: late++; break;
                 case STRANGE: strange++; break;
                 case NOWHERE:
                 case NOT_KNOWN:
@@ -874,8 +899,7 @@ public final class CloudSync {
         /** Steam's comes here. */
         private void take(Look at, Why why) throws IOException {
             byte[] theirs = download(at.name(), at.there());
-            if (at.mine() != null) backUp(why, at.name(), at.mine(), at.changedAt());
-            bring(at, theirs);
+            bring(at, theirs, at.mine() == null ? null : backUp(why, at.name(), at.mine(), at.changedAt()));
         }
 
         /**
@@ -886,7 +910,7 @@ public final class CloudSync {
          */
         private void keepBoth(Look at, String to) throws IOException {
             byte[] theirs = download(at.name(), at.there());
-            backUp(Why.APP, at.name(), at.mine(), at.changedAt());
+            Backup made = backUp(Why.APP, at.name(), at.mine(), at.changedAt());
             long writtenAt = record().writtenAt(at.name(), at.sha1(), at.changedAt());
             boolean moved = sides.holds(to, at.sha1());
             change(r -> {
@@ -900,16 +924,16 @@ public final class CloudSync {
                 replace(file, null, at.mine());
                 sides.here.put(to, file);
             }
-            bring(at, theirs);
+            bring(at, theirs, made);
         }
 
-        /** Steam's, in the place of what is backed up. */
-        private void bring(Look at, byte[] theirs) throws IOException {
+        /** Steam's, in the place of what is backed up in {@code made}; null for nothing whole. */
+        private void bring(Look at, byte[] theirs, Backup made) throws IOException {
             replace(at.file(), at.mine(), theirs);
             fromSteam++;
             sides.here.put(at.name(), at.file());
             date(at.name(), at.there().sha1(), at.there().changedAt());
-            settled(at.name(), at.there().sha1());
+            settled(at.name(), at.there().sha1(), made, null);
         }
 
         /**
@@ -919,7 +943,7 @@ public final class CloudSync {
          */
         private boolean send(Look at, Why why) throws IOException {
             CloudFile old = at.there();
-            if (old != null) backups.keep(why, at.name(), download(at.name(), old), old.changedAt());
+            Backup made = old == null ? null : backups.keep(why, at.name(), download(at.name(), old), old.changedAt());
             // (another device may have sent one since the list came, and that one is no Backup)
             there = listed();
             CloudFile now = there.get(at.name());
@@ -932,18 +956,24 @@ public final class CloudSync {
             cloud.upload(name, at.mine(), writtenAt);
             there.put(at.name(), new CloudFile(name, at.mine().length, at.sha1(), writtenAt));
             toSteam++;
-            settled(at.name(), at.sha1());
+            settled(at.name(), at.sha1(), made, old);
             return true;
         }
 
-        /** Both sides have that one now. */
-        private void settled(String name, String sha1) throws IOException {
+        /**
+         * Both sides have that one now.
+         *
+         * @param made the Backup of the one that was replaced; null for none
+         * @param onSteam what an upload has just replaced there; null for nothing
+         */
+        private void settled(String name, String sha1, Backup made, CloudFile onSteam) throws IOException {
             change(r -> {
                 r.synced(name, sha1);
+                if (onSteam != null) r.replaced(name, onSteam.sha1(), device.now());
                 r.steamHas(name, there.get(name));
                 r.noConflict(name);
             });
-            backups.thinOut(name);
+            backups.thinOut(name, made);
         }
 
         private byte[] download(String name, CloudFile file) throws IOException {
@@ -1025,8 +1055,7 @@ public final class CloudSync {
                 current = run;
             }
             try {
-                run.restore(app, backup);
-                return "";
+                return run.restore(app, backup);
             } catch (Refused e) {
                 return "The game started meanwhile, and its saves are as they were.";
             } catch (SaveBackups.Damaged e) {

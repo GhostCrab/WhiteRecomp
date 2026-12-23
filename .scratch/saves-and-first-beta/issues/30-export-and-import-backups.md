@@ -70,3 +70,8 @@ With the test App (`-PtestApp`), made-up Saves and a folder in `Documents` on th
 - An export that is cut short, and Android ending the App while the picker is open
 - The way through the picker's folders with the controller: that was done by touch, and only the last "Allow" with the D-pad and A
 - The Thor Max, and a cloud's folder
+
+### 2026-12-23: fixes after the review of the whole branch
+
+
+A Save that only the Runtime's own copy holds is imported now. It was passed over as being there already, and an uninstall would have taken that copy. Before an import, Backups that still lie in the App's own folder are moved to the lasting one, so that what counts as being there stays. Where there is no lasting folder, those in the App's own count as before. JVM tests; not tried on a device.

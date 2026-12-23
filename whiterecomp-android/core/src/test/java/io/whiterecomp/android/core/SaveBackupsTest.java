@@ -181,7 +181,7 @@ class SaveBackupsTest {
         backups.name(appKeeps(54), "before the boss");
         for (int i = 1; i <= 12; i++) {
             appKeeps(i);
-            backups.thinOut(FIRST);
+            backups.thinOut(FIRST, null);
         }
 
         List<String> listed = listed();
@@ -190,6 +190,32 @@ class SaveBackupsTest {
         assertEquals("APP ff13-00.dat 3", listed.get(9));
         assertEquals(List.of("APP ff13-00.dat 54 before the boss", "IMPORTED ff13-00.dat 53", "CONFLICT ff13-00.dat 52", "PLAYER ff13-00.dat 51", "APP ff13-02.dat 50"),
                 listed.subList(10, listed.size()));
+    }
+
+    /** An evening of play makes more than ten, and could push out the one with hours in it. */
+    @Test
+    void besideTheNewestTenTheLongestGameOfEachSaveStays() throws IOException {
+        backups.keep(Why.APP, FIRST, longer("009:59:59", 90), NOON);
+        now += HOUR;
+        backups.keep(Why.APP, FIRST, longer("012:18:11", 91), NOON);
+        now += HOUR;
+        backups.keep(Why.APP, FIRST, longer("?", 92), NOON);
+        for (int i = 1; i <= 12; i++) appKeeps(i);
+
+        backups.thinOut(FIRST, null);
+
+        assertEquals(11, listed().size());
+        assertEquals(List.of("APP ff13-00.dat 3", "APP ff13-00.dat 91"), listed().subList(9, 11));
+
+        now += HOUR;
+        backups.keep(Why.APP, FIRST, longer("100:00:00", 93), NOON);
+        backups.thinOut(FIRST, null);
+        assertEquals(10, listed().size());
+        assertEquals("APP ff13-00.dat 93", listed().get(0));
+    }
+
+    private static byte[] longer(String playTime, int game) {
+        return MadeUpSave.of("Chapter 8: B\n\nThere\nPlay Time: " + playTime, game);
     }
 
     @Test
@@ -305,7 +331,7 @@ class SaveBackupsTest {
         for (int i = 1; i <= 10; i++) appKeeps(i);
         Files.write(own.resolve("ff13-00.dat.both-" + new SimpleDateFormat("yyyyMMdd-HHmmss").format(now)), save(10));
 
-        backups.thinOut(FIRST);
+        backups.thinOut(FIRST, null);
 
         assertEquals(10, listed().size());
         assertEquals("APP ff13-00.dat 1", listed().get(9));

@@ -24,6 +24,9 @@ final class ScriptedCloud implements SteamPort.Cloud {
     Runnable onceDownloaded = () -> {};
     /** What a download gives instead of what is there. */
     byte[] garbled;
+    /** Its list goes on naming what an upload replaces, until {@link #listCatchesUp}. */
+    boolean listsLate;
+    private final Map<String, File> stillListed = new TreeMap<>();
     private final Map<String, Integer> calls = new TreeMap<>();
 
     void put(String name, byte[] bytes, long changedAt) {
@@ -32,6 +35,11 @@ final class ScriptedCloud implements SteamPort.Cloud {
 
     byte[] bytes(String name) {
         return files.get(name).bytes();
+    }
+
+    void listCatchesUp() {
+        listsLate = false;
+        stillListed.clear();
     }
 
     int calls(String kind) {
@@ -45,6 +53,7 @@ final class ScriptedCloud implements SteamPort.Cloud {
     /** As new. */
     void reset() {
         files.clear();
+        listCatchesUp();
         forgetCalls();
         breaksAt = "";
     }
@@ -60,7 +69,10 @@ final class ScriptedCloud implements SteamPort.Cloud {
     public List<CloudFile> files() throws SteamException {
         called("files");
         List<CloudFile> list = new ArrayList<>();
-        files.forEach((name, f) -> list.add(new CloudFile(name, f.bytes().length, Sha1.of(f.bytes()), f.changedAt())));
+        files.forEach((name, now) -> {
+            File f = stillListed.getOrDefault(name, now);
+            list.add(new CloudFile(name, f.bytes().length, Sha1.of(f.bytes()), f.changedAt()));
+        });
         return list;
     }
 
@@ -76,6 +88,7 @@ final class ScriptedCloud implements SteamPort.Cloud {
     @Override
     public void upload(String name, byte[] bytes, long changedAt) throws SteamException {
         called("upload");
+        if (listsLate && files.containsKey(name)) stillListed.putIfAbsent(name, files.get(name));
         put(name, bytes.clone(), changedAt);
     }
 }

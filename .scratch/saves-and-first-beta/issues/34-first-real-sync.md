@@ -18,7 +18,30 @@
 - [ ] A Save written during play is on Steam within a minute
 - [ ] Played with Wi-Fi off, nothing is said, and the Sync happens once Wi-Fi is back
 - [ ] The Nova then does the same with its three
-- [ ] What Steam names the Saves and where it keeps them is noted in the touchpoints ledger, whose row has never been seen
+- [x] What Steam names the Saves and where it keeps them is noted in the touchpoints ledger, whose row has never been seen (seen with the owner's own first Sync, below)
 - [ ] The owner decides whether the automatic Sync stays off for new Players from the start
 
 **From ticket 26:** the way from the PC to the handheld is shown to work, with a copy of Steam's `ff13-03.dat`: loaded, walked around in, saved over. The way back, a Save written on the handheld and loaded by the PC game, is still untried: this ticket is the first to show it. The Nova is signed in to Steam too now.
+
+## Comments
+
+### 2026-12-23: the owner's own first Sync, on the Thor Max
+
+At 11:48 the owner switched the automatic Sync on in the real App, a build with ticket 28 but without 31, so by the old rules ("Steam's wins the first time"). Steam's four Saves came. The Thor's own `ff13-00.dat` became a Backup, and nothing was sent. At the game's start at 11:49 the Runtime put the Shared save folder's old one aside. The owner played for two minutes, and no Save was written. The Sync is still on there.
+
+**Settled by it**
+
+- The App reaches the real Steam Cloud: its list and its downloads work
+- Steam has the four under their plain names, `ff13-00.dat` to `ff13-03.dat`, with no folder, and they came whole (SHA-1 equal to the PC's copies)
+
+**Still open**
+
+- Everything that sends: no upload to the real Steam has happened, so neither has a Save from the handheld been seen in the PC game
+- The Conflict's question with the real Steam: by the old rules nobody was asked. The four count as in step now
+- That a Save from the PC was loaded and played on from: the game ran, but which Save was loaded wasn't noted, and none was written
+- A Save on Steam within a minute of being written, playing with Wi-Fi off, the Nova, and the owner's decision about new Players
+
+**To watch** (from the review of the whole branch)
+
+- Whether Steam's list still names the old Save right after an upload. The App waits for up to an hour then (ticket 31's Comments); the log line of the Sync says so
+- Not fixed: when another device uploads the same Save in the moment between the App's last look at the list and its own upload, the App replaces that one without a Backup of it

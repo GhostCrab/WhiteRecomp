@@ -63,7 +63,7 @@ final class BackupsSection implements SavesPane.Section {
             return;
         }
         Ui.below(pane, Ui.body(page.activity, "Yours, imported ones, those from a conflict and every one with a name stay until you delete them. Of the others that WhiteRecomp "
-                + "makes before it replaces a save, the newest 10 of each save stay. " + whereTheyGo(backups)
+                + "makes before it replaces a save, the newest 10 of each save stay, and the one with the longest play time. " + whereTheyGo(backups)
                 + (all.stream().anyMatch(b -> b.why() == Why.GAME && !b.takesName()) ? " Those put aside by the game itself are always deleted with the App." : "")), 4);
         exchange.show(pane, true);
         String whyNoRestore = page.sync.whyNoRestore();

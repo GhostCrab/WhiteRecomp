@@ -15,6 +15,6 @@ final class SteamWay {
 
     static SteamPort port(Context context) {
         File standIn = new File(context.getFilesDir(), "steam-stand-in");
-        return context.getPackageName().endsWith(".test") && standIn.isDirectory() ? new SteamStandIn(standIn.toPath()) : new JavaSteamPort();
+        return TestApp.is(context) && standIn.isDirectory() ? new SteamStandIn(standIn.toPath()) : new JavaSteamPort();
     }
 }

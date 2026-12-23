@@ -37,6 +37,8 @@ public record SaveDescription(String chapter, String place, String playTime) {
     /** Up to here there is room for the text; what follows is something else. */
     private static final int TO = 0x100;
     private static final Pattern PLAY_TIME = Pattern.compile("(?:.*[^0-9])?([0-9]{3}):([0-5][0-9]):([0-5][0-9])");
+    /** The same once it is to be shown. */
+    private static final Pattern SHOWN = Pattern.compile("Play time ([0-9]+):([0-9]{2}):([0-9]{2})");
     private static final Charset SHIFT_JIS = Charset.forName("windows-31j");
     private static final Charset WINDOWS_1252 = Charset.forName("windows-1252");
 
@@ -78,6 +80,12 @@ public record SaveDescription(String chapter, String place, String playTime) {
     /** Whether it says anything. */
     public boolean known() {
         return !equals(NONE);
+    }
+
+    /** The play time in seconds, to tell which game is the longer one; -1 when it isn't known. */
+    long played() {
+        Matcher shown = SHOWN.matcher(playTime);
+        return shown.matches() ? Long.parseLong(shown.group(1)) * 3600 + Long.parseLong(shown.group(2)) * 60 + Long.parseLong(shown.group(3)) : -1;
     }
 
     /**

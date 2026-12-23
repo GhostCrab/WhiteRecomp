@@ -36,8 +36,8 @@ import java.util.regex.Pattern;
  * {@link #bringIn} takes them in again through a folder that the Player has picked.
  *
  * <p>The Player's, a Conflict's and imported ones stay until the Player deletes them, and so does every one with a name. Of the others
- * that the App made before it replaced a Save, the newest {@link #APPS_KEPT} of each Save stay. The same bytes for the same Save
- * aren't kept twice.
+ * that the App made before it replaced a Save, the newest {@link #APPS_KEPT} of each Save stay, and the one with the longest play time.
+ * The same bytes for the same Save aren't kept twice.
  *
  * <p>Two older kinds of copy are listed too, bare Saves that only their file's name says something about, like
  * {@code ff13-02.dat.steam-20261223-101500}: those the Runtime puts aside, here or in the Shared save folder, which stay in its own
@@ -301,10 +301,13 @@ public final class SaveBackups {
     }
 
     /**
-     * Of those that the App made of that Save by itself, only the newest stay. To be called once the Save has been replaced: what is
-     * being restored may be the oldest of them.
+     * Of those that the App made of that Save by itself, only the newest stay, and the one with the longest play time: a single session
+     * of play can make more than those. To be called once the Save has been replaced: what is being restored may be the oldest of them.
+     *
+     * @param justMade the one of the Save that was replaced, which stays too: by a clock that was ahead before, it is none of the newest. Null
+     *     for none
      */
-    synchronized void thinOut(String save) {
+    synchronized void thinOut(String save, Backup justMade) {
         try {
             bringAlong(); // (cut short, it leaves one that is there twice, which would push out another)
             List<Backup> apps = new ArrayList<>();
@@ -312,7 +315,13 @@ public final class SaveBackups {
                 if (b.save().equals(save) && !b.stays()) apps.add(b);
             }
             apps.sort(Comparator.comparingLong((Backup b) -> b.about().madeAt()).reversed());
-            for (Backup old : apps.subList(Math.min(apps.size(), APPS_KEPT), apps.size())) deleteIfItCanBe(old.file());
+            // (of several that long the newest)
+            Backup longest = apps.stream().filter(b -> b.description().played() >= 0).max(Comparator.comparingLong(b -> b.description().played())).orElse(null);
+            for (Backup old : apps.subList(Math.min(apps.size(), APPS_KEPT), apps.size())) {
+                // (by its bytes: bringAlong may have given it another file)
+                boolean made = justMade != null && old.about().sha1().equals(justMade.about().sha1());
+                if (!made && old != longest) deleteIfItCanBe(old.file());
+            }
         } catch (IOException e) {
             // (one too many is no harm: the next time)
         }

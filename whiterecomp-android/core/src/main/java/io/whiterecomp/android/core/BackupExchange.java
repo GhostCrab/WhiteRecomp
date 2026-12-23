@@ -158,6 +158,7 @@ public final class BackupExchange {
         // (a Backup that was exported again with another name is there twice, and the later one counts)
         files.sort(Comparator.comparingLong(Document::writtenAt).reversed().thenComparing(Document::name));
         try {
+            backups.bringAlong(); // (what is in the App's own folder must not go with the App either, if it is to count as being there)
             Map<String, Backup> known = known();
             for (Document d : files) {
                 byte[] all;
@@ -198,11 +199,11 @@ public final class BackupExchange {
         return backups.imported(Save.name(d.name()), d.writtenAt(), all);
     }
 
-    /** The Saves that need no other Backup. One that the App may throw away by itself does. */
+    /** The Saves that need no other Backup. One that the App may throw away by itself does, and one of the Runtime's, which an uninstall takes. */
     private Map<String, Backup> known() throws IOException {
         Map<String, Backup> known = new HashMap<>();
         for (Backup b : backups.list()) {
-            if (!b.stays() && b.why() != Why.GAME) continue;
+            if (!b.stays()) continue;
             try {
                 known.put(key(b.save(), Sha1.of(backups.read(b))), b);
             } catch (IOException e) {

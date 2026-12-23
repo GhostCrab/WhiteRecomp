@@ -30,8 +30,8 @@ final class BackupsFolder {
 
     /** From the top of the storage, as Android's folder picker takes it and as the Player finds it there. */
     static String name(Context context) {
-        // (the test App, app/build.gradle, is there to be uninstalled, and must not get at the real one's)
-        return Environment.DIRECTORY_DOCUMENTS + (context.getPackageName().endsWith(".test") ? "/WhiteRecomp test Backups" : "/WhiteRecomp Backups");
+        // (the test App is there to be uninstalled, and must not get at the real one's)
+        return Environment.DIRECTORY_DOCUMENTS + (TestApp.is(context) ? "/WhiteRecomp test Backups" : "/WhiteRecomp Backups");
     }
 
     /** Whether it is the one that the Player has picked. */

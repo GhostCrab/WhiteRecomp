@@ -350,6 +350,107 @@ class CloudSyncTest {
         assertHere("ff13-07.dat", 7);
     }
 
+    // ---- Steam's list is late
+
+    /** Else the one that the Player has decided against would come back. */
+    @Test
+    void whatAnUploadReplacedDoesNotComeBackWhileSteamStillListsIt() throws IOException {
+        Conflict shown = inConflict();
+        cloud.listsLate = true;
+        assertCounts(1, 0, List.of(), decide(shown, Keep.HERE));
+
+        for (int i = 0; i < 2; i++) {
+            Result late = open().sync();
+            assertCounts(0, 0, List.of(), late);
+            assertEquals("1 save that was sent isn't on Steam's list yet, and is left alone until it is.", late.text());
+            assertHere(SAVE, 2);
+            assertStands(Standing.SENT, SAVE);
+            assertTrue(sync.due()); // (it is looked at again)
+        }
+        assertEquals(2, cloud.calls("upload"));
+        later = 2 * HOUR;
+        assertStands(Standing.SENT, SAVE); // (nobody has asked Steam since)
+
+        later = 0;
+        cloud.listCatchesUp();
+        assertEquals("Your saves are the same here and on Steam.", sync.sync().text());
+        assertStands(Standing.IN_STEP, SAVE);
+        assertFalse(sync.due());
+        assertHere(SAVE, 2);
+        assertEquals(List.of("CONFLICT ff13-00.dat 3"), kept());
+    }
+
+    @Test
+    void aSaveWrittenMeanwhileIsSentOnceSteamListsTheLastOne() throws IOException {
+        inStep();
+        cloud.listsLate = true;
+        gameWrites(SAVE, 2, NOON + HOUR);
+        assertCounts(1, 0, List.of(), sync.sync());
+        gameWrites(SAVE, 3, NOON + 2 * HOUR);
+
+        assertCounts(0, 0, List.of(), sync.sync());
+        assertHere(SAVE, 3);
+        assertOnSteam(SAVE, 2);
+
+        cloud.listCatchesUp();
+        assertCounts(1, 0, List.of(), sync.sync());
+        assertOnSteam(SAVE, 3);
+    }
+
+    /** By the late list both sides have the same. */
+    @Test
+    void whatIsRestoredMeanwhileIsSentToo() throws IOException {
+        inStep();
+        Backup old = sync.backups().make(SAVE);
+        cloud.listsLate = true;
+        gameWrites(SAVE, 2, NOON + HOUR);
+        assertCounts(1, 0, List.of(), sync.sync());
+        assertEquals("", sync.restore(old));
+
+        assertCounts(0, 0, List.of(), sync.sync());
+        cloud.listCatchesUp();
+        assertCounts(1, 0, List.of(), sync.sync());
+
+        assertHere(SAVE, 1);
+        assertOnSteam(SAVE, 1);
+    }
+
+    /** Another device may have put it back, or the upload was lost: nobody can tell, so nothing is replaced without a question. */
+    @Test
+    void whatSteamStillListsAnHourLaterIsThePlayersToDecide() throws IOException {
+        Conflict shown = inConflict();
+        for (Keep keep : List.of(Keep.HERE, Keep.STEAMS)) {
+            decide(shown, Keep.HERE);
+            cloud.put(SAVE, save(3), NOON);
+            assertCounts(0, 0, List.of(), sync.sync());
+            assertStands(Standing.SENT, SAVE);
+
+            later += HOUR;
+            Result found = sync.sync();
+            assertCounts(0, 0, List.of(SAVE), found);
+            assertHere(SAVE, 2);
+            assertOnSteam(SAVE, 3);
+            shown = found.conflicts().get(0);
+            if (keep == Keep.STEAMS) assertCounts(0, 1, List.of(), decide(shown, keep));
+        }
+        assertHere(SAVE, 3);
+        assertCounts(0, 0, List.of(), sync.sync());
+        assertStands(Standing.IN_STEP, SAVE);
+    }
+
+    @Test
+    void onceSteamHasListedWhatWasSentAnOlderOneIsAnotherDevices() throws IOException {
+        inStep();
+        gameWrites(SAVE, 2, NOON + HOUR);
+        assertCounts(1, 0, List.of(), sync.sync());
+        assertCounts(0, 0, List.of(), sync.sync());
+        cloud.put(SAVE, save(1), NOON);
+
+        assertCounts(0, 1, List.of(), sync.sync());
+
+        assertHere(SAVE, 1);
+    }
+
     // ---- the very first sync
 
     @Test
@@ -1285,7 +1386,7 @@ class CloudSyncTest {
         assertHere(SAVE, 2);
     }
 
-    /** The game's save folder was emptied, or a slot is new: the Runtime takes in the one that is there. */
+    /** The game's save folder was emptied, or a number is new: the Runtime takes in the one that is there. */
     @Test
     void aSaveThatOnlyTheSharedSaveFolderHasOnThisDeviceWaitsToo() throws IOException {
         inStep();
@@ -2058,6 +2159,22 @@ class CloudSyncTest {
         assertStands(Standing.CONFLICT, SAVE);
     }
 
+    /** With nothing of that account's own known, what a restore writes down belongs to none. */
+    @Test
+    void aRestoreUnderAnotherAccountHidesNothingOfTheFirst() throws IOException {
+        inStep();
+        Backup old = sync.backups().make(SAVE);
+        gameWrites(SAVE, 2, NOON + HOUR);
+        account = "account=other\ntoken=t\n";
+        assertEquals("", sync.restore(old));
+
+        account = "account=cid\ntoken=t\n";
+        assertTrue(open().on());
+        assertTrue(sync.lookedAt() > NOON);
+        gameWrites(SAVE, 5, NOON + 2 * HOUR);
+        assertCounts(1, 0, List.of(), sync.sync()); // (it knows that only this device's has changed)
+    }
+
     // ---- Home's line
 
     @Test
@@ -2291,6 +2408,50 @@ class CloudSyncTest {
         assertHere(SAVE, 1);
         assertEquals(10, kept().size());
         assertEquals("APP ff13-00.dat 99", kept().get(0));
+    }
+
+    /** The clock was ahead while the others were made. */
+    @Test
+    void theBackupJustMadeStaysWhateverTheClockSays() throws IOException {
+        inStep();
+        for (int i = 1; i <= 10; i++) {
+            later = (1000 + i) * HOUR;
+            sync.backups().keep(SaveBackups.Why.APP, SAVE, save(20 + i), NOON);
+        }
+        later = 0;
+
+        cloud.put(SAVE, save(2), NOON + HOUR);
+        assertCounts(0, 1, List.of(), sync.sync());
+        assertTrue(kept().contains("APP ff13-00.dat 1"), kept().toString());
+
+        gameWrites(SAVE, 3, NOON + 2 * HOUR);
+        assertCounts(1, 0, List.of(), sync.sync());
+        assertTrue(kept().contains("APP ff13-00.dat 2"), kept().toString());
+
+        assertEquals("", sync.restore(sync.backups().list().get(0)));
+        assertTrue(kept().contains("APP ff13-00.dat 3"), kept().toString());
+    }
+
+    /** As with "Get from Steam" and "Send to Steam": what a restore puts there would keep the Runtime from taking in the newer one. */
+    @Test
+    void nothingIsRestoredOverANumberThatWaitsForTheGame() throws IOException {
+        gameWrites(SAVE, 1, NOON);
+        Backup old = sync.backups().make(SAVE);
+        gameWrites(SAVE, 2, NOON + HOUR);
+        arrivesInTheSharedFolder(SAVE, save(3), NOON + 2 * HOUR);
+        String why = "A newer Save Data 01 is in the shared save folder, and the next game takes it in first. Restore this backup after that.";
+
+        assertEquals(why, sync.restore(old));
+        assertHere(SAVE, 2);
+        assertEquals(List.of("PLAYER ff13-00.dat 1"), kept());
+
+        Files.delete(saves.resolve(SAVE));
+        assertEquals(why, sync.restore(old));
+        assertFalse(Files.exists(saves.resolve(SAVE)));
+
+        gameWrites(SAVE, 3, NOON + 3 * HOUR); // (a game has run)
+        assertEquals("", sync.restore(old));
+        assertHere(SAVE, 1);
     }
 
     /** It is no Save, so it is no Backup either, but it isn't thrown away. */

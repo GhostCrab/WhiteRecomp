@@ -45,11 +45,12 @@ class BackupExchangeTest {
         final SaveBackups backups;
         final BackupExchange exchange;
 
-        Device(Path app) throws IOException {
+        /** @param lasting where Backups outlive an uninstall; null for a device without such a folder */
+        Device(Path app, SaveBackups.Lasting lasting) throws IOException {
             own = app.resolve("save-backups");
             saves = Files.createDirectories(app.resolve("game/save"));
             runtimes = Files.createDirectories(app.resolve("game/save_cloud_backup"));
-            backups = new SaveBackups(own, null, saves, () -> now, (save, bytes, fileTime) -> fileTime);
+            backups = new SaveBackups(own, lasting, saves, () -> now, (save, bytes, fileTime) -> fileTime);
             exchange = new BackupExchange(backups);
         }
 
@@ -144,8 +145,8 @@ class BackupExchangeTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        here = new Device(storage.resolve("here"));
-        other = new Device(storage.resolve("other"));
+        here = new Device(storage.resolve("here"), null);
+        other = new Device(storage.resolve("other"), null);
     }
 
     private static byte[] save(int game) {
@@ -188,7 +189,7 @@ class BackupExchangeTest {
         other.keeps(Why.APP, FIRST, 50);
 
         importTo(other);
-        other.backups.thinOut(FIRST);
+        other.backups.thinOut(FIRST, null);
 
         assertEquals(14, other.listed().size());
         Backup runtimes = other.backups.list().stream().filter(b -> b.why() == Why.GAME).findFirst().get();
@@ -295,7 +296,7 @@ class BackupExchangeTest {
     @Test
     void importedAgainNothingComesInTwice() throws IOException {
         here.keeps(Why.PLAYER, FIRST, 1);
-        Files.write(here.runtimes.resolve("ff13-00.dat.shared-20251220-101500"), save(2));
+        here.keeps(Why.CONFLICT, FIRST, 2);
         exportAll(here);
         folder.put(FIRST, save(1), NOON);
         List<String> before = here.listed();
@@ -303,6 +304,34 @@ class BackupExchangeTest {
         assertEquals("No backup was imported. 3 files hold saves that you have a backup of already.", importTo(here));
 
         assertEquals(before, here.listed());
+    }
+
+    /** The Runtime's own copy goes with the App at an uninstall, and the Player asked for one that stays. */
+    @Test
+    void aCopyOfTheRuntimesDoesNotKeepAnImportOut() throws IOException {
+        Files.write(here.runtimes.resolve("ff13-00.dat.shared-20251220-101500"), save(2));
+        folder.put(FIRST, save(2), NOON);
+
+        assertEquals("1 backup was imported.", importTo(here));
+        assertEquals("No backup was imported. 1 file holds a save that you have a backup of already.", importTo(here));
+
+        assertEquals(2, here.listed().size());
+    }
+
+    /** It was made while the lasting folder couldn't be written to. */
+    @Test
+    void oneThatWouldGoWithTheAppIsBroughtAlongBeforeItCounts() throws IOException {
+        Path lasting = storage.resolve("Backups");
+        Device device = new Device(storage.resolve("third"), new SaveBackups.Lasting(lasting, file -> true));
+        Files.write(lasting, new byte[1]); // (a file where the folder has to be)
+        assertEquals(device.own, device.keeps(Why.PLAYER, FIRST, 1).file().getParent());
+        Files.delete(lasting);
+        folder.put(FIRST, save(1), NOON);
+
+        assertEquals("No backup was imported. 1 file holds a save that you have a backup of already.", importTo(device));
+
+        assertEquals(1, device.listed().size());
+        assertEquals(lasting, device.backups.list().get(0).file().getParent());
     }
 
     @Test
