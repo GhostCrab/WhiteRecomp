@@ -37,6 +37,13 @@ public interface SteamPort {
          */
         Depot depot(int app, int depot) throws SteamException;
 
+        /**
+         * The files that the account signed in here has of that game on Steam Cloud. Only CloudSync asks for them.
+         *
+         * @param device tells this device from the account's others, the same number each time
+         */
+        Cloud cloud(int app, long device);
+
         /** From any thread, at any time: a call that is waiting ends with a SteamException. */
         @Override
         void close();
@@ -54,6 +61,21 @@ public interface SteamPort {
 
         @Override
         void close();
+    }
+
+    /** These are the Player's own saves: nothing is written there but by {@link #upload}, and nothing is ever deleted. */
+    interface Cloud {
+        List<CloudFile> files() throws SteamException;
+
+        /** What the file has in it now; whoever calls compares it with {@link CloudFile#sha1}. */
+        byte[] download(CloudFile file) throws SteamException;
+
+        /**
+         * Puts a file there, in place of the one of that name. Cut short anywhere, Steam still has the old one.
+         *
+         * @param changedAt when the file was last written on this device, in milliseconds since 1970
+         */
+        void upload(String name, byte[] bytes, long changedAt) throws SteamException;
     }
 
     enum Ownership { OWNED, OTHER_EDITION, NOT_OWNED }

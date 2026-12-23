@@ -3,6 +3,7 @@ package io.whiterecomp.android;
 
 import android.app.NativeActivity;
 import android.os.Bundle;
+import android.os.FileObserver;
 import android.os.Process;
 import android.util.Log;
 import io.whiterecomp.android.core.DeviceMetrics;
@@ -21,6 +22,8 @@ import io.whiterecomp.android.core.PlayingOptions;
  * methods here, which that hook and those it starts (options.c, frames.c) register as the game starts. A game library Built
  * without the hook never asks, and one without those two lacks their methods alone.
  *
+ * While it runs, the Launcher's process is told of every save it writes, for Steam Cloud (SaveSyncService).
+ *
  * It leaves marks of the run (the core's GameRun), from which Home tells afterwards how the game ended. It starts a game
  * only when Play asked for one: when Android makes this Activity again by itself, after it ended the process of a game
  * left in the background, it closes at once, and the Player reads on Home what happened.
@@ -30,6 +33,7 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     private boolean asked;
     private boolean finished;
     private DockDrawer dock; // (null: not opened yet)
+    private FileObserver saves; // (only held: SaveSyncService.watch. Null with the saves' sync off)
     private boolean countsFrames = true; // (until the game library says otherwise)
 
     @Override
@@ -37,6 +41,7 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
         marks = new GameRunFile(getFilesDir());
         asked = GameRun.parse(marks.read()).mayStart();
         marks.add(asked ? GameRun.started(Process.myPid(), System.currentTimeMillis()) : GameRun.BROUGHT_BACK);
+        if (asked) saves = SaveSyncService.watch(this);
         super.onCreate(saved); // (runs the stub loader, and through it the game's own startup)
     }
 
@@ -157,6 +162,7 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     protected void onDestroy() {
         if (isFinishing()) markFinished(); // (swiped away, which doesn't come through finish(); super may not return)
         if (dock != null) dock.destroy();
+        if (saves != null) saves.stopWatching();
         super.onDestroy();
         Process.killProcess(Process.myPid());
     }
