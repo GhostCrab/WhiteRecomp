@@ -68,6 +68,14 @@ class BackupFileTest {
         assertNull(BackupFile.read(new String(file("x"), StandardCharsets.ISO_8859_1).replace("made=17", "made=x7").getBytes(StandardCharsets.ISO_8859_1)));
     }
 
+    @Test
+    void oneThatWasImportedSaysWhen() {
+        assertEquals(0, BackupFile.read(file("x")).importedAt());
+        byte[] all = BackupFile.read(file("x")).importedAt(1_766_500_000_000L).with(SAVE);
+        assertTrue(new String(all, StandardCharsets.ISO_8859_1).contains("\nimported=1766500000000\n"));
+        assertEquals(1_766_500_000_000L, BackupFile.read(all).importedAt());
+    }
+
     /** What the App may throw away by itself, it has to know as its own. */
     @Test
     void aReasonThatThisAppDoesNotKnowCountsAsThePlayers() {

@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android;
 
+import android.os.Bundle;
 import android.util.Log;
 import android.widget.LinearLayout;
 import io.whiterecomp.android.core.BackupFile;
 import io.whiterecomp.android.core.Save;
 import io.whiterecomp.android.core.SaveBackups;
 import io.whiterecomp.android.core.SaveBackups.Backup;
+import io.whiterecomp.android.core.SaveBackups.Why;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 /**
- * The Saves tab's list of the Backups: what is in each and why it was made. Pressed, one can be restored, named or deleted. Above the list
- * it says whether they outlive an uninstall, and after a new install it offers to find the earlier ones, where Android hides them.
+ * The Saves tab's list of the Backups: what is in each and why it was made. Pressed, one can be restored, named, exported or deleted. Above the
+ * list it says whether they outlive an uninstall, and after a new install it offers to find the earlier ones, where Android hides them.
  */
 final class BackupsSection implements SavesPane.Section {
     /** Of those that the App and the game made by themselves, until the Player asks for all (SaveBackups.newest). */
@@ -27,9 +29,15 @@ final class BackupsSection implements SavesPane.Section {
     private static boolean showAll;
 
     private final SavesPane page;
+    private final BackupExchangeRows exchange;
 
-    BackupsSection(SavesPane page) {
+    BackupsSection(SavesPane page, Bundle saved) {
         this.page = page;
+        exchange = new BackupExchangeRows(page, saved);
+    }
+
+    void save(Bundle out) {
+        exchange.save(out);
     }
 
     @Override
@@ -51,11 +59,13 @@ final class BackupsSection implements SavesPane.Section {
         }
         if (all.isEmpty()) {
             Ui.below(pane, Ui.body(page.activity, "None yet. Press a save above to back it up. WhiteRecomp makes one by itself before it replaces a save. " + whereTheyGo(backups)), 4);
+            exchange.show(pane, false);
             return;
         }
         Ui.below(pane, Ui.body(page.activity, "Yours, imported ones, those from a conflict and every one with a name stay until you delete them. Of the others that WhiteRecomp "
                 + "makes before it replaces a save, the newest 10 of each save stay. " + whereTheyGo(backups)
-                + (all.stream().anyMatch(b -> b.why() == SaveBackups.Why.GAME) ? " Those put aside by the game itself are always deleted with the App." : "")), 4);
+                + (all.stream().anyMatch(b -> b.why() == Why.GAME && !b.takesName()) ? " Those put aside by the game itself are always deleted with the App." : "")), 4);
+        exchange.show(pane, true);
         String whyNoRestore = page.sync.whyNoRestore();
         if (!whyNoRestore.isEmpty()) Ui.below(pane, Ui.warning(page.activity, whyNoRestore), 8);
         for (Backup b : shown) Ui.below(pane, Ui.row(page.activity, label(b), inIt(b) + "\n" + why(b), "Open", () -> choose(backups, b)), 8);
@@ -85,6 +95,7 @@ final class BackupsSection implements SavesPane.Section {
 
     @Override
     public void picked(int request, PickedTree folder) {
+        exchange.picked(request, folder);
         if (request != EARLIER) return;
         if (!BackupsFolder.is(page.activity, folder)) {
             page.say("That is another folder. Pick \u201c" + BackupsFolder.name(page.activity) + "\u201d. Nothing was changed.");
@@ -138,6 +149,11 @@ final class BackupsSection implements SavesPane.Section {
     }
 
     private String why(Backup b) {
+        long importedAt = b.about().importedAt();
+        return madeBecause(b) + (importedAt == 0 || b.why() == Why.IMPORTED ? "" : " Imported, " + page.time(importedAt) + ".");
+    }
+
+    private String madeBecause(Backup b) {
         String at = page.time(b.about().madeAt());
         switch (b.why()) {
             case PLAYER: return "Backed up by you, " + at + ".";
@@ -154,6 +170,7 @@ final class BackupsSection implements SavesPane.Section {
         List<ConfirmDialog.Choice> choices = new ArrayList<>();
         choices.add(new ConfirmDialog.Choice("Delete", () -> askToDelete(backups, b)));
         if (b.takesName()) choices.add(new ConfirmDialog.Choice(b.about().name().isEmpty() ? "Name" : "Rename", () -> askForName(backups, Collections.singletonList(b))));
+        choices.add(new ConfirmDialog.Choice("Export", () -> exchange.export(b)));
         String whyNoRestore = page.sync.whyNoRestore();
         if (whyNoRestore.isEmpty()) choices.add(new ConfirmDialog.Choice("Restore", () -> askToRestore(b)));
         ConfirmDialog.show(page.activity, label(b), inIt(b) + "\n" + why(b) + (whyNoRestore.isEmpty() ? "" : "\n\n" + whyNoRestore), choices);

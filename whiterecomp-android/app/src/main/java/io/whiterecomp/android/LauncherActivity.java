@@ -98,7 +98,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         download = new DownloadPane(this, storage, this::lookAnew);
         steam = new SteamPane(this, storage, download, this::lookAnew);
         updates = new UpdatesPane(this);
-        saves = new SavesPane(this, this::lookAnew);
+        saves = new SavesPane(this, saved, this::lookAnew);
         build = new BuildPane(this, () -> home, new PreparePane(this::lookAnew), this::lookAnew);
         metered = new Metered.Asking(this);
         if (saved == null) {
@@ -133,6 +133,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         out.putString("page", shown.kind().name());
         out.putInt("tab", shown.tab());
         places.save(out);
+        saves.save(out);
     }
 
     @Override
