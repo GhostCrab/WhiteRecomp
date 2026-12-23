@@ -180,7 +180,7 @@ step "device checks at fixed places run on the Nova alone"
 anywhere=""
 for f in whiterecomp-android/device-checks/*.sh; do
 	[[ "${f##*/}" != adb.sh ]] || continue
-	grep -qE '^[[:space:]]*([^#[:space:]].*)?\b(red_at|touch_at|pad_press|pad_events|pad_dpad|page_down|page_up|press_below|open_game_menu|quit_from_menu|title_menu|on_the_field)\b' "$f" || continue
+	grep -qE '^[[:space:]]*([^#[:space:]].*)?\b(red_at|touch_at|pad_press|pad_events|pad_dpad|page_down|page_up|press_below|scroll_to|open_dock|open_dock_options|start_and_select|title_menu|on_the_field)\b' "$f" || continue
 	grep -qE '^[[:space:]]*nova_only$' "$f" || anywhere+="$f"$'\n'
 done
 if [[ -n "$anywhere" ]]; then

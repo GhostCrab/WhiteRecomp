@@ -20,15 +20,15 @@
 #   - last_game_aside(), last_game_back(): the same for what the App knows of the last game
 #   - pad_press(), pad_events(): Android's injected gamepad keys (input keyevent) don't reach the game; this writes to the kernel's own
 #                     device, which is the same to the game as a finger on the button
-#   - pad_dpad(): the D-pad, which is an axis; open_game_menu(), dock_says(): the Runtime's menu, which opens from the Dock alone, and
-#                     what the App's log says last of the Dock
+#   - pad_dpad(): the D-pad, which is an axis; open_dock_options(), dock_says(): the App's options over the running game, and
+#                     what the App's log says last of the Dock; quit_from_dock(): by the controller
 #   - soon(), applog_last_says(): a check waits for the state it expects, and looks at the last line about it: a fixed wait
 #                     once ended while a screen still faded in, and an old line passed for a new one (ticket 24)
 #   - hook_test_build(), hook_test_push(), hook_test_passes(): a C hook of game-hooks/ alone on the device, without a Build
-#   - cfg_back(), applog_says(), touch_at(), quit_from_menu(): the device's own ff13.cfg put back, the Runtime's log waited
+#   - cfg_back(), applog_says(), touch_at(): the device's own ff13.cfg put back, the Runtime's log waited
 #                     for, and touches the running game takes
 #   - own_state_aside(), own_state_back(): what a check with an ff13.cfg of its own (write_cfg, cfg_is, cfg_has) does first and last
-#   - open_options(), page_up(), page_down(), press_below(), shows(): Settings' Options tab, and what is on the screen of it
+#   - open_options(), page_up(), page_down(), scroll_to(), press_below(), shows(): Settings' Options tab, and what is on the screen of it
 #   - shot(), red_at(): a screenshot into the check's CACHE folder, and one point of the screen
 #   - no_crash_logged(): a failed log read counts as a failed check, never as "no crash"
 #   - only_expected_refusals(): a device whose SELinux is permissive (the Nova) logs what Android's rules refuse an app
@@ -330,6 +330,16 @@ shows() { # shows "NAME: VALUE"...: these rows are on the screen (Android reads 
 	done
 }
 none_shown() { read_screen && ! contains "$SCREEN" "content-desc=\"$1\""; }
+scroll_to() { # scroll_to "NAME: VALUE": that row, on the screen or further down
+	for _ in 1 2 3 4 5 6 7 8; do
+		shows "$1" > /dev/null && return 0
+		adb shell input swipe 1000 800 1000 450 250
+		sleep 0.5 # (it goes on by itself for a moment)
+		SCREEN=""
+	done
+	echo "      (no \"$1\" on the page)"
+	return 1
+}
 press_below() { # press_below NAME: a control further down the page, scrolled to first
 	adb shell input swipe 900 850 900 100 150
 	adb shell input swipe 900 850 900 100 150
@@ -362,23 +372,27 @@ applog_last_says() { # applog_last_says START REST: the last line of the Runtime
 	echo "      (it says: ${last:-nothing})"
 	return 1
 }
-hook_test_build() { # hook_test_build OUTPUT HOOK TEST WRAPPED FLAGS PART...: game-hooks/HOOK with device-checks/TEST, every
-	# warning an error, linked with the --wrap flags the Build passes for WRAPPED (a word of them). The test file is compiled
-	# once for each PART, with -DPART: --wrap redirects a call only when the function is in another object (run from
-	# whiterecomp-android/)
-	local clang wrap part objects=() out=$1 hook=$2 test=$3 wrapped=$4 options=()
+hook_test_build() { # hook_test_build OUTPUT HOOKS TEST WRAPPED FLAGS PART...: game-hooks/HOOKS (one or more, in one word) with
+	# device-checks/TEST, every warning an error, linked with the --wrap flags the Build passes for each of WRAPPED (the first
+	# of a group of them). The test file is compiled once for each PART, with -DPART: --wrap redirects a call only when the
+	# function is in another object (run from whiterecomp-android/)
+	local clang wrap wraps=() part objects=() out=$1 hook hooks=$2 test=$3 wrapped=$4 options=()
 	read -ra options <<<"$5"
 	shift 5
 	clang=$(ndk_clang) || return 1
-	wrap=$(sh device-checks/game_build.sh --print-flags | grep -oE -- "-Wl,--wrap=${wrapped}[^ ]*")
-	[[ -n "$wrap" ]] || { echo "      (game_build.sh doesn't wrap $wrapped)"; return 1; }
+	for wrap in $wrapped; do
+		wraps+=("$(sh device-checks/game_build.sh --print-flags | grep -oE -- "-Wl,--wrap=${wrap}[^ ]*")") || { echo "      (game_build.sh doesn't wrap $wrap)"; return 1; }
+	done
 	options+=(--target=aarch64-linux-android29 -O2 -Wall -Wextra -Werror)
-	MSYS_NO_PATHCONV=1 "$clang" "${options[@]}" -c "game-hooks/$hook" -o "$out.hook.o" || return 1
+	for hook in $hooks; do
+		MSYS_NO_PATHCONV=1 "$clang" "${options[@]}" -c "game-hooks/$hook" -o "$out.$hook.o" || return 1
+		objects+=("$out.$hook.o")
+	done
 	for part in "$@"; do
 		MSYS_NO_PATHCONV=1 "$clang" "${options[@]}" "-D$part" -c "device-checks/$test" -o "$out.$part.o" || return 1
 		objects+=("$out.$part.o")
 	done
-	"$clang" "${options[@]}" "$wrap" "$out.hook.o" "${objects[@]}" -o "$out"
+	"$clang" "${options[@]}" "${wraps[@]}" "${objects[@]}" -o "$out"
 }
 hook_test_push() { # hook_test_push PROGRAM FOLDER: into that scratch folder on the device, made afresh
 	adb shell "rm -rf $2 && mkdir -p $2" && adb push "$(host_path "$1")" "$2/" > /dev/null && adb shell chmod 755 "$2/${1##*/}"
@@ -417,12 +431,14 @@ dock_says() { # dock_says WHAT: the App's last word about the Dock is "the Dock 
 	echo "      (it says: ${last:-nothing})"
 	return 1
 }
-open_game_menu() { # the Runtime's own menu, through the Dock: a swipe from the right edge, and Options (their places on the Nova's screen)
+open_dock_options() { # the Dock's Options by touch, over the running game: a swipe from the right edge, and a tap (their places on the
+	# Nova's screen: while the Dock's numbers change, no UI dump gets the still moment it needs)
 	adb shell input swipe 1275 500 1000 500 200
 	dock_says "is open" || { echo "      (the swipe didn't open the Dock: is the game library Built with game-hooks/dock.c?)"; return 1; }
 	sleep 0.3 # (it slides in for 150 ms, which no log or screen tells the end of)
 	touch_at 1010 462
-	dock_says "is closed" && applog_says "xrc: menu: open" 3
+	SCREEN=""
+	soon log_has "the Dock shows the options"
 }
 title_menu() { # the title with its menu: white in three places far apart (one was, in a frame of the opening movie), and a letter
 	# of the copyright line, which comes with the menu
@@ -457,6 +473,11 @@ on_the_field() { # the minimap's inside, at three places: a dark blue green with
 		for place in "982 200" "1114 186" "1138 150"; do set -- $place; tail -c +$(( 16 + ($2 * 1280 + $1) * 4 + 1 )) $f | head -c 3; done; rm -f $f' | od -An -tu1 -w3)
 	awk '$1 <= 14 && $3 >= 18 && $3 <= 80 && $3 >= $2 - 2 { n++ } END { exit n != 3 }' <<<"$colours"
 }
+quit_from_dock() { # the Dock opened, down to Quit game, and down to Quit in its question
+	start_and_select
+	dock_says "is open" || return 1
+	pad_dpad DOWN; pad_dpad DOWN; pad_press 304; pad_dpad DOWN; pad_press 304
+}
 start_and_select() { pad_events 315:1 314:1 0.15 314:0 315:0; } # which opens the Dock
 sound_history() { # Android's record of how loud its output was, silence left out: "SECONDS new|on" a line, by the device's clock (a line
 	# for each half second; "new" where a silence came before it). The first line is the clock now
@@ -475,7 +496,6 @@ sound_goes_on_whole() { # a sound within the last 2 s, and one silence before it
 		|| { echo "      (silent, or it broke off:)"; sound_history | tail -5 | indent; return 1; }
 }
 touch_at() { adb shell input swipe "$1" "$2" "$1" "$2" 150; } # (held 150 ms, as in play.sh)
-quit_from_menu() { touch_at 1130 795; sleep 1; touch_at 1130 795; } # QUIT GAME in the Runtime's open menu, which asks once (the Nova's screen)
 game_process_up() { [[ "$(app_pid :game)" == [0-9]* ]]; }
 no_game_running() { # in the device's own words: a dropped connection is no answer
 	[[ "$(adb shell "pidof $PKG:game || echo none" | tr -d '\r')" == none ]]

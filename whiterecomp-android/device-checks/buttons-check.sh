@@ -54,6 +54,8 @@ hook() {
 	check "with a button for it, the game starts at normal speed" case_passes start
 	check "without one, at the speed picked" case_passes always
 	check "the other boosters' switches press theirs, once a press" case_passes boosters
+	check "a line and a speed changed in the Dock count while the game runs" case_passes changed
+	check "a speed changed there as the game starts waits for its button too" case_passes picked_early
 	clean_up
 	trap - EXIT # (the other parts have one of their own)
 }

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The game's side of the Dock (ticket 13): linked into the game by the Build (device-checks/game_build.sh, or the App's own
 // Build later). The Dock itself is the App's (app/.../DockDrawer.java), a window over the game's. This file opens it, keeps the
-// controller from the game meanwhile, and does what the Dock is asked: hold the game, open the Runtime's options menu, quit.
+// controller from the game meanwhile, and does what the Dock is asked: hold the game, quit. Its options are options.c's, which this file starts.
 //
 // The stub loader (app/src/main/jni/game_loader.c) calls whiterecomp_dock_start before the game starts. From then on:
 //   - Every way into the Runtime's menu goes through xrc_menu_show: Start + Select (or XRC_MENU_COMBO's pair) from
 //     xrc_android.c, the on-screen options button from xrc_touch.c. -Wl,--wrap sends those calls here, and they open the Dock
-//     instead. The menu itself opens from the Dock alone. (The keyboard's F1 is inside xrc_menu.c and still opens it)
+//     instead. A keyboard's F1 opens it inside xrc_menu.c, so xrc_menu_key is wrapped too. The menu can't be opened any more: the
+//     App's options replace it (the owner's choice, ticket 25), and nobody but the App writes ff13.cfg while the game runs
 //   - AInputQueue_getEvent, with which the NativeActivity glue takes each key and touch, is wrapped too: a finger that goes
 //     down at the screen's right edge is the Dock's, and opens it by moving inwards. No window waits at the edge for it,
 //     which Android would have to draw with every frame
@@ -39,10 +40,11 @@
 // ---- the Runtime's
 typedef struct HostAudio HostAudio;
 void *xrc_android_window(void);
-void xrc_menu_nav(int what);
 void xrc_exit_now(int code);
 void __real_xrc_menu_show(int on);
 void __wrap_xrc_menu_show(int on);
+int __real_xrc_menu_key(int scancode, int down, int repeat);
+int __wrap_xrc_menu_key(int scancode, int down, int repeat);
 void __real_xrc_android_frame(void);
 void __wrap_xrc_android_frame(void);
 unsigned __real_host_audio_queued_ms(HostAudio *out);
@@ -63,6 +65,8 @@ void __wrap_AAudioStreamBuilder_setDataCallback(AAudioStreamBuilder *builder, AA
 
 enum { BUTTONS = 15, SELECT = 4, START = 6 }; // (the Runtime's numbering, SDL's)
 int whiterecomp_dock_takes(unsigned char btn[BUTTONS], long long now_ms); // (for buttons.c)
+int whiterecomp_options_start(JNIEnv *env, jclass activity); // (options.c's, as the next)
+void whiterecomp_options_frame(void);
 
 static JavaVM *vm; // (NULL: no Dock)
 static atomic_int dock_open; // (from the moment it is asked for until the App says that it is closed)
@@ -133,6 +137,13 @@ static void ask_for_dock(int by_touch) {
 void __wrap_xrc_menu_show(int on) {
 	if (on && vm != NULL) ask_for_dock(0);
 	else __real_xrc_menu_show(on);
+}
+
+int __wrap_xrc_menu_key(int scancode, int down, int repeat) {
+	enum { F1 = 58 }; // (SDL's number)
+	if (vm == NULL || scancode != F1) return __real_xrc_menu_key(scancode, down, repeat);
+	if (down && !repeat) ask_for_dock(0);
+	return 1; // (taken: the game gets no F1 from the Runtime's menu either)
 }
 
 // ---- keys and touches, before the game sees them
@@ -278,6 +289,7 @@ static void set_hold(int on) {
 
 void __wrap_xrc_android_frame(void) {
 	wait_while_held(1);
+	whiterecomp_options_frame();
 	__real_xrc_android_frame();
 }
 
@@ -340,13 +352,6 @@ static void JNICALL hold_game(JNIEnv *env, jobject self, jboolean on) {
 	set_hold(on);
 }
 
-static void JNICALL show_menu(JNIEnv *env, jobject self, jboolean by_controller) {
-	(void)env;
-	(void)self;
-	__real_xrc_menu_show(1);
-	if (by_controller) xrc_menu_nav(-1); // (as the Runtime opens it itself then: with a controller's hints)
-}
-
 static void *end_game(void *unused) {
 	(void)unused;
 	xrc_exit_now(0); // (as the menu's QUIT GAME: the sound stops, the Activity closes, the process ends)
@@ -369,7 +374,6 @@ void whiterecomp_dock_start(ANativeActivity *from) {
 	static const JNINativeMethod methods[] = {
 		{"takeInput", "(Z)V", (void *)take_input},
 		{"hold", "(Z)V", (void *)hold_game},
-		{"showMenu", "(Z)V", (void *)show_menu},
 		{"quit", "()V", (void *)quit_game},
 	};
 	JNIEnv *env = from->env;
@@ -377,8 +381,9 @@ void whiterecomp_dock_start(ANativeActivity *from) {
 	open_dock = (*env)->GetMethodID(env, game_activity, "openDock", "(ZZ)V");
 	int ok = open_dock != NULL && (*env)->RegisterNatives(env, game_activity, methods, sizeof methods / sizeof methods[0]) == JNI_OK;
 	if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env); // (left pending, the next JNI call would abort)
+	ok = ok && whiterecomp_options_start(env, game_activity);
 	(*env)->DeleteLocalRef(env, game_activity);
-	if (!ok) return; // (an App without the Dock: the menu opens as before)
+	if (!ok) return; // (an App without the Dock, or without its options: the menu opens as before)
 	int32_t density = ACONFIGURATION_DENSITY_MEDIUM;
 	AConfiguration *configuration = AConfiguration_new();
 	AConfiguration_fromAssetManager(configuration, from->assetManager);

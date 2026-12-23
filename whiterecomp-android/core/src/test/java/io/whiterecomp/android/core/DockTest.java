@@ -18,10 +18,16 @@ class DockTest {
     private static final int UP = 19, DOWN = 20, A = 96, B = 97, L1 = 102, START = 108, SELECT = 109, BACK = 4, VOLUME_UP = 24;
 
     private final List<String> asked = new ArrayList<>();
+    private boolean takesOptions; // (false: a game Built without the hook for it)
     private final Dock dock = new Dock(new Dock.Game() {
         @Override
         public void hold(boolean on) {
             asked.add(on ? "hold" : "go on");
+        }
+
+        @Override
+        public boolean takesOptions() {
+            return takesOptions;
         }
 
         @Override
@@ -191,6 +197,104 @@ class DockTest {
         dock.open(false, false);
         assertFalse(dock.asksToQuit());
         assertEquals(Item.PAUSE, dock.focus());
+    }
+
+    // ---- the options in the Dock
+
+    private static final int LEFT = 21, C = 98;
+
+    private Dock.Step step(int code, boolean down, boolean repeat) {
+        return dock.optionsKey(new Key(code, 0, true, down, repeat, false));
+    }
+
+    private Dock.Step stepOf(int code) {
+        assertEquals(Dock.Step.NONE, step(code, true, false)); // (as it is let go)
+        return step(code, false, false);
+    }
+
+    private void openOptions() {
+        takesOptions = true;
+        dock.open(false, false);
+        press(DOWN, A);
+        assertTrue(dock.showsOptions());
+    }
+
+    @Test
+    void optionsOpenInTheDockAndThePausedGameStaysPaused() {
+        takesOptions = true;
+        dock.open(false, false);
+        press(A, DOWN, A);
+        assertTrue(dock.isOpen());
+        assertTrue(dock.showsOptions());
+        assertEquals(List.of(), dock.items());
+        dock.leaveOptions(true);
+        assertFalse(dock.showsOptions());
+        assertEquals(Item.OPTIONS, dock.focus());
+        assertEquals("Resume", dock.label(Item.PAUSE));
+        assertEquals(List.of("hold"), asked);
+        press(B);
+        gone();
+        assertEquals(List.of("hold", "go on", "input"), asked);
+    }
+
+    @Test
+    void closedFromTheOptionsTheDockOpensOnItsActionsAgain() {
+        openOptions();
+        dock.close(); // (a touch beside it)
+        gone();
+        assertEquals(List.of("input"), asked);
+        dock.open(true, false);
+        assertFalse(dock.showsOptions());
+        dock.press(Item.OPTIONS);
+        dock.leaveOptions(false);
+        assertNull(dock.focus()); // (by touch)
+    }
+
+    @Test
+    void whatTheButtonsDoOnTheOptionsPage() {
+        openOptions();
+        assertEquals(Dock.Step.PRESS, stepOf(A));
+        assertEquals(Dock.Step.BACK, stepOf(B));
+        assertEquals(Dock.Step.BACK, stepOf(BACK));
+        assertEquals(Dock.Step.CLOSE, stepOf(START));
+        assertEquals(Dock.Step.CLOSE, stepOf(SELECT));
+        assertEquals(Dock.Step.NONE, stepOf(L1));
+        assertEquals(Dock.Step.NONE, stepOf(C));
+        assertEquals(Dock.Step.MOVE, step(DOWN, true, false));
+        assertEquals(Dock.Step.MOVE, step(DOWN, true, true));
+        assertEquals(Dock.Step.NONE, step(DOWN, false, false));
+        assertEquals(Dock.Step.MOVE, step(LEFT, true, false));
+        assertEquals(Dock.Step.ANDROIDS, dock.optionsKey(new Key(VOLUME_UP, 115, false, true, false, false)));
+        assertEquals(Dock.Step.NONE, dock.optionsKey(new Key(A, 0, true, false, false, true)));
+    }
+
+    @Test
+    void whatIsHeldAsTheOptionsOpenDoesNothingThere() {
+        takesOptions = true;
+        dock.open(true, false);
+        repeat(B); // (since before the Dock)
+        dock.press(Item.OPTIONS);
+        assertEquals(Dock.Step.NONE, step(B, true, true));
+        assertEquals(Dock.Step.NONE, step(B, false, false));
+        assertEquals(Dock.Step.NONE, step(DOWN, true, true));
+    }
+
+    @Test
+    void anAxisHeldAsTheOptionsOpenMovesNothingUntilItWasLetGo() {
+        takesOptions = true;
+        dock.open(false, false);
+        dock.axes(0, 1, 0, 0, 0);
+        press(A);
+        assertTrue(dock.showsOptions());
+        assertTrue(dock.optionsAxes(0, 1, 0, 0, 0));
+        assertFalse(dock.optionsAxes(0, 0, 0, 0, 0));
+        assertFalse(dock.optionsAxes(0, 1, 0, 0, 0)); // (Android's from here on)
+        dock.leaveOptions(true);
+        dock.axes(0, 1, 0, 0, 0); // (still held: back in the Dock it moves nothing)
+        assertEquals(Item.OPTIONS, dock.focus());
+        dock.close();
+        gone();
+        assertEquals(List.of("input, axes held"), asked);
     }
 
     // ---- what is held

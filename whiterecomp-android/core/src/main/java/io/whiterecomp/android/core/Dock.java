@@ -12,6 +12,10 @@ import java.util.Set;
  * game). It is open or closed. Once closed, the drawer slides off the screen, and only then does the game get its input back
  * ({@link #gone}).
  *
+ * <p>Options shows the App's options in the drawer, in place of the rest ({@link #showsOptions}). The rows and the focus there
+ * are the page's (app/.../OptionsPane.java); this class says what each button means to it. A game Built without the hook for that
+ * gets the Runtime's own menu instead, once the drawer is gone.
+ *
  * <p>Pause holds the game while the Dock is open: closing it by any way lets the game go on, so nobody is left with a
  * picture that stands still for no reason to be seen.
  *
@@ -25,7 +29,10 @@ public final class Dock {
         /** The picture and the sound stop where they are, or go on from there. */
         void hold(boolean on);
 
-        /** The Runtime's own options menu, with a controller's hints or a finger's. */
+        /** Whether it takes a change of its options as it runs: the Build's own hook does (game-hooks/options.c). */
+        boolean takesOptions();
+
+        /** The Runtime's own options menu, with a controller's hints or a finger's, for a game that doesn't. */
         void showMenu(boolean byController);
 
         void quit();
@@ -46,6 +53,8 @@ public final class Dock {
     private boolean held; // (the game)
     private boolean asksToQuit;
     private boolean quitting;
+    private boolean options; // (the options are shown)
+    private boolean optionsWait; // (the D-pad or the stick was held as they opened, and isn't back in the middle yet)
     private boolean menuNext; // (the Runtime's menu opens once the drawer is off the screen)
     private boolean menuByController;
 
@@ -67,6 +76,7 @@ public final class Dock {
         open = true;
         focus = byTouch ? null : Item.PAUSE;
         asksToQuit = false;
+        options = false;
         menuNext = false;
         pressedHere.clear();
         this.axesHeld = axesHeld;
@@ -78,9 +88,9 @@ public final class Dock {
         return open;
     }
 
-    /** From top to bottom; none once the game ends. */
+    /** From top to bottom; none once the game ends, or while the options are shown. */
     public List<Item> items() {
-        if (quitting) return Collections.emptyList();
+        if (quitting || options) return Collections.emptyList();
         return asksToQuit ? ANSWERS : ACTIONS;
     }
 
@@ -95,6 +105,10 @@ public final class Dock {
 
     public boolean isQuitting() {
         return quitting;
+    }
+
+    public boolean showsOptions() {
+        return options;
     }
 
     public String label(Item item) {
@@ -120,14 +134,65 @@ public final class Dock {
     public void close() {
         if (!open || quitting) return;
         open = false;
+        options = false;
         hold(false);
+    }
+
+    /** What a key does on the options page. */
+    public enum Step {
+        /** Nothing, and it goes no further. */
+        NONE,
+        /** To the next row, as Android moves the focus by itself with the D-pad. */
+        MOVE,
+        PRESS,
+        BACK,
+        /** The Dock closes, from however deep in the options. */
+        CLOSE,
+        /** One of Android's own, the volume for one. */
+        ANDROIDS
+    }
+
+    /** A key while the options are shown. A press counts as it is let go here too, but the D-pad's, which goes on while it is held. */
+    public Step optionsKey(ButtonPress.Key key) {
+        boolean moves = key.code() >= 19 && key.code() <= 22; // (DPAD_UP, _DOWN, _LEFT, _RIGHT)
+        int does = meaning(key.code());
+        if (does == NOTHING && !moves && !key.controller()) return Step.ANDROIDS;
+        int id = id(key);
+        if (key.down()) {
+            if (!key.repeat()) pressedHere.add(id);
+            return moves && pressedHere.contains(id) ? Step.MOVE : Step.NONE;
+        }
+        if (!pressedHere.remove(id) || key.canceled() || moves) return Step.NONE;
+        switch (key.code()) {
+            case 82: case 108: case 109: return Step.CLOSE; // (MENU, BUTTON_START, BUTTON_SELECT)
+            default: return does == PRESS ? Step.PRESS : does == BACK ? Step.BACK : Step.NONE;
+        }
+    }
+
+    /**
+     * A controller's axes while the options are shown, as {@link #axes}.
+     *
+     * @return whether they go no further; else Android makes the D-pad's keys of them, repeated while they are held
+     */
+    public boolean optionsAxes(float hatX, float hatY, float stickY, float leftTrigger, float rightTrigger) {
+        readAxes(hatX, hatY, stickY, leftTrigger, rightTrigger);
+        if (pushed) return optionsWait;
+        optionsWait = false;
+        return false;
+    }
+
+    /** B on the options' first page, or its Back: the Dock as it was. */
+    public void leaveOptions(boolean byController) {
+        if (!options) return;
+        options = false;
+        focus = byController ? Item.OPTIONS : null;
     }
 
     /** @return whether the key goes no further: all of a controller's do, Android's own (the volume) don't */
     public boolean key(ButtonPress.Key key) {
         int does = meaning(key.code());
         if (does == NOTHING && !key.controller()) return false;
-        int id = key.scanCode() != 0 ? key.scanCode() : -key.code(); // (a key that adb injects has no scan code)
+        int id = id(key);
         if (key.down()) {
             if (!key.repeat()) pressedHere.add(id);
             if (pressedHere.contains(id) && (does == UP || does == DOWN)) move(does);
@@ -140,6 +205,12 @@ public final class Dock {
 
     /** A controller's axes: the D-pad and the triggers of one that has them so, and the left stick up and down. */
     public void axes(float hatX, float hatY, float stickY, float leftTrigger, float rightTrigger) {
+        int way = readAxes(hatX, hatY, stickY, leftTrigger, rightTrigger);
+        if (way != NOTHING) move(way);
+    }
+
+    /** @return UP or DOWN as one of them is pushed that way */
+    private int readAxes(float hatX, float hatY, float stickY, float leftTrigger, float rightTrigger) {
         boolean hat = Math.abs(hatX) > 0.5f || Math.abs(hatY) > 0.5f;
         axesHeld = hat || leftTrigger > 0.3f || rightTrigger > 0.3f;
         if (!stickKnown && Math.abs(stickY) > 0.3f) pushed = true;
@@ -149,8 +220,9 @@ public final class Dock {
             pushed = false;
         } else if (Math.abs(y) > 0.6f && !pushed) {
             pushed = true;
-            move(y < 0 ? UP : DOWN);
+            return y < 0 ? UP : DOWN;
         }
+        return NOTHING;
     }
 
     /** The drawer is off the screen. */
@@ -163,6 +235,10 @@ public final class Dock {
     // ---- what comes of it
 
     private static final int NOTHING = 0, UP = 1, DOWN = 2, PRESS = 3, BACK = 4;
+
+    private static int id(ButtonPress.Key key) {
+        return key.scanCode() != 0 ? key.scanCode() : -key.code(); // (a key that adb injects has no scan code)
+    }
 
     private static int meaning(int code) {
         switch (code) { // (KeyEvent.KEYCODE_...)
@@ -186,7 +262,7 @@ public final class Dock {
     }
 
     private void pressFocused() {
-        if (!open || quitting) return;
+        if (!open || items().isEmpty()) return;
         if (focus == null) focus = items().get(0); // (shown first: nobody presses what they can't see chosen)
         else act(focus, true);
     }
@@ -203,6 +279,11 @@ public final class Dock {
                 hold(!held);
                 break;
             case OPTIONS:
+                if (game.takesOptions()) {
+                    options = true;
+                    optionsWait = pushed;
+                    break;
+                }
                 menuNext = true;
                 menuByController = byController;
                 close();

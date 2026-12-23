@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The Dock hook's test (game-hooks/dock.c), run on a device by dock-check.sh --hook. It takes the keys and touches as the
+// The test of the Dock's hooks (game-hooks/dock.c, options.c), run on a device by dock-check.sh --hook. It takes the keys and touches as the
 // NativeActivity glue does, hands over frames and asks for the sound as the Runtime does, and is GameActivity to the hook,
 // linked with the Build's own --wrap flags, so its calls reach the hook. The Runtime's, Android's and Java's side is played by the
 // part of this file before the cases, compiled into an object of its own (-DSTAND_IN: --wrap redirects a call only when
@@ -29,16 +29,25 @@ extern struct Side { // (what the stand-ins give, and what reached them)
 	Event *events[8];         // the input queue, NULL after the last
 	int next_event, finished; // (finished: how many the hook kept for itself)
 	atomic_int frames, mixes, sounds, menus, windows_lost;
-	int nav, exits;
+	int exits;
 	int asked, by_touch, axes_held; // openDock's calls
 	int no_dock;              // (an App without openDock)
-	JNINativeMethod natives[8];
+	JNINativeMethod natives[12];
+	int no_options;           // (an App without the options page: its class lacks their methods)
+	int menu_keys;            // (keys that reached the Runtime's menu)
+	const char *keys[8], *values[8]; // (xrc_setenv's)
+	int sets, minimaps, huds, touches, touch_cancels, shows, speed, returns;
 	AAudioStream_dataCallback callback;
 	void *callback_data;
 } side;
 void whiterecomp_dock_start(ANativeActivity *from);
 int whiterecomp_dock_takes(unsigned char btn[15], long long now_ms);
 void xrc_menu_show(int on);
+int xrc_menu_key(int scancode, int down, int repeat);
+int xrc_boost_on(void);
+void xrc_osd_show(const char *const *lines, int count, int ms);
+int xrc_setenv(const char *name, const char *value, int overwrite);
+extern unsigned xrc_boost_press, xrc_env_gen;
 void xrc_android_frame(void);
 unsigned host_audio_queued_ms(HostAudio *out);
 int xrc_vk_window_lost(int timeout_ms);
@@ -53,7 +62,31 @@ extern ANativeActivity app;
 struct Side side;
 // ---- the Runtime
 void *xrc_android_window(void) { return &side; }
-void xrc_menu_nav(int what) { side.nav = what; }
+unsigned xrc_boost_press, xrc_env_gen;
+int xrc_menu_key(int scancode, int down, int repeat) { (void)scancode; (void)down; (void)repeat; side.menu_keys++; return 0; }
+int xrc_boost_on(void) { return -7; } // (the Runtime's own, which must not be asked any more)
+void xrc_osd_show(const char *const *lines, int count, int ms) { (void)lines; (void)count; (void)ms; side.shows++; }
+const char *xrc_getenv_str(const char *name) {
+	for (int i = 0; i < side.sets; i++) if (strcmp(side.keys[i], name) == 0) return side.values[i];
+	return NULL;
+}
+int xrc_setenv(const char *name, const char *value, int overwrite) {
+	(void)overwrite;
+	int i = 0;
+	while (i < side.sets && strcmp(side.keys[i], name) != 0) i++;
+	if (i == side.sets) side.keys[side.sets++] = strdup(name);
+	side.values[i] = strdup(value);
+	xrc_env_gen++;
+	return 0;
+}
+void xrc_minimap_apply(void) { side.minimaps++; }
+void xrc_uw_hud_apply(void) { side.huds++; }
+void xrc_touch_cancel(void) { side.touch_cancels++; }
+void xrc_touch_show(int on) { side.touches += on ? 100 : 1; }
+void xrc_touch_init(void) { side.touches += 10; }
+int xrc_airship_can_return(void) { return side.returns == 0; }
+void xrc_airship_return(void) { side.returns++; }
+void whiterecomp_pick_speed(int hundredths) { side.speed = hundredths; } // (buttons.c's)
 void xrc_menu_show(int on) { side.menus += on ? 1 : 100; }
 void xrc_exit_now(int code) { side.exits = code == 0 ? 1 : -1; }
 void xrc_android_frame(void) { side.frames++; }
@@ -125,9 +158,15 @@ static jmethodID method(JNIEnv *env, jclass class, const char *name, const char 
 static jint register_natives(JNIEnv *env, jclass class, const JNINativeMethod *methods, jint count) {
 	(void)env;
 	(void)class;
-	memcpy(side.natives, methods, (size_t)count * sizeof *methods);
+	if (side.no_options && strcmp(methods[0].name, "setOption") == 0) return JNI_ERR;
+	int have = 0;
+	while (side.natives[have].name) have++;
+	memcpy(side.natives + have, methods, (size_t)count * sizeof *methods);
 	return JNI_OK;
 }
+static const char *characters(JNIEnv *env, jstring text, jboolean *copy) { (void)env; (void)copy; return (const char *)text; }
+static void release(JNIEnv *env, jstring text, const char *chars) { (void)env; (void)text; (void)chars; }
+static jstring new_string(JNIEnv *env, const char *text) { (void)env; return (jstring)text; }
 static void call(JNIEnv *env, jobject object, jmethodID id, ...) {
 	(void)env;
 	(void)object;
@@ -142,7 +181,8 @@ static void call(JNIEnv *env, jobject object, jmethodID id, ...) {
 static jboolean exception(JNIEnv *env) { (void)env; return JNI_FALSE; }
 static void delete_ref(JNIEnv *env, jobject object) { (void)env; (void)object; }
 static const struct JNINativeInterface functions = {.GetObjectClass = object_class, .GetMethodID = method, .RegisterNatives = register_natives,
-	.CallVoidMethod = call, .ExceptionCheck = exception, .DeleteLocalRef = delete_ref};
+	.CallVoidMethod = call, .ExceptionCheck = exception, .DeleteLocalRef = delete_ref,
+	.GetStringUTFChars = characters, .ReleaseStringUTFChars = release, .NewStringUTF = new_string};
 static JNIEnv env_of_java = &functions;
 JNIEnv *const java = &env_of_java;
 static jint get_env(JavaVM *vm, void **env, jint version) { (void)vm; (void)version; *env = java; return JNI_OK; }
@@ -156,12 +196,41 @@ static int failures;
 enum { DOWN = AKEY_EVENT_ACTION_DOWN, UP = AKEY_EVENT_ACTION_UP, FINGER = AINPUT_SOURCE_TOUCHSCREEN, PAD = AINPUT_SOURCE_GAMEPAD | AINPUT_SOURCE_KEYBOARD };
 
 static void *native(const char *name) {
-	for (int i = 0; i < 8 && side.natives[i].name; i++) if (strcmp(side.natives[i].name, name) == 0) return side.natives[i].fnPtr;
+	for (int i = 0; i < 12 && side.natives[i].name; i++) if (strcmp(side.natives[i].name, name) == 0) return side.natives[i].fnPtr;
 	EXPECT(!"a native method of that name");
 	return NULL;
 }
 static void dock_closed(int axes_held) { ((void (*)(JNIEnv *, jobject, jboolean))native("takeInput"))(java, app.clazz, (jboolean)axes_held); }
 static void hold(int on) { ((void (*)(JNIEnv *, jobject, jboolean))native("hold"))(java, app.clazz, (jboolean)on); }
+
+static void set(const char *key, const char *value) {
+	((void (*)(JNIEnv *, jobject, jstring, jstring))native("setOption"))(java, app.clazz, (jstring)key, (jstring)value);
+}
+static int is(const char *key, const char *value) { // (what the game says it has; NULL: unknown)
+	const char *has = (const char *)((jstring (*)(JNIEnv *, jobject, jstring))native("option"))(java, app.clazz, (jstring)key);
+	return has == NULL || value == NULL ? has == value : strcmp(has, value) == 0;
+}
+static struct { int stats, cpx, drops, stubborn; } its = {0, 1, 0, 0};
+static void game_note(void) { // (the boosters' note, as ovr_game.c's bst_osd writes it)
+	char stats[32], cpx[32], drops[32];
+	snprintf(stats, sizeof stats, "%cMAX STATS %s", its.stats ? '+' : '-', its.stats ? "ON" : "OFF");
+	snprintf(cpx, sizeof cpx, "%cCP MULTIPLIER %dX", its.cpx > 1 ? '+' : '-', its.cpx);
+	snprintf(drops, sizeof drops, "%cITEM DROPS %s", its.drops ? '+' : '-', its.drops == 1 ? "100% COMMON" : its.drops == 2 ? "100% RARE" : "DEFAULT");
+	const char *lines[8] = {"BOOSTERS", "-SPEED 1.00X", stats, "-MAX GIL OFF", "-ONE-HIT KILLS OFF", "-MAX CP OFF", cpx, drops};
+	xrc_osd_show(lines, 8, 0);
+}
+static int game_frames(int count) { // (each takes the presses first, as bst_update does; how many there were)
+	int taken = 0;
+	for (int i = 0; i < count; i++) {
+		unsigned press = __atomic_exchange_n(&xrc_boost_press, 0u, __ATOMIC_SEQ_CST);
+		if (press & 2 && !its.stubborn) its.stats = !its.stats;
+		if (press & 32) its.cpx = its.cpx >= 8 ? 1 : its.cpx * 2;
+		if (press & 64) its.drops = (its.drops + 1) % 3;
+		if (press) { taken++; game_note(); }
+		xrc_android_frame();
+	}
+	return taken;
+}
 
 static int reaches(Event event) { // (whether the game gets it)
 	AInputEvent *got = NULL;
@@ -222,13 +291,15 @@ int main(int argc, char **argv) {
 	const char *name = argc > 1 ? argv[1] : "";
 	unsigned char btn[15] = {0};
 	if (strcmp(name, "without") == 0) { // before it starts, and with an App that has no Dock: all as Upstream has it
-		for (int i = 0; i < 2; i++) {
+		for (int i = 0; i < 3; i++) {
 			xrc_menu_show(1);
 			EXPECT(side.menus == i + 1 && side.asked == 0 && xrc_bench_on() == 0);
+			EXPECT(xrc_menu_key(58, 1, 0) == 0 && side.menu_keys == i + 1 && xrc_boost_on() == -7);
 			EXPECT(touch(AMOTION_EVENT_ACTION_DOWN, 1279, 300) && touch(AMOTION_EVENT_ACTION_MOVE, 900, 300) && key(PAD, DOWN, 1));
 			btn[6] = 1;
 			EXPECT(!whiterecomp_dock_takes(btn, 1000) && btn[6]);
-			side.no_dock = 1;
+			side.no_dock = i == 0; // (and then one with the Dock, but without its options)
+			side.no_options = 1;
 			whiterecomp_dock_start(&app);
 		}
 		puts(failures == 0 ? "ok" : "FAILED");
@@ -236,21 +307,74 @@ int main(int argc, char **argv) {
 	}
 	whiterecomp_dock_start(&app);
 
-	if (strcmp(name, "menu") == 0) { // the ways into the menu open the Dock, and only the Dock the menu
+	if (strcmp(name, "menu") == 0) { // the ways into the menu open the Dock, and none the menu
 		xrc_menu_show(1);
 		EXPECT(side.asked == 1 && !side.by_touch && side.menus == 0);
 		xrc_menu_show(1); // (asked again before it is there)
 		EXPECT(side.asked == 1);
 		dock_closed(0);
-		void (*show)(JNIEnv *, jobject, jboolean) = native("showMenu");
-		show(java, app.clazz, JNI_FALSE);
-		EXPECT(side.menus == 1 && side.nav == 0);
-		show(java, app.clazz, JNI_TRUE);
-		EXPECT(side.menus == 2 && side.nav == -1);
 		xrc_menu_show(0); // (closing it is the Runtime's own)
-		EXPECT(side.menus == 102 && side.asked == 1);
-		xrc_menu_show(1);
-		EXPECT(side.asked == 2);
+		EXPECT(side.menus == 100 && side.asked == 1);
+		EXPECT(xrc_menu_key(58, 1, 0) == 1 && side.asked == 2); // (a keyboard's F1)
+		EXPECT(xrc_menu_key(58, 1, 1) == 1 && xrc_menu_key(58, 0, 0) == 1 && side.asked == 2 && side.menu_keys == 0);
+		dock_closed(0);
+		EXPECT(xrc_menu_key(59, 1, 0) == 0 && side.menu_keys == 1 && side.asked == 2); // (any other is the Runtime's)
+	} else if (strcmp(name, "options") == 0) {
+		EXPECT(is("XRC_FOV", NULL));
+		set("XRC_FOV", "115");
+		EXPECT(is("XRC_FOV", "115") && side.minimaps + side.huds + side.touches + side.speed == 0);
+		set("XRC_MINIMAP_CIRCLE", "1");
+		set("XRC_UW_HUD", "1");
+		EXPECT(side.minimaps == 1 && side.huds == 1);
+		set("XRC_BOOST_SPEED", "1.25");
+		EXPECT(side.speed == 125);
+		set("XRC_TOUCH", "2"); // (read again, which shows them)
+		EXPECT(side.touches == 10 && side.touch_cancels == 1);
+		set("XRC_TOUCH", "0"); // (hidden first: once they are off, the Runtime's hiding does nothing)
+		EXPECT(side.touches == 21 && side.touch_cancels == 2);
+		jboolean (*may)(JNIEnv *, jobject) = native("canReturnToCradle");
+		EXPECT(may(java, app.clazz));
+		((void (*)(JNIEnv *, jobject))native("returnToCradle"))(java, app.clazz);
+		EXPECT(side.returns == 1 && !may(java, app.clazz));
+	} else if (strcmp(name, "boosters") == 0) {
+		EXPECT(is("XRC_BOOST_STATS", NULL)); // (before the game's first note nobody knows)
+		set("XRC_BOOST_STATS", "1");
+		EXPECT(is("XRC_BOOST_STATS", "1") && game_frames(5) == 0); // (and nothing is pressed yet)
+		game_note();
+		EXPECT(is("XRC_BOOST_CPX", "1") && is("XRC_BOOST_DROPS", "default") && side.shows == 1);
+		EXPECT(game_frames(100) == 1 && its.stats == 1);
+		its.stats = 0; // (its button)
+		game_note();
+		EXPECT(is("XRC_BOOST_STATS", "0") && game_frames(100) == 0);
+		set("XRC_BOOST_CPX", "8");
+		set("XRC_BOOST_DROPS", "rare");
+		EXPECT(is("XRC_BOOST_CPX", "8") && is("XRC_BOOST_DROPS", "rare"));
+		game_frames(100);
+		EXPECT(its.cpx == 8 && its.drops == 2);
+		set("XRC_BOOST_CPX", "4"); // (all the way round)
+		game_frames(100);
+		EXPECT(its.cpx == 4);
+		// (while the game is held: there and back again is nothing)
+		set("XRC_BOOST_STATS", "1");
+		set("XRC_BOOST_STATS", "0");
+		EXPECT(is("XRC_BOOST_STATS", "0") && game_frames(100) == 0 && its.stats == 0);
+		const char *other[2] = {"POSE: ALL LET GO", "+MAX STATS ON"}; // (another note says nothing about them)
+		xrc_osd_show(other, 2, 2000);
+		EXPECT(is("XRC_BOOST_STATS", "0"));
+		its.stubborn = 1;
+		set("XRC_BOOST_STATS", "1");
+		int tried = game_frames(1000);
+		EXPECT(tried > 0 && tried < 10 && is("XRC_BOOST_STATS", "0"));
+		EXPECT(game_frames(1000) == 0);
+	} else if (strcmp(name, "boosters_on") == 0) {
+		xrc_setenv("XRC_BOOST", "0", 1);
+		EXPECT(xrc_boost_on() == 1); // (the game, as it starts)
+		game_note();
+		EXPECT(xrc_boost_on() == 0);
+		set("XRC_BOOST", "1");
+		EXPECT(xrc_boost_on() == 1 && side.speed == 0);
+		set("XRC_BOOST", "0"); // (and the speed is normal again, whatever its button did)
+		EXPECT(xrc_boost_on() == 0 && side.speed == 100);
 	} else if (strcmp(name, "swipe") == 0) { // from the right edge, 32 px wide here, 64 px inwards
 		EXPECT(!touch(AMOTION_EVENT_ACTION_DOWN, 1250, 300));
 		EXPECT(!touch(AMOTION_EVENT_ACTION_MOVE, 1200, 300));

@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  * operation at most, so giving one that is in use swaps the two (the owner's rules, ticket 24).
  *
  * <p>Kept in {@code ff13.cfg} as {@code WHITERECOMP_BUTTONS=a=b,b=a,turbo_a=k98}: the operations whose button isn't the usual
- * one. The Build's own hook reads it as the game starts (game-hooks/buttons.c, which has the same names: scripts/check.sh
+ * one. The Build's own hook reads it as the game starts and after each change (game-hooks/buttons.c, which has the same names: scripts/check.sh
  * compares them). A button is one of the 16 usual ones by its name, {@code k} and Android's key code, {@code s} and the kernel's
  * number where Android has no key code, or {@code none}.
  *
@@ -30,7 +30,7 @@ import java.util.regex.Pattern;
  * with the first change.
  */
 public final class ButtonMap {
-    private static final String KEY = "WHITERECOMP_BUTTONS";
+    static final String KEY = "WHITERECOMP_BUTTONS";
     private static final String UPSTREAM_KEY = "XRC_PAD_MAP";
 
     /** A button of a controller, or any key that Android reports. */
@@ -172,7 +172,7 @@ public final class ButtonMap {
     /** What came of a change. */
     public enum Answer {
         DONE,
-        /** Not written: the game runs, whose own menu may write the file. */
+        /** Not written: a game runs whose options are changed elsewhere (OptionsTable.ConfigFile.gameRuns). */
         GAME_RUNS,
         /** Not written: it would have left Accept without a button, and the Player with no way to go on. */
         ACCEPT_NEEDS_ONE

@@ -27,11 +27,12 @@ import android.widget.TextView;
 import io.whiterecomp.android.core.ButtonPress;
 import io.whiterecomp.android.core.DeviceMetrics;
 import io.whiterecomp.android.core.Dock;
+import io.whiterecomp.android.core.PlayingOptions;
 import java.util.List;
 
 /**
  * The Dock on the screen: a drawer that slides in at the right over the running game, with the device's numbers and three
- * actions. What each button and touch does is the core's Dock; what the game does about it is the Build's own hook
+ * actions, one of which shows the App's options in the drawer (OptionsPane), a little wider. What each button and touch does is the core's Dock; what the game does about it is the Build's own hook
  * (game-hooks/dock.c), which opens the Dock too, through GameActivity.
  *
  * It is a window of its own. The game's draws nothing but the game and gives its keys and touches to native code (NativeActivity
@@ -40,11 +41,13 @@ import java.util.List;
  */
 final class DockDrawer {
     private static final int WIDTH = 270; // (dp)
+    private static final int OPTIONS_WIDTH = 300; // (more than half of the Nova's screen stays the game's)
     private static final int SLIDE_MS = 150;
     private static final int REFRESH_MS = 500;
 
     private final Activity activity;
     private final Dock dock;
+    private final OptionsPane options;
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private Window window; // (null: closed)
@@ -56,9 +59,10 @@ final class DockDrawer {
     private HandlerThread reader; // (null: nothing is read)
     private boolean logged; // (the first numbers of this opening are in the App's log: the device checks read them there)
 
-    DockDrawer(Activity activity, Dock.Game game) {
+    DockDrawer(Activity activity, Dock.Game game, PlayingOptions playing) {
         this.activity = activity;
         dock = new Dock(game);
+        options = new OptionsPane(activity, null, null, playing, this::close);
     }
 
     /** @return false when it can't open now: the game's screen is closing */
@@ -93,8 +97,12 @@ final class DockDrawer {
 
     // ---- the window
 
+    private int width() {
+        return Ui.dp(activity, window.optionsShown ? OPTIONS_WIDTH : WIDTH);
+    }
+
     private WindowManager.LayoutParams placing() {
-        WindowManager.LayoutParams at = new WindowManager.LayoutParams(Ui.dp(activity, WIDTH), ViewGroup.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams at = new WindowManager.LayoutParams(width(), ViewGroup.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION,
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                         | WindowManager.LayoutParams.FLAG_FULLSCREEN, PixelFormat.TRANSLUCENT);
@@ -121,29 +129,45 @@ final class DockDrawer {
 
     /** What Android sends this window, before any View in it sees it. */
     private final class Window extends FrameLayout {
-        final LinearLayout drawer;
+        final FrameLayout drawer;
+        boolean optionsShown;
+        private final ScrollView main;
+        private final LinearLayout optionsPage; // (its Back, for touch, stays in sight over what scrolls)
+        private final LinearLayout optionsColumn;
         boolean leaving; // (sliding out: nothing pressed now counts)
         private final GestureDetector gestures;
 
         Window() {
             super(activity);
-            drawer = Ui.column(activity);
+            drawer = new FrameLayout(activity);
             int color = activity.getColor(R.color.background);
             GradientDrawable shape = new GradientDrawable();
             shape.setColor(0xF2000000 | color & 0x00FFFFFF);
             float round = Ui.dp(activity, 20);
             shape.setCornerRadii(new float[] {round, round, 0, 0, 0, 0, round, round});
             drawer.setBackground(shape);
-            drawer.setPadding(Ui.dp(activity, 18), Ui.dp(activity, 16), Ui.dp(activity, 18), Ui.dp(activity, 16));
+            LinearLayout column = Ui.column(activity);
+            column.setPadding(Ui.dp(activity, 18), Ui.dp(activity, 16), Ui.dp(activity, 18), Ui.dp(activity, 16));
             metrics = Ui.column(activity);
             actions = Ui.column(activity);
-            Ui.below(drawer, metrics, 0);
-            Ui.below(drawer, actions, 16);
-            ScrollView scroll = new ScrollView(activity); // (a low screen: the actions come into view with the focus)
-            scroll.setFillViewport(true);
-            scroll.setVerticalScrollBarEnabled(false);
-            scroll.addView(drawer);
-            addView(scroll, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            Ui.below(column, metrics, 0);
+            Ui.below(column, actions, 16);
+            main = scrolling(column); // (a low screen: the actions come into view with the focus)
+            drawer.addView(main, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+            optionsPage = Ui.column(activity);
+            optionsPage.setPadding(Ui.dp(activity, 12), Ui.dp(activity, 12), Ui.dp(activity, 12), 0);
+            LinearLayout back = Ui.control(activity, R.drawable.ic_back, "Back", Ui.Kind.TONAL, () -> back(false));
+            back.setFocusable(false); // (a controller has B)
+            Ui.below(optionsPage, back, 0);
+            optionsColumn = Ui.column(activity);
+            optionsColumn.setPadding(0, 0, 0, Ui.dp(activity, 16));
+            LinearLayout.LayoutParams rest = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
+            rest.topMargin = Ui.dp(activity, 12);
+            optionsPage.addView(scrolling(optionsColumn), rest);
+            optionsPage.setVisibility(GONE);
+            drawer.addView(optionsPage, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            addView(drawer, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
             setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); // (the core has the focus, so that it is there after a touch too)
             gestures = new GestureDetector(activity, new GestureDetector.SimpleOnGestureListener() {
                 @Override
@@ -152,6 +176,52 @@ final class DockDrawer {
                     return false;
                 }
             });
+        }
+
+        private ScrollView scrolling(View column) {
+            ScrollView scroll = new ScrollView(activity);
+            scroll.setFillViewport(true);
+            scroll.setFocusable(false);
+            scroll.setVerticalScrollBarEnabled(false);
+            scroll.addView(column);
+            return scroll;
+        }
+
+        /** The options in place of the rest, or the rest again. */
+        void showOptions(boolean on, boolean byController) {
+            optionsShown = on;
+            main.setVisibility(on ? GONE : VISIBLE);
+            optionsPage.setVisibility(on ? VISIBLE : GONE);
+            // (in the options the focus is Android's own)
+            setDescendantFocusability(on ? FOCUS_AFTER_DESCENDANTS : FOCUS_BLOCK_DESCENDANTS);
+            activity.getWindowManager().updateViewLayout(this, placing());
+            if (!on) {
+                optionsColumn.removeAllViews();
+                return;
+            }
+            options.show(optionsColumn);
+            if (byController) optionsColumn.requestFocusFromTouch();
+        }
+
+        private boolean optionsKey(KeyEvent e, ButtonPress.Key key) {
+            if (options.takesKey(e)) return true;
+            switch (dock.optionsKey(key)) {
+                case ANDROIDS: case MOVE: // (what no View takes moves the focus)
+                    return super.dispatchKeyEvent(e);
+                case PRESS:
+                    View focused = findFocus();
+                    if (focused != null) focused.performClick();
+                    else optionsColumn.requestFocusFromTouch(); // (shown first: nobody presses what they can't see chosen)
+                    return true;
+                case BACK:
+                    back(true);
+                    return true;
+                case CLOSE:
+                    close();
+                    return true;
+                default:
+                    return true;
+            }
         }
 
         @Override
@@ -166,9 +236,11 @@ final class DockDrawer {
 
         @Override
         public boolean dispatchKeyEvent(KeyEvent e) {
-            boolean taken = dock.key(new ButtonPress.Key(e.getKeyCode(), e.getScanCode(),
+            ButtonPress.Key key = new ButtonPress.Key(e.getKeyCode(), e.getScanCode(),
                     e.isFromSource(InputDevice.SOURCE_GAMEPAD) || e.isFromSource(InputDevice.SOURCE_JOYSTICK),
-                    e.getAction() == KeyEvent.ACTION_DOWN, e.getRepeatCount() > 0, e.isCanceled()));
+                    e.getAction() == KeyEvent.ACTION_DOWN, e.getRepeatCount() > 0, e.isCanceled());
+            if (dock.showsOptions()) return optionsKey(e, key);
+            boolean taken = dock.key(key);
             if (taken) changed();
             return taken || super.dispatchKeyEvent(e);
         }
@@ -177,9 +249,11 @@ final class DockDrawer {
         public boolean dispatchGenericMotionEvent(MotionEvent e) {
             if (!e.isFromSource(InputDevice.SOURCE_JOYSTICK)) return super.dispatchGenericMotionEvent(e);
             // (the triggers as the Runtime reads them: some controllers have them as BRAKE and GAS)
-            dock.axes(e.getAxisValue(MotionEvent.AXIS_HAT_X), e.getAxisValue(MotionEvent.AXIS_HAT_Y), e.getAxisValue(MotionEvent.AXIS_Y),
-                    Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE)),
-                    Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS)));
+            float hatX = e.getAxisValue(MotionEvent.AXIS_HAT_X), hatY = e.getAxisValue(MotionEvent.AXIS_HAT_Y), stickY = e.getAxisValue(MotionEvent.AXIS_Y);
+            float left = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE));
+            float right = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
+            if (dock.showsOptions()) return dock.optionsAxes(hatX, hatY, stickY, left, right) | options.takesMotion(e);
+            dock.axes(hatX, hatY, stickY, left, right);
             changed();
             return true;
         }
@@ -191,12 +265,32 @@ final class DockDrawer {
     private void changed() {
         if (window == null || window.leaving) return;
         if (!dock.isOpen()) slideOut();
+        else if (dock.showsOptions() != window.optionsShown) switchPage();
         else if (dock.focus() != shownFocus || !dock.items().equals(shownItems) || !dock.label(Dock.Item.PAUSE).equals(shownPause)) fill();
     }
 
     private void close() {
         dock.close();
         changed();
+    }
+
+    /** B, or the options' own Back: a page back in them, and then out. */
+    private void back(boolean byController) {
+        if (options.back()) return;
+        dock.leaveOptions(byController);
+        changed();
+    }
+
+    private void switchPage() {
+        boolean byController = dock.focus() != null;
+        window.showOptions(dock.showsOptions(), byController);
+        if (dock.showsOptions()) {
+            stopReading(); // (the numbers aren't in sight)
+            Log.i(LauncherActivity.TAG, "the Dock shows the options");
+        } else {
+            read();
+        }
+        fill();
     }
 
     private void fill() {
@@ -243,7 +337,7 @@ final class DockDrawer {
     private void slideOut() {
         window.leaving = true;
         stopReading();
-        window.drawer.animate().translationX(Ui.dp(activity, WIDTH)).setDuration(SLIDE_MS).withEndAction(() -> {
+        window.drawer.animate().translationX(width()).setDuration(SLIDE_MS).withEndAction(() -> {
             if (window == null) return;
             activity.getWindowManager().removeViewImmediate(window);
             window = null;
@@ -255,7 +349,7 @@ final class DockDrawer {
     // ---- the numbers, read every half second while they are seen
 
     private void read() {
-        if (reader != null || window == null || window.leaving) return;
+        if (reader != null || window == null || window.leaving || window.optionsShown) return;
         reader = new HandlerThread("dock");
         reader.start();
         HandlerThread thread = reader;

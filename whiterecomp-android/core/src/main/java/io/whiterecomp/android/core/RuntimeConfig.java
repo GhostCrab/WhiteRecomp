@@ -3,7 +3,9 @@ package io.whiterecomp.android.core;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -15,7 +17,7 @@ import java.util.stream.Collectors;
  * changed one at a time too.
  */
 final class RuntimeConfig {
-    private static final String ARGUMENTS = "XRC_GAME_ARGS";
+    static final String ARGUMENTS = "XRC_GAME_ARGS";
 
     private String text;
 
@@ -35,6 +37,16 @@ final class RuntimeConfig {
             }
         }
         return null;
+    }
+
+    /** Every key with its value, in the file's order. */
+    Map<String, String> values() {
+        Map<String, String> values = new LinkedHashMap<>();
+        for (String line : text.split("\n")) {
+            int equals = line.indexOf('=');
+            if (equals > 0 && !line.startsWith("#")) values.putIfAbsent(line.substring(0, equals), withoutLineEnd(line).substring(equals + 1));
+        }
+        return values;
     }
 
     boolean has(String key) {

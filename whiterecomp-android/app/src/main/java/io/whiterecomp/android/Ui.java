@@ -208,6 +208,29 @@ final class Ui {
         return l;
     }
 
+    /**
+     * A setting for a narrow drawer: its name and value on one line, the note about it across the whole width below.
+     *
+     * @param mark something about it that must not be missed, below the note; empty for none
+     */
+    static LinearLayout narrowRow(Context c, String label, String note, String mark, String value, Runnable onPress) {
+        LinearLayout l = row(c, label, note, value, onPress);
+        View v = l.getChildAt(1);
+        l.removeAllViews();
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(dp(c, 14), dp(c, 9), dp(c, 14), dp(c, 9));
+        LinearLayout line = new LinearLayout(c);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(text(c, label, 15, R.color.text, 600), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        ((TextView) v).setMaxWidth(dp(c, 130));
+        line.addView(v);
+        below(l, line, 0);
+        below(l, text(c, note, 13, R.color.text_quiet, 400), 1);
+        if (!mark.isEmpty()) below(l, text(c, mark, 13, R.color.ice, 600), 1);
+        return l;
+    }
+
     /** The height of {@link #log}, in dp. */
     static final int LOG_HEIGHT = 120;
 

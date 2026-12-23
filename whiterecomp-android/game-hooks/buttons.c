@@ -2,7 +2,8 @@
 // Which button does what (ticket 24): linked into the game by the Build (device-checks/game_build.sh, or the App's own
 // Build later). It reads WHITERECOMP_BUTTONS from ff13.cfg, which the App's Buttons page writes (the core's ButtonMap.java
 // says what is in it, and has the operations by the same names): the game's own 16 inputs, turbo, and the boosters'
-// switches, each with the button that does it. Without that line every call goes to the Runtime unchanged.
+// switches, each with the button that does it. Without that line every call goes to the Runtime unchanged. The Dock's options
+// page changes the line while the game runs (options.c), and it is read again then.
 //
 // The game reads one merged controller through xrc_android_player (xrc_android.c), and -Wl,--wrap sends its calls here,
 // where the 16 inputs are put together again from the buttons they are given. Four more things reach the hook:
@@ -25,7 +26,8 @@
 #include <time.h>
 
 // ---- the Runtime's
-const char *xrc_getenv_str(const char *name); // (xrc_env.c: a value of ff13.cfg's)
+const char *xrc_getenv_str(const char *name); // (xrc_env.c: a value of ff13.cfg's, never freed)
+extern unsigned xrc_env_gen;      // (goes up with every value changed)
 int xrc_menu_is_open(void);
 int xrc_boost_on(void);
 int xrc_boost_speed_value(void);  // (the speed picked, in hundredths: the options', or the menu's slider)
@@ -36,6 +38,7 @@ extern unsigned xrc_osd_hot;      // (1: the next change is shown at the top lef
 // The Runtime's numbering: axes 0 to 3 the sticks, 4 and 5 the triggers; buttons as SDL has them (5 is Guide)
 enum { AXES = 6, BUTTONS = 15, FULL = 32767, HALF = 16383 };
 int whiterecomp_dock_takes(unsigned char btn[BUTTONS], long long now_ms); // (dock.c's, not the Runtime's)
+void whiterecomp_pick_speed(int hundredths); // (for options.c)
 int __real_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]);
 int __wrap_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]);
 int __real_xrc_touch_pad(short axis[AXES], unsigned char btn[BUTTONS]);
@@ -62,15 +65,20 @@ static const struct {
 
 // Each operation's button: a usual one by its place in the list above, or one outside them
 enum { NONE = -1, OUTSIDE = -2 };
+typedef struct {
+	int mapped; // (whether ff13.cfg changes anything)
+	struct {
+		int usual;     // (NONE, OUTSIDE, or 0 to 15)
+		int key, scan; // (OUTSIDE: Android's key code, or the kernel's number for a key that has none)
+	} given[OPERATIONS];
+} Map;
+static _Atomic(const Map *) map; // (never changed: a new line makes a new one, and the old stays, as another thread may be reading it)
 static struct {
-	int usual;          // (NONE, OUTSIDE, or 0 to 15)
-	int key, scan;      // (OUTSIDE: Android's key code, or the kernel's number for a key that has none)
-	atomic_int held;    // (OUTSIDE)
-	atomic_int was;     // (a booster's switch: held at the last look)
-} given[OPERATIONS];
-static int mapped; // (whether ff13.cfg changes anything)
+	atomic_int held; // (OUTSIDE)
+	atomic_int was;  // (a booster's switch: held at the last look)
+} button_of[OPERATIONS];
 static atomic_int slow_start; // (1: the speed picked in the options is still to be taken back, until its button is pressed)
-static pthread_once_t read_once = PTHREAD_ONCE_INIT;
+static atomic_int picked;     // (the speed picked in the Dock's options, in hundredths; 0: none there yet)
 
 static int operation_of(const char *name, size_t length, int count) {
 	for (int i = 0; i < count; i++)
@@ -78,9 +86,8 @@ static int operation_of(const char *name, size_t length, int count) {
 	return -1;
 }
 
-static void read_line(void) {
-	const char *text = xrc_getenv_str("WHITERECOMP_BUTTONS");
-	for (int i = 0; i < OPERATIONS; i++) given[i].usual = i < USUAL ? i : NONE;
+static void read_line(const char *text, Map *into) {
+	for (int i = 0; i < OPERATIONS; i++) into->given[i].usual = i < USUAL ? i : NONE;
 	for (const char *pair = text ? text : ""; *pair;) {
 		size_t length = strcspn(pair, ",");
 		const char *is = memchr(pair, '=', length);
@@ -90,49 +97,79 @@ static void read_line(void) {
 			size_t left = length - (size_t)(button - pair);
 			int usual = operation_of(button, left, USUAL), number = left > 1 ? atoi(button + 1) : 0;
 			if (usual >= 0) {
-				given[operation].usual = usual;
+				into->given[operation].usual = usual;
 			} else if (left == 4 && memcmp(button, "none", 4) == 0) {
-				given[operation].usual = NONE;
+				into->given[operation].usual = NONE;
 			} else if (number > 0 && (*button == 'k' || *button == 's')) {
-				given[operation].usual = OUTSIDE;
-				given[operation].key = *button == 'k' ? number : 0;
-				given[operation].scan = *button == 's' ? number : 0;
+				into->given[operation].usual = OUTSIDE;
+				into->given[operation].key = *button == 'k' ? number : 0;
+				into->given[operation].scan = *button == 's' ? number : 0;
 			}
-			mapped = 1;
+			into->mapped = 1;
 		}
 		pair += length;
 		if (*pair == ',') pair++;
 	}
-	const char *speed = xrc_getenv_str("XRC_BOOST_SPEED");
-	atomic_store(&slow_start, given[SPEED].usual != NONE && speed && atof(speed) >= 1.125); // (as the game rounds it: 1.25 or more)
 	// (stderr is the Runtime's log, ff13.log)
-	if (mapped) fprintf(stderr, "whiterecomp: buttons: %s\n", text);
+	if (into->mapped) fprintf(stderr, "whiterecomp: buttons: %s\n", text);
 }
 
-static int is_mapped(void) {
-	pthread_once(&read_once, read_line);
-	return mapped;
+static const Map *the_map(void) {
+	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+	static atomic_uint seen;
+	static const char *line; // (under the lock)
+	const Map *have = atomic_load(&map);
+	unsigned changes = __atomic_load_n(&xrc_env_gen, __ATOMIC_ACQUIRE);
+	if (have != NULL && atomic_load(&seen) == changes) return have;
+	pthread_mutex_lock(&lock);
+	have = atomic_load(&map);
+	const char *text = xrc_getenv_str("WHITERECOMP_BUTTONS");
+	if (have == NULL || (text != line && strcmp(text ? text : "", line ? line : "") != 0)) {
+		static const Map as_usual; // (no memory: its mapped is 0, and nobody looks further)
+		Map *made = calloc(1, sizeof *made);
+		if (made != NULL) read_line(text, made);
+		if (have == NULL) { // (as the game starts)
+			const char *speed = xrc_getenv_str("XRC_BOOST_SPEED");
+			atomic_store(&slow_start, made && made->given[SPEED].usual != NONE && speed && atof(speed) >= 1.125); // (as the game rounds it: 1.25 or more)
+		}
+		for (int i = 0; i < OPERATIONS; i++) {
+			atomic_store(&button_of[i].held, 0);
+			atomic_store(&button_of[i].was, 0);
+		}
+		int had = have != NULL && have->mapped && have->given[SPEED].usual != NONE;
+		have = made != NULL ? made : &as_usual;
+		if (had && (!have->mapped || have->given[SPEED].usual == NONE)) { // (without its button the speed picked counts again, as from the start)
+			atomic_store(&slow_start, 0);
+			__atomic_store_n(&xrc_boost_speed, atomic_load(&picked) ? atomic_load(&picked) : xrc_boost_speed_value(), __ATOMIC_RELEASE);
+		}
+		line = text;
+		atomic_store(&map, have);
+	}
+	atomic_store(&seen, changes);
+	pthread_mutex_unlock(&lock);
+	return have;
 }
 
 // ---- the buttons outside the usual ones
 
 int32_t __wrap_AKeyEvent_getKeyCode(const AInputEvent *event) {
 	int32_t key = __real_AKeyEvent_getKeyCode(event);
-	if (!is_mapped()) return key;
+	const Map *m = the_map();
+	if (!m->mapped) return key;
 	int32_t scan = key == AKEYCODE_UNKNOWN ? AKeyEvent_getScanCode(event) : 0;
 	for (int i = 0; i < OPERATIONS; i++) {
-		if (given[i].usual != OUTSIDE || given[i].key != key || given[i].scan != scan) continue;
+		if (m->given[i].usual != OUTSIDE || m->given[i].key != key || m->given[i].scan != scan) continue;
 		int32_t action = AKeyEvent_getAction(event);
 		// (a repeat is no press: the button may have been held since before the game had the focus, or through the Dock)
-		if (action == AKEY_EVENT_ACTION_DOWN && AKeyEvent_getRepeatCount(event) == 0) atomic_store(&given[i].held, 1);
-		if (action == AKEY_EVENT_ACTION_UP) atomic_store(&given[i].held, 0);
+		if (action == AKEY_EVENT_ACTION_DOWN && AKeyEvent_getRepeatCount(event) == 0) atomic_store(&button_of[i].held, 1);
+		if (action == AKEY_EVENT_ACTION_UP) atomic_store(&button_of[i].held, 0);
 		return AKEYCODE_BUTTON_MODE;
 	}
 	return key;
 }
 
 void __wrap_xrc_input_release_all(void) {
-	for (int i = 0; i < OPERATIONS; i++) atomic_store(&given[i].held, 0);
+	for (int i = 0; i < OPERATIONS; i++) atomic_store(&button_of[i].held, 0);
 	__real_xrc_input_release_all();
 }
 
@@ -167,10 +204,19 @@ static void start_at_normal_speed(void) {
 	__atomic_store_n(&xrc_boost_speed, 100, __ATOMIC_RELEASE);
 }
 
+// The Dock's options: at once, but with a button for it only while that has it on
+void whiterecomp_pick_speed(int hundredths) {
+	const Map *m = the_map();
+	int button = m->mapped && m->given[SPEED].usual != NONE;
+	atomic_store(&picked, hundredths);
+	if (atomic_exchange(&slow_start, 0)) __atomic_store_n(&xrc_boost_speed, 100, __ATOMIC_RELEASE);
+	if (!button || __atomic_load_n(&xrc_boost_speed, __ATOMIC_ACQUIRE) != 100) __atomic_store_n(&xrc_boost_speed, hundredths, __ATOMIC_RELEASE);
+}
+
 static void switch_booster(int operation) {
 	if (operation == SPEED) {
 		// (with no speed picked, 2x: a button that did nothing would look broken)
-		int picked = xrc_boost_speed_value(), fast = picked > 100 ? picked : 200;
+		int options = atomic_load(&picked) ? atomic_load(&picked) : xrc_boost_speed_value(), fast = options > 100 ? options : 200;
 		int next = __atomic_load_n(&xrc_boost_speed, __ATOMIC_ACQUIRE) == 100 ? fast : 100;
 		__atomic_store_n(&xrc_osd_hot, 1u, __ATOMIC_RELEASE);
 		__atomic_store_n(&xrc_boost_speed, next, __ATOMIC_RELEASE);
@@ -186,7 +232,7 @@ static void switch_booster(int operation) {
 // The on-screen buttons aren't among the controllers' here: added below, whatever the buttons are given
 int __wrap_xrc_touch_pad(short axis[AXES], unsigned char btn[BUTTONS]) {
 	int shown = __real_xrc_touch_pad(axis, btn);
-	if (is_mapped()) {
+	if (the_map()->mapped) {
 		if (axis) memset(axis, 0, AXES * sizeof *axis);
 		if (btn) memset(btn, 0, BUTTONS);
 	}
@@ -194,7 +240,8 @@ int __wrap_xrc_touch_pad(short axis[AXES], unsigned char btn[BUTTONS]) {
 }
 
 int __wrap_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]) {
-	if (!is_mapped() || (!axis && !btn)) {
+	const Map *m = the_map();
+	if (!m->mapped || (!axis && !btn)) {
 		int any = __real_xrc_android_player(axis, btn);
 		if (whiterecomp_dock_takes(btn, now_ms())) {
 			if (axis) memset(axis, 0, AXES * sizeof *axis);
@@ -217,9 +264,9 @@ int __wrap_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]) {
 	start_at_normal_speed();
 	int pressed[OPERATIONS]; // (0 to FULL: how far each operation's button is)
 	for (int i = 0; i < OPERATIONS; i++) {
-		int usual = given[i].usual;
+		int usual = m->given[i].usual;
 		if (usual == NONE) pressed[i] = 0;
-		else if (usual == OUTSIDE) pressed[i] = dock ? 0 : atomic_load(&given[i].held) * FULL;
+		else if (usual == OUTSIDE) pressed[i] = dock ? 0 : atomic_load(&button_of[i].held) * FULL;
 		else if (operations[usual].axis) pressed[i] = pad_axis[operations[usual].axis];
 		else pressed[i] = pad_btn[operations[usual].button] ? FULL : 0;
 	}
@@ -229,7 +276,7 @@ int __wrap_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]) {
 	}
 	pad_btn[0] |= turbo_down(pressed[TURBO_A] > HALF);
 	for (int i = SPEED; i < OPERATIONS; i++) {
-		int down = pressed[i] > HALF, was = atomic_exchange(&given[i].was, down);
+		int down = pressed[i] > HALF, was = atomic_exchange(&button_of[i].was, down);
 		if (down && !was && xrc_boost_on() && !xrc_menu_is_open()) switch_booster(i);
 	}
 

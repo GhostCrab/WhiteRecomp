@@ -8,6 +8,7 @@ import android.util.Log;
 import io.whiterecomp.android.core.Dock;
 import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.GameRun;
+import io.whiterecomp.android.core.PlayingOptions;
 
 /**
  * The game, in the ":game" process (AndroidManifest.xml). NativeActivity loads the APK's stub loader
@@ -22,7 +23,7 @@ import io.whiterecomp.android.core.GameRun;
  * only when Play asked for one: when Android makes this Activity again by itself, after it ended the process of a game
  * left in the background, it closes at once, and the Player reads on Home what happened.
  */
-public final class GameActivity extends NativeActivity implements Dock.Game {
+public final class GameActivity extends NativeActivity implements Dock.Game, PlayingOptions.Game {
     private GameRunFile marks;
     private boolean asked;
     private boolean finished;
@@ -59,15 +60,31 @@ public final class GameActivity extends NativeActivity implements Dock.Game {
      */
     void openDock(boolean byTouch, boolean axesHeld) {
         runOnUiThread(() -> {
-            if (dock == null) dock = new DockDrawer(this, this);
+            if (dock == null) {
+                // (this process is the game's: nobody else writes the file while it lives)
+                RuntimeConfigFile config = new RuntimeConfigFile(getExternalFilesDir(null), () -> false);
+                dock = new DockDrawer(this, this, new PlayingOptions(OptionsPane.table(this), config, this));
+            }
             if (!dock.open(byTouch, axesHeld)) takeInput(axesHeld);
         });
     }
 
-    // ---- what the Dock asks of the game: game-hooks/dock.c has the other half, by these names and signatures
+    /** A game library Built before the Dock had options has no such method: the Dock opens the Runtime's menu there. */
+    @Override
+    public boolean takesOptions() {
+        try {
+            canReturnToCradle();
+            return true;
+        } catch (UnsatisfiedLinkError e) {
+            return false;
+        }
+    }
+
+    // ---- what the Dock asks of the game: game-hooks/dock.c and options.c have the other half, by these names and signatures
     @Override
     public native void hold(boolean on);
 
+    /** In a game library without options.c alone. */
     @Override
     public native void showMenu(boolean byController);
 
@@ -76,6 +93,18 @@ public final class GameActivity extends NativeActivity implements Dock.Game {
 
     @Override
     public native void takeInput(boolean axesHeld);
+
+    @Override
+    public native String option(String key);
+
+    @Override
+    public native void setOption(String key, String value);
+
+    @Override
+    public native boolean canReturnToCradle();
+
+    @Override
+    public native void returnToCradle();
 
     @Override
     protected void onStart() {

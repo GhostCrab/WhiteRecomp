@@ -16,11 +16,16 @@ import java.util.List;
  * @param standard the value it has while the file says nothing
  * @param needsRebuild a change takes a new Build; without it, a change applies the next time the game starts
  * @param line how it is read and written
+ * @param takes which of its values a running game goes over to at once (PlayingOptions.java)
+ * @param runningKey the key whose value only the running game knows, as a button may have changed it or the file never has
+ *     it; null for most, where the file knows
  */
 public record Option(Group group, boolean advanced, String label, String note, List<Value> values, List<Value> others,
-        Value standard, boolean needsRebuild, Line line) {
+        Value standard, boolean needsRebuild, Line line, Takes takes, String runningKey) {
     /** The headings, in the screen's order. */
     public enum Group {
+        /** Only over the running game, and never in the file. */
+        PLAYING("While you play"),
         GRAPHICS("Graphics"),
         BOOSTERS("Boosters"),
         LANGUAGE("Language"),
@@ -49,6 +54,15 @@ public record Option(Group group, boolean advanced, String label, String note, L
         Value read(RuntimeConfig config);
 
         void write(RuntimeConfig config, String id);
+    }
+
+    /** What a running game does with a value set now; the other values wait for its next start. */
+    interface Takes {
+        Takes AT_ONCE = (started, id) -> true;
+        Takes AT_THE_NEXT_START = (started, id) -> false;
+
+        /** @param started the file as the game started with it */
+        boolean atOnce(RuntimeConfig started, String id);
     }
 
     /** The value in that file. */

@@ -3,6 +3,7 @@ package io.whiterecomp.android.core;
 
 import io.whiterecomp.android.core.Option.Group;
 import io.whiterecomp.android.core.Option.Line;
+import io.whiterecomp.android.core.Option.Takes;
 import io.whiterecomp.android.core.Option.Value;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -16,9 +17,10 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 /**
- * The launch options: every row of the Launcher's options screen, kept in the Runtime's {@code ff13.cfg}. The game reads
- * that file as it starts, and its own menu writes its changes there, so the file is the only place an option is kept:
+ * The options: every row of the Launcher's options screen and of the Dock's over the running game, kept in the Runtime's
+ * {@code ff13.cfg}. The game reads that file as it starts, so the file is the only place an option is kept:
  * the screen reads it each time it opens, and a change reads it again and touches that option's lines alone (and the other boosters', which go together).
+ * Each option also knows which of its values a running game takes at once; PlayingOptions.java does what comes of it.
  *
  * <p>Two of Upstream's sources give the keys and values: cfg_game_lines (launcher_src/build_game.odin) and the menu's rows
  * for Android (the Runtime's xrc_menu.c). docs/upstream-touchpoints.md has what to compare on an upgrade, and scripts/check.sh fails on a key of
@@ -33,7 +35,7 @@ import java.util.stream.Collectors;
  *   <li>Fullscreen, Display, Window Size, Keep Mouse in Window: there is no window and no mouse
  *       (XRC_FULLSCREEN, XRC_DISPLAY, XRC_WINDOW_SIZE, XRC_MOUSE_CONFINE)
  *   <li>GPU (XRC_VK_GPU): a handheld has one; what it can choose is the driver, which is here
- *   <li>Photo Mode, Return to Orphan's Cradle: the menu never keeps them, they are for while the game runs
+ *   <li>Return to Orphan's Cradle: no option but something to do, in PlayingOptions.java
  *   <li>13-2 Paradigms (XRC_PARADIGM_TUNE): not in Upstream's releases (XRC_TITLE_PREVIEW)
  *   <li>Pipeline threads (XRC_VK_PIPE_THREADS): Android's Runtime has its own number. Profiler (XRC_PROF): not in an
  *       Android Build. Memory (XRC_GUEST_2GB): only takes the game back from 4 GB to the
@@ -57,11 +59,14 @@ public final class OptionsTable {
         /** Replaces the whole file. */
         void write(String text) throws IOException;
 
-        /** Whether the game runs, whose own menu may write the file at any moment. */
+        /**
+         * Whether a game runs that somebody else changes the options of: the file is the Dock's to write then, or the
+         * menu's of a game Built without it. False in the running game's own process, for the Dock.
+         */
         boolean gameRuns();
     }
 
-    private static final String BOOST = "XRC_BOOST";
+    static final String BOOST = "XRC_BOOST";
 
     private static final List<Value> OFF_ON = Arrays.asList(new Value("0", "Off"), new Value("1", "On"));
     private static final List<Value> OFF_IS_ONE = Arrays.asList(new Value("1", "Off"), new Value("0", "On"));
@@ -69,7 +74,7 @@ public final class OptionsTable {
     /** Mesa's Turnip unless the file names another (ADR 0004); {@code system} is the way back to the phone's own. */
     private static final Option DRIVER = keyed(Group.GRAPHICS, true, "Graphics driver", "Turnip is the open one for Adreno GPUs.",
             "XRC_VK_DRIVER", text -> text.equals("turnip") ? "turnip" : "system", "turnip",
-            Arrays.asList(new Value("turnip", "Turnip"), new Value("system", "The device's own")));
+            Arrays.asList(new Value("turnip", "Turnip"), new Value("system", "The device's own")), Takes.AT_THE_NEXT_START, false);
 
     private static final Option ANTI_ALIASING = antiAliasing();
 
@@ -81,13 +86,17 @@ public final class OptionsTable {
 
     private final Option resolution;
     private final Option boosters;
-    private final List<Option> options;
+    private final List<Option> rows; // (all of them)
+    private final List<Option> options; // (those the file keeps)
 
     /** @param width the screen's size in pixels, either way up: its own size is the default resolution */
     public OptionsTable(int width, int height) {
         List<Option> all = new ArrayList<>();
         resolution = resolution(Math.max(width, height), Math.min(width, height));
-        boosters = booster("Boosters", "Also in the game's menu, where a change lasts until the game closes.", BOOST);
+        boosters = keyed(Group.BOOSTERS, false, "Boosters", "The ones below. Off turns each of them off.", BOOST, OptionLines::boosterFlag, "0", OFF_ON);
+        Collections.addAll(all,
+                playing("Free camera", "Left stick moves it, right stick turns it, L2 and R2 go down and up, Y brings it back. The party stands still.", "XRC_FREE_CAMERA"),
+                playing("Cinematography", "Holds the world still. D-pad right goes on by a frame, up held slowly, down held at full speed.", "XRC_CINEMA"));
         all.add(resolution);
         Collections.addAll(all, frameRate(), shadows(), ANTI_ALIASING, DRIVER,
                 keyed(Group.GRAPHICS, true, "Effects resolution", "Fire, sparks and magic. Lower is faster in battle.", "XRC_VK_HALF_FX",
@@ -107,16 +116,17 @@ public final class OptionsTable {
                 booster("Max gil", "A save made while it is on keeps them.", "XRC_BOOST_GIL"),
                 booster("Max CP", "For everyone. A save made with it on keeps them.", "XRC_BOOST_CP"),
                 keyed(Group.BOOSTERS, false, "CP multiplier", "What each battle gives.", "XRC_BOOST_CPX", OptionLines::numeral, "1",
-                        Arrays.asList(new Value("1", "1x"), new Value("2", "2x"), new Value("4", "4x"), new Value("8", "8x"))),
+                        Arrays.asList(new Value("1", "1x"), new Value("2", "2x"), new Value("4", "4x"), new Value("8", "8x")), Takes.AT_ONCE, true),
                 keyed(Group.BOOSTERS, false, "Item drops", "What defeated enemies leave behind.", "XRC_BOOST_DROPS", text -> text, "default",
-                        Arrays.asList(new Value("default", "Normal"), new Value("common", "Always common"), new Value("rare", "Always rare"))));
+                        Arrays.asList(new Value("default", "Normal"), new Value("common", "Always common"), new Value("rare", "Always rare")), Takes.AT_ONCE, true));
 
         List<Value> voices = Arrays.asList(new Value("english", "English"), new Value("japanese", "Japanese"));
-        all.add(new Option(Group.LANGUAGE, false, "Voices", "The spoken language.", voices, Collections.emptyList(), voices.get(0), false, OptionLines.voices(voices)));
+        all.add(new Option(Group.LANGUAGE, false, "Voices", "The spoken language.", voices, Collections.emptyList(), voices.get(0), false, OptionLines.voices(voices),
+                Takes.AT_THE_NEXT_START, null));
         // (no Korean: this edition's Korean text is placeholders, features.odin)
         all.add(keyed(Group.LANGUAGE, false, "Text", "Menus and subtitles.", "XRC_LANGUAGE", text -> text, "english",
                 Arrays.asList(new Value("english", "English"), new Value("japanese", "Japanese"), new Value("french", "French"), new Value("german", "German"),
-                        new Value("italian", "Italian"), new Value("spanish", "Spanish"), new Value("tchinese", "Traditional Chinese"))));
+                        new Value("italian", "Italian"), new Value("spanish", "Spanish"), new Value("tchinese", "Traditional Chinese")), Takes.AT_THE_NEXT_START, false));
 
         Collections.addAll(all,
                 percent(Group.SCREEN, "HUD size", "The battle display, menus and button prompts.", "XRC_GUI_SCALE", 50, 200),
@@ -154,7 +164,8 @@ public final class OptionsTable {
                 percent(Group.CUTSCENES, "Cutscene brightness", "The movies' picture.", "XRC_MOVIE_BRIGHTNESS", 50, 150),
                 percent(Group.CUTSCENES, "Cutscene contrast", "The movies' picture.", "XRC_MOVIE_CONTRAST", 50, 150),
                 percent(Group.CUTSCENES, "Cutscene saturation", "The movies' picture.", "XRC_MOVIE_SATURATION", 50, 150));
-        options = Collections.unmodifiableList(all);
+        rows = Collections.unmodifiableList(all);
+        options = Collections.unmodifiableList(all.stream().filter(o -> o.group() != Group.PLAYING).collect(Collectors.toList()));
     }
 
     // ---- for ButtonMap, whose switches need the boosters
@@ -175,9 +186,14 @@ public final class OptionsTable {
 
     // ---- the file
 
-    /** Every option, in the screen's order. */
+    /** Every option the file keeps, in the screen's order. */
     public List<Option> options() {
         return options;
+    }
+
+    /** Those, after the ones that are only for while the game runs. */
+    List<Option> whilePlaying() {
+        return rows;
     }
 
     /** Each option's value in the file, as the game's own menu would show it. */
@@ -194,7 +210,7 @@ public final class OptionsTable {
      * Writes the Player's choice. Boosters go together: the Runtime takes each one's own line whatever {@code XRC_BOOST}
      * says, so turning Boosters off turns each of them off, and turning one on turns Boosters on.
      *
-     * @return false when the game runs, which may write the file itself: then nothing was written
+     * @return false when a game runs whose options are changed elsewhere (ConfigFile.gameRuns): then nothing was written
      */
     public boolean choose(ConfigFile file, Option option, Value value) throws IOException {
         if (file.gameRuns()) {
@@ -202,22 +218,26 @@ public final class OptionsTable {
         }
         RuntimeConfig config = new RuntimeConfig(file.read());
         String before = config.text();
+        change(config, option, value);
+        writeIfChanged(file, before, config);
+        return true;
+    }
+
+    /** The choice in {@code config}, with what goes along with it. */
+    void change(RuntimeConfig config, Option option, Value value) {
         option.line().write(config, value.id());
-        if (option.group() == Group.BOOSTERS) {
-            boolean isSwitch = option.equals(boosters);
-            if (!isSwitch && !value.equals(option.standard())) {
-                config.set(BOOST, "1");
-            }
-            if (isSwitch && value.equals(option.standard())) {
-                for (Option booster : options) {
-                    if (booster.group() == Group.BOOSTERS && !booster.in(config).equals(booster.standard())) {
-                        booster.line().write(config, booster.standard().id());
-                    }
+        if (option.group() != Group.BOOSTERS) return;
+        boolean isSwitch = option.equals(boosters);
+        if (!isSwitch && !value.equals(option.standard())) {
+            config.set(BOOST, "1");
+        }
+        if (isSwitch && value.equals(option.standard())) {
+            for (Option booster : options) {
+                if (booster.group() == Group.BOOSTERS && !booster.in(config).equals(booster.standard())) {
+                    booster.line().write(config, booster.standard().id());
                 }
             }
         }
-        writeIfChanged(file, before, config);
-        return true;
     }
 
     /**
@@ -250,8 +270,14 @@ public final class OptionsTable {
 
     private static Option keyed(Group group, boolean advanced, String label, String note, String key, UnaryOperator<String> meaning,
             String standard, List<Value> values) {
+        return keyed(group, advanced, label, note, key, meaning, standard, values, Takes.AT_ONCE, false);
+    }
+
+    /** @param gameKnows the running game may have another value than the file (Option.runningKey) */
+    private static Option keyed(Group group, boolean advanced, String label, String note, String key, UnaryOperator<String> meaning,
+            String standard, List<Value> values, Takes takes, boolean gameKnows) {
         Line line = OptionLines.key(key, values, meaning);
-        return new Option(group, advanced, label, note, values, Collections.emptyList(), OptionLines.listed(values, standard), false, line);
+        return new Option(group, advanced, label, note, values, Collections.emptyList(), OptionLines.listed(values, standard), false, line, takes, gameKnows ? key : null);
     }
 
     private static Option off(Group group, String label, String note, String key) {
@@ -263,7 +289,11 @@ public final class OptionsTable {
     }
 
     private static Option booster(String label, String note, String key) {
-        return keyed(Group.BOOSTERS, false, label, note, key, OptionLines::boosterFlag, "0", OFF_ON);
+        return keyed(Group.BOOSTERS, false, label, note, key, OptionLines::boosterFlag, "0", OFF_ON, Takes.AT_ONCE, true);
+    }
+
+    private static Option playing(String label, String note, String key) {
+        return keyed(Group.PLAYING, false, label, note, key, OptionLines::flag, "0", OFF_ON, Takes.AT_ONCE, true);
     }
 
     private static Option percent(Group group, String label, String note, String key, int low, int high) {
@@ -275,7 +305,8 @@ public final class OptionsTable {
         for (int n = low; n <= high; n += step) {
             values.add(OptionLines.percent(n));
         }
-        return new Option(group, true, label, note, Collections.unmodifiableList(values), Collections.emptyList(), OptionLines.percent(100), false, OptionLines.percent(key, low, high));
+        return new Option(group, true, label, note, Collections.unmodifiableList(values), Collections.emptyList(), OptionLines.percent(100), false,
+                OptionLines.percent(key, low, high), Takes.AT_ONCE, null);
     }
 
     private static List<Value> speeds() {
@@ -311,7 +342,7 @@ public final class OptionsTable {
         List<Value> all = new ArrayList<>(values);
         all.addAll(others);
         return new Option(Group.GRAPHICS, false, "Resolution", "Higher is sharper, and slower.", values, others, OptionLines.listed(values, own.id()), false,
-                OptionLines.resolution(all));
+                OptionLines.resolution(all), Takes.AT_THE_NEXT_START, null);
     }
 
     private static final int[][] UPSTREAM_SIZES = {
@@ -342,19 +373,22 @@ public final class OptionsTable {
                 text -> text.equals("max") ? "vsync" : OptionLines.numeral(text), "60", values);
     }
 
-    /** 1024 is the game's own size, which it takes without being told. */
+    /** 1024 is the game's own size, which it takes without being told. A running game keeps its size, and turns them off and on. */
     private static Option shadows() {
         List<Value> values = Arrays.asList(new Value("0", "Off"), OptionLines.square(512), OptionLines.square(1024), OptionLines.square(2048),
                 OptionLines.square(4096), OptionLines.square(8192));
         return new Option(Group.GRAPHICS, false, "Shadows", "Off is the fastest.", values, Collections.emptyList(), values.get(2), false,
-                OptionLines.shadows(values));
+                OptionLines.shadows(values), (started, id) -> id.equals("0") || id.equals(OptionLines.shadowSize(started)), null);
     }
 
-    /** FXAA 4x is Upstream's default; the game's own would be MSAA 4x (the owner's choice, ticket 12). */
+    /**
+     * FXAA 4x is Upstream's default; the game's own would be MSAA 4x (the owner's choice, ticket 12). A running game keeps
+     * the MSAA it started with, also under an FXAA picked meanwhile, so only from FXAA or none to another is at once.
+     */
     private static Option antiAliasing() {
         List<Value> values = Arrays.asList(new Value("off", "Off"), new Value("fxaa2", "FXAA 2x"), new Value("fxaa4", "FXAA 4x"), new Value("fxaa8", "FXAA 8x"),
                 new Value("msaa2", "MSAA 2x"), new Value("msaa4", "MSAA 4x"), new Value("msaa8", "MSAA 8x"));
         return new Option(Group.GRAPHICS, false, "Anti-aliasing", "FXAA is fast, MSAA crisper but slower.", values, Collections.emptyList(), values.get(2),
-                false, OptionLines.antiAliasing(values));
+                false, OptionLines.antiAliasing(values), (started, id) -> !id.startsWith("msaa") && !OptionLines.startsWithMsaa(started), null);
     }
 }

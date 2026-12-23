@@ -235,7 +235,7 @@ class OptionsTableTest {
     // ---- boosters
 
     @Test
-    void aBoosterTurnedOnBringsItsRowsIntoTheGamesMenu() throws IOException {
+    void aBoosterTurnedOnTurnsBoostersOn() throws IOException {
         assertEquals("XRC_BOOST_STATS=1\nXRC_BOOST=1\n", after("", "Max stats", "On"));
         assertEquals("XRC_BOOST_SPEED=2.5\nXRC_BOOST=1\n", after("", "Game speed", "2.5x"));
         assertEquals("XRC_BOOST_DROPS=rare\nXRC_BOOST=1\n", after("", "Item drops", "Always rare"));

@@ -38,28 +38,31 @@ Everything else the game uses is in the App's folder on shared storage, `Android
 
 ### Options
 
-Settings' Options tab (`OptionsPane`) shows the core's `OptionsTable`: boosters, graphics, language, sound and the rest, the less common ones behind Advanced. Their only place is the Runtime's `ff13.cfg`, which the game reads as it starts and its own menu (opened from the Dock) writes to:
+Settings' Options tab (`OptionsPane`) shows the core's `OptionsTable`: boosters, graphics, language, sound and the rest, the less common ones behind Advanced. Their only place is the Runtime's `ff13.cfg`, which the game reads as it starts. The Dock shows the same page over the running game:
 
-- The tab reads the file each time it opens, so a change made in the game's menu is there. Boosters are the exception: the game never keeps what is changed there.
-- A choice is written at once, leaves every line alone that isn't the App's to write, and applies the next time the game starts. While the game runs, the App never writes the file.
+- The page reads the file each time it opens, so a change made in the other place is there. A choice is written at once and leaves every line alone that isn't the App's to write.
+- In Settings, a choice applies the next time the game starts. While a game runs nothing can be chosen there.
+- In the Dock, the running game takes most choices at once: the core's `PlayingOptions` saves them and tells the Build's own hook (`game-hooks/options.c`). The others are marked "Next time you start the game". Each entry of `OptionsTable` says which it is.
+- Only in the Dock, under "While you play", and never saved: the free camera, Cinematography, and Return to Orphan's Cradle where the game allows it.
+- One process writes the file at a time: the Launcher's while no game runs, the game's while one does.
 - A new option is one entry in `OptionsTable`. Its header says what Upstream's launcher has that isn't there, and why.
 
 ### Buttons
 
-The Buttons page (`ButtonsPane`, opened from the Options tab) shows the core's `ButtonMap`: the game's own operations, turbo and the boosters' switches, each with the button that does it. It is kept in one line of `ff13.cfg`, `WHITERECOMP_BUTTONS`, which only the Build's own hook reads (`game-hooks/buttons.c`): a game Built without it takes the buttons as they are.
+The Buttons page (`ButtonsPane`, opened from the Options tab) shows the core's `ButtonMap`: the game's own operations, turbo and the boosters' switches, each with the button that does it. It is kept in one line of `ff13.cfg`, `WHITERECOMP_BUTTONS`, which only the Build's own hook reads (`game-hooks/buttons.c`), again after a change in the Dock: a game Built without it takes the buttons as they are.
 
 - The 16 usual buttons are saved by their names, and any other by the number Android reports for it: its key code or, where it has none, the kernel's scan code. So any button of any handheld can be given, but the page can't say what is printed on one outside the 16. A button that sends the same number as another can't be told apart from it.
 - A button has one operation. Giving one that is in use swaps the two, and Accept always keeps one.
-- The on-screen buttons keep their own meaning, and so do the buttons in the game's own menu.
+- The on-screen buttons keep their own meaning, and so do the buttons in the Dock.
 
 ### The Dock
 
-The Dock (`DockDrawer`) opens over the running game at the right: with Start + Select, with the on-screen options button, or with a swipe from the screen's right edge. It shows the device's numbers and has three actions: Pause, Options (the **Runtime**'s own menu, which opens from here alone) and Quit game. The core's `Dock` decides what each button and touch does, and `DeviceMetrics` makes the lines out of what `DeviceReadings` reads, leaving out what the device doesn't give.
+The Dock (`DockDrawer`) opens over the running game at the right: with Start + Select, with the on-screen options button, or with a swipe from the screen's right edge. It shows the device's numbers and has three actions: Pause, Options (the App's own, "Options" above, in the same drawer) and Quit game. The Runtime's own menu can't be opened any more, by a keyboard's F1 either. The core's `Dock` decides what each button and touch does, and `DeviceMetrics` makes the lines out of what `DeviceReadings` reads, leaving out what the device doesn't give.
 
 - **It is a window of its own.** NativeActivity hands the game window's keys, touches and drawing to native code, so a View there would be neither seen nor pressed. The Build's own hook (`game-hooks/dock.c`) sees the game's input first and asks `GameActivity` to open the Dock; closed, there is no window, no thread and nothing read.
 - **While it is open, the game gets no buttons.** The hook sees to that, and to what is still held as it closes. Start or Select pressed alone reach the game 150 ms late, so that the first one of the pair does nothing there.
 - **Pause lasts as long as the Dock is open.** The hook holds the game's main thread, its sound and its clocks where they are. Closing the Dock lets the game go on.
-- A game library Built without the hook has no Dock, and Start + Select opens the Runtime's menu as Upstream has it.
+- A game library Built without the hook has no Dock, and Start + Select opens the Runtime's menu as Upstream has it. One Built with `dock.c` but without `options.c` has the Dock, whose Options opens that menu.
 
 ### Turnip
 
@@ -100,9 +103,9 @@ Each script's header is its manual: what it checks, its options and environment 
 | `loader-check.sh` | The stub loader, and what Home says after each way a game can end, with a stand-in game library | half a minute per half |
 | `game-end-check.sh` | The same for the real game's crash and quit | 45 seconds |
 | `game-start-check.sh` | The real game starts in the App: files, options, graphics driver, and one copy only | 40 seconds; the first push of 19.7 GB about 20 minutes |
-| `options-check.sh` | The Options tab, `ff13.cfg` and the game's own menu say the same, and options set in the App take effect in the game | 1 minute per part |
+| `options-check.sh` | The Options tab and `ff13.cfg` say the same, options set in the App take effect in the game, and one changed in the Dock does at once and shows in the App | 1 minute per part |
 | `buttons-check.sh` | The buttons' hook alone, the Buttons page by touch and by controller, and in the real game that a button does what it was given | seconds for the hook, half a minute to a minute for each other part |
-| `dock-check.sh` | The Dock's hook alone, and in the real game the Dock by controller and by touch: it opens, holds the game, opens the Runtime's menu and quits | seconds for the hook, about a minute for each other part |
+| `dock-check.sh` | The Dock's hooks alone, and in the real game the Dock by controller and by touch: it opens, holds the game, changes an option and quits | seconds for the hook, about a minute for each other part |
 | `turnip-hook-check.sh` | The Turnip hook alone, without a **Build** or the game | seconds |
 | `toolchain-kit-check.sh` | A **Toolchain kit** runs on the device | not recorded |
 | `in-app-build.sh` | The App itself can run the kit; with `--full`, it Builds the whole game | 6 minutes for the `--full` Build |

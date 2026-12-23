@@ -112,6 +112,12 @@ final class OptionLines {
         };
     }
 
+    /** The size a game started with that file has its shadows in, also while they are off. */
+    static String shadowSize(RuntimeConfig started) {
+        String size = started.argument("-Shadow=");
+        return size == null || number(size) <= 0 ? "1024" : Integer.toString(number(size));
+    }
+
     static Value square(int side) {
         return new Value(Integer.toString(side), side + " x " + side);
     }
@@ -147,6 +153,12 @@ final class OptionLines {
                 config.setArgument("-MSAA=", msaa ? id.substring("msaa".length()) : "0");
             }
         };
+    }
+
+    /** Whether a game started with that file does MSAA, which it does 4x by itself when the argument is missing. */
+    static boolean startsWithMsaa(RuntimeConfig started) {
+        String msaa = started.argument("-MSAA=");
+        return msaa == null || number(msaa) > 1;
     }
 
     /** The voices' language: a key, or else the game's own argument for Japanese. */

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Seam 2 for the Dock (ticket 13): it opens over the running game, and what it asks of the game happens.
-#   --hook    the game's side alone (game-hooks/dock.c), in seconds, with no Build and no game: compiled with dock_hook_test.c by
+#   --hook    the game's side alone (game-hooks/dock.c, options.c), in seconds, with no Build and no game: compiled with dock_hook_test.c by
 #             the pinned NDK's Clang, linked with the --wrap flags the Build passes (game_build.sh --print-flags), and run through
 #             adb shell in a scratch folder that it then removes. Any ARM64 device
 #   --game    the real game on its opening movie, by controller: Start + Select opens the Dock and presses nothing in the game,
 #             the numbers are there, Pause stops the picture and the sound, also over Home and back, closing the Dock has the game go on and
-#             leaves nothing running, Options opens the Runtime's menu, and Quit asks before it ends the game
+#             leaves nothing running, an option changed in it counts at once and is saved, and Quit asks before it ends the game
 #   --touch   by touch: the swipe from the right edge, with the on-screen buttons off, a tap beside the Dock, and the on-screen
 #             options button, which opens the Dock too and not the Runtime's menu
 # --game and --touch need the Nova, with the game files and a game library Built with the hook (on-device-build.sh, game-start-check.sh).
@@ -36,14 +36,17 @@ compiled() {
 	work=$(mktemp -d)
 	trap clean_up EXIT
 	need "the Dock's hook and its test compile and link with the Build's --wrap flags" \
-		hook_test_build "$(host_path "$work/dock_test")" dock.c dock_hook_test.c xrc_menu_show "" CASES STAND_IN
+		hook_test_build "$(host_path "$work/dock_test")" "dock.c options.c" dock_hook_test.c "xrc_menu_show xrc_boost_on" "" CASES STAND_IN
 }
 hook() {
 	echo "== the hook alone"
 	compiled
 	hook_test_push "$work/dock_test" "$SCRATCH"
 	check "without the App's Dock, all is as Upstream has it" case_passes without
-	check "every way into the Runtime's menu opens the Dock, and the Dock the menu" case_passes menu
+	check "every way into the Runtime's menu opens the Dock, a keyboard's F1 too, and none the menu" case_passes menu
+	check "an option goes to the running game, with what it needs besides" case_passes options
+	check "a booster gets to the state picked, by presses, and one it won't take is given up" case_passes boosters
+	check "Boosters can be switched on in a game that started without them" case_passes boosters_on
 	check "a swipe from the right edge opens it, and the game gets none of that touch" case_passes swipe
 	check "what is held as it closes presses nothing in the game" case_passes held
 	check "Start and Select reach the game late alone, and not at all together" case_passes controller
@@ -142,13 +145,29 @@ game() {
 	check "closed, nothing reads any more" threads_are 0
 	check "Start + Select never opened the Runtime's menu" menu_never_opened
 
-	echo "== the Runtime's menu"
+	echo "== the App's options in it"
 	start_and_select
 	need "the Dock opens again" dock_says "is open"
 	pad_dpad DOWN; pad_press $BTN_A
-	check "Options opens the Runtime's own menu, once the Dock is gone" eval 'dock_says "is closed" && applog_says "xrc: menu: open" 3'
-	shot menu
-	pad_press $BTN_B; sleep 0.5
+	check "Options shows the App's options (a game library Built without game-hooks/options.c fails here)" soon log_has "the Dock shows the options"
+	SCREEN=""
+	check "with what only counts while playing, and a mark on what waits" eval 'shows "Free camera: Off" && screen_has "Next time you start the game"'
+	shot options
+	pad_dpad DOWN; pad_dpad DOWN; pad_dpad DOWN
+	SCREEN=""
+	need "the D-pad goes down to the frame rate" focus_is "Frame rate: 60"
+	pad_press $BTN_A
+	SCREEN=""
+	need "A opens the frame rates, on the one picked" focus_is "60 (default)"
+	pad_dpad UP; pad_press $BTN_A
+	check "a frame rate picked counts at once" applog_says "xrc: frame limiter: on (a 30 fps limit)" 3
+	check "and is in ff13.cfg" cfg_has "XRC_FPS=30"
+	check "the numbers aren't read meanwhile" threads_are 0
+	pad_press $BTN_B
+	check "B goes back to the Dock's actions" soon threads_are 1
+	pad_press $BTN_B
+	check "and once more closes it" dock_says "is closed"
+	check "the Runtime's menu never opened" menu_never_opened
 
 	echo "== quit"
 	start_and_select
@@ -175,7 +194,9 @@ touch_part() {
 	adb shell input swipe 1200 500 900 500 200
 	sleep 1
 	check "a swipe that starts further in doesn't open it" dock_says "is closed"
-	check "Options in it opens the Runtime's own menu" open_game_menu
+	check "Options in it shows the App's" open_dock_options
+	touch_at 300 500
+	check "a tap beside them closes the Dock" dock_says "is closed"
 
 	echo "== with the on-screen buttons"
 	need "the game starts" start_with 2

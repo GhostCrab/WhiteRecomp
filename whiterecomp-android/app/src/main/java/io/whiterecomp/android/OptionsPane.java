@@ -2,32 +2,41 @@
 package io.whiterecomp.android;
 
 import android.app.Activity;
+import android.content.Context;
+import android.hardware.display.DisplayManager;
 import android.util.Log;
+import android.view.Display;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.LinearLayout;
 import io.whiterecomp.android.core.Option;
 import io.whiterecomp.android.core.OptionsTable;
+import io.whiterecomp.android.core.PlayingOptions;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Settings' Options tab, over the core's OptionsTable: the first options, the rest behind Advanced, and a list of values
- * to pick from. One of these three is shown at a time, or the Buttons page (ButtonsPane), and B goes back through them. An
+ * The options, in Settings' Options tab and in the Dock over the running game, over the core's OptionsTable: the first options,
+ * the rest behind Advanced, and a list of values to pick from. One of these three is shown at a time, or the Buttons page (ButtonsPane), and B goes back through them. An
  * option with two values only changes over when it is pressed.
  *
- * Every time a list of options is shown it is read from ff13.cfg again, so what the game's own menu changed is there. A
- * choice is written at once, and never while the game runs (OptionsTable.choose).
+ * Every time a list of options is shown it is read from ff13.cfg again, so what was changed over the game is there. A
+ * choice is written at once: in Settings never while the game runs (OptionsTable.choose), in the Dock with the running game told
+ * as well (the core's PlayingOptions), and marked where that can only take it at its next start. The Dock's has one group more, for
+ * while the game runs, and narrower rows.
  */
 final class OptionsPane implements TabbedPage.Content {
     private static final String BUTTONS = "Buttons";
+    private static final String NEXT_TIME = "Next time you start the game";
 
     private final Activity activity;
     private final OptionsTable table;
-    private final OptionsTable.ConfigFile file; // (null while the App's folder on shared storage can't be reached)
+    private final OptionsTable.ConfigFile file;
+    private final PlayingOptions playing; // (null in Settings)
+    private final Runnable closeDock; // (null there too)
     private LinearLayout pane;
     private PaneScroll scroll;
     private ButtonsPane buttons; // (while the Buttons page is shown)
@@ -36,10 +45,26 @@ final class OptionsPane implements TabbedPage.Content {
     private int listScroll; // (how far down the list of options was when something was opened from it)
     private String problem = ""; // (why the last choice wasn't written: shown over its option)
 
-    OptionsPane(Activity activity, OptionsTable table, OptionsTable.ConfigFile file) {
+    OptionsPane(Activity activity, OptionsTable table, OptionsTable.ConfigFile file, PlayingOptions playing, Runnable closeDock) {
         this.activity = activity;
         this.table = table;
         this.file = file;
+        this.playing = playing;
+        this.closeDock = closeDock;
+    }
+
+    /** The options for this device's screen, the one the game runs on. */
+    static OptionsTable table(Context context) {
+        Display.Mode screen = context.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY).getMode();
+        return new OptionsTable(screen.getPhysicalWidth(), screen.getPhysicalHeight());
+    }
+
+    private List<Option> options() {
+        return playing == null ? table.options() : playing.options();
+    }
+
+    private Map<Option, Option.Value> read() throws IOException {
+        return playing == null ? table.read(file) : playing.read();
     }
 
     @Override
@@ -93,24 +118,27 @@ final class OptionsPane implements TabbedPage.Content {
         Ui.below(pane, Ui.heading(activity, advanced ? "Advanced options" : "Options"), 0);
         Map<Option, Option.Value> values;
         try {
-            if (file == null) throw new IOException("the App's folder on shared storage isn't there now");
-            values = table.read(file);
+            values = read();
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "the options can't be read", e);
             Ui.below(pane, Ui.body(activity, "The options can't be read now: this device's storage can't be reached."), 6);
             return;
         }
-        Ui.below(pane, Ui.body(activity, "A change applies the next time the game starts."), 6);
+        Ui.below(pane, Ui.body(activity, playing == null ? "A change applies the next time the game starts." : "A change counts at once and is kept, unless it says otherwise."), 6);
         Option.Group group = null;
-        for (Option option : table.options()) {
+        for (Option option : options()) {
             if (option.advanced() != advanced) continue;
             if (option.group() != group) {
+                if (group == Option.Group.PLAYING) addReturn();
                 group = option.group();
                 Ui.below(pane, Ui.section(activity, group.label), 18);
+                if (group == Option.Group.PLAYING) Ui.below(pane, Ui.body(activity, "Not kept: off again at the next start."), 4);
             }
             if (!problem.isEmpty() && option.label().equals(focus)) Ui.below(pane, Ui.warning(activity, problem), 8);
             String note = option.needsRebuild() ? option.note() + " Takes a new Build." : option.note();
-            View row = Ui.below(pane, Ui.row(activity, option.label(), note, values.get(option).label(), () -> press(option)), 8);
+            String value = values.get(option).label();
+            View row = Ui.below(pane, playing == null ? Ui.row(activity, option.label(), note, value, () -> press(option))
+                    : Ui.narrowRow(activity, option.label(), note, waits(option, values.get(option)) ? NEXT_TIME : "", value, () -> press(option)), 8);
             if (option.label().equals(focus)) row.requestFocus();
         }
         if (!advanced) {
@@ -122,16 +150,30 @@ final class OptionsPane implements TabbedPage.Content {
         }
     }
 
+    /** Something to do and no option, there only where the game says that it can (Airship, after the ending). */
+    private void addReturn() {
+        if (!playing.canReturnToCradle()) return;
+        Ui.below(pane, Ui.control(activity, 0, "Return to Orphan's Cradle", Ui.Kind.TONAL, () -> {
+            playing.returnToCradle();
+            closeDock.run();
+        }), 8);
+    }
+
+    /** Over the running game: whether it only takes that value, or any of that option's, at its next start. */
+    private boolean waits(Option option, Option.Value value) {
+        return playing.alwaysWaits(option) || playing.waits(option, value);
+    }
+
     private void openButtons() {
         problem = "";
         listScroll = scroll.now();
-        buttons = new ButtonsPane(activity, file, pane);
+        buttons = new ButtonsPane(activity, playing == null ? file : playing.buttonsFile(), pane);
     }
 
     private void openAdvanced() {
         advanced = true;
         problem = "";
-        showOptions(table.options().stream().filter(Option::advanced).findFirst().map(Option::label).orElse(null));
+        showOptions(options().stream().filter(Option::advanced).findFirst().map(Option::label).orElse(null));
         scroll.to(0);
     }
 
@@ -144,7 +186,7 @@ final class OptionsPane implements TabbedPage.Content {
             return;
         }
         try {
-            Option.Value now = table.read(file).get(option);
+            Option.Value now = read().get(option);
             choose(option, option.values().get(option.values().indexOf(now) == 0 ? 1 : 0));
         } catch (IOException e) {
             notWritten(e);
@@ -159,7 +201,7 @@ final class OptionsPane implements TabbedPage.Content {
         Option option = picking;
         Option.Value now;
         try {
-            now = table.read(file).get(option);
+            now = read().get(option);
         } catch (IOException e) {
             picking = null;
             showOptions(null); // (which says so)
@@ -172,11 +214,14 @@ final class OptionsPane implements TabbedPage.Content {
         pane.removeAllViews();
         Ui.below(pane, Ui.heading(activity, option.label()), 0);
         Ui.below(pane, Ui.body(activity, option.note()), 6);
+        boolean allWait = playing != null && playing.alwaysWaits(option);
+        if (allWait) Ui.below(pane, Ui.section(activity, NEXT_TIME), 6);
         View focus = null;
         for (Option.Value value : values) {
             boolean firstOfTheOthers = !option.others().isEmpty() && value.equals(option.others().get(0));
             if (firstOfTheOthers) Ui.below(pane, Ui.section(activity, "Other shapes, with black bars"), 18);
             String label = value.equals(option.standard()) ? value.label() + " (default)" : value.label();
+            if (playing != null && !allWait && playing.waits(option, value)) label += " (next start)";
             View control = Ui.below(pane, Ui.control(activity, 0, label, Ui.Kind.TAB, () -> {
                 choose(option, value);
                 back();
@@ -193,7 +238,8 @@ final class OptionsPane implements TabbedPage.Content {
 
     private void choose(Option option, Option.Value value) {
         try {
-            if (!table.choose(file, option, value)) problem = "Not changed: the game is running. Close it first.";
+            if (playing != null) playing.choose(option, value);
+            else if (!table.choose(file, option, value)) problem = "Not changed: the game is running. Close it first.";
         } catch (IOException e) {
             notWritten(e);
         }

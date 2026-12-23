@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Seam 2 for the options (ticket 12): Settings' Options tab, the Runtime's ff13.cfg and the game's own menu tell the same
+# Seam 2 for the options (tickets 12, 25): Settings' Options tab, the Runtime's ff13.cfg and the Dock's options tell the same
 # story. On the Nova with the game files and a game library (game-start-check.sh puts them there).
 #   --screen  the tab alone, with an ff13.cfg of the check's own: it shows what the file says, a value picked and a booster
 #             switched on by controller are in the file at once, every line the App doesn't know is still there, B goes back
 #             through Advanced, and what is changed in the file meanwhile shows the next time the tab opens
 #   --game    a graphics option (frame rate) and a booster (game speed) set by touch in the App take effect in the game, by
-#             the Runtime's own log lines; Better Camera switched on in the game's own menu shows in the App; and the
+#             the Runtime's own log lines; a booster and a graphics option changed in the Dock count at once and show in the App; and the
 #             anti-aliasing the game is given at Play is the one that the App shows
 #   --touch   On-screen buttons, in three starts: Auto has them until a button of the built-in controller is pressed, Always on
 #             keeps them then, which is the Build's own hook (game-hooks/touch_controls.c), and Off never shows them
-# The game's menu is worked by touches at fixed places on the Nova's 1280x960 screen (as play.sh does). No save is loaded
-# or written. The device's own ff13.cfg, and what the App knows of the last game, are moved aside and come back at the end,
+# No save is loaded or written. The device's own ff13.cfg, and what the App knows of the last game, are moved aside and come back at the end,
 # also when the run is cut short. About a minute per part.
 # Prints PASS or FAIL per check; exits non-zero when any check fails.
 #
@@ -118,7 +117,7 @@ screen() {
 	key BUTTON_B
 	check "and once more to Home" screen_has "FINAL FANTASY XIII"
 
-	echo "== changed meanwhile, as the game's menu does"
+	echo "== changed meanwhile, as an older game's menu does"
 	write_cfg "XRC_FPS=60" "XRC_NO_SHADOWS=1" "XRC_MENU_KEYS=XRC_FPS,XRC_NO_SHADOWS"
 	check "Settings can be pressed" press Settings
 	check "the tab shows the change, with the App open all along" shows "Frame rate: 60" "Shadows: Off"
@@ -146,21 +145,25 @@ game() {
 	check "and the screen's own size" cfg_has "XRC_RESOLUTION=1280x960"
 	check "and no MSAA under it" cfg_has "XRC_GAME_ARGS=-MSAA=0"
 	sleep 2
-	need "the game's own menu opens from the Dock" open_game_menu
-	sleep 1 # (the menu draws itself in, which no log line ends)
-	shot game-menu
-	touch_at 786 510 # (BETTER CAMERA)
-	need "Better Camera is switched on in the game's own menu" applog_says "xrc: menu: BETTER CAMERA ON (XRC_BETTER_CAMERA=1)" 3
-	check "the game writes it into the App's ff13.cfg" applog_says "xrc: menu: the options written to" 2
+	need "the Dock shows the options" open_dock_options
+	check "with what the App picked" scroll_to "Frame rate: 30"
+	check "Frame rate can be pressed" press "Frame rate: 30"
+	check "60 can be picked" press "60 (default)"
+	check "the game goes over to it at once" applog_last_says "xrc: frame limiter: on" " (no FIFO"
+	check "the boosters are further down" scroll_to "Max gil: Off"
+	check "Max gil can be pressed" press "Max gil: Off"
+	check "the game has it at once" applog_last_says "xrc: boosters: speed 1.50x, max stats off, max gil" " on"
+	shot dock-options
+	touch_at 300 500
+	need "a tap beside it closes the Dock" dock_says "is closed"
 	clear_log
-	quit_from_menu
+	need "Quit is pressed in the Dock, twice" quit_from_dock
 	need "the game ends, and Home is back" wait_for_log "Home's next action: Play" 10
 
 	echo "== back in the App"
 	need "Settings can be pressed" press Settings
-	check "the App's own choices are still there" shows "Frame rate: 30"
-	check "Advanced can be pressed" press_below "Advanced"
-	for _ in 1 2 3 4; do shows "Better camera: On" > /dev/null && break; page_down; done
-	check "the App shows the change made in the game" shows "Better camera: On"
+	check "the App shows the frame rate picked in the game" shows "Frame rate: 60"
+	check "the speed picked before" scroll_to "Game speed: 1.5x"
+	check "and the booster" scroll_to "Max gil: On"
 }
 main "$@"; exit

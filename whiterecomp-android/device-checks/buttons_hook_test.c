@@ -22,7 +22,8 @@ extern struct Side { // (what the stand-ins give, and what reached them)
 	long long ms;                 // the time on the clock
 } side;
 extern int xrc_boost_speed;
-extern unsigned xrc_boost_press, xrc_osd_hot;
+extern unsigned xrc_boost_press, xrc_osd_hot, xrc_env_gen;
+void whiterecomp_pick_speed(int hundredths);
 int xrc_android_player(short axis[6], unsigned char btn[15]);
 int xrc_touch_pad(short axis[6], unsigned char btn[15]);
 void xrc_input_release_all(void);
@@ -30,7 +31,7 @@ void xrc_input_release_all(void);
 #ifdef STAND_IN
 struct Side side;
 int xrc_boost_speed = 100;
-unsigned xrc_boost_press, xrc_osd_hot;
+unsigned xrc_boost_press, xrc_osd_hot, xrc_env_gen;
 const char *xrc_getenv_str(const char *name) {
 	return strcmp(name, "WHITERECOMP_BUTTONS") == 0 ? side.line : strcmp(name, "XRC_BOOST_SPEED") == 0 ? side.speed_line : NULL;
 }
@@ -210,6 +211,46 @@ int main(int argc, char **argv) {
 		EXPECT(xrc_boost_speed == 400);
 		look();
 		EXPECT(xrc_boost_speed == 400); // (taken back once only)
+	} else if (strcmp(name, "changed") == 0) { // the line and the speed changed in the Dock, while the game runs
+		look();
+		EXPECT(btn[2] && !btn[0]);
+		side.line = "a=x,x=a";
+		look();
+		EXPECT(btn[2] && !btn[0]); // (the Runtime says when to look again)
+		xrc_env_gen++;
+		look();
+		EXPECT(btn[0] && !btn[2]);
+		whiterecomp_pick_speed(400); // (no button for it: at once)
+		EXPECT(xrc_boost_speed == 400);
+		whiterecomp_pick_speed(100);
+		EXPECT(xrc_boost_speed == 100);
+		side.line = "speed=k98";
+		xrc_env_gen++;
+		look();
+		EXPECT(btn[2] && !btn[0]);
+		whiterecomp_pick_speed(300); // (with one, once it is pressed)
+		EXPECT(xrc_boost_speed == 100);
+		press_once();
+		EXPECT(xrc_boost_speed == 300);
+		whiterecomp_pick_speed(150); // (on: at once)
+		EXPECT(xrc_boost_speed == 150);
+		key(C, 306, DOWN);
+		look();
+		EXPECT(xrc_boost_speed == 100);
+		side.line = ""; // (all back to the usual buttons, with one of them held)
+		xrc_env_gen++;
+		look();
+		EXPECT(btn[2] && !btn[0] && key(C, 306, DOWN) == C);
+		EXPECT(xrc_boost_speed == 150); // (and the speed picked counts without its button)
+	} else if (strcmp(name, "picked_early") == 0) { // before the game took its options' speed back
+		side.line = "speed=k98";
+		side.speed_line = "4";
+		look();
+		xrc_boost_speed = 400;
+		whiterecomp_pick_speed(200);
+		EXPECT(xrc_boost_speed == 100);
+		press_once();
+		EXPECT(xrc_boost_speed == 200);
 	} else if (strcmp(name, "always") == 0) { // without a button for it, the speed picked stays
 		side.line = "turbo_a=k98";
 		side.speed_line = "4";

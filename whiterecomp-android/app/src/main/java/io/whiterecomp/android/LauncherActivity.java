@@ -3,19 +3,16 @@ package io.whiterecomp.android;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.hardware.display.DisplayManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
-import android.view.Display;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import io.whiterecomp.android.core.GameRun;
 import io.whiterecomp.android.core.Home;
 import io.whiterecomp.android.core.LastGame;
-import io.whiterecomp.android.core.OptionsTable;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
@@ -168,7 +165,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     private List<TabbedPage.Tab> settings() {
         return List.of(
-                new TabbedPage.Tab("Options", new OptionsPane(this, optionsTable(), runtimeConfig())),
+                new TabbedPage.Tab("Options", new OptionsPane(this, OptionsPane.table(this), runtimeConfig(), null, null)),
                 TabbedPage.Tab.later("Storage", "Choosing where the game goes comes in a later version."),
                 TabbedPage.Tab.later("Steam", "Signing in to Steam comes in a later version."),
                 TabbedPage.Tab.later("Saves", "Syncing your saves with Steam Cloud comes in a later version."),
@@ -212,7 +209,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             handler.postDelayed(this::play, 100);
             return;
         }
-        if (!running || leaving) { // (never under a running game, whose own menu writes ff13.cfg too)
+        if (!running || leaving) { // (never under a running game, whose Dock writes ff13.cfg too)
             prepareOptions();
             marks.delete();
         }
@@ -239,28 +236,15 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     /** A failure is logged and the game starts anyway, with the Runtime's own defaults (the phone's driver). */
     private void prepareOptions() {
-        RuntimeConfigFile config = runtimeConfig();
-        if (config == null) {
-            Log.w(TAG, "ff13.cfg not checked: the App's folder on shared storage isn't there now");
-            return;
-        }
         try {
-            optionsTable().prepareForPlay(config);
+            OptionsPane.table(this).prepareForPlay(runtimeConfig());
         } catch (IOException e) {
             Log.w(TAG, "the options' defaults can't be written into ff13.cfg", e);
         }
     }
 
-    /** The options for this device's screen, the one the game runs on. */
-    private OptionsTable optionsTable() {
-        Display.Mode screen = getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY).getMode();
-        return new OptionsTable(screen.getPhysicalWidth(), screen.getPhysicalHeight());
-    }
-
-    /** ff13.cfg; null while the App's folder on shared storage can't be reached. */
     private RuntimeConfigFile runtimeConfig() {
-        File folder = getExternalFilesDir(null);
-        return folder == null ? null : new RuntimeConfigFile(folder, this::gameRuns);
+        return new RuntimeConfigFile(getExternalFilesDir(null), this::gameRuns);
     }
 
     // ---- controllers
