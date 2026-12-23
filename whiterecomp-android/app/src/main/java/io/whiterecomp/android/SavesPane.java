@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.format.DateUtils;
 import android.widget.LinearLayout;
 import io.whiterecomp.android.core.CloudSync;
@@ -76,7 +78,10 @@ final class SavesPane implements TabbedPage.Content {
     void onActivityResult(int request, int result, Intent data) {
         PickedTree folder = PickedTree.from(activity, result, data);
         if (folder == null) return;
-        for (Section section : sections) section.picked(request, folder);
+        // (later: the Launcher only comes forward after this, and draws the page anew then, without what was said before)
+        new Handler(Looper.getMainLooper()).post(() -> {
+            for (Section section : sections) section.picked(request, folder);
+        });
     }
 
     /** Something that a section shows is another now. */

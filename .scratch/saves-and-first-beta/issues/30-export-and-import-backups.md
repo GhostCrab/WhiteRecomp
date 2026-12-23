@@ -6,16 +6,16 @@
 
 **Blocked by:** 28 (Backups the Player makes, names, restores and deletes)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] One Backup or all are exported to a folder picked in Android's folder picker, with no permission asked for
-- [ ] Importing an export gives the same Backups again: number, reason, name and dates
-- [ ] A plain Save file of the PC game is imported too, under the number in its name
-- [ ] An import only ever makes Backups. It never replaces a Save
-- [ ] The same Save for the same number isn't kept twice
-- [ ] Files that aren't whole Saves are passed over, and the Player is told how many came in and how many didn't
-- [ ] A folder that is full, gone or read-only gives a sentence saying so, and an export cut short leaves no file that looks whole
-- [ ] JVM tests for the round trip, a PC file, foreign and broken files, and doubles. Tried once on the Nova with a folder on its SD card
+- [x] One Backup or all are exported to a folder picked in Android's folder picker, with no permission asked for
+- [x] Importing an export gives the same Backups again: number, reason, name and dates
+- [x] A plain Save file of the PC game is imported too, under the number in its name
+- [x] An import only ever makes Backups. It never replaces a Save
+- [x] The same Save for the same number isn't kept twice
+- [x] Files that aren't whole Saves are passed over, and the Player is told how many came in and how many didn't
+- [x] A folder that is full, gone or read-only gives a sentence saying so, and an export cut short leaves no file that looks whole (JVM tests; not seen on a device, see Comments)
+- [x] JVM tests for the round trip, a PC file, foreign and broken files, and doubles. Tried once on the Nova with a folder on its SD card
 
 ## Comments
 
@@ -49,3 +49,24 @@ The core and the App's page are written, and the JVM tests pass. **Nothing of it
 - An export into the Backups' own folder is refused: they are there already
 - The export stops at the first Backup that the folder doesn't take, and says how many are there. A damaged Backup stays here and is counted
 - Android doesn't always say that a storage is full. Then the sentence says that the folder can't be written to and that its storage may be full
+
+### 2026-12-23: on the Nova
+
+With the test App (`-PtestApp`), made-up Saves and a folder in `Documents` on the Nova's SD card. The game wasn't started.
+
+- **Export:** three Backups, one named and one put aside by the game, were in the folder after "Export all", the App's own two with the same SHA-1 as the files here. Android asked only whether the App may use that folder; "All files" access stayed as it was, not given
+- **Import:** with those Backups deleted here, and a PC Save, a cut-off Save, a cut-off Backup and a text file put beside the exported ones: "4 backups were imported. 3 files aren't whole saves and were passed over." Number, reason, name and dates were the same again, and the two Saves had the same SHA-1 as before. A second import brought in nothing
+- **One Backup** was exported from its own question, whose five buttons fit on the 1280x960 screen
+- The Nova was the same as the baseline afterwards; the test App, its Backups and the folder on the card are gone
+
+**Two faults found there and fixed**
+
+- What the page says right after the picker closes was wiped before it could be read, since the Launcher draws the page anew as it comes forward. The answer now waits for that (`SavesPane.onActivityResult`), for ticket 29's "That is another folder" too. Seen fixed with "Your backups are in that folder already"
+- An imported Backup that was exported to the same folder again was written a second time, because its label said when it had been imported. An export leaves that line out now. Proven by a JVM test, not tried again on the Nova
+
+**Not seen on a device**
+
+- The sentences for a full, a read-only and a missing folder, and whether Android's errors lead to the right one of them (`PickedTree`): the card in the Nova is the owner's, so it was neither filled nor locked nor taken out
+- An export that is cut short, and Android ending the App while the picker is open
+- The way through the picker's folders with the controller: that was done by touch, and only the last "Allow" with the D-pad and A
+- The Thor Max, and a cloud's folder

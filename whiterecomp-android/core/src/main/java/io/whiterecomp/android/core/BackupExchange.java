@@ -68,8 +68,8 @@ public final class BackupExchange {
                 byte[] all;
                 try {
                     byte[] save = backups.read(b);
-                    // (one that lies here without a label gets it now)
-                    label = b.about().sha1().isEmpty() ? BackupFile.of(b.save(), b.why(), b.about().madeAt(), b.about().writtenAt(), "", save) : b.about();
+                    // (one that lies here without a label gets it now; when this device imported it is no part of the Backup)
+                    label = b.about().sha1().isEmpty() ? BackupFile.of(b.save(), b.why(), b.about().madeAt(), b.about().writtenAt(), "", save) : b.about().importedAt(0);
                     all = label.with(save);
                 } catch (IOException e) {
                     unread++;

@@ -224,6 +224,15 @@ class BackupExchangeTest {
         assertEquals(here.listed(), other.listed());
     }
 
+    /** That it was imported is this device's matter, and no other Backup. */
+    @Test
+    void anImportedOneIsKnownAgainInTheFolderItCameFrom() throws IOException {
+        here.keeps(Why.APP, FIRST, 1);
+        exportAll(here);
+        importTo(other);
+        assertEquals("1 was in that folder already.", exportAll(other));
+    }
+
     // ---- what else lies in a folder
 
     @Test
