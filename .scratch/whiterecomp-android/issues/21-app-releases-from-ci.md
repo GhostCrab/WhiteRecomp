@@ -9,7 +9,7 @@
 **Status:** ready-for-agent
 
 - [ ] The version code is computed from the tag, pre-release tags included, and always rises
-- [ ] The APK's size is in the release notes, and a check fails when it passes 20 MB. JavaSteam and its libraries (ticket 16) made the debug APK 29.6 MB, from 0.8 MB, nearly all of it code: the release needs R8 (`minifyEnabled`), with keep rules for JavaSteam and protobuf, and the sign-in tried again with it
+- [ ] The APK's size is in the release notes, and a check fails when it passes a limit. 20 MB was the limit before the Steam libraries (tickets 16 and 17), which made the debug APK 36 MB, from 0.8 MB, nearly all of it code. The limit may grow for them (the owner, 2026-12-23): set it a little above the release APK's real size. R8 (`minifyEnabled`) would make it smaller, but needs keep rules for JavaSteam and protobuf, and the sign-in and a download tried again with it
 - [ ] The release APK carries neither the debug service nor anything of the Bundle, and a check says so
 - [ ] Release notes name the pinned Upstream release and its SHA-256
 - [ ] The signing key is made with the owner, kept outside the repo and backed up: an App signed with another key can't be installed over this one
