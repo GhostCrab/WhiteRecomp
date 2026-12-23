@@ -181,6 +181,6 @@ The App makes the pack from my own game files on my device. It doesn't download 
 5. The pack is in the App's private storage, also when the game is on the SD card
 6. Until the complete list is there, the page says "known so far"
 
-**Found out for this, on 2026-12-23:** the blocks of the models' files, in 1,010 of them: 1,452 each for vertex shaders, pixel shaders and parameters, and nearly a thousand more that may hold the settings. Read by their names alone; what is in them isn't known yet.
+**Found out for this, on 2026-12-23:** the models' files have named blocks, counted in the first 64 KB of each of 1,010 files: 1,452 each for vertex shaders, pixel shaders and parameters, and 981 of another kind that may hold the settings. There are more further on in the files. This goes by the blocks' names alone; what is in them isn't known yet.
 
 **Order.** The owner wants it after the other features. It depends on none of them, and its first tickets are small, so it can be moved forward. Reading the game's archives is shared with ticket 61 of the Mods. Ticket numbers go on from 68.
