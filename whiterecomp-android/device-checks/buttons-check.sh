@@ -48,6 +48,7 @@ hook() {
 	check "without a line in ff13.cfg, the game gets the controller as it is" case_passes none
 	check "operations get the buttons they are given, triggers and buttons outside the 16 too" case_passes swap
 	check "the on-screen buttons keep their own meaning" case_passes touch
+	check "while the Dock is open, nothing is pressed for the game" case_passes dock
 	check "turbo presses 10 times a second" case_passes turbo
 	check "the game speed switch goes between normal and the speed picked" case_passes speed
 	check "with a button for it, the game starts at normal speed" case_passes start

@@ -112,15 +112,24 @@ final class Ui {
 
     /** The focus ring: ice blue outside, dark inside, so that it shows on the white button and on the dark page alike. */
     private static Drawable focusRing(Context c, int radiusDp) {
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] {android.R.attr.state_focused}, ringShape(c, radiusDp));
+        return states;
+    }
+
+    /** Draws the ring round a TONAL control for good: the Dock's focus is the core's, not Android's. */
+    static void ring(View control) {
+        control.setForeground(ringShape(control.getContext(), 14));
+    }
+
+    private static Drawable ringShape(Context c, int radiusDp) {
         GradientDrawable outer = round(Color.TRANSPARENT, dp(c, radiusDp));
         outer.setStroke(dp(c, 3), c.getColor(R.color.ice));
         GradientDrawable inner = round(Color.TRANSPARENT, dp(c, radiusDp - 3));
         inner.setStroke(dp(c, 3), c.getColor(R.color.background));
         LayerDrawable ring = new LayerDrawable(new Drawable[] {outer, inner});
         ring.setLayerInset(1, dp(c, 3), dp(c, 3), dp(c, 3), dp(c, 3));
-        StateListDrawable states = new StateListDrawable();
-        states.addState(new int[] {android.R.attr.state_focused}, ring);
-        return states;
+        return ring;
     }
 
     // ---- controls

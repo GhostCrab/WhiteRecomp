@@ -10,7 +10,7 @@
 #include <time.h>
 
 typedef struct {
-	int key, scan, action;
+	int key, scan, action, repeat;
 } Key;
 extern struct Side { // (what the stand-ins give, and what reached them)
 	const char *line;             // WHITERECOMP_BUTTONS
@@ -18,6 +18,7 @@ extern struct Side { // (what the stand-ins give, and what reached them)
 	short axis[6], touch_axis[6]; // the controllers', and the on-screen buttons'
 	unsigned char btn[15], touch_btn[15];
 	int menu_open, boosters, speed_picked, releases;
+	int dock;                     // (dock.c's answer: the Dock has the controller)
 	long long ms;                 // the time on the clock
 } side;
 extern int xrc_boost_speed;
@@ -39,6 +40,10 @@ int clock_gettime(clockid_t clock, struct timespec *t) { // (in place of the C l
 	t->tv_nsec = side.ms % 1000 * 1000000;
 	return 0;
 }
+int whiterecomp_dock_takes(unsigned char btn[15], long long now_ms) { // (Start is dock.c's to hold back)
+	if (!side.dock && btn && now_ms == side.ms) btn[6] = 0;
+	return side.dock;
+}
 int xrc_menu_is_open(void) { return side.menu_open; }
 int xrc_boost_on(void) { return side.boosters; }
 void xrc_input_release_all(void) { side.releases++; }
@@ -48,6 +53,7 @@ int xrc_boost_speed_value(void) { // (the first time: the speed the game runs at
 }
 int32_t AKeyEvent_getKeyCode(const AInputEvent *event) { return ((const Key *)event)->key; }
 int32_t AKeyEvent_getScanCode(const AInputEvent *event) { return ((const Key *)event)->scan; }
+int32_t AKeyEvent_getRepeatCount(const AInputEvent *event) { return ((const Key *)event)->repeat; }
 int32_t AKeyEvent_getAction(const AInputEvent *event) { return ((const Key *)event)->action; }
 #elif defined(STAND_IN_TOUCH) // (apart from its caller below, as xrc_touch.c is from xrc_android.c)
 int xrc_touch_pad(short axis[6], unsigned char btn[15]) {
@@ -69,7 +75,7 @@ static short axis[6];
 static unsigned char btn[15];
 static void look(void) { EXPECT(xrc_android_player(axis, btn) == 1); }
 static int32_t key(int code, int scan, int action) {
-	Key event = {code, scan, action};
+	Key event = {code, scan, action, 0};
 	return AKeyEvent_getKeyCode((const AInputEvent *)&event);
 }
 enum { DOWN = AKEY_EVENT_ACTION_DOWN, UP = AKEY_EVENT_ACTION_UP, C = AKEYCODE_BUTTON_C };
@@ -95,6 +101,27 @@ int main(int argc, char **argv) {
 		EXPECT(key(C, 306, DOWN) == C);
 		xrc_touch_pad(NULL, btn);
 		EXPECT(btn[0] == 1);
+		side.btn[6] = 1;
+		look();
+		EXPECT(btn[0] && !btn[6]); // (dock.c comes first)
+		side.dock = 1;
+		look();
+		EXPECT(!btn[0] && !btn[2] && !btn[14] && axis[0] == 0 && axis[4] == 0); // (the Dock is open: nothing is pressed)
+	} else if (strcmp(name, "dock") == 0) { // the same with a line: turbo and the boosters' switches rest too
+		side.line = "a=x,x=a,turbo_a=k98,speed=lb,gil=k101,start=ls";
+		side.dock = 1;
+		side.btn[9] = side.touch_btn[1] = 1;
+		side.axis[5] = 32767;
+		key(C, 306, DOWN);
+		key(AKEYCODE_BUTTON_Z, 309, DOWN);
+		look();
+		for (int i = 0; i < 15; i++) EXPECT(!btn[i]);
+		for (int i = 0; i < 6; i++) EXPECT(axis[i] == 0);
+		EXPECT(xrc_boost_speed == 100 && xrc_boost_press == 0);
+		side.dock = 0;
+		side.btn[6] = side.btn[7] = 1;
+		look();
+		EXPECT(btn[0] && btn[1] && btn[6] && axis[0] == 12345); // (Start on L3: only the button Start itself is dock.c's)
 	} else if (strcmp(name, "swap") == 0) {
 		side.line = "a=x,x=a,lt=right,right=lt,rs=none,b=k98,y=s194";
 		look();
@@ -121,6 +148,10 @@ int main(int argc, char **argv) {
 		xrc_input_release_all(); // (the focus lost: nothing stays held, and the Runtime lets go of its own)
 		look();
 		EXPECT(!btn[3] && side.releases == 1);
+		Key repeat = {AKEYCODE_UNKNOWN, 194, DOWN, 1};
+		EXPECT(AKeyEvent_getKeyCode((const AInputEvent *)&repeat) == AKEYCODE_BUTTON_MODE); // (still held, by its repeats: no new press)
+		look();
+		EXPECT(!btn[3]);
 	} else if (strcmp(name, "touch") == 0) { // the on-screen buttons keep their own meaning
 		side.line = "a=x,x=a";
 		side.btn[2] = 0;

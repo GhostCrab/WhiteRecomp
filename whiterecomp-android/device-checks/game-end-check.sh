@@ -5,8 +5,8 @@
 #   1. the game crashes on purpose, CRASH_AFTER seconds in (the Runtime's own XRC_CRASH_TEST, added to a copy of ff13.cfg): the
 #      Launcher's process stays the same, and Home says so and shows the end of that game's ff13.log
 #   2. by controller: the D-pad goes from Play into the log and scrolls it, and B comes back out
-#   3. Play starts the game with the device's own ff13.cfg back in place, and QUIT GAME in the Runtime's own menu
-#      ends it: Home says only that it is ready
+#   3. Play starts the game with the device's own ff13.cfg back in place, and QUIT GAME in the Runtime's own menu, which
+#      opens from the Dock, ends it: Home says only that it is ready. (The Dock's own Quit: dock-check.sh)
 # The menu is worked by touches at fixed places on the Nova's 1280x960 screen (as play.sh does). No save is loaded or
 # written. ff13.cfg, and what the App knows of the last game, are moved aside and come back at the end, also when the
 # run is cut short. About 45 seconds.
@@ -90,8 +90,8 @@ main() {
 	key BUTTON_A
 	need "A on Play starts the game" applog_says "xrc: gamepads: " 30
 	sleep 2
-	touch_at 640 85 # (the options button)
-	sleep 1.5
+	need "the Runtime's menu opens from the Dock" open_game_menu
+	sleep 1 # (the menu draws itself in, which no log line ends)
 	quit_from_menu
 	check "the Runtime logs the quit" applog_says "xrc: menu: the game ends (QUIT GAME)" 5
 	check "no :game process is left behind" no_game_process

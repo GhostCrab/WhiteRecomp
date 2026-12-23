@@ -148,8 +148,8 @@ game() {
 	check "and the screen's own size" cfg_has "XRC_RESOLUTION=1280x960"
 	check "and no MSAA under it" cfg_has "XRC_GAME_ARGS=-MSAA=0"
 	sleep 2
-	touch_at 640 85 # (the options button)
-	sleep 1.5
+	need "the game's own menu opens from the Dock" open_game_menu
+	sleep 1 # (the menu draws itself in, which no log line ends)
 	shot game-menu
 	touch_at 786 510 # (BETTER CAMERA)
 	need "Better Camera is switched on in the game's own menu" applog_says "xrc: menu: BETTER CAMERA ON (XRC_BETTER_CAMERA=1)" 3

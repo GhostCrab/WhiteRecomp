@@ -30,13 +30,14 @@ stick() { # stick DX DY SECONDS
 pad_code() { # pad_code BUTTON: its number to the kernel (input-event-codes.h)
 	case $1 in
 		A) echo 304 ;; B) echo 305 ;; X) echo 307 ;; Y) echo 308 ;; L1) echo 310 ;; R1) echo 311 ;; L2) echo 312 ;; R2) echo 313 ;;
-		SELECT) echo 314 ;; START) echo 315 ;; L3) echo 317 ;; R3) echo 318 ;; UP) echo 544 ;; DOWN) echo 545 ;; LEFT) echo 546 ;; RIGHT) echo 547 ;;
+		SELECT) echo 314 ;; START) echo 315 ;; L3) echo 317 ;; R3) echo 318 ;;
 		[0-9]*) echo "$1" ;;
 		*) echo "no button $1 (they are in this script's header)" >&2; return 1 ;;
 	esac
 }
 pad() { # pad BUTTON[,SECONDS]
 	local code seconds=0.15
+	case ${1%%,*} in UP | DOWN | LEFT | RIGHT) pad_dpad "${1%%,*}" "$([[ "$1" != *,* ]] || echo "${1#*,}")"; return ;; esac
 	code=$(pad_code "${1%%,*}")
 	[[ "$1" != *,* ]] || seconds=${1#*,}
 	pad_press "$code" "$seconds"

@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android.core;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * The Dock's three actions, and what a controller and a finger do in it (app/.../DockDrawer.java draws it over the running
+ * game). It is open or closed. Once closed, the drawer slides off the screen, and only then does the game get its input back
+ * ({@link #gone}).
+ *
+ * <p>Pause holds the game while the Dock is open: closing it by any way lets the game go on, so nobody is left with a
+ * picture that stands still for no reason to be seen.
+ *
+ * <p>Buttons may be held as it opens and closes. A press counts as it is let go, and only one that began here. What the game
+ * must not get afterwards is the hook's part (game-hooks/dock.c); it is told whether the D-pad or a trigger, on a controller
+ * that has them as axes, is held.
+ */
+public final class Dock {
+    /** The running game, as the Dock needs it. */
+    public interface Game {
+        /** The picture and the sound stop where they are, or go on from there. */
+        void hold(boolean on);
+
+        /** The Runtime's own options menu, with a controller's hints or a finger's. */
+        void showMenu(boolean byController);
+
+        void quit();
+
+        /** The game gets the buttons and touches again. */
+        void takeInput(boolean axesHeld);
+    }
+
+    /** Something to press. STAY and QUIT_NOW are the answers to the question whether to quit. */
+    public enum Item { PAUSE, OPTIONS, QUIT, STAY, QUIT_NOW }
+
+    private static final List<Item> ACTIONS = Collections.unmodifiableList(Arrays.asList(Item.PAUSE, Item.OPTIONS, Item.QUIT));
+    private static final List<Item> ANSWERS = Collections.unmodifiableList(Arrays.asList(Item.STAY, Item.QUIT_NOW));
+
+    private final Game game;
+    private boolean open;
+    private Item focus; // (null: nobody has used a controller here yet)
+    private boolean held; // (the game)
+    private boolean asksToQuit;
+    private boolean quitting;
+    private boolean menuNext; // (the Runtime's menu opens once the drawer is off the screen)
+    private boolean menuByController;
+
+    private final Set<Integer> pressedHere = new HashSet<>();
+    private boolean axesHeld; // (the D-pad or a trigger)
+    private boolean pushed; // (the D-pad or the stick, up or down, and not back in the middle yet)
+    private boolean stickKnown; // (an event of it came: before that it may have been held since before the Dock opened)
+
+    public Dock(Game game) {
+        this.game = game;
+    }
+
+    /**
+     * @param byTouch opened with a finger: no button has the focus until a controller is used
+     * @param axesHeld whether the D-pad or a trigger is held, on a controller that has them as axes
+     */
+    public void open(boolean byTouch, boolean axesHeld) {
+        if (open) return;
+        open = true;
+        focus = byTouch ? null : Item.PAUSE;
+        asksToQuit = false;
+        menuNext = false;
+        pressedHere.clear();
+        this.axesHeld = axesHeld;
+        pushed = axesHeld;
+        stickKnown = false;
+    }
+
+    public boolean isOpen() {
+        return open;
+    }
+
+    /** From top to bottom; none once the game ends. */
+    public List<Item> items() {
+        if (quitting) return Collections.emptyList();
+        return asksToQuit ? ANSWERS : ACTIONS;
+    }
+
+    /** The one a controller's A presses; null for none yet. */
+    public Item focus() {
+        return focus;
+    }
+
+    public boolean asksToQuit() {
+        return asksToQuit;
+    }
+
+    public boolean isQuitting() {
+        return quitting;
+    }
+
+    public String label(Item item) {
+        switch (item) {
+            case PAUSE: return held ? "Resume" : "Pause";
+            case OPTIONS: return "Options";
+            case QUIT: return "Quit game";
+            case STAY: return "Cancel";
+            default: return "Quit";
+        }
+    }
+
+    // ---- what the Player does
+
+    /** A finger on one of the items. */
+    public void press(Item item) {
+        if (!items().contains(item)) return;
+        focus = null;
+        act(item, false);
+    }
+
+    /** A touch beside the drawer, or a swipe that pushes it off. */
+    public void close() {
+        if (!open || quitting) return;
+        open = false;
+        hold(false);
+    }
+
+    /** @return whether the key goes no further: all of a controller's do, Android's own (the volume) don't */
+    public boolean key(ButtonPress.Key key) {
+        int does = meaning(key.code());
+        if (does == NOTHING && !key.controller()) return false;
+        int id = key.scanCode() != 0 ? key.scanCode() : -key.code(); // (a key that adb injects has no scan code)
+        if (key.down()) {
+            if (!key.repeat()) pressedHere.add(id);
+            if (pressedHere.contains(id) && (does == UP || does == DOWN)) move(does);
+        } else if (pressedHere.remove(id) && !key.canceled()) {
+            if (does == PRESS) pressFocused();
+            else if (does == BACK) back();
+        }
+        return true;
+    }
+
+    /** A controller's axes: the D-pad and the triggers of one that has them so, and the left stick up and down. */
+    public void axes(float hatX, float hatY, float stickY, float leftTrigger, float rightTrigger) {
+        boolean hat = Math.abs(hatX) > 0.5f || Math.abs(hatY) > 0.5f;
+        axesHeld = hat || leftTrigger > 0.3f || rightTrigger > 0.3f;
+        if (!stickKnown && Math.abs(stickY) > 0.3f) pushed = true;
+        stickKnown = true;
+        float y = Math.abs(hatY) > 0.5f ? hatY : stickY;
+        if (Math.abs(y) < 0.3f) {
+            pushed = false;
+        } else if (Math.abs(y) > 0.6f && !pushed) {
+            pushed = true;
+            move(y < 0 ? UP : DOWN);
+        }
+    }
+
+    /** The drawer is off the screen. */
+    public void gone() {
+        game.takeInput(axesHeld);
+        if (menuNext) game.showMenu(menuByController);
+        menuNext = false;
+    }
+
+    // ---- what comes of it
+
+    private static final int NOTHING = 0, UP = 1, DOWN = 2, PRESS = 3, BACK = 4;
+
+    private static int meaning(int code) {
+        switch (code) { // (KeyEvent.KEYCODE_...)
+            case 19: return UP; // (DPAD_UP)
+            case 20: return DOWN; // (DPAD_DOWN)
+            case 96: case 23: case 66: // (BUTTON_A; DPAD_CENTER, ENTER)
+                return PRESS;
+            case 97: case 4: case 111: // (BUTTON_B; BACK, some controllers' Select too; ESCAPE)
+            case 108: case 109: case 82: // (BUTTON_START, BUTTON_SELECT, with which it opens; MENU, some controllers' Start)
+                return BACK;
+            default:
+                return NOTHING;
+        }
+    }
+
+    private void move(int way) {
+        List<Item> items = items();
+        if (!open || items.isEmpty()) return;
+        int at = items.indexOf(focus) + (way == UP ? -1 : 1);
+        focus = items.get(focus == null ? 0 : Math.max(0, Math.min(items.size() - 1, at)));
+    }
+
+    private void pressFocused() {
+        if (!open || quitting) return;
+        if (focus == null) focus = items().get(0); // (shown first: nobody presses what they can't see chosen)
+        else act(focus, true);
+    }
+
+    private void back() {
+        if (asksToQuit && !quitting) act(Item.STAY, true);
+        else close();
+    }
+
+    private void act(Item item, boolean byController) {
+        if (!open) return;
+        switch (item) {
+            case PAUSE:
+                hold(!held);
+                break;
+            case OPTIONS:
+                menuNext = true;
+                menuByController = byController;
+                close();
+                break;
+            case QUIT:
+                asksToQuit = true;
+                if (byController) focus = Item.STAY; // (pressed twice by mistake, A doesn't quit)
+                break;
+            case STAY:
+                asksToQuit = false;
+                if (byController) focus = Item.QUIT;
+                break;
+            case QUIT_NOW:
+                quitting = true;
+                game.quit();
+                break;
+        }
+    }
+
+    private void hold(boolean on) {
+        if (held == on) return;
+        held = on;
+        game.hold(on);
+    }
+}

@@ -5,7 +5,7 @@
 # ff13.cfg, which game-start-check.sh changes, comes back at the end, also when the run is cut short.
 # Its time is the checks' own (README.md, "Device checks"): name those the change needs, or run it in the background.
 #
-#   device-checks/run.sh                                        the set below, about 11 minutes   (from whiterecomp-android/)
+#   device-checks/run.sh                                        the set below, about 13 minutes   (from whiterecomp-android/)
 #   device-checks/run.sh "options-check.sh --game" home-check.sh   those, each with its options in one argument
 # Env: CACHE (default ${TMPDIR:-/tmp}/whiterecomp-run: each check's output), and the checks' own. ANDROID_SERIAL and ADB:
 # see adb.sh.
@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.."
 LOGS=${CACHE:-${TMPDIR:-/tmp}/whiterecomp-run}
 ALL=("home-check.sh --pages" "home-check.sh --states" "loader-check.sh --loading" "loader-check.sh --endings" "options-check.sh --screen"
 	"options-check.sh --game" "options-check.sh --touch" "buttons-check.sh --hook" "buttons-check.sh --page" "buttons-check.sh --controller"
-	"buttons-check.sh --refused" "buttons-check.sh --game" "game-end-check.sh" "game-start-check.sh --no-push")
+	"buttons-check.sh --refused" "buttons-check.sh --game" "dock-check.sh --hook" "dock-check.sh --game" "dock-check.sh --touch" "game-end-check.sh" "game-start-check.sh --no-push")
 
 own_cfg_back() { adb shell "test ! -e '$CFG.run' || mv '$CFG.run' '$CFG'"; }
 put_back() {

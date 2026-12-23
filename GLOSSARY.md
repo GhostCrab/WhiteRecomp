@@ -53,5 +53,5 @@ Something a controller's button does in the game: one of the game's own (Accept,
 _Avoid_: action (Home's next action), function, binding, command (the game's battle commands)
 
 **Dock**:
-The in-game slide-out drawer of metrics and live controls.
+The drawer that slides in over the running game, with the device's numbers and three actions: pause, the **Runtime**'s options menu, and quit. The game is paused only while the Dock is open.
 _Avoid_: overlay, side panel, quick menu, HUD

@@ -20,6 +20,8 @@
 #   - last_game_aside(), last_game_back(): the same for what the App knows of the last game
 #   - pad_press(), pad_events(): Android's injected gamepad keys (input keyevent) don't reach the game; this writes to the kernel's own
 #                     device, which is the same to the game as a finger on the button
+#   - pad_dpad(): the D-pad, which is an axis; open_game_menu(), dock_says(): the Runtime's menu, which opens from the Dock alone, and
+#                     what the App's log says last of the Dock
 #   - soon(), applog_last_says(): a check waits for the state it expects, and looks at the last line about it: a fixed wait
 #                     once ended while a screen still faded in, and an old line passed for a new one (ticket 24)
 #   - hook_test_build(), hook_test_push(), hook_test_passes(): a C hook of game-hooks/ alone on the device, without a Build
@@ -363,15 +365,42 @@ hook_test_passes() { # hook_test_passes FOLDER/PROGRAM [CASE]: it ends in "ok"; 
 	out=$(adb shell "cd ${1%/*} && ./${1##*/} ${2:-} 2>&1" | tr -d '\r' || true)
 	[[ "$(tail -1 <<<"$out")" == ok ]] || { grep -v '^whiterecomp: ' <<<"$out" | indent; return 1; }
 }
+on_pad() { # on_pad COMMANDS: on the device, with $e the Nova's built-in controller
+	adb shell "e=/dev/input/\$(grep -A4 'Name=\"Xbox Wireless Controller\"' /proc/bus/input/devices | grep -o 'event[0-9]*' | head -1); test -c \$e && { $1 }"
+}
 pad_events() { # pad_events CODE:DOWN|SECONDS...: buttons of the Nova's built-in controller put down (1) and let go (0), by their
 	# numbers in Linux's input-event-codes.h (310 is LB), and waits between them
 	local step steps=""
 	for step in "$@"; do
 		if [[ "$step" == *:* ]]; then steps+="sendevent \$e 1 ${step%:*} ${step#*:}; sendevent \$e 0 0 0; "; else steps+="sleep $step; "; fi
 	done
-	adb shell "e=/dev/input/\$(grep -A4 'Name=\"Xbox Wireless Controller\"' /proc/bus/input/devices | grep -o 'event[0-9]*' | head -1); test -c \$e && { $steps }"
+	on_pad "$steps"
 }
 pad_press() { pad_events "$1:1" "${2:-0.15}" "$1:0" 0.15; } # pad_press CODE [SECONDS held]
+pad_dpad() { # pad_dpad UP|DOWN|LEFT|RIGHT [SECONDS held]: the Nova's D-pad is an axis to the kernel, -1 or 1. (Its device also names
+	# buttons for it, which Android has no key code for: presses of those did nothing, ticket 13)
+	local axis=17 value=1
+	case $1 in LEFT | RIGHT) axis=16 ;; esac
+	case $1 in LEFT | UP) value=-1 ;; esac
+	on_pad "sendevent \$e 3 $axis $value; sendevent \$e 0 0 0; sleep ${2:-0.1}; sendevent \$e 3 $axis 0; sendevent \$e 0 0 0; sleep 0.1;"
+}
+dock_says() { # dock_says WHAT: the App's last word about the Dock is "the Dock WHAT", within 3 s
+	local last=""
+	for _ in 1 2 3 4 5 6; do
+		last=$(adb logcat -d -s 'WhiteRecomp:*' | tr -d '\r' | grep -o 'the Dock .*' | grep -v '^the Dock shows' | tail -1 || true)
+		[[ "$last" != "the Dock $1" ]] || return 0
+		sleep 0.5
+	done
+	echo "      (it says: ${last:-nothing})"
+	return 1
+}
+open_game_menu() { # the Runtime's own menu, through the Dock: a swipe from the right edge, and Options (their places on the Nova's screen)
+	adb shell input swipe 1275 500 1000 500 200
+	dock_says "is open" || { echo "      (the swipe didn't open the Dock: is the game library Built with game-hooks/dock.c?)"; return 1; }
+	sleep 0.3 # (it slides in for 150 ms, which no log or screen tells the end of)
+	touch_at 1010 462
+	dock_says "is closed" && applog_says "xrc: menu: open" 3
+}
 touch_at() { adb shell input swipe "$1" "$2" "$1" "$2" 150; } # (held 150 ms, as in play.sh)
 quit_from_menu() { touch_at 1130 795; sleep 1; touch_at 1130 795; } # QUIT GAME in the Runtime's open menu, which asks once (the Nova's screen)
 game_process_up() { adb shell pidof "$PKG:game" > /dev/null; }

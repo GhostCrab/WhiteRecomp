@@ -12,7 +12,7 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
 | `app/` | The Android shell: the APK `io.whiterecomp.android`, labelled "WhiteRecomp". Java 17, plain Views, arm64-v8a, Android 10 (API 29) and newer. |
 | `app/src/debug/` | What only the debug APK carries: the service that `device-checks/in-app-build.sh` drives. |
 | `app/src/main/jni/` | The stub game loader, the APK's only native library (built with ndk-build). |
-| `game-hooks/` | The fork's own C files that the **Build** compiles into the game and links in with `-Wl,--wrap` (ADR 0002). Now three: the Turnip hook (ADR 0004), one that keeps the on-screen buttons shown, and one that gives each button its operation. |
+| `game-hooks/` | The fork's own C files that the **Build** compiles into the game and links in with `-Wl,--wrap` (ADR 0002). Now four: the Turnip hook (ADR 0004), one that keeps the on-screen buttons shown, one that gives each button its operation, and the game's side of the **Dock**. |
 | `device-checks/` | adb scripts that check the App on a connected handheld (the spec's seam 2). |
 | `pc/` | Commands run on the PC that drive the core against the real world. Never part of the APK. |
 
@@ -38,7 +38,7 @@ Everything else the game uses is in the App's folder on shared storage, `Android
 
 ### Options
 
-Settings' Options tab (`OptionsPane`) shows the core's `OptionsTable`: boosters, graphics, language, sound and the rest, the less common ones behind Advanced. Their only place is the Runtime's `ff13.cfg`, which the game reads as it starts and its own menu (Start + Select) writes to:
+Settings' Options tab (`OptionsPane`) shows the core's `OptionsTable`: boosters, graphics, language, sound and the rest, the less common ones behind Advanced. Their only place is the Runtime's `ff13.cfg`, which the game reads as it starts and its own menu (opened from the Dock) writes to:
 
 - The tab reads the file each time it opens, so a change made in the game's menu is there. Boosters are the exception: the game never keeps what is changed there.
 - A choice is written at once, leaves every line alone that isn't the App's to write, and applies the next time the game starts. While the game runs, the App never writes the file.
@@ -50,7 +50,16 @@ The Buttons page (`ButtonsPane`, opened from the Options tab) shows the core's `
 
 - The 16 usual buttons are saved by their names, and any other by the number Android reports for it: its key code or, where it has none, the kernel's scan code. So any button of any handheld can be given, but the page can't say what is printed on one outside the 16. A button that sends the same number as another can't be told apart from it.
 - A button has one operation. Giving one that is in use swaps the two, and Accept always keeps one.
-- The on-screen buttons keep their own meaning, and so do the buttons in the game's own menu (Start + Select).
+- The on-screen buttons keep their own meaning, and so do the buttons in the game's own menu.
+
+### The Dock
+
+The Dock (`DockDrawer`) opens over the running game at the right: with Start + Select, with the on-screen options button, or with a swipe from the screen's right edge. It shows the device's numbers and has three actions: Pause, Options (the **Runtime**'s own menu, which opens from here alone) and Quit game. The core's `Dock` decides what each button and touch does, and `DeviceMetrics` makes the lines out of what `DeviceReadings` reads, leaving out what the device doesn't give.
+
+- **It is a window of its own.** NativeActivity hands the game window's keys, touches and drawing to native code, so a View there would be neither seen nor pressed. The Build's own hook (`game-hooks/dock.c`) sees the game's input first and asks `GameActivity` to open the Dock; closed, there is no window, no thread and nothing read.
+- **While it is open, the game gets no buttons.** The hook sees to that, and to what is still held as it closes. Start or Select pressed alone reach the game 150 ms late, so that the first one of the pair does nothing there.
+- **Pause lasts as long as the Dock is open.** The hook holds the game's main thread, its sound and its clocks where they are. Closing the Dock lets the game go on.
+- A game library Built without the hook has no Dock, and Start + Select opens the Runtime's menu as Upstream has it.
 
 ### Turnip
 
@@ -86,13 +95,14 @@ Each script's header is its manual: what it checks, its options and environment 
 
 | Script (`device-checks/`) | What it proves | Time |
 |---|---|---|
-| `run.sh` | Nothing by itself: it runs several of these in a row, closes the game between them, and sums up | 11 minutes for its own set |
+| `run.sh` | Nothing by itself: it runs several of these in a row, closes the game between them, and sums up | 13 minutes for its own set |
 | `home-check.sh` | The **Launcher**'s pages, by controller and by touch, and Home's states | 1 minute per half |
 | `loader-check.sh` | The stub loader, and what Home says after each way a game can end, with a stand-in game library | half a minute per half |
 | `game-end-check.sh` | The same for the real game's crash and quit | 45 seconds |
 | `game-start-check.sh` | The real game starts in the App: files, options, graphics driver, and one copy only | 40 seconds; the first push of 19.7 GB about 20 minutes |
 | `options-check.sh` | The Options tab, `ff13.cfg` and the game's own menu say the same, and options set in the App take effect in the game | 1 minute per part |
 | `buttons-check.sh` | The buttons' hook alone, the Buttons page by touch and by controller, and in the real game that a button does what it was given | seconds for the hook, half a minute to a minute for each other part |
+| `dock-check.sh` | The Dock's hook alone, and in the real game the Dock by controller and by touch: it opens, holds the game, opens the Runtime's menu and quits | seconds for the hook, about a minute for each other part |
 | `turnip-hook-check.sh` | The Turnip hook alone, without a **Build** or the game | seconds |
 | `toolchain-kit-check.sh` | A **Toolchain kit** runs on the device | not recorded |
 | `in-app-build.sh` | The App itself can run the kit; with `--full`, it Builds the whole game | 6 minutes for the `--full` Build |

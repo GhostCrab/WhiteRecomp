@@ -13,7 +13,8 @@
 //   - xrc_touch_pad, with which xrc_android_player adds the on-screen buttons: those keep their own meaning, so they are
 //     left out there and added after the mapping
 //   - the boosters: a switch does what its row in the game's menu does (xrc_boost_press, xrc_boost_speed)
-// The Runtime's own menu, and Start + Select which opens it, take the buttons as they are on the controller.
+// The Dock comes first (dock.c), also without that line: while it is open, the game gets a controller with nothing pressed.
+// The Runtime's own menu, and Start + Select which opens the Dock, take the buttons as they are on the controller.
 // Checked on a device by device-checks/buttons-check.sh. The Runtime's touchpoints: docs/upstream-touchpoints.md, "Buttons".
 #include <android/input.h>
 #include <pthread.h>
@@ -34,6 +35,7 @@ extern unsigned xrc_osd_hot;      // (1: the next change is shown at the top lef
 
 // The Runtime's numbering: axes 0 to 3 the sticks, 4 and 5 the triggers; buttons as SDL has them (5 is Guide)
 enum { AXES = 6, BUTTONS = 15, FULL = 32767, HALF = 16383 };
+int whiterecomp_dock_takes(unsigned char btn[BUTTONS], long long now_ms); // (dock.c's, not the Runtime's)
 int __real_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]);
 int __wrap_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]);
 int __real_xrc_touch_pad(short axis[AXES], unsigned char btn[BUTTONS]);
@@ -121,7 +123,8 @@ int32_t __wrap_AKeyEvent_getKeyCode(const AInputEvent *event) {
 	for (int i = 0; i < OPERATIONS; i++) {
 		if (given[i].usual != OUTSIDE || given[i].key != key || given[i].scan != scan) continue;
 		int32_t action = AKeyEvent_getAction(event);
-		if (action == AKEY_EVENT_ACTION_DOWN) atomic_store(&given[i].held, 1);
+		// (a repeat is no press: the button may have been held since before the game had the focus, or through the Dock)
+		if (action == AKEY_EVENT_ACTION_DOWN && AKeyEvent_getRepeatCount(event) == 0) atomic_store(&given[i].held, 1);
 		if (action == AKEY_EVENT_ACTION_UP) atomic_store(&given[i].held, 0);
 		return AKEYCODE_BUTTON_MODE;
 	}
@@ -191,18 +194,32 @@ int __wrap_xrc_touch_pad(short axis[AXES], unsigned char btn[BUTTONS]) {
 }
 
 int __wrap_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]) {
-	if (!is_mapped() || (!axis && !btn)) return __real_xrc_android_player(axis, btn);
+	if (!is_mapped() || (!axis && !btn)) {
+		int any = __real_xrc_android_player(axis, btn);
+		if (whiterecomp_dock_takes(btn, now_ms())) {
+			if (axis) memset(axis, 0, AXES * sizeof *axis);
+			if (btn) memset(btn, 0, BUTTONS);
+		}
+		return any;
+	}
 	short pad_axis[AXES], touch_axis[AXES];
 	unsigned char pad_btn[BUTTONS], touch_btn[BUTTONS];
 	int any = __real_xrc_android_player(pad_axis, pad_btn);
 	__real_xrc_touch_pad(touch_axis, touch_btn);
+	int dock = whiterecomp_dock_takes(pad_btn, now_ms());
+	if (dock) {
+		memset(pad_axis, 0, sizeof pad_axis);
+		memset(pad_btn, 0, sizeof pad_btn);
+		memset(touch_axis, 0, sizeof touch_axis);
+		memset(touch_btn, 0, sizeof touch_btn);
+	}
 
 	start_at_normal_speed();
 	int pressed[OPERATIONS]; // (0 to FULL: how far each operation's button is)
 	for (int i = 0; i < OPERATIONS; i++) {
 		int usual = given[i].usual;
 		if (usual == NONE) pressed[i] = 0;
-		else if (usual == OUTSIDE) pressed[i] = atomic_load(&given[i].held) * FULL;
+		else if (usual == OUTSIDE) pressed[i] = dock ? 0 : atomic_load(&given[i].held) * FULL;
 		else if (operations[usual].axis) pressed[i] = pad_axis[operations[usual].axis];
 		else pressed[i] = pad_btn[operations[usual].button] ? FULL : 0;
 	}

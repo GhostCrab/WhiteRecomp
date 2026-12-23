@@ -27,6 +27,8 @@ The Nova (the owner, by hand; `device-checks/game-start-check.sh --no-push` or t
 - [ ] The boosters that need a battle won, set under Settings, Options (moved here from ticket 12, where the game took all seven): with CP multiplier 4x, a battle gives four times the CP; with Item drops on "Always common", every enemy that has an item leaves it; with Max CP, every character shows 999,999 CP in the Crystarium. Chapter 1 has no CP, so this needs a later save. **Don't save with Max CP or Max gil on**: the save keeps them
 - [x] The buttons, by hand (ticket 24): under Settings, Options, Buttons, press the Nova's real extra buttons for Turbo accept and Game speed on and off, and see that each shows a number of its own (98 and 101 are expected; the checks only pressed them over adb). The owner tried the options, the buttons, turbo and the speed switch: all worked as expected. `ff13.cfg` holds 98 and 101
 - [ ] Hold turbo in a battle and switch the speed there
+- [ ] The Dock by hand (moved here from ticket 13): Start + Select with real thumbs opens it and does nothing in the game; the swipe from the right edge; and Pause with sound, in a battle and in a cutscene: it stops at once and goes on without a crackle or a jump
+- [ ] The Dock's Power line with the charger out, on the Nova and on the Thor Max (moved here from ticket 13): both were only seen plugged in, where it says so instead of a number. A few watts are expected
 - [ ] Look whether the Nova lists WhiteRecomp among its games, now that it is marked as one (`docs/android-constraints.md`)
 - [ ] Delete "Save Data 03" (chapter 1, 3:08:23) if unwanted: ticket 08's test save, in the game and as `ff13-02.dat` in `WhiteRecomp Saves`
 
