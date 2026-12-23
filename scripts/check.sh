@@ -36,6 +36,8 @@
 #      VIBRATE, no storage permission but All files access, one copy of the game), and the fork's C files the Build links into the game, with
 #      the tests of the Turnip hook, the buttons' hook and the Dock's, compiled by the NDK (device-checks/turnip-hook-check.sh,
 #      device-checks/buttons-check.sh and device-checks/dock-check.sh, --compile-only)
+#   8. a release of the App could be made of this (scripts/check-release-apk.sh: its size, nothing of the debug APK or the Bundle in
+#      it), and that check refuses what it should (scripts/check-release-apk-test.sh). Not in the commit hook: it takes over a minute
 #
 # Env: ODIN (default: odin on PATH; use Odin dev-2026-12, the commit macos-launcher.yml pins as ODIN_COMMIT).
 # Linux targets need Odin's stb libraries to exist (vendor/stb/lib/stb_truetype.a, stb_rect_pack.a); a check never
@@ -121,7 +123,7 @@ else
 	else
 		# (-P SCRIPTDIR/..: the device checks source device-checks/adb.sh from whiterecomp-android/)
 		lint_ok=1
-		"$ACTIONLINT" -shellcheck "$(command -v "$SHELLCHECK")" .github/workflows/checks.yml .github/workflows/toolchain-kit.yml || lint_ok=0
+		"$ACTIONLINT" -shellcheck "$(command -v "$SHELLCHECK")" .github/workflows/checks.yml .github/workflows/toolchain-kit.yml .github/workflows/app-release.yml || lint_ok=0
 		"$SHELLCHECK" --severity=warning -x -P SCRIPTDIR/.. scripts/*.sh .githooks/pre-commit whiterecomp-android/device-checks/*.sh \
 			whiterecomp-android/device-checks/test/*.sh whiterecomp-android/device-checks/test/stubs/* || lint_ok=0
 		if [[ $lint_ok == 1 ]]; then echo "ok"; else flunk; fi
@@ -318,6 +320,20 @@ else
 		else
 			flunk
 		fi
+	fi
+fi
+
+if [[ $staged == 1 ]]; then
+	printf '\n== the App as a release: skipped in the commit hook (CI runs it)\n'
+else
+	step "the App as a release: size, nothing of the debug APK or the Bundle"
+	if ! java_ok; then
+		flunk
+	elif (cd whiterecomp-android && ./gradlew --quiet assembleRelease assembleDebug); then
+		bash scripts/check-release-apk.sh whiterecomp-android/app/build/outputs/apk/release/app-release-unsigned.apk --unsigned || flunk
+		bash scripts/check-release-apk-test.sh || flunk
+	else
+		flunk
 	fi
 fi
 

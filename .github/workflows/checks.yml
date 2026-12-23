@@ -1,5 +1,5 @@
 # The fork's checks (scripts/check.sh): no forbidden files, the fork's workflows and shell scripts linted, the launcher
-# type-checked for every target, the shared/ libraries' tests, the Android App's Gradle build (core tests, lint, debug APK). Repo-only: upstream's publish.sh
+# type-checked for every target, the shared/ libraries' tests, the Android App's Gradle build (core tests, lint, debug APK, and what a release would hold). Repo-only: upstream's publish.sh
 # replaces only macos-launcher.yml, so this file survives syncs.
 name: Checks
 on:

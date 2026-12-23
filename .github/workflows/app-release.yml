@@ -1,0 +1,71 @@
+# A release of the App: a pushed tag vX.Y.Z (or vX.Y.Z-beta.N, for the beta channel alone) builds the signed APK and publishes it
+# on the fork's Releases, where the App's own update check finds it (whiterecomp-android/README.md, "Releases"). Pushing such a tag is
+# the owner's decision to publish: nothing here asks again. The tag's own message, when it has one (git tag -a), opens the notes.
+# It publishes nothing unless the tag is on main and newer than every release there is, the core's tests pass, the key is there, and
+# scripts/check-release-apk.sh takes the APK.
+# Repo-only: upstream's publish.sh replaces only macos-launcher.yml, so this file survives syncs. A tag of Upstream's that lands
+# here starts nothing: GitHub takes the workflow from the tagged commit, and Upstream's have none.
+#
+# Secrets (ticket 21 says how the owner makes them): RELEASE_KEYSTORE_BASE64, the keystore with the key "whiterecomp", and
+# RELEASE_KEYSTORE_PASSWORD. The key's certificate, which is no secret, is in whiterecomp-android/app/release-certificate.txt.
+name: App release
+on:
+  push:
+    tags: ['v*']
+concurrency: app-release # (two tags pushed at once: each is compared with the releases there are)
+permissions:
+  contents: write # (gh release create)
+env:
+  TAG: ${{ github.ref_name }}
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # (main's history, for the next step)
+      - name: The tag is on main
+        # (checkout puts the bare commit in place of an annotated tag: the tag itself, with its message, is fetched again)
+        run: |
+          git fetch --quiet --force origin "refs/tags/$TAG:refs/tags/$TAG" main
+          git merge-base --is-ancestor "$TAG^{commit}" origin/main || { echo "::error::$TAG isn't on main"; exit 1; }
+          git for-each-ref --format='%(if:equals=tag)%(objecttype)%(then)%(contents:subject)%0a%0a%(contents:body)%(end)' "refs/tags/$TAG" > "$RUNNER_TEMP/message.md"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      - name: Version, from the tag
+        working-directory: whiterecomp-android
+        run: |
+          gh release list -R "$GITHUB_REPOSITORY" --limit 1000 --json tagName -q '.[].tagName' > "$RUNNER_TEMP/tags"
+          ./gradlew -q :pc:appRelease --args="version $TAG $RUNNER_TEMP/tags" > "$RUNNER_TEMP/version"
+          cat "$RUNNER_TEMP/version" | tee -a "$GITHUB_ENV"
+      - name: Tests
+        working-directory: whiterecomp-android
+        run: ./gradlew -q :core:test :pc:test :core:animalsnifferMain
+      - name: Signed APK
+        # (the build fails without the key, app/build.gradle; the secrets are in this step alone)
+        working-directory: whiterecomp-android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          export RELEASE_KEYSTORE=$RUNNER_TEMP/release.p12
+          trap 'rm -f "$RELEASE_KEYSTORE"' EXIT
+          base64 -d <<<"$KEYSTORE_BASE64" > "$RELEASE_KEYSTORE"
+          ./gradlew -q :app:assembleRelease -PsignedRelease "-PappVersionName=$NAME" "-PappVersionCode=$CODE"
+          mv app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$APK"
+      - name: Check the APK
+        run: bash scripts/check-release-apk.sh "$RUNNER_TEMP/$APK" "$TAG"
+      - name: Notes
+        working-directory: whiterecomp-android
+        run: |
+          ./gradlew -q :pc:appRelease --args="notes $TAG $RUNNER_TEMP/$APK $RUNNER_TEMP/message.md" > "$RUNNER_TEMP/notes.md"
+          (cd "$RUNNER_TEMP" && sha256sum "$APK" > "$APK.sha256")
+          cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the release
+        # (GitHub gives every file it holds a digest, its SHA-256, which the App's update check goes by)
+        run: |
+          kind=(--latest)
+          [[ "$BETA" != true ]] || kind=(--prerelease --latest=false)
+          gh release create "$TAG" "$RUNNER_TEMP/$APK" "$RUNNER_TEMP/$APK.sha256" -R "$GITHUB_REPOSITORY" --verify-tag \
+            "${kind[@]}" --title "WhiteRecomp $NAME" --notes-file "$RUNNER_TEMP/notes.md"

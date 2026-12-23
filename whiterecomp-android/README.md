@@ -108,9 +108,25 @@ You need a JDK 17 (`JAVA_HOME`) and an Android SDK (`ANDROID_HOME`). Gradle down
 ./gradlew test lintDebug assembleDebug    # what scripts/check.sh runs; the APK lands in app/build/outputs/apk/debug/
 ```
 
+## Releases
+
+A pushed tag publishes a release of the App (`.github/workflows/app-release.yml`), so pushing one is the owner's decision. The steps for making the signing key once are in ticket 21.
+
+- **Tags:** `vX.Y.Z`, or `vX.Y.Z-beta.N` for the beta channel alone, on `main`, and newer than every release there is. `git tag -a v0.1.0 -m "..."` gives the release its notes: they open with the tag's message.
+- **The version code** comes from the tag: X, three digits each for Y and Z, and two for the beta, 99 where there is none. `v0.1.0-beta.3` is 100003 and `v0.1.0` is 100099 (the core's `AppVersion`).
+- **What is published:** `WhiteRecomp-v0.1.0.apk` with its size and SHA-256 in the notes, and the **Upstream** release and **Toolchain kit** it pins, with theirs.
+- **What stops a release:** a missing key, another key than the one `app/release-certificate.txt` names, a failing core test, or `scripts/check-release-apk.sh`: too big, anything of the debug APK, or any file of a kind it doesn't know, the **Bundle**'s among them. A library that brings new kinds of files adds them there.
+- **Code shrinking is off** (R8, `minifyEnabled`): the APK is 32 MB, nearly all of it the Steam libraries. It needs keep rules for JavaSteam and protobuf, and a sign-in and a download tried again.
+
+The same build without a key, for a look at it (Android doesn't install an unsigned APK):
+
+```sh
+./gradlew assembleRelease && bash ../scripts/check-release-apk.sh app/build/outputs/apk/release/app-release-unsigned.apk --unsigned
+```
+
 ## PC commands
 
-`pc/` holds `UpstreamBundleCommand`, which drives the core's UpstreamFetch (`core/src/main/java/io/whiterecomp/android/core/upstream/`) against **Upstream**'s real release assets. Run it from this folder:
+`pc/` holds two commands. `UpstreamBundleCommand` drives the core's UpstreamFetch (`core/src/main/java/io/whiterecomp/android/core/upstream/`) against **Upstream**'s real release assets. Run it from this folder:
 
 ```sh
 ./gradlew -q :pc:run --args="fetch DIR"                         # download the pinned asset into DIR; refused unless its SHA-256 matches
@@ -119,6 +135,8 @@ You need a JDK 17 (`JAVA_HOME`) and an Android SDK (`ANDROID_HOME`). Gradle down
 ./gradlew -q :pc:run --args="report ASSET..."                   # per asset: its size, its Bundle's, and any Build part it lacks
 ./gradlew -q :pc:run --args="unpack ASSET DIR"                  # the Build's parts of the asset's Bundle, into DIR; deletes whatever else is in their folders there (gen/, runtime/, include/, ...)
 ```
+
+`AppReleaseCommand` is what the release workflow asks for a tag's version and a release's notes: `./gradlew -q :pc:appRelease --args="..."`, with its commands in its header.
 
 An ASSET is a file on the PC: a launcher, or a `.tar.gz` or `.zip` holding one. Put DIR outside the repo: nothing unpacked from the Bundle may be committed (ADR 0001).
 
