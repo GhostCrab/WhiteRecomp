@@ -56,6 +56,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private LauncherPage shown = LauncherPage.OPENED;
     private DeviceStorage storage;
     private PlacePicker places;
+    private SteamPane steam;
     private Home home; // (what Home shows, or showed last)
     private Page page;
 
@@ -72,6 +73,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         super.onCreate(saved);
         storage = new DeviceStorage(this);
         places = new PlacePicker(this, storage, saved, this::lookAnew);
+        steam = new SteamPane(this, this::lookAnew);
         if (saved == null) {
             goBackToRunningGame();
             if (isTaskRoot()) forgetSeenEnding(); // (opened afresh, not over a Launcher that is still there)
@@ -128,6 +130,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     @Override
     protected void onDestroy() {
         places.close();
+        if (isFinishing()) steam.leave();
         super.onDestroy();
     }
 
@@ -169,6 +172,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     private void show(LauncherPage next) {
         LauncherPage.Kind from = shown.kind();
+        if (next.kind() != from) steam.leave();
         shown = next;
         boolean wide = getResources().getConfiguration().screenWidthDp >= TabbedPage.SIDEBAR_FROM_DP;
         switch (next.kind()) {
@@ -195,7 +199,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 new TabbedPage.Tab("Options", new OptionsPane(this, OptionsPane.table(this), runtimeConfig(), null, null)),
                 // (its place in the list: LauncherPage.STORAGE)
                 new TabbedPage.Tab("Storage", new StoragePane(this, storage, places, this::lookAnew)),
-                TabbedPage.Tab.later("Steam", "Signing in to Steam comes in a later version."),
+                new TabbedPage.Tab("Steam", steam),
                 TabbedPage.Tab.later("Saves", "Syncing your saves with Steam Cloud comes in a later version."),
                 TabbedPage.Tab.later("Updates", "Updating WhiteRecomp from here comes in a later version."),
                 TabbedPage.Tab.later("Help", "Checking your device and sharing logs come in a later version."));
@@ -232,13 +236,12 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         SetupFlow.Step step = setupStep();
         // (nobody has to know about it: it begins by itself. Only from the screen, which Android lets start such work)
         if (step == SetupFlow.Step.PREPARE && inFront) PrepareService.runUnlessToldWhyNot(this);
-        return new SetupPage(this, step, wide, new StoragePane(this, storage, places, this::lookAnew), new PreparePane(this::lookAnew), this);
+        return new SetupPage(this, step, wide, new StoragePane(this, storage, places, this::lookAnew), steam, new PreparePane(this::lookAnew), this);
     }
 
-    /** Signing in comes with its ticket (16): nothing on the device can have passed it yet. */
     private SetupFlow.Step setupStep() {
         boolean library = GameLibrary.find(new AppFolder(getFilesDir())).isPresent();
-        return SetupFlow.now(new SetupFlow.Results(welcomedMark().exists(), GameFiles.look(storage), false, PrepareService.step(this).done(), library));
+        return SetupFlow.now(new SetupFlow.Results(welcomedMark().exists(), GameFiles.look(storage), Steam.account(this).signedIn(), PrepareService.step(this).done(), library));
     }
 
     private File welcomedMark() {

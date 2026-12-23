@@ -50,4 +50,11 @@ tasks.withType(JavaCompile).configureEach {
 
 dependencies {
     implementation project(':core')
+    // Steam (JavaSteamPort.java): JavaSteam (MIT). Its compile-time API names types of protobuf (BSD-3) and Kotlin's
+    // coroutines (Apache-2.0), which it brings along at run time only
+    implementation 'in.dragonbra:javasteam:1.8.0'
+    implementation 'com.google.protobuf:protobuf-java:4.31.1'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2'
+    // draws the sign-in's QR code (SteamPane.java): ZXing (Apache-2.0)
+    implementation 'com.google.zxing:core:3.5.3'
 }

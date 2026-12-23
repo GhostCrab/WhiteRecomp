@@ -114,7 +114,7 @@ final class Ui {
     }
 
     /** The focus ring: ice blue outside, dark inside, so that it shows on the white button and on the dark page alike. */
-    private static Drawable focusRing(Context c, int radiusDp) {
+    static Drawable focusRing(Context c, int radiusDp) {
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[] {android.R.attr.state_focused}, ringShape(c, radiusDp));
         return states;
@@ -334,7 +334,7 @@ final class Ui {
 
     /**
      * {@code column} as a whole page: scrolling when it doesn't fit, centered at a readable width, clear of the system
-     * bars and a camera cutout.
+     * bars, a camera cutout and the keyboard.
      */
     static View page(Activity a, LinearLayout column) {
         ScrollView scroll = new ScrollView(a);
@@ -347,7 +347,7 @@ final class Ui {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             a.getWindow().setDecorFitsSystemWindows(false);
             scroll.setOnApplyWindowInsetsListener((v, insets) -> {
-                Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 pad(a, v, i.left, i.top, i.right, i.bottom);
                 return insets;
             });

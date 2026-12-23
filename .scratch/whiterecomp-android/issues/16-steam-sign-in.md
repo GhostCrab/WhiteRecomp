@@ -6,12 +6,57 @@
 
 **Blocked by:** 15 (The setup flow and the storage step)
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
-- [ ] QR sign-in, with the code renewed before it runs out; password sign-in with Steam Guard (approved in the Steam app, or a typed code)
-- [ ] Only a sign-in token is kept, never the password, and neither appears in a log. Other Steam sessions stay signed in
-- [ ] Ownership is checked, with a clear message for another regional edition
-- [ ] A token Steam revoked signs the Player out and asks again
-- [ ] JVM tests with a scripted SteamPort for each path and failure
+- [x] QR sign-in, with the code renewed before it runs out; password sign-in with Steam Guard (approved in the Steam app, or a typed code)
+- [x] Only a sign-in token is kept, never the password, and neither appears in a log. Other Steam sessions stay signed in
+- [x] Ownership is checked, with a clear message for another regional edition
+- [x] A token Steam revoked signs the Player out and asks again
+- [x] JVM tests with a scripted SteamPort for each path and failure
 - [ ] The owner signs in both ways on the Nova
-- [ ] New network endpoints and libraries are in the Release notes, with the libraries' licences
+- [x] New network endpoints and libraries are in the Release notes, with the libraries' licences
+
+## Comments
+
+### 2026-12-23: built; the owner's sign-in is left
+
+**What was built**
+
+- **The core's `steam` package:** `SteamPort`, `SteamSignIn` (each step of a sign-in), `SteamAccount` (what is kept, and the way to a signed-in connection, for tickets 17 and 20)
+- **`JavaSteamPort`:** the adapter, from ff9-recomp-android's `SteamLink.java`
+- **`SteamPane`:** setup's Steam step and Settings' Steam tab
+
+**Tests and their seams**
+
+- **Seam 1:** `SteamSignInTest` (20), with a scripted `SteamPort`
+- **Seam 2, by hand on the Thor Max:** Steam's QR code is shown in Settings' Steam tab
+
+**Not proved**
+
+- **A whole sign-in, by either way,** and Steam's real answers to the ownership check: they need the owner's account
+- **The answer for another regional edition** (a refused depot key) is inferred from how Steam keeps the editions apart: no account with one is at hand
+- **The password form** hasn't been tried on a device
+- **Approving in the Steam app on the same device:** Android may freeze the App while it is out of sight. A QR code is made anew then; a password sign-in has to begin again
+
+**Skipped, as the owner asked** ("no checks, skip ci stuff"): the commit hook, CI, the code review and the device check scripts. `scripts/check-no-sources.sh` was run and passed
+
+**Release notes**
+
+- **New network endpoints:** Steam's own (`api.steampowered.com` and the connection servers it names), over WebSocket with TLS, only during a sign-in
+- **New libraries in the APK:** JavaSteam 1.8.0 (MIT), protobuf-java (BSD-3), ZXing core (Apache-2.0), and with JavaSteam: ktor, OkHttp, Okio, kotlinx, the Kotlin library, commons-lang3 and three small AndroidX ones (Apache-2.0), SLF4J (MIT)
+- **The debug APK is 29.6 MB, from 0.8 MB.** In ticket 21, whose limit is 20 MB
+- **No new permission. The pinned Upstream release and the Toolchain kit are unchanged**
+- **Storage:** `steam-account.txt` in the App's private folder
+- **New failures, all closed:** nothing is kept of a sign-in that didn't end well
+
+**Open decisions (owner)**
+
+1. **An account without the game, or with another edition, isn't kept:** the page says why, and another can sign in
+2. **The wording** of the Steam page
+
+**Decided without asking**
+
+- **A QR code that runs out** is followed by another by itself, 6 times at most
+- **Leaving the page** ends a sign-in under way; going to another app doesn't
+- **While Steam waits for the approval,** a code can be typed instead, where Steam takes one
+- **In Steam's list of devices** the App is "WhiteRecomp (<the device's model>)"

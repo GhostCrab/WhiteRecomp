@@ -38,7 +38,12 @@ Everything else the game uses is in the App's folder on shared storage, `Android
 
 ### Setup and storage
 
-Setup (`SetupPage`) goes through Welcome, Storage, Steam sign-in, Download, Prepare, Build and Done. The core's `SetupFlow` works the step out from what is on the device, each time, so setup goes on where it was left, passes over what is there already, and goes back when files were deleted. Only Welcome leaves a mark of its own, `files/setup-welcomed.txt`. Steam sign-in, Download and Build say that they come later, until tickets 16, 17 and 19.
+Setup (`SetupPage`) goes through Welcome, Storage, Steam sign-in, Download, Prepare, Build and Done. The core's `SetupFlow` works the step out from what is on the device, each time, so setup goes on where it was left, passes over what is there already, and goes back when files were deleted. Only Welcome leaves a mark of its own, `files/setup-welcomed.txt`. Download and Build say that they come later, until tickets 17 and 19.
+
+Steam sign-in (`SteamPane`, also Settings' Steam tab) shows a QR code for the Steam app, or takes a password and Steam Guard's approval or code. The core's `SteamSignIn` decides each step over a `SteamPort`, whose adapter is `JavaSteamPort`:
+
+- Only an account that has the game's North America / Europe edition is kept: Steam gives it the key of depot 292122.
+- `files/steam-account.txt` in the App's private folder holds the account's name and a sign-in token, never the password. Neither goes into the log. When Steam no longer takes the token, the core's `SteamAccount` forgets it and setup asks again.
 
 Prepare gets what a **Build** needs, with nothing to press (`PrepareService`, the core's `Prepare`):
 

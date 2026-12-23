@@ -27,9 +27,11 @@ final class SetupPage implements Page {
 
     private final View view;
     private View firstFocus;
+    private final SteamPane steam; // (null but at its step)
 
-    /** @param storage the Storage step's content; {@code prepare} is the Prepare step's */
-    SetupPage(Activity a, Step now, boolean wide, StoragePane storage, PreparePane prepare, Actions actions) {
+    /** @param storage the Storage step's content; {@code steam} and {@code prepare} are those of their steps */
+    SetupPage(Activity a, Step now, boolean wide, StoragePane storage, SteamPane steam, PreparePane prepare, Actions actions) {
+        this.steam = now == Step.STEAM ? steam : null;
         LinearLayout column = Ui.column(a);
         LinearLayout header = Ui.below(column, Ui.headerWithBack(a, "Set up", actions::goHome), 0);
         firstFocus = header.getChildAt(0);
@@ -51,7 +53,13 @@ final class SetupPage implements Page {
                 storage.show(card);
                 if (storage.first() != null) firstFocus = storage.first();
                 break;
-            case STEAM: later(card, now, "Signing in to Steam comes in a later version of WhiteRecomp.", actions); break;
+            case STEAM: {
+                LinearLayout content = Ui.below(card, Ui.column(a), 0); // (it draws itself anew, and only that)
+                steam.show(content);
+                changePlace(card, actions);
+                firstFocus = steam.first();
+                break;
+            }
             case DOWNLOAD: later(card, now, "Downloading the game from Steam comes in a later version of WhiteRecomp.", actions); break;
             case PREPARE: {
                 View first = prepare.show(card);
@@ -86,9 +94,11 @@ final class SetupPage implements Page {
         Ui.below(card, Ui.warning(c, "Not in this version yet"), 6);
         Ui.below(card, Ui.body(c, text), 4);
         primary(card, "OK", actions::goHome);
-        if (step == Step.STEAM || step == Step.DOWNLOAD) {
-            Ui.below(card, Ui.control(c, 0, "Change where the game goes", Ui.Kind.TONAL, actions::openStorage), 10);
-        }
+        if (step == Step.DOWNLOAD) changePlace(card, actions);
+    }
+
+    private static void changePlace(LinearLayout card, Actions actions) {
+        Ui.below(card, Ui.control(card.getContext(), 0, "Change where the game goes", Ui.Kind.TONAL, actions::openStorage), 10);
     }
 
     private void primary(LinearLayout card, String label, Runnable onPress) {
@@ -119,5 +129,10 @@ final class SetupPage implements Page {
     @Override
     public View firstFocus() {
         return firstFocus;
+    }
+
+    @Override
+    public boolean back() {
+        return steam != null && steam.back();
     }
 }
