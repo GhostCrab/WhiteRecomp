@@ -3,7 +3,7 @@
 # Shared helpers for the App's device checks (seam 2): source this from a check script, after `set -euo pipefail`.
 # Each helper holds a fix a device check once failed without:
 #   - adb():          Git Bash rewrites /data/... and /sdcard/... arguments into Windows paths; adb gets them untouched
-#   - device_agreed(): every adb call goes through it: on any device but the Nova it is refused until DEVICE_OK=1 says that
+#   - device_agreed(): every adb call goes through it: on any device but the Nova and the Thor Max it is refused until DEVICE_OK=1 says that
 #                     the owner agreed (a rule that was only written down was once overlooked: ticket 24)
 #   - contains():     adb's output is captured before grep reads it; under pipefail, grep -q stopping at its first match
 #                     would fail the adb it cut off and turn the match into a failure
@@ -54,14 +54,14 @@ failed=0
 # (`command` so an ADB of plain "adb" runs the program, not this function)
 adb() { device_agreed "$1" && MSYS_NO_PATHCONV=1 command "$ADB" "$@"; }
 agreed="" # (set once the device has been looked at)
-device_agreed() { # the Nova, which is free to use, or DEVICE_OK=1: the owner agreed to this device in this session (CLAUDE.md)
+device_agreed() { # the Nova or the Thor Max, which are free to use (CLAUDE.md), or DEVICE_OK=1: the owner agreed to this device in this session
 	local model
 	[[ -z "$agreed" && "${DEVICE_OK:-}" != 1 ]] || return 0
 	case $1 in connect | devices | get-state | get-serialno) return 0 ;; esac # (these change nothing, and work without a device)
 	model=$(MSYS_NO_PATHCONV=1 command "$ADB" shell getprop ro.product.model | tr -d '\r') || true
-	if [[ "$model" == "Retroid Pocket Nova" ]]; then agreed=1; return 0; fi
+	if [[ "$model" == "Retroid Pocket Nova" || "$model" == "AYN Thor" ]]; then agreed=1; return 0; fi
 	[[ -n "$model" ]] || model="a device that doesn't say its model"
-	echo "adb $1 refused: $model isn't the Nova. Ask the owner first, then set DEVICE_OK=1" >&2
+	echo "adb $1 refused: $model is neither the Nova nor the Thor Max. Ask the owner first, then set DEVICE_OK=1" >&2
 	return 1
 }
 contains() { grep -qF -- "$2" <<<"$1"; } # contains <text> <fixed string>

@@ -21,7 +21,7 @@
 #      App that starts the game by itself when it opens
 #   9. a refusal of the game's in Android's log fails its check, but not a read of a setting its graphics driver looks
 #      at, which is printed; a log with none says that this may not mean there was none
-#  10. a device that isn't the Nova is refused before anything is changed on it, unless DEVICE_OK=1 says the owner agreed
+#  10. a device that is neither the Nova nor the Thor Max is refused before anything is changed on it, unless DEVICE_OK=1 says the owner agreed
 #  11. on a device with two screens the second is sent to its own home page before the App is opened; with one screen nothing is
 # What it can't fake: adb's own behaviour (making folders under Android/data; --sync is faked as cp -u, a copy only
 # over an older file), Android's choice between bringing a task forward and starting an Activity (stubs/am follows its
@@ -275,13 +275,14 @@ expect "$(FAKE_REFUSED=app_data_file run --no-push)" "FAIL  $refused_check"
 }
 part_device() {
 game_on_device
-echo "== 10. a device that isn't the Nova"
+echo "== 10. another device"
 before=$(find "$FAKE_ROOT" | sort)
-out=$(FAKE_MODEL="AYN Thor Max" run --no-push)
-expect "$out" "adb install refused: AYN Thor Max isn't the Nova. Ask the owner first, then set DEVICE_OK=1"
+out=$(FAKE_MODEL="Pixel 9" run --no-push)
+expect "$out" "adb install refused: Pixel 9 is neither the Nova nor the Thor Max. Ask the owner first, then set DEVICE_OK=1"
 refuse "$out" "PASSED|$broken"
 [[ "$(find "$FAKE_ROOT" | sort)" == "$before" ]] || { echo "FAIL  something was changed on it"; failed=1; }
-expect "$(FAKE_MODEL="AYN Thor Max" DEVICE_OK=1 run --no-push)" "ALL PASSED"
+expect "$(FAKE_MODEL="Pixel 9" DEVICE_OK=1 run --no-push)" "ALL PASSED"
+expect "$(FAKE_MODEL="AYN Thor" run --no-push)" "ALL PASSED" # (the Thor Max, by the name it gives itself)
 }
 part_screens() {
 game_on_device
