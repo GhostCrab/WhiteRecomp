@@ -16,8 +16,9 @@ import java.util.Optional;
  * @param next what the button does
  * @param line what is there or missing, or how the last game ended, in a sentence for the Player
  * @param log lines about a bad ending to read, oldest first; empty when there are none
+ * @param saves what the saves' sync needs the Player for, in a line of its own
  */
-public record Home(Action next, String line, List<String> log) {
+public record Home(Action next, String line, List<String> log, SyncNeed saves) {
     /** The button's four states, in the order a new Player meets them. */
     public enum Action {
         SET_UP("Set up"),
@@ -35,6 +36,15 @@ public record Home(Action next, String line, List<String> log) {
 
     Home(Action next, String line) {
         this(next, line, Collections.emptyList());
+    }
+
+    Home(Action next, String line, List<String> log) {
+        this(next, line, log, SyncNeed.NOTHING);
+    }
+
+    /** The same with that line about the saves. */
+    public Home with(SyncNeed saves) {
+        return new Home(next, line, log, saves);
     }
 
     /**

@@ -26,15 +26,17 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
- * Keeps the game's own save folder in step with Steam Cloud, both ways. It is off until the Player switches it on, and while
- * it is off nothing here, whatever called it, connects to Steam or writes a save. Nothing else in the App asks for a cloud.
+ * Keeps the game's own save folder in step with Steam Cloud, both ways. The automatic one ({@link #sync}) is off until the Player
+ * switches it on. While it is off, only what the Player does on the Saves page connects to Steam's cloud: opening it ({@link #look}, which
+ * replaces nothing), and a press there ({@link #syncNow}, {@link #send}, {@link #get}, {@link #settle}). Both kinds share one record of what was
+ * last in step, whatever the switch says. Nothing else in the App asks for a cloud.
  *
  * <p>Each save is decided by itself, from three things: what is in it here, what is in it on Steam, and what was in both when
  * they were last in step (SaveSyncRecord). A side that changed alone wins, and a save that one side doesn't have comes from the other:
  * nothing is ever deleted. Everything else is a Conflict, which the Player decides and neither the dates nor this class: it is left
- * alone on both sides, returned with the Result and remembered, until {@link #settle} is given the Player's answer. When that is to
- * keep both, this device's gets a free number of its own first, and only then Steam's comes to the old one. In between the record says what was
- * decided, so that the next sync does the rest.
+ * alone on both sides, returned with the Result and remembered, until {@link #settle} is given the Player's answer, or a press for that save
+ * alone decides it. When the answer is to keep both, this device's gets a free number of its own first, and only then Steam's comes to the old
+ * one. In between the record says what was decided, so that the next sync does the rest.
  *
  * <p>Only four methods put something in the place of a save: {@code take}, {@code keepBoth} and {@code restore} here, {@code send} on Steam. Each
  * backs up what is there first (SaveBackups), and looks once more whether that is what it is about to replace. The record is written after each save, so that a sync
@@ -156,6 +158,7 @@ public final class CloudSync {
     private final Object lock = new Object();
     private Run current;
     private long startedAt;
+    private volatile boolean storageFull;
     private SaveBackups backups;
     private Path backupsOf;
 
@@ -190,12 +193,12 @@ public final class CloudSync {
 
     /**
      * The Conflicts that wait for the Player, by number, without asking Steam: its side is as the last sync found it, this device's as it is
-     * now. None with the sync off, nor what is no Conflict any more by what is known here, nor one that the next sync does the rest of.
+     * now. Not what is no Conflict any more by what is known here, nor one that the next sync does the rest of.
      */
     public List<Conflict> conflicts() throws IOException {
         List<Conflict> waiting = new ArrayList<>();
         Path app = device.appFolder();
-        if (app == null || !on()) return waiting;
+        if (app == null || !account.signedIn()) return waiting;
         SaveSyncRecord record = record();
         Sides sides = new Sides(app.resolve(SAVES));
         for (String name : record.conflicts()) {
@@ -203,6 +206,57 @@ public final class CloudSync {
             if (at.standing() == Standing.CONFLICT && sides.decided(at, record.onSteam()) == null) waiting.add(sides.conflict(at, record.onSteam()));
         }
         return waiting;
+    }
+
+    /**
+     * Each number that has a Save here or on Steam and how the two stand, without asking Steam: its side is as it was at {@link #lookedAt},
+     * this device's as it is now. Until Steam was looked at, or with nobody signed in, those here alone. Null when the storage can't be
+     * reached now.
+     */
+    public List<SaveState> states() throws IOException {
+        Path app = device.appFolder();
+        if (app == null) return null;
+        List<SaveState> states = new ArrayList<>();
+        if (lookedAt() == 0) {
+            for (Save s : saves()) states.add(new SaveState(s.name(), new Conflict.Side("", s.description(), s.writtenAt()), null, Standing.NOT_KNOWN));
+            return states;
+        }
+        SaveSyncRecord record = record();
+        Map<String, CloudFile> there = record.steamHas();
+        Sides sides = new Sides(app.resolve(SAVES));
+        for (String name : sides.names(there)) {
+            SaveState state = sides.state(sides.look(name, there.get(name)), record.onSteam());
+            if (state.here() != null || state.there() != null) states.add(state);
+        }
+        return states;
+    }
+
+    /** When Steam last said what it has, in milliseconds since 1970; 0 for never, and with nobody signed in. */
+    public long lookedAt() {
+        return account.signedIn() ? record().looked() : 0;
+    }
+
+    /** What the Player has to see to before the automatic sync can go on. Nothing while it is off, nor for being offline. */
+    public SyncNeed need() {
+        if (!on()) return SyncNeed.NOTHING;
+        if (!account.signedIn()) return SyncNeed.SIGN_IN;
+        if (storageFull) return SyncNeed.STORAGE;
+        SyncNeed stuck = record().stuck();
+        if (stuck != SyncNeed.NOTHING) return stuck;
+        try {
+            return conflicts().isEmpty() ? SyncNeed.NOTHING : SyncNeed.DECISION;
+        } catch (IOException e) {
+            return SyncNeed.NOTHING; // (the Saves page says that the storage can't be read)
+        }
+    }
+
+    private void stuck(SyncNeed why) {
+        storageFull = why == SyncNeed.STORAGE;
+        try {
+            if (record().stuck() != why) change(r -> r.stuck(why));
+        } catch (IOException e) {
+            // (a full storage takes no record either: then it is known until the App is closed, and found again by the next sync)
+        }
     }
 
     // ---- the switch, and what is known without asking Steam
@@ -255,13 +309,13 @@ public final class CloudSync {
 
     private SaveSyncRecord record() {
         synchronized (lock) {
-            return new SaveSyncRecord(records);
+            return new SaveSyncRecord(records, account.name());
         }
     }
 
     private void change(Change change) throws IOException {
         synchronized (lock) {
-            SaveSyncRecord record = new SaveSyncRecord(records);
+            SaveSyncRecord record = new SaveSyncRecord(records, account.name());
             change.make(record);
             record.write();
         }
@@ -273,24 +327,6 @@ public final class CloudSync {
     }
 
     // ---- what there is of a save on both sides, and what that makes of it
-
-    /** How a save here stands to the one of the same name on Steam. */
-    private enum Standing {
-        /** No whole save on either side. */
-        NOWHERE,
-        IN_STEP,
-        ONLY_HERE,
-        ONLY_THERE,
-        /** Since the last sync, and Steam's didn't. */
-        CHANGED_HERE,
-        CHANGED_THERE,
-        /** Both changed, or they were never in step. */
-        CONFLICT,
-        /** The next game puts a newer one from the Shared save folder over the one here. */
-        NOT_TAKEN_IN,
-        /** What is on Steam isn't a whole save. */
-        STRANGE
-    }
 
     /**
      * One save as it was at one moment.
@@ -324,6 +360,13 @@ public final class CloudSync {
             }
         }
 
+        /** Of all saves, by number. */
+        Set<String> names(Map<String, CloudFile> there) {
+            Set<String> names = new TreeSet<>(there.keySet());
+            names.addAll(here.keySet());
+            return names;
+        }
+
         /** @param there null when Steam has none */
         Look look(String name, CloudFile there) throws IOException {
             Path file = here.getOrDefault(name, saves.resolve(name));
@@ -349,10 +392,19 @@ public final class CloudSync {
 
         /** @param onSteam the names of all that Steam has */
         Conflict conflict(Look at, Set<String> onSteam) throws IOException {
-            SaveSyncRecord record = record();
+            SaveState state = state(at, onSteam);
             String moved = movedTo(at);
-            return new Conflict(at.name(), new Conflict.Side(at.sha1(), SaveDescription.of(at.mine()), record.writtenAt(at.name(), at.sha1(), at.changedAt())),
-                    new Conflict.Side(at.there().sha1(), record.description(at.there().sha1()), at.there().changedAt()), moved == null ? free(onSteam) : Collections.singletonList(moved));
+            return new Conflict(at.name(), state.here(), state.there(), moved == null ? free(onSteam) : Collections.singletonList(moved));
+        }
+
+        /** @param onSteam the names of all that Steam has */
+        SaveState state(Look at, Set<String> onSteam) throws IOException {
+            SaveSyncRecord record = record();
+            CloudFile there = at.standing() == Standing.STRANGE ? null : at.there();
+            return new SaveState(at.name(),
+                    at.sha1().isEmpty() ? null : new Conflict.Side(at.sha1(), SaveDescription.of(at.mine()), record.writtenAt(at.name(), at.sha1(), at.changedAt())),
+                    there == null ? null : new Conflict.Side(there.sha1(), record.description(there.sha1()), there.changedAt()),
+                    decided(at, onSteam) == null ? at.standing() : Standing.KEPT_BOTH);
         }
 
         // (both are kept: this device's moves to another number)
@@ -403,13 +455,69 @@ public final class CloudSync {
 
     // ---- a sync
 
-    /** Waits for Steam's answers, and for a sync under way: not for a thread that draws. It never waits for the Player's. */
+    /**
+     * The automatic one: whatever isn't a press of the Player's calls this, and with the switch off it does nothing. Waits for Steam's
+     * answers, and for a sync under way: not for a thread that draws. It never waits for the Player's.
+     */
     public Result sync() {
+        return alone(run -> on() ? everySave(run) : Result.of(State.OFF, ""));
+    }
+
+    /** The same at the Player's press, with the switch on or off. */
+    public Result syncNow() {
         return alone(run -> {
-            Result result = run.connected(run::everySave);
-            if (result.state() == State.OFFLINE) change(r -> r.due(true));
+            Result result = everySave(run);
+            // (off, no later one makes up for it)
+            return result.state() == State.OFFLINE && !on() ? Result.of(State.OFFLINE, "Steam can't be reached now. Press \u201cSync now\u201d again once it can.") : result;
+        });
+    }
+
+    private Result everySave(Run run) throws IOException {
+        Result result = run.connected(run::everySave);
+        if (result.state() == State.OFFLINE && on()) change(r -> r.due(true));
+        return result;
+    }
+
+    /**
+     * The Player has opened the Saves page: asks Steam what it has, for {@link #states}, and fetches what differs from the save here once, to
+     * describe it. No save is replaced on either side, with the switch on or off. The Result has no Conflicts: nothing is asked for a look. Waits
+     * like {@link #sync}.
+     */
+    public Result look() {
+        return alone(run -> {
+            Result result = run.connected(run::look);
+            if (result.state() == State.OFFLINE) return Result.of(State.OFFLINE, "Steam can't be reached now.");
+            if (result.state() == State.STOPPED) return Result.of(State.STOPPED, "Looking at Steam was cut short.");
             return result;
         });
+    }
+
+    /**
+     * "Send to Steam", for one save: the press is the Player's decision, also about a Conflict, and also while the game runs. It holds only for
+     * the two saves that were shown, like an answer to {@link #settle}, and what it replaces is a Backup first. Waits like {@link #sync}.
+     */
+    public Result send(SaveState shown) {
+        return alone(run -> pressed(run, () -> run.one(shown, false)));
+    }
+
+    /** "Get from Steam", likewise, but not while the game runs. */
+    public Result get(SaveState shown) {
+        return alone(run -> {
+            String why = whyNoGet();
+            return why.isEmpty() ? pressed(run, () -> run.one(shown, true)) : Result.of(State.FAILED, why);
+        });
+    }
+
+    private static Result pressed(Run run, Step work) {
+        Result result = run.connected(work);
+        if (result.state() == State.OFFLINE) return Result.of(State.OFFLINE, "Steam can't be reached now. Try again once it can.");
+        if (result.state() == State.STOPPED) return Result.of(State.STOPPED, "That was cut short. Try again.");
+        return result;
+    }
+
+    /** Why no save can come from Steam now, for the Player; empty when one can. */
+    public String whyNoGet() {
+        return mayReplace() ? "" : "The game is running. Quit it before you get a save from Steam: it doesn't expect its saves to change.";
     }
 
     /** Why no Conflict can be decided now, for the Player; empty when one can. */
@@ -429,7 +537,7 @@ public final class CloudSync {
             Result result = run.connected(() -> run.answered(answers));
             if (result.state() == State.DONE) return result;
             boolean goesOn = goesOn();
-            if (goesOn) change(r -> r.due(true));
+            if (goesOn && on()) change(r -> r.due(true));
             String next = !goesOn ? "decide again what still waits." : "the next sync goes on with it." + (conflicts().isEmpty() ? "" : " Decide again what still waits.");
             if (result.state() == State.OFFLINE) return Result.of(State.OFFLINE, "Steam can't be reached now. Once it can, " + next);
             if (result.state() == State.STOPPED) return Result.of(State.STOPPED, "What you decided was cut short: " + next);
@@ -460,6 +568,7 @@ public final class CloudSync {
             try {
                 return work.of(run);
             } catch (IOException e) {
+                stuck(SyncNeed.STORAGE);
                 return Result.of(State.FAILED, STORAGE_FULL);
             } finally {
                 synchronized (lock) {
@@ -510,20 +619,20 @@ public final class CloudSync {
 
         /** @param work what to do once Steam has said what it has */
         Result connected(Step work) {
-            if (!on()) return Result.of(State.OFF, "");
             if (!account.signedIn()) return Result.of(State.SIGNED_OUT, new SteamException(SteamException.Kind.SIGNED_OUT, "").text());
             if (!device.online()) return Result.of(State.OFFLINE, "");
             Path app = device.appFolder();
             if (app == null) return Result.of(State.FAILED, "This device's storage can't be reached now.");
             backups = backups(app);
+            String name = account.name();
             try (SteamPort.Connection opened = account.open(steam)) {
                 synchronized (lock) {
                     if (stopped) return Result.of(State.STOPPED, "");
                     connection = opened;
                 }
+                if (!record().isOf(name)) change(r -> r.begin(name));
                 cloud = opened.cloud(SteamAccount.APP, record().device());
                 there = listed();
-                if (!record().listed(there.keySet())) change(r -> r.list(there.keySet()));
                 sides = new Sides(app.resolve(SAVES));
                 work.run();
                 return new Result(State.DONE, toSteam, fromSteam, described(), waiting, notTakenIn, problem());
@@ -536,6 +645,7 @@ public final class CloudSync {
                 if (e.kind() == SteamException.Kind.NO_CONNECTION) return Result.of(State.OFFLINE, "");
                 return Result.of(e.kind() == SteamException.Kind.SIGNED_OUT ? State.SIGNED_OUT : State.FAILED, e.text());
             } catch (IOException e) {
+                stuck(SyncNeed.STORAGE);
                 return Result.of(State.FAILED, STORAGE_FULL);
             }
         }
@@ -582,24 +692,26 @@ public final class CloudSync {
                 String name = f.name().substring(Math.max(f.name().lastIndexOf('/'), f.name().lastIndexOf('\\')) + 1);
                 if (!Save.isName(name)) continue;
                 // (the game names its saves alone. Were they in a folder now, new ones would be put beside them, for no PC to find)
-                if (name.length() != f.name().length()) throw new Refused(State.FAILED, "Steam keeps this game's saves in a way that WhiteRecomp doesn't know. Nothing was changed.");
+                if (name.length() != f.name().length()) {
+                    stuck(SyncNeed.STEAMS_WAY);
+                    throw new Refused(State.FAILED, "Steam keeps this game's saves in a way that WhiteRecomp doesn't know. Nothing was changed.");
+                }
                 found.put(name.toLowerCase(Locale.ROOT), f);
             }
+            if (record().stuck() == SyncNeed.STEAMS_WAY) stuck(SyncNeed.NOTHING);
+            change(r -> r.steamHas(found, device.now()));
             return found;
         }
 
         void everySave() throws IOException {
-            Set<String> before = names();
+            forgetGone();
             for (String name : record().conflicts()) {
-                if (!before.contains(name)) {
-                    change(r -> r.noConflict(name));
-                    continue;
-                }
                 Look at = sides.look(name, there.get(name));
                 String to = sides.decided(at, there.keySet());
                 if (to != null && replaceable()) keepBoth(at, to);
             }
-            for (String name : names()) oneSave(name); // (with those that were just moved)
+            for (String name : sides.names(there)) oneSave(name); // (with those that were just moved)
+            wentThrough();
             if (waiting > 0) return;
             synchronized (lock) {
                 boolean gameOver = mayReplace();
@@ -610,20 +722,59 @@ public final class CloudSync {
             }
         }
 
-        private Set<String> names() {
-            Set<String> names = new TreeSet<>(there.keySet());
-            names.addAll(sides.here.keySet());
-            return names;
+        /** A Conflict whose saves are on neither side any more. */
+        private void forgetGone() throws IOException {
+            for (String name : record().conflicts()) {
+                if (!sides.names(there).contains(name)) change(r -> r.noConflict(name));
+            }
+        }
+
+        /** What was to be replaced was, or there was nothing to: a storage that was full takes Backups again. */
+        private void wentThrough() {
+            if (storageFull || record().stuck() == SyncNeed.STORAGE) stuck(SyncNeed.NOTHING);
+        }
+
+        void look() throws IOException {
+            forgetGone();
+            for (String name : sides.names(there)) {
+                Look at = sides.look(name, there.get(name));
+                remember(at);
+                if (at.standing() == Standing.IN_STEP) inStep(at);
+                else if (at.there() != null && at.standing() != Standing.STRANGE && !record().describes(at.there().sha1())) describe(at.there());
+            }
+        }
+
+        /** One that the Player pressed "Send to Steam" or "Get from Steam" for. */
+        void one(SaveState shown, boolean get) throws IOException {
+            Look at = sides.look(shown.save(), there.get(shown.save()));
+            SaveState now = sides.state(at, there.keySet());
+            boolean asShown = shown.isOf(now) && (get ? now.mayGet() : now.maySend());
+            Why why = at.standing() == Standing.CONFLICT ? Why.CONFLICT : Why.APP;
+            if (asShown && get) take(at, why);
+            else if (!asShown || !send(at, why)) leave(shown.save(), true);
+            wentThrough();
+            if (everythingInStep()) change(r -> r.last(device.now()));
+        }
+
+        /** @param another its number holds another save by now than the Player was shown */
+        private void leave(String name, boolean another) throws IOException {
+            Look now = sides.look(name, there.get(name));
+            if (now.standing() == Standing.NOT_TAKEN_IN) notTakenIn++;
+            else if (another) changed.add(name);
+            if (now.standing() == Standing.CONFLICT && sides.decided(now, there.keySet()) == null) conflicts.add(now);
+            remember(now);
+        }
+
+        private void inStep(Look at) throws IOException {
+            synced(at.name(), at.sha1());
+            // (what a sync that was cut short couldn't write down any more. Steam counts in whole seconds)
+            if (at.there().changedAt() / 1000 < record().writtenAt(at.name(), at.sha1(), at.changedAt()) / 1000) date(at.name(), at.sha1(), at.there().changedAt());
         }
 
         private void oneSave(String name) throws IOException {
             Look at = sides.look(name, there.get(name));
             switch (at.standing()) {
-                case IN_STEP:
-                    synced(name, at.sha1());
-                    // (what a sync that was cut short couldn't write down any more. Steam counts in whole seconds)
-                    if (at.there().changedAt() / 1000 < record().writtenAt(name, at.sha1(), at.changedAt()) / 1000) date(name, at.sha1(), at.there().changedAt());
-                    break;
+                case IN_STEP: inStep(at); break;
                 case ONLY_THERE:
                 case CHANGED_THERE:
                     if (replaceable()) take(at, Why.APP);
@@ -640,7 +791,9 @@ public final class CloudSync {
                     break;
                 case NOT_TAKEN_IN: notTakenIn++; break;
                 case STRANGE: strange++; break;
-                case NOWHERE: break;
+                case NOWHERE:
+                case NOT_KNOWN:
+                case KEPT_BOTH: break; // (what the Player reads, never what two saves are)
             }
             remember(at);
         }
@@ -656,7 +809,8 @@ public final class CloudSync {
                     continue;
                 }
                 if (asShown && a.keep() == Keep.HERE && send(at, Why.CONFLICT)) continue;
-                if (asShown && a.keep() == Keep.BOTH) {
+                boolean both = asShown && a.keep() == Keep.BOTH;
+                if (both) {
                     String already = sides.movedTo(at);
                     String to = already == null ? a.shown().movesTo() : already;
                     if (sides.canMove(at, to, there.keySet())) {
@@ -664,23 +818,20 @@ public final class CloudSync {
                         moved.add(to);
                         continue;
                     }
+                    notFree.add(a.shown());
                 }
-                Look now = sides.look(name, there.get(name));
-                if (now.standing() == Standing.NOT_TAKEN_IN) notTakenIn++;
-                else if (asShown && a.keep() == Keep.BOTH) notFree.add(a.shown());
-                else changed.add(name);
-                if (now.standing() == Standing.CONFLICT) conflicts.add(now);
-                remember(now);
+                leave(name, !both);
             }
             for (String name : moved) {
                 if (sides.look(name, there.get(name)).standing() == Standing.ONLY_HERE) oneSave(name);
             }
+            wentThrough();
             if (everythingInStep()) change(r -> r.last(device.now()));
         }
 
         private boolean everythingInStep() throws IOException {
             if (!record().conflicts().isEmpty()) return false;
-            for (String name : names()) {
+            for (String name : sides.names(there)) {
                 Standing s = sides.look(name, there.get(name)).standing();
                 if (s != Standing.IN_STEP && s != Standing.STRANGE && s != Standing.NOWHERE) return false;
             }
@@ -788,6 +939,7 @@ public final class CloudSync {
         private void settled(String name, String sha1) throws IOException {
             change(r -> {
                 r.synced(name, sha1);
+                r.steamHas(name, there.get(name));
                 r.noConflict(name);
             });
             backups.thinOut(name);

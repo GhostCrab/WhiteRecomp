@@ -28,10 +28,7 @@ final class ConflictQuestion {
         int width = a.getResources().getConfiguration().screenWidthDp;
         boolean narrow = width < 560;
         boolean both = !c.movesTo().isEmpty();
-        LinearLayout sides = new LinearLayout(a);
-        sides.setOrientation(narrow ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        add(sides, side(a, "On this device", c.here()), narrow);
-        add(sides, side(a, "On Steam", c.there()), narrow);
+        LinearLayout sides = sides(a, c.here(), c.there(), narrow);
         String text = (again ? "Something has changed meanwhile, so nothing was replaced. " : "")
                 + "Which one do you want to keep, here and on Steam? The other is backed up first, and can be restored from Settings, Saves."
                 + (!both ? "" : " Or keep both: Steam's stays " + c.title() + ", and this device's becomes " + Save.title(c.movesTo())
@@ -43,6 +40,19 @@ final class ConflictQuestion {
                 new ConfirmDialog.Choice("Keep Steam's", () -> onKeep.accept(Keep.STEAMS))));
         if (both) choices.add(new ConfirmDialog.Choice("Keep both", () -> onKeep.accept(Keep.BOTH)));
         return ConfirmDialog.choose(a, c.title() + " differs here and on Steam", text, sides, choices, both ? width < 740 : narrow);
+    }
+
+    /**
+     * What is in both saves, side by side, or on a narrow screen one below the other.
+     *
+     * @param here null when there is none, like {@code there}
+     */
+    static LinearLayout sides(Activity a, Conflict.Side here, Conflict.Side there, boolean narrow) {
+        LinearLayout sides = new LinearLayout(a);
+        sides.setOrientation(narrow ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        if (here != null) add(sides, side(a, "On this device", here), narrow);
+        if (there != null) add(sides, side(a, "On Steam", there), narrow);
+        return sides;
     }
 
     private static LinearLayout side(Activity a, String where, Conflict.Side side) {

@@ -40,7 +40,7 @@ import java.util.function.Consumer;
  * Play starts the game (GameActivity, in the ":game" process) on top of the Launcher, which stays underneath, so a
  * game that ends comes back to Home, also after a crash (UnderGameActivity sees to that). Before that it writes the options' defaults
  * that the game doesn't have by itself into ff13.cfg (the core's OptionsTable, which Settings' Options tab shows).
- * With the saves' sync switched on, Play first waits for it and then asks about each Conflict (ConflictQuestion), and the game that has
+ * With the saves' automatic sync switched on, Play first waits for it and then asks about each Conflict (ConflictQuestion), and the game that has
  * ended is followed by another sync (SaveSync).
  * Back on Home, the core tells how that game ended (LastGame.java); the log of one that ended badly is kept for sharing (LogShare).
  * The Launcher can be in front before the game's
@@ -163,7 +163,13 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         lookAgain();
         if (moving || shown.isReadAgainInFront() || building && shown.kind() == LauncherPage.Kind.BUILDS) show(shown);
         logNextAction(); // (each time, changed or not: the device checks wait for it)
+        SaveSync.onEnd(() -> handler.post(this::savesSynced));
         askAboutMetered();
+    }
+
+    /** Home's line about the saves may be another now. */
+    private void savesSynced() {
+        if (inFront) lookAgain();
     }
 
     /** Twice a second while the Launcher is in front: a download can come upon a metered connection at any time, and leave it. */
@@ -180,6 +186,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     protected void onPause() {
         super.onPause();
         inFront = false;
+        SaveSync.onEnd(null);
         handler.removeCallbacksAndMessages(null);
         metered.leave();
         stopWaitingForSaves(); // (gone to another app: nothing starts by itself later)
@@ -241,7 +248,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         AppFolder folder = new AppFolder(getFilesDir());
         building = BuildService.running(this);
         lastGame = LastGame.look(traces(), looksLeft > 0);
-        return Home.look(storage, folder, folder.lastBuild(), BuildService.now(this), building, lastGame);
+        return Home.look(storage, folder, folder.lastBuild(), BuildService.now(this), building, lastGame).with(SaveSync.of(this).need());
     }
 
     private GameTraces traces() {
@@ -286,6 +293,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 new TabbedPage.Tab("Options", new OptionsPane(this, OptionsPane.table(this), runtimeConfig(), null, null)),
                 // (its place in the list: LauncherPage.STORAGE)
                 new TabbedPage.Tab("Storage", new StoragePane(this, storage, places, this::lookAnew)),
+                // (its place in the list: LauncherPage.STEAM)
                 new TabbedPage.Tab("Steam", steam),
                 // (its place in the list: LauncherPage.SAVES)
                 new TabbedPage.Tab("Saves", saves),
@@ -322,6 +330,11 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     @Override
     public void openUpdates() {
         show(LauncherPage.UPDATES);
+    }
+
+    @Override
+    public void open(LauncherPage page) {
+        show(page);
     }
 
     private void newerAppFound() {
@@ -409,7 +422,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         startActivities(new Intent[] {new Intent(this, UnderGameActivity.class), new Intent(this, GameActivity.class)});
     }
 
-    // ---- the saves (SaveSync), which nothing here asks Steam for until the Player has switched the sync on
+    // ---- the saves (SaveSync), which nothing here asks Steam for until the Player has switched the automatic sync on
 
     /**
      * Whether the game has to wait. It starts when the sync is over, however that ended, and the Player has answered its Conflicts or put

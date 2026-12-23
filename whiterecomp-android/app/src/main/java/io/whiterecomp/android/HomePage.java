@@ -10,11 +10,13 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import io.whiterecomp.android.core.Home;
+import io.whiterecomp.android.core.LauncherPage;
+import io.whiterecomp.android.core.SyncNeed;
 
 /**
  * Home: the game's card with one big button for the next action, as the core decided it (Home.java), and the ways to
- * the Builds page and Settings in the header, with one more while there is a newer WhiteRecomp. After a game that ended badly, the lines to read about it are in a box
- * under the button.
+ * the Builds page and Settings in the header, with one more while there is a newer WhiteRecomp. Under the button is a line when the
+ * saves' sync needs the Player (SyncNeed), and after a game that ended badly the lines to read about it, in a box.
  */
 final class HomePage implements Page {
     /** What Home's controls do. */
@@ -26,16 +28,22 @@ final class HomePage implements Page {
         void openSettings();
 
         void openUpdates();
+
+        /** Where the saves' sync can be helped (SyncNeed). */
+        void open(LauncherPage page);
     }
 
     /** The height of everything on Home but the banner, in dp. */
     private static final int REST_OF_HOME = 290;
     private static final int LOG_GAP = 12;
+    /** Of the line about the saves, with the gap before it. */
+    private static final int SAVES_LINE = 76;
 
     private final View view;
     private final View buildsButton;
     private final View settingsButton;
     private final View nextButton;
+    private final View saves; // (null when their sync needs nothing)
     private final View log; // (null when there is nothing to read)
     private View firstFocus;
 
@@ -58,12 +66,14 @@ final class HomePage implements Page {
 
         LinearLayout card = Ui.below(column, Ui.card(a), 12);
         boolean hasLog = !home.log().isEmpty();
-        Ui.below(card, banner(a, hasLog ? REST_OF_HOME + Ui.LOG_HEIGHT + LOG_GAP : REST_OF_HOME), 0);
+        boolean needed = home.saves() != SyncNeed.NOTHING;
+        Ui.below(card, banner(a, REST_OF_HOME + (hasLog ? Ui.LOG_HEIGHT + LOG_GAP : 0) + (needed ? SAVES_LINE : 0)), 0);
         Ui.below(card, Ui.heading(a, "FINAL FANTASY XIII"), 14);
         Ui.below(card, Ui.body(a, home.line()), 4);
         nextButton = Ui.control(a, icon(home.next()), home.next().label, Ui.Kind.PRIMARY, () -> actions.next(home.next()));
         firstFocus = nextButton;
         Ui.below(card, nextButton, 16);
+        saves = needed ? Ui.below(card, Ui.row(a, "Your saves on Steam", home.saves().line, "Open", () -> actions.open(home.saves().page)), 12) : null;
         log = hasLog ? Ui.log(a, String.join("\n", home.log())) : null;
         if (hasLog) {
             LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, Ui.LOG_HEIGHT));
@@ -74,10 +84,11 @@ final class HomePage implements Page {
         view = Ui.page(a, column);
     }
 
-    /** Home drawn anew while {@code before} was on the screen: the focus stays on Builds or Settings if it was there. */
+    /** Home drawn anew while {@code before} was on the screen: the focus stays on Builds, Settings or the line about the saves if it was there. */
     void startAsOn(HomePage before) {
         if (before.buildsButton.isFocused()) startOnBuilds();
         if (before.settingsButton.isFocused()) startOnSettings();
+        if (before.saves != null && before.saves.isFocused() && saves != null) firstFocus = saves;
     }
 
     /** Back from the Builds page: the focus is where the Player left. */

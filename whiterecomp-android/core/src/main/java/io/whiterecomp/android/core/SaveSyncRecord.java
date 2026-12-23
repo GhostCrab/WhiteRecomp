@@ -5,7 +5,6 @@ import io.whiterecomp.android.core.steam.CloudFile;
 import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,9 +12,9 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
- * What CloudSync has to know from one time to the next, as {@code key=value} lines in a small text file. It belongs to one
- * Steam account: with another signed in, the sync is off, and once switched on it starts afresh. Only when the Saves here were written
- * has nothing to do with the account. No file means off.
+ * What CloudSync has to know from one time to the next, as {@code key=value} lines in a small text file. It belongs to a
+ * Steam account, the switch too: with another signed in, that one's own lines count, and the first one's wait under {@code of.} until it is
+ * signed in again. Only when the Saves here were written has nothing to do with the account. No file means off.
  *
  * <pre>account=name
  * device=123
@@ -25,9 +24,12 @@ import java.util.TreeSet;
  * synced.ff13-00.dat=SHA-1
  * conflict.ff13-00.dat=SHA-1 SIZE TIME, of the one on Steam
  * both.ff13-00.dat=ff13-04.dat SHA-1 SHA-1, of the one here, which moves to that name, and of the one on Steam
- * onsteam=ff13-00.dat ff13-07.dat
  * described.SHA-1=chapter TAB place TAB play time, of one on Steam
- * written.ff13-00.dat=SHA-1 TIME</pre>
+ * written.ff13-00.dat=SHA-1 TIME
+ * looked=1766491200123
+ * steam.ff13-00.dat=SHA-1 SIZE TIME, of what Steam had then
+ * stuck=STORAGE
+ * of.NAME TAB key=value, of another account</pre>
  */
 final class SaveSyncRecord {
     private static final String CONFLICT = "conflict.";
@@ -35,16 +37,29 @@ final class SaveSyncRecord {
     private static final String DESCRIBED = "described.";
     private static final String SYNCED = "synced.";
     private static final String WRITTEN = "written.";
+    private static final String ON_STEAM = "steam.";
+    private static final String OF = "of.";
 
     private final CloudSync.Records file;
     private final Map<String, String> values = new TreeMap<>();
 
-    SaveSyncRecord(CloudSync.Records file) {
+    /** @param signedIn the account whose record it is; empty for that of the last one */
+    SaveSyncRecord(CloudSync.Records file, String signedIn) {
         this.file = file;
         for (String line : file.read().split("\n")) {
             int equals = line.indexOf('=');
             if (equals > 0) values.put(line.substring(0, equals), line.substring(equals + 1));
         }
+        String last = values.getOrDefault("account", "");
+        if (signedIn.isEmpty() || last.isEmpty() || signedIn.equals(last)) return;
+        for (String key : new ArrayList<>(values.keySet())) {
+            if (!key.startsWith(WRITTEN) && !key.startsWith(OF)) values.put(of(last) + key, values.remove(key));
+        }
+        for (String key : keys(of(signedIn))) values.put(key, values.remove(of(signedIn) + key));
+    }
+
+    private static String of(String account) {
+        return OF + account + "\t";
     }
 
     void write() throws IOException {
@@ -57,12 +72,20 @@ final class SaveSyncRecord {
         return !account.isEmpty() && account.equals(values.get("account")) && is("on");
     }
 
+    /** Whether it has been begun for that account. */
+    boolean isOf(String account) {
+        return account.equals(values.get("account"));
+    }
+
+    /** Begins it, with the switch off. */
+    void begin(String account) {
+        if (isOf(account)) return;
+        values.put("account", account);
+        values.put("device", Long.toString((new SecureRandom().nextLong() & Long.MAX_VALUE) | 1));
+    }
+
     void switchOn(String account) {
-        if (!account.equals(values.get("account"))) {
-            values.keySet().removeIf(key -> !key.startsWith(WRITTEN));
-            values.put("account", account);
-            values.put("device", Long.toString((new SecureRandom().nextLong() & Long.MAX_VALUE) | 1));
-        }
+        begin(account);
         set("on", true);
     }
 
@@ -116,7 +139,11 @@ final class SaveSyncRecord {
 
     /** What Steam had in that save when the Conflict was found; null when none waits. */
     CloudFile conflict(String save) {
-        String[] parts = values.getOrDefault(CONFLICT + save, "").split(" ");
+        return file(CONFLICT, save);
+    }
+
+    private CloudFile file(String prefix, String save) {
+        String[] parts = values.getOrDefault(prefix + save, "").split(" ");
         try {
             return parts.length == 3 ? new CloudFile(save, Long.parseLong(parts[1]), parts[0], Long.parseLong(parts[2])) : null;
         } catch (NumberFormatException e) {
@@ -125,7 +152,11 @@ final class SaveSyncRecord {
     }
 
     void conflict(String save, CloudFile there) {
-        values.put(CONFLICT + save, there.sha1() + " " + there.size() + " " + there.changedAt());
+        file(CONFLICT, save, there);
+    }
+
+    private void file(String prefix, String save, CloudFile there) {
+        values.put(prefix + save, there.sha1() + " " + there.size() + " " + there.changedAt());
     }
 
     /** Nor is there anything left to do of a decision about it. */
@@ -154,18 +185,47 @@ final class SaveSyncRecord {
 
     /** The names of what Steam has, whole Saves or not, as far as is known without asking. */
     Set<String> onSteam() {
-        Set<String> names = new TreeSet<>(Arrays.asList(values.getOrDefault("onsteam", "").split(" ")));
-        names.addAll(keys(SYNCED)); // (what was sent since its list was read)
+        Set<String> names = new TreeSet<>(keys(ON_STEAM));
+        names.addAll(keys(SYNCED));
         return names;
     }
 
-    /** Whether its list was the same when it was last read. */
-    boolean listed(Set<String> names) {
-        return String.join(" ", names).equals(values.get("onsteam"));
+    // ---- what Steam had when it was last looked at
+
+    /** In milliseconds since 1970; 0 for never. */
+    long looked() {
+        return number("looked");
     }
 
-    void list(Set<String> names) {
-        values.put("onsteam", String.join(" ", names));
+    /** By the saves' names. */
+    Map<String, CloudFile> steamHas() {
+        Map<String, CloudFile> found = new TreeMap<>();
+        for (String save : keys(ON_STEAM)) {
+            CloudFile there = file(ON_STEAM, save);
+            if (there != null) found.put(save, there);
+        }
+        return found;
+    }
+
+    /** All that it has. */
+    void steamHas(Map<String, CloudFile> all, long at) {
+        values.keySet().removeIf(key -> key.startsWith(ON_STEAM));
+        all.forEach(this::steamHas);
+        values.put("looked", Long.toString(at));
+    }
+
+    void steamHas(String save, CloudFile there) {
+        file(ON_STEAM, save, there);
+    }
+
+    /** Why the last sync got nowhere, when the Player has to see to it. */
+    SyncNeed stuck() {
+        return SyncNeed.kept(values.get("stuck"));
+    }
+
+    void stuck(SyncNeed why) {
+        if (why == SyncNeed.NOTHING) values.remove("stuck");
+        else values.put("stuck", why.name());
     }
 
     // ---- what the Saves on Steam say of themselves, by their SHA-1, so that each is fetched once

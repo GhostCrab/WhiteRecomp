@@ -15,6 +15,9 @@ public record LauncherPage(Kind kind, int tab) {
     /** Settings, on its Storage tab. */
     public static final LauncherPage STORAGE = new LauncherPage(Kind.SETTINGS, 1);
 
+    /** Settings, on its Steam tab. */
+    public static final LauncherPage STEAM = new LauncherPage(Kind.SETTINGS, 2);
+
     /** Settings, on its Saves tab. */
     public static final LauncherPage SAVES = new LauncherPage(Kind.SETTINGS, 3);
 

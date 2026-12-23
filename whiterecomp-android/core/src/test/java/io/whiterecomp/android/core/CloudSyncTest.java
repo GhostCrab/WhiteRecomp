@@ -14,6 +14,7 @@ import io.whiterecomp.android.core.Conflict.Keep;
 import io.whiterecomp.android.core.SaveBackups.Backup;
 import io.whiterecomp.android.core.steam.ScriptedSteam;
 import io.whiterecomp.android.core.steam.SteamAccount;
+import io.whiterecomp.android.core.steam.SteamException.Kind;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -583,16 +584,15 @@ class CloudSyncTest {
     }
 
     @Test
-    void nothingWaitsOnceItWasDecidedOrTheSyncIsOff() throws IOException {
+    void aConflictWaitsAndCanBeDecidedWithTheSwitchOffToo() throws IOException {
         Conflict c = inConflict();
-        assertEquals(1, sync.conflicts().size());
         sync.switchOff();
-        assertEquals(List.of(), sync.conflicts());
-        assertEquals(State.OFF, decide(c, Keep.STEAMS).state());
-        assertHere(SAVE, 2);
+        assertEquals(List.of(c), sync.conflicts());
 
-        sync.switchOn();
-        assertEquals(State.DONE, decide(c, Keep.STEAMS).state());
+        assertCounts(0, 1, List.of(), decide(c, Keep.STEAMS));
+
+        assertHere(SAVE, 3);
+        assertEquals(List.of("CONFLICT ff13-00.dat 2"), kept());
         assertEquals(List.of(), sync.conflicts());
     }
 
@@ -903,7 +903,7 @@ class CloudSyncTest {
     void keepingBothCutShortAnywhereIsFinishedByTheNextSync() throws IOException {
         List<String> askedAgain = new ArrayList<>();
         List<String> finished = new ArrayList<>();
-        for (String at : List.of("files 1", "download 1", "record 0", "looks 1", "looks 2", "record 1", "record 2", "files 2", "upload 1", "record 3", "record 4", "backup")) {
+        for (String at : List.of("files 1", "record 0", "download 1", "record 1", "looks 1", "looks 2", "record 2", "record 3", "files 2", "record 4", "upload 1", "record 5", "backup")) {
             startAnew();
             Conflict shown = inConflict();
             cloud.forgetCalls();
@@ -937,7 +937,7 @@ class CloudSyncTest {
             assertCounts(0, 0, List.of(), sync.sync());
             assertBothKeptOnce(at);
         }
-        assertEquals(List.of("files 1", "download 1", "record 0", "backup"), askedAgain);
+        assertEquals(List.of("files 1", "record 0", "download 1", "record 1", "backup"), askedAgain);
         assertEquals(8, finished.size());
     }
 
@@ -1461,7 +1461,7 @@ class CloudSyncTest {
     @Test
     void whenSteamEndedTheSignInThePlayerIsTold() throws IOException {
         inStep();
-        steam.logOnFails = io.whiterecomp.android.core.steam.SteamException.Kind.SIGNED_OUT;
+        steam.logOnFails = Kind.SIGNED_OUT;
         Result ended = sync.sync();
         assertEquals(State.SIGNED_OUT, ended.state());
         assertEquals("Steam ended this sign-in. Sign in again.", ended.text());
@@ -1553,6 +1553,543 @@ class CloudSyncTest {
         sync.switchOn();
         assertEquals(before, steam.opened);
         assertCounts(1, 0, List.of(), sync.sync()); // (and what was in step is still known)
+    }
+
+    // ---- the Saves page: what the Player does there counts with the switch off too
+
+    /** The state that the page shows for that save. */
+    private SaveState state(String name) throws IOException {
+        return sync.states().stream().filter(s -> s.save().equals(name)).findFirst().orElseThrow();
+    }
+
+    private void assertStands(Standing standing, String name) throws IOException {
+        assertEquals(standing, state(name).standing());
+    }
+
+    /** Save 1 is here and on Steam, by a press alone: the switch was never on. */
+    private void inStepByAPress() throws IOException {
+        gameWrites(SAVE, 1, NOON);
+        assertCounts(1, 0, List.of(), sync.syncNow());
+        assertFalse(sync.on());
+    }
+
+    /** All that calls by itself, whenever and however often. */
+    private void everythingButThePlayer() throws IOException {
+        for (CloudSync c : List.of(sync, open())) {
+            assertEquals(State.OFF, c.sync().state());
+            c.gameStarts();
+            gameRuns = true;
+            assertEquals(State.OFF, c.sync().state());
+            gameRuns = false;
+            assertFalse(c.due());
+            assertEquals(SyncNeed.NOTHING, c.need());
+            c.states();
+            c.conflicts();
+            c.saves();
+        }
+        later += HOUR; // (that game is over)
+    }
+
+    @Test
+    void withTheSwitchOffOnlyThePlayersVisitOrPressReachesSteam() throws IOException {
+        gameWrites(SAVE, 1, NOON);
+        cloud.put(THIRD, save(2), NOON);
+        everythingButThePlayer();
+        assertEquals(0, steam.opened);
+
+        List<Runnable> players = List.of(() -> sync.look(), () -> sync.syncNow(), () -> sync.send(stateOf(SAVE)), () -> sync.get(stateOf(SAVE)),
+                () -> sync.settle(List.of()));
+        for (int i = 0; i < players.size(); i++) {
+            players.get(i).run();
+            assertEquals(i + 1, steam.opened);
+            gameWrites(SAVE, 10 + i, NOON + i * HOUR); // (there is something to send, and something to fetch)
+            cloud.put(THIRD, save(20 + i), NOON + i * HOUR);
+            String before = bothSides();
+            everythingButThePlayer();
+            assertEquals(i + 1, steam.opened);
+            assertEquals(before, bothSides());
+        }
+    }
+
+    /** What is in each save, here and on Steam. */
+    private String bothSides() throws IOException {
+        StringBuilder all = new StringBuilder("here:");
+        for (Save s : Save.in(saves)) all.append(' ').append(s.name()).append('=').append(Files.readAllBytes(saves.resolve(s.name()))[0]);
+        all.append(" there:");
+        cloud.files.forEach((name, f) -> all.append(' ').append(name).append('=').append(f.bytes()[0]));
+        return all.toString();
+    }
+
+    private SaveState stateOf(String name) {
+        try {
+            return state(name);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** No press, and nothing left behind that syncs once there is a connection. */
+    @Test
+    void aPressThatFoundNoConnectionIsNotMadeUpForWithTheSwitchOff() throws IOException {
+        gameWrites(SAVE, 1, NOON);
+        online = false;
+        Result result = sync.syncNow();
+        assertEquals(State.OFFLINE, result.state());
+        assertEquals("Steam can't be reached now. Press \u201cSync now\u201d again once it can.", result.text());
+        sync.switchOn();
+        assertFalse(sync.due());
+
+        assertEquals(State.OFFLINE, sync.syncNow().state()); // (with it on, it is)
+        assertTrue(sync.due());
+    }
+
+    @Test
+    void untilSteamWasLookedAtOnlyTheSavesHereAreKnown() throws IOException {
+        Files.write(saves.resolve(SAVE), described(1, 1));
+        cloud.put(THIRD, save(2), NOON);
+
+        assertEquals(1, sync.states().size());
+        assertStands(Standing.NOT_KNOWN, SAVE);
+        assertEquals("Chapter 1: A", state(SAVE).here().description().chapter());
+        assertFalse(state(SAVE).maySend());
+        assertEquals(0, sync.lookedAt());
+
+        sync.look();
+        assertStands(Standing.ONLY_HERE, SAVE);
+        account = "";
+        assertStands(Standing.NOT_KNOWN, SAVE);
+        assertEquals(0, sync.lookedAt());
+    }
+
+    /** Each of the states, from one look, and none of the saves moved by it. */
+    @Test
+    void aLookSaysHowEachSaveStandsAndChangesNone() throws IOException {
+        List<String> names = List.of("ff13-00.dat", "ff13-01.dat", "ff13-02.dat", "ff13-03.dat");
+        for (String name : names) gameWrites(name, 1, NOON);
+        sync.syncNow();
+        gameWrites("ff13-01.dat", 2, NOON + HOUR);
+        cloud.put("ff13-02.dat", save(3), NOON + HOUR);
+        gameWrites("ff13-03.dat", 4, NOON + HOUR);
+        cloud.put("ff13-03.dat", described(8, 5), NOON + 2 * HOUR);
+        gameWrites("ff13-04.dat", 6, NOON);
+        cloud.put("ff13-05.dat", described(7, 7), NOON);
+        gameWrites("ff13-06.dat", 8, NOON);
+        arrivesInTheSharedFolder("ff13-06.dat", save(9), NOON + HOUR);
+        gameWrites("ff13-07.dat", 1, NOON);
+        cloud.put("ff13-07.dat", new byte[5], NOON);
+        cloud.put("ff13-08.dat", new byte[5], NOON);
+        int uploads = cloud.calls("upload");
+
+        assertCounts(0, 0, List.of(), sync.look());
+
+        assertEquals(List.of(Standing.IN_STEP, Standing.CHANGED_HERE, Standing.CHANGED_THERE, Standing.CONFLICT, Standing.ONLY_HERE, Standing.ONLY_THERE,
+                Standing.NOT_TAKEN_IN, Standing.STRANGE), open().states().stream().map(SaveState::standing).collect(Collectors.toList()));
+        SaveState onlyThere = state("ff13-05.dat");
+        assertNull(onlyThere.here());
+        assertEquals("Chapter 7: A", onlyThere.there().description().chapter());
+        assertEquals("Play time 7:00:00", onlyThere.there().description().playTime());
+        assertEquals(NOON, onlyThere.there().writtenAt());
+        assertEquals("Chapter 8: A", state("ff13-03.dat").there().description().chapter());
+        assertEquals(uploads, cloud.calls("upload"));
+        assertHere("ff13-02.dat", 1);
+        assertHere("ff13-03.dat", 4);
+        assertFalse(Files.exists(saves.resolve("ff13-05.dat")));
+        assertEquals(List.of(), kept());
+        assertEquals(List.of("ff13-03.dat"), sync.conflicts().stream().map(Conflict::save).collect(Collectors.toList()));
+
+        int downloads = cloud.calls("download");
+        open().look();
+        assertEquals(downloads, cloud.calls("download")); // (each is fetched once)
+        for (SaveState s : sync.states()) {
+            boolean differs = List.of(Standing.ONLY_HERE, Standing.ONLY_THERE, Standing.CHANGED_HERE, Standing.CHANGED_THERE, Standing.CONFLICT).contains(s.standing());
+            assertEquals(differs && s.standing() != Standing.ONLY_THERE, s.maySend(), s.save());
+            assertEquals(differs && s.standing() != Standing.ONLY_HERE, s.mayGet(), s.save());
+        }
+    }
+
+    /** What the game writes meanwhile shows without a look; what Steam gets doesn't, and the page says how old that is. */
+    @Test
+    void theStatesFollowThisDeviceAndSteamIsAsItWasLastLookedAt() throws IOException {
+        inStepByAPress();
+        assertStands(Standing.IN_STEP, SAVE);
+        gameWrites(SAVE, 2, NOON + HOUR);
+        assertStands(Standing.CHANGED_HERE, SAVE);
+        cloud.put(SAVE, save(3), NOON + HOUR);
+        assertStands(Standing.CHANGED_HERE, SAVE);
+        long looked = sync.lookedAt();
+        assertTrue(looked > NOON);
+
+        later = HOUR;
+        online = false;
+        assertEquals("Steam can't be reached now.", sync.look().text());
+        assertEquals(looked, open().lookedAt());
+        assertStands(Standing.CHANGED_HERE, SAVE);
+
+        online = true;
+        sync.look();
+        assertTrue(sync.lookedAt() >= looked + HOUR);
+        assertStands(Standing.CONFLICT, SAVE);
+    }
+
+    @Test
+    void aLookKnowsWhatIsTheSameAndFromThenOnWhichSideChanged() throws IOException {
+        gameWrites(SAVE, 1, NOON);
+        cloud.put(SAVE, save(1), NOON);
+        sync.look();
+        gameWrites(SAVE, 2, NOON + HOUR);
+        assertStands(Standing.CHANGED_HERE, SAVE);
+    }
+
+    @Test
+    void syncNowBringsAllIntoStepAndGivesTheConflicts() throws IOException {
+        inStepByAPress();
+        gameWrites("ff13-01.dat", 4, NOON);
+        cloud.put("ff13-05.dat", save(5), NOON);
+        gameWrites(SAVE, 2, NOON + HOUR);
+        cloud.put(SAVE, save(3), NOON + HOUR);
+
+        Result result = sync.syncNow();
+
+        assertCounts(1, 1, List.of(SAVE), result);
+        assertOnSteam("ff13-01.dat", 4);
+        assertHere("ff13-05.dat", 5);
+        assertHere(SAVE, 2);
+        assertCounts(1, 0, List.of(), decide(result.conflicts().get(0), Keep.HERE));
+        for (SaveState s : sync.states()) assertEquals(Standing.IN_STEP, s.standing());
+        assertFalse(sync.on());
+    }
+
+    @Test
+    void sendingOneMovesThatOneAlone() throws IOException {
+        inStepByAPress();
+        gameWrites(SAVE, 2, NOON + HOUR);
+        gameWrites(THIRD, 5, NOON);
+        cloud.put("ff13-05.dat", save(6), NOON);
+        sync.look();
+
+        assertCounts(1, 0, List.of(), sync.send(state(SAVE)));
+
+        assertOnSteam(SAVE, 2);
+        assertEquals(List.of("APP ff13-00.dat 1"), kept());
+        assertStands(Standing.IN_STEP, SAVE);
+        assertFalse(cloud.files.containsKey(THIRD));
+        assertFalse(Files.exists(saves.resolve("ff13-05.dat")));
+
+        assertCounts(1, 0, List.of(), sync.send(state(THIRD))); // (replaces nothing)
+        assertOnSteam(THIRD, 5);
+        assertEquals(1, kept().size());
+    }
+
+    @Test
+    void gettingOneMovesThatOneAlone() throws IOException {
+        inStepByAPress();
+        cloud.put(SAVE, save(2), NOON + HOUR);
+        cloud.put(THIRD, save(5), NOON);
+        gameWrites("ff13-05.dat", 6, NOON);
+        sync.look();
+
+        assertCounts(0, 1, List.of(), sync.get(state(SAVE)));
+
+        assertHere(SAVE, 2);
+        assertEquals(NOON + HOUR, state(SAVE).here().writtenAt());
+        assertEquals(List.of("APP ff13-00.dat 1"), kept());
+        assertStands(Standing.IN_STEP, SAVE);
+        assertFalse(Files.exists(saves.resolve(THIRD)));
+        assertFalse(cloud.files.containsKey("ff13-05.dat"));
+
+        assertCounts(0, 1, List.of(), sync.get(state(THIRD)));
+        assertHere(THIRD, 5);
+        assertEquals(1, kept().size());
+    }
+
+    /** The other way round than a sync would move it. */
+    @Test
+    void aPressCanAlsoUndoWhatChangedOnOneSide() throws IOException {
+        inStepByAPress();
+        gameWrites(SAVE, 2, NOON + HOUR);
+        assertCounts(0, 1, List.of(), sync.get(state(SAVE)));
+        assertHere(SAVE, 1);
+        assertEquals(List.of("APP ff13-00.dat 2"), kept());
+
+        cloud.put(SAVE, save(3), NOON + HOUR);
+        sync.look();
+        assertCounts(1, 0, List.of(), sync.send(state(SAVE)));
+        assertOnSteam(SAVE, 1);
+        assertEquals(List.of("APP ff13-00.dat 3", "APP ff13-00.dat 2"), kept());
+    }
+
+    /** The press is the decision, and what loses stays, as after an answer. */
+    @Test
+    void aPressSettlesAConflictWithoutAQuestion() throws IOException {
+        inConflict();
+        assertCounts(1, 0, List.of(), sync.send(state(SAVE)));
+        assertOnSteam(SAVE, 2);
+        assertEquals(List.of("CONFLICT ff13-00.dat 3"), kept());
+        assertEquals(List.of(), sync.conflicts());
+        assertCounts(0, 0, List.of(), sync.sync());
+
+        gameWrites(SAVE, 4, NOON + 3 * HOUR);
+        cloud.put(SAVE, save(5), NOON + 3 * HOUR);
+        sync.look();
+        assertCounts(0, 1, List.of(), sync.get(state(SAVE)));
+        assertHere(SAVE, 5);
+        assertEquals(List.of("CONFLICT ff13-00.dat 4", "CONFLICT ff13-00.dat 3"), kept());
+        assertEquals(List.of(), sync.conflicts());
+    }
+
+    @Test
+    void aPressHoldsOnlyForTheSavesThatWereShown() throws IOException {
+        inStepByAPress();
+        gameWrites(SAVE, 2, NOON + HOUR);
+        SaveState shown = state(SAVE);
+        cloud.put(SAVE, save(3), NOON + HOUR);
+
+        Result result = sync.send(shown);
+
+        assertCounts(0, 0, List.of(SAVE), result);
+        assertTrue(result.text().startsWith("Save Data 01 has changed meanwhile, so it was left as it is."), result.text());
+        assertOnSteam(SAVE, 3);
+        shown = state(SAVE);
+        gameWrites(SAVE, 4, NOON + 2 * HOUR);
+        assertCounts(0, 0, List.of(SAVE), sync.get(shown));
+        assertHere(SAVE, 4);
+        assertEquals(List.of(), kept());
+    }
+
+    @Test
+    void underAGameASaveCanBeSentButNoneFetched() throws IOException {
+        inStepByAPress();
+        gameWrites(SAVE, 2, NOON + HOUR);
+        cloud.put(THIRD, save(5), NOON);
+        sync.look();
+        assertEquals("", sync.whyNoGet());
+        gameRuns = true;
+        int before = steam.opened;
+
+        Result refused = sync.get(state(THIRD));
+
+        assertEquals(State.FAILED, refused.state());
+        assertEquals("The game is running. Quit it before you get a save from Steam: it doesn't expect its saves to change.", refused.text());
+        assertEquals(refused.text(), sync.whyNoGet());
+        assertEquals(before, steam.opened);
+        assertFalse(Files.exists(saves.resolve(THIRD)));
+        assertCounts(1, 0, List.of(), sync.send(state(SAVE)));
+        assertOnSteam(SAVE, 2);
+    }
+
+    @Test
+    void aGameThatStartsDuringAPressKeepsItsSave() throws IOException {
+        inStepByAPress();
+        cloud.put(SAVE, save(2), NOON + HOUR);
+        sync.look();
+        cloud.whileDownloading = () -> {
+            try {
+                sync.gameStarts();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        };
+        Result result = sync.get(state(SAVE));
+        assertEquals(State.STOPPED, result.state());
+        assertEquals("That was cut short. Try again.", result.text());
+        assertHere(SAVE, 1);
+    }
+
+    @Test
+    void noPressTouchesANumberThatWaitsForTheGame() throws IOException {
+        inStepByAPress();
+        cloud.put(SAVE, save(2), NOON + HOUR);
+        sync.look();
+        SaveState shown = state(SAVE);
+        arrivesInTheSharedFolder(SAVE, save(3), NOON + 2 * HOUR);
+        assertStands(Standing.NOT_TAKEN_IN, SAVE);
+
+        for (Result r : List.of(sync.get(shown), sync.send(shown), sync.syncNow())) {
+            assertCounts(0, 0, List.of(), r);
+            assertEquals(1, r.notTakenIn());
+        }
+
+        assertHere(SAVE, 1);
+        assertOnSteam(SAVE, 2);
+    }
+
+    @Test
+    void whenItCanNotBeBackedUpAPressReplacesNothing() throws IOException {
+        inStepByAPress();
+        Files.write(app.resolve(CloudSync.BACKUPS), new byte[1]); // (a file where the folder has to be)
+        gameWrites(SAVE, 2, NOON + HOUR);
+        cloud.put(SAVE, save(3), NOON + HOUR);
+        sync.look();
+
+        assertEquals(State.FAILED, sync.get(state(SAVE)).state());
+        assertEquals(State.FAILED, sync.send(state(SAVE)).state());
+
+        assertHere(SAVE, 2);
+        assertOnSteam(SAVE, 3);
+        cloud.garbled = save(9);
+        Files.delete(app.resolve(CloudSync.BACKUPS));
+        assertEquals(State.FAILED, sync.get(state(SAVE)).state());
+        assertEquals(State.FAILED, sync.send(state(SAVE)).state());
+        assertHere(SAVE, 2);
+        assertOnSteam(SAVE, 3);
+    }
+
+    @Test
+    void aPressWithoutAConnectionChangesNothing() throws IOException {
+        inStepByAPress();
+        gameWrites(SAVE, 2, NOON + HOUR);
+        online = false;
+        Result result = sync.send(state(SAVE));
+        assertEquals("Steam can't be reached now. Try again once it can.", result.text());
+        assertOnSteam(SAVE, 1);
+        assertStands(Standing.CHANGED_HERE, SAVE);
+    }
+
+    /** Half of it is done: this device's lies under its new number too, and Steam's isn't here yet. */
+    @Test
+    void aDecisionToKeepBothThatWasCutShortIsNoConflictAndNoPressDisturbsIt() throws IOException {
+        Conflict c = inConflict();
+        sync.switchOff();
+        SaveState shown = state(SAVE);
+        looksUntilItRuns = 2;
+        assertEquals(State.STOPPED, decide(c, Keep.BOTH).state());
+        looksUntilItRuns = -1;
+        assertHere(c.movesTo(), 2);
+        assertStands(Standing.KEPT_BOTH, SAVE);
+        assertFalse(state(SAVE).maySend());
+        assertFalse(state(SAVE).mayGet());
+        assertEquals(List.of(), sync.conflicts());
+
+        sync.look();
+        assertStands(Standing.KEPT_BOTH, SAVE);
+        for (Result r : List.of(sync.send(shown), sync.get(shown))) {
+            assertCounts(0, 0, List.of(), r);
+            assertHere(SAVE, 2);
+            assertOnSteam(SAVE, 3);
+        }
+
+        Result rest = sync.syncNow();
+        assertCounts(1, 1, List.of(), rest);
+        assertHere(SAVE, 3);
+        assertHere(c.movesTo(), 2);
+        assertOnSteam(c.movesTo(), 2);
+        assertStands(Standing.IN_STEP, SAVE);
+        assertStands(Standing.IN_STEP, c.movesTo());
+    }
+
+    /** Both kinds of sync go on from where the other left off. */
+    @Test
+    void whatWasLastInStepIsKnownToBothKindsOfSync() throws IOException {
+        inStepByAPress();
+        sync.switchOn();
+        gameWrites(SAVE, 2, NOON + HOUR);
+        assertCounts(1, 0, List.of(), sync.sync());
+        sync.switchOff();
+        cloud.put(SAVE, save(3), NOON);
+        assertCounts(0, 1, List.of(), sync.syncNow());
+        assertHere(SAVE, 3);
+    }
+
+    /** Another account's visit takes nothing from the first one: neither what was in step, nor the switch. */
+    @Test
+    void whatWasLastInStepIsRememberedForEachAccount() throws IOException {
+        inStep();
+        account = "account=other\ntoken=t\n";
+        cloud.put(SAVE, save(7), NOON);
+        assertFalse(sync.on());
+        assertEquals(0, sync.lookedAt());
+        sync.look();
+        assertStands(Standing.CONFLICT, SAVE);
+        assertFalse(sync.on());
+
+        account = "account=cid\ntoken=t\n";
+        cloud.put(SAVE, save(1), NOON);
+        assertTrue(open().on());
+        assertEquals(List.of(), sync.conflicts());
+        gameWrites(SAVE, 2, NOON + HOUR);
+        assertCounts(1, 0, List.of(), sync.sync());
+
+        account = "account=other\ntoken=t\n";
+        assertFalse(open().on());
+        assertStands(Standing.CONFLICT, SAVE);
+    }
+
+    // ---- Home's line
+
+    @Test
+    void homeSaysThatAConflictWaitsWithTheSwitchOnAlone() throws IOException {
+        Conflict c = inConflict();
+        assertEquals(SyncNeed.DECISION, open().need());
+        assertEquals(LauncherPage.SAVES, sync.need().page);
+        sync.switchOff();
+        assertEquals(SyncNeed.NOTHING, sync.need());
+        sync.switchOn();
+        decide(c, Keep.HERE);
+        assertEquals(SyncNeed.NOTHING, sync.need());
+    }
+
+    @Test
+    void homeSaysThatSteamEndedTheSignIn() throws IOException {
+        inStep();
+        steam.logOnFails = Kind.SIGNED_OUT;
+        assertEquals(State.SIGNED_OUT, sync.sync().state());
+        assertEquals(SyncNeed.SIGN_IN, open().need());
+        assertEquals(LauncherPage.STEAM, sync.need().page);
+        account = ""; // (the Player signed out)
+        assertEquals(SyncNeed.NOTHING, sync.need());
+    }
+
+    @Test
+    void homeSaysThatTheStorageIsFullUntilASyncWentThrough() throws IOException {
+        inStep();
+        Files.write(app.resolve(CloudSync.BACKUPS), new byte[1]); // (a file where the folder has to be)
+        cloud.put(SAVE, save(2), NOON);
+        assertEquals(State.FAILED, sync.sync().state());
+        assertEquals(SyncNeed.STORAGE, sync.need());
+        assertEquals(SyncNeed.STORAGE, open().need());
+        assertEquals(LauncherPage.STORAGE, sync.need().page);
+        sync.look(); // (which shows nothing about room for a Backup)
+        assertEquals(SyncNeed.STORAGE, sync.need());
+
+        Files.delete(app.resolve(CloudSync.BACKUPS));
+        assertCounts(0, 1, List.of(), sync.sync());
+        assertEquals(SyncNeed.NOTHING, open().need());
+    }
+
+    /** Then the record can't be written either. */
+    @Test
+    void homeSaysSoAlsoWhenThatCanNotBeWrittenDown() throws IOException {
+        inStep();
+        String old = record;
+        writesUntilFull = 0;
+        assertEquals(State.FAILED, sync.sync().state());
+        record = old;
+        assertEquals(SyncNeed.STORAGE, sync.need());
+        sync.sync();
+        assertEquals(SyncNeed.NOTHING, sync.need());
+    }
+
+    @Test
+    void homeSaysThatSteamKeepsTheSavesInAnUnknownWay() throws IOException {
+        inStep();
+        cloud.put("saves/ff13-05.dat", save(5), NOON);
+        assertEquals(State.FAILED, sync.sync().state());
+        assertEquals(SyncNeed.STEAMS_WAY, open().need());
+        cloud.files.remove("saves/ff13-05.dat");
+        sync.look();
+        assertEquals(SyncNeed.NOTHING, sync.need());
+    }
+
+    @Test
+    void homeSaysNothingOfBeingOfflineOrOfSteamsPassingErrors() throws IOException {
+        inStep();
+        online = false;
+        assertEquals(State.OFFLINE, sync.sync().state());
+        assertEquals(SyncNeed.NOTHING, sync.need());
+        online = true;
+        steam.logOnFails = Kind.OTHER;
+        assertEquals(State.FAILED, sync.sync().state());
+        assertEquals(SyncNeed.NOTHING, sync.need());
     }
 
     // ---- restoring a Backup

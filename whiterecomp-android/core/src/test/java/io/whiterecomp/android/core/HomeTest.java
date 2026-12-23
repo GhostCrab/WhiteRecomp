@@ -169,4 +169,18 @@ class HomeTest {
         storage.folders.add(storage.chosenFolder);
         assertEquals(new Home(Home.Action.SET_UP, "WhiteRecomp no longer has the \u201cAll files\u201d access it needs to reach the game."), home());
     }
+
+    /** Beside the next action, which stays as it is. */
+    @Test
+    void whatTheSavesSyncNeedsIsALineOfItsOwn() {
+        for (SyncNeed need : SyncNeed.values()) {
+            Home with = home().with(need);
+            assertEquals(home().next(), with.next());
+            assertEquals(home().line(), with.line());
+            assertEquals(need, with.saves());
+            assertEquals(need == SyncNeed.NOTHING, with.equals(home())); // (or Home isn't drawn anew)
+            assertEquals(need == SyncNeed.NOTHING, need.line.isEmpty());
+            assertEquals(need == SyncNeed.NOTHING, need.page == null);
+        }
+    }
 }

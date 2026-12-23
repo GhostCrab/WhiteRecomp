@@ -15,7 +15,8 @@ import io.whiterecomp.android.core.Save;
 import java.io.File;
 
 /**
- * The syncs that nobody waits for (SaveSync), in the Launcher's process: after a game, and when the game writes a save, which its own
+ * The syncs that nobody waits for (SaveSync), all of them automatic ones, which the core refuses with the switch off. They run in the
+ * Launcher's process: after a game, and when the game writes a save, which its own
  * process tells this one ({@link #watch}). With no connection it leaves a job with Android, which starts this service again once
  * there is one, also with the App closed; a restart of the device forgets the job, and the App syncs the next time it is opened.
  *
