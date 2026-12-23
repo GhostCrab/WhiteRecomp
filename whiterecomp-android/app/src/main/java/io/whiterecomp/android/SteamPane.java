@@ -2,21 +2,16 @@
 package io.whiterecomp.android;
 
 import android.app.Activity;
-import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.BitmapDrawable;
-import android.os.Build;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.util.Log;
 import android.view.Gravity;
-import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -144,12 +139,12 @@ final class SteamPane implements TabbedPage.Content {
     }
 
     private void passwordForm(LinearLayout words) {
-        EditText nameField = field("Account name", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, View.AUTOFILL_HINT_USERNAME);
+        EditText nameField = Ui.field(activity, "Account name", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, View.AUTOFILL_HINT_USERNAME);
         nameField.setText(name);
         nameField.setImeOptions(EditorInfo.IME_ACTION_NEXT);
         nameField.addTextChangedListener(new Typed(text -> name = text));
         add(words, nameField, 14);
-        EditText passwordField = field("Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, View.AUTOFILL_HINT_PASSWORD);
+        EditText passwordField = Ui.field(activity, "Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, View.AUTOFILL_HINT_PASSWORD);
         passwordField.setText(password);
         passwordField.addTextChangedListener(new Typed(text -> password = text));
         add(words, passwordField, 10);
@@ -158,17 +153,17 @@ final class SteamPane implements TabbedPage.Content {
                 (name.isBlank() ? nameField : passwordField).requestFocus();
                 return;
             }
-            hideKeyboard();
+            Ui.hideKeyboard(activity);
             signIn.byPassword(name, password);
             password = "";
             drawAnew();
         };
-        whenDone(passwordField, go);
+        Ui.whenDone(passwordField, go);
         add(words, Ui.control(activity, 0, "Sign in", Ui.Kind.PRIMARY, go), 14);
         add(words, Ui.control(activity, 0, "Use a QR code instead", Ui.Kind.TONAL, () -> {
             typing = false;
             password = "";
-            hideKeyboard();
+            Ui.hideKeyboard(activity);
             signIn.byQr();
             drawAnew();
         }), 10);
@@ -176,7 +171,7 @@ final class SteamPane implements TabbedPage.Content {
 
     private void codeForm(LinearLayout words, boolean instead) {
         if (instead) Ui.below(words, Ui.body(activity, "Or type the code that the Steam app shows:"), 14);
-        EditText field = field("Steam Guard code", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, null);
+        EditText field = Ui.field(activity, "Steam Guard code", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, null);
         field.setFilters(new InputFilter[] {new InputFilter.AllCaps(), new InputFilter.LengthFilter(10)});
         add(words, field, 10);
         Runnable go = () -> {
@@ -185,17 +180,17 @@ final class SteamPane implements TabbedPage.Content {
                 field.requestFocus();
                 return;
             }
-            hideKeyboard();
+            Ui.hideKeyboard(activity);
             signIn.code(code);
             drawAnew();
         };
-        whenDone(field, go);
+        Ui.whenDone(field, go);
         add(words, Ui.control(activity, 0, "Send the code", Ui.Kind.TONAL, go), 10);
     }
 
     private void cancel(LinearLayout words) {
         add(words, Ui.control(activity, 0, "Cancel", Ui.Kind.TONAL, () -> {
-            hideKeyboard();
+            Ui.hideKeyboard(activity);
             signIn.cancel();
             drawAnew();
         }), 14);
@@ -215,7 +210,7 @@ final class SteamPane implements TabbedPage.Content {
     /** B: out of the keyboard, a sign-in under way or the form, before out of the page. */
     @Override
     public boolean back() {
-        if (hideKeyboard()) return true;
+        if (Ui.hideKeyboard(activity)) return true;
         if (signIn.status().stage() != Stage.IDLE) signIn.cancel();
         else if (typing && !account.signedIn()) typing = false;
         else return false;
@@ -273,44 +268,6 @@ final class SteamPane implements TabbedPage.Content {
         } catch (WriterException e) { // (only for a text too long for any code)
             throw new IllegalArgumentException(e);
         }
-    }
-
-    private EditText field(String label, int type, String autofill) {
-        EditText field = new EditText(activity);
-        field.setHint(label);
-        field.setSingleLine(true);
-        field.setInputType(type);
-        field.setTextSize(16);
-        field.setTextColor(activity.getColor(R.color.text));
-        field.setHintTextColor(activity.getColor(R.color.text_quiet));
-        field.setBackground(Ui.round(activity.getColor(R.color.background), Ui.dp(activity, 14)));
-        field.setForeground(Ui.focusRing(activity, 14));
-        field.setDefaultFocusHighlightEnabled(false);
-        field.setPadding(Ui.dp(activity, 16), 0, Ui.dp(activity, 16), 0);
-        field.setMinHeight(Ui.dp(activity, 52));
-        field.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        if (autofill != null) field.setAutofillHints(autofill);
-        else field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        return field;
-    }
-
-    private static void whenDone(EditText field, Runnable go) {
-        field.setOnEditorActionListener((v, action, e) -> {
-            boolean enter = e != null && e.getAction() == KeyEvent.ACTION_DOWN; // (a keyboard with keys)
-            if (action != EditorInfo.IME_ACTION_DONE && !enter) return false;
-            go.run();
-            return true;
-        });
-    }
-
-    /** Whether it was there; before Android 11 nobody can tell, and its own Back key closes it. */
-    private boolean hideKeyboard() {
-        View decor = activity.getWindow().getDecorView();
-        WindowInsets insets = decor.getRootWindowInsets();
-        boolean shown = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && insets != null && insets.isVisible(WindowInsets.Type.ime());
-        InputMethodManager keyboard = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-        keyboard.hideSoftInputFromWindow(decor.getWindowToken(), 0);
-        return shown;
     }
 
     private record Typed(java.util.function.Consumer<String> taker) implements android.text.TextWatcher {

@@ -230,7 +230,9 @@ public final class Prepare {
         switch (((FetchException) e).reason()) {
             case CUT_OFF: return "WhiteRecomp can't reach the download now. Check the connection and try again: what is here already is kept.";
             case CHECKSUM_MISMATCH: return "The download isn't the file this WhiteRecomp was tested with, so it was deleted. Try again.";
-            case REFUSED: return "GitHub doesn't give out one of the files (HTTP " + ((FetchException) e).status() + "). Try again later, or look for a newer WhiteRecomp.";
+            case REFUSED:
+                if (((FetchException) e).status() == 401) return "GitHub doesn't take the token any more. Enter a new one in Settings, under Updates, then try again.";
+                return "GitHub doesn't give out one of the files (HTTP " + ((FetchException) e).status() + "). Try again later, or look for a newer WhiteRecomp.";
             default: return e.getMessage();
         }
     }

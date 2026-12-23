@@ -7,7 +7,6 @@ import android.os.SystemClock;
 import android.util.Log;
 import io.whiterecomp.android.core.Prepare;
 import io.whiterecomp.android.core.fetch.StoppedException;
-import io.whiterecomp.android.core.fetch.UrlHttp;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -66,7 +65,7 @@ public final class PrepareService extends WorkService {
     private Status prepare() {
         long began = SystemClock.elapsedRealtime();
         try {
-            step(this).run(new UrlHttp("WhiteRecomp-Android"), new Device(), this::at);
+            step(this).run(Updates.source(this), new Device(), this::at);
             Log.i(LauncherActivity.TAG, "Prepare is done, after " + (SystemClock.elapsedRealtime() - began) + " ms");
             return IDLE;
         } catch (StoppedException e) {

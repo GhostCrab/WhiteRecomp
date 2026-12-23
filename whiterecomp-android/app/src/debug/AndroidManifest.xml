@@ -10,7 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <application>
+    <!-- (usesCleartextTraffic: a web server on the PC stands in for GitHub, over the device's own port: GitHub.java) -->
+    <application android:usesCleartextTraffic="true">
         <!-- (exported for adb shell alone: it holds DUMP, which an installed app gets only if it is granted over adb) -->
         <service
             android:name=".KitCheckService"

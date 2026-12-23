@@ -26,7 +26,7 @@ import java.util.List;
  * and Builds (TabbedPage), or the guided setup (SetupPage). Which page that is, Home's state and setup's step are the core's
  * decisions (LauncherPage.java, Home.java, SetupFlow.java), looked up again whenever the Launcher comes forward. Files that
  * are being moved to another place, or downloaded, go on then too, if something had cut that short (MoveService, DownloadService). Setup's Prepare step
- * starts its work when the page shows it (PrepareService).
+ * starts its work when the page shows it (PrepareService). Now and then it asks the fork's releases for a newer App (Updates).
  *
  * Play starts the game (GameActivity, in the ":game" process) on top of the Launcher, which stays underneath, so a
  * game that ends comes back to Home, also after a crash (UnderGameActivity sees to that). Before that it writes the options' defaults
@@ -58,6 +58,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private PlacePicker places;
     private SteamPane steam;
     private DownloadPane download;
+    private UpdatesPane updates;
     private Home home; // (what Home shows, or showed last)
     private Page page;
 
@@ -76,6 +77,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         places = new PlacePicker(this, storage, saved, this::lookAnew);
         download = new DownloadPane(this, storage, this::lookAnew);
         steam = new SteamPane(this, storage, download, this::lookAnew);
+        updates = new UpdatesPane(this);
         if (saved == null) {
             goBackToRunningGame();
             if (isTaskRoot()) forgetSeenEnding(); // (opened afresh, not over a Launcher that is still there)
@@ -114,6 +116,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         looksLeft = LOOKS;
         boolean moving = MoveService.continueUnfinished(this);
         DownloadService.continueUnfinished(this);
+        Updates.checkNowAndThen(this, this::newerAppFound);
         lookAgain();
         if (moving || shown.showsPlaces()) show(shown);
         logNextAction(); // (each time, changed or not: the device checks wait for it)
@@ -133,6 +136,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     @Override
     protected void onDestroy() {
         places.close();
+        updates.close();
         if (isFinishing()) steam.leave();
         super.onDestroy();
     }
@@ -176,12 +180,15 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     private void show(LauncherPage next) {
         LauncherPage.Kind from = shown.kind();
-        if (next.kind() != from) steam.leave();
+        if (next.kind() != from) {
+            steam.leave();
+            updates.leave();
+        }
         shown = next;
         boolean wide = getResources().getConfiguration().screenWidthDp >= TabbedPage.SIDEBAR_FROM_DP;
         switch (next.kind()) {
             case HOME: {
-                HomePage homePage = new HomePage(this, home, this);
+                HomePage homePage = new HomePage(this, home, Updates.status().found() != null, this);
                 if (page instanceof HomePage) homePage.startAsOn((HomePage) page);
                 if (from == LauncherPage.Kind.BUILDS) homePage.startOnBuilds();
                 if (from == LauncherPage.Kind.SETTINGS) homePage.startOnSettings();
@@ -205,7 +212,8 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 new TabbedPage.Tab("Storage", new StoragePane(this, storage, places, this::lookAnew)),
                 new TabbedPage.Tab("Steam", steam),
                 TabbedPage.Tab.later("Saves", "Syncing your saves with Steam Cloud comes in a later version."),
-                TabbedPage.Tab.later("Updates", "Updating WhiteRecomp from here comes in a later version."),
+                // (its place in the list: LauncherPage.UPDATES)
+                new TabbedPage.Tab("Updates", updates),
                 TabbedPage.Tab.later("Help", "Checking your device and sharing logs come in a later version."));
     }
 
@@ -227,6 +235,15 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     @Override
     public void openStorage() {
         show(LauncherPage.STORAGE);
+    }
+
+    @Override
+    public void openUpdates() {
+        show(LauncherPage.UPDATES);
+    }
+
+    private void newerAppFound() {
+        if (inFront && shown.kind() == LauncherPage.Kind.HOME) show(shown);
     }
 
     @Override
@@ -293,6 +310,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             marks.delete();
         }
         // (a game already in the task is brought forward by this too, and what was above it goes: singleTask)
+        UpdateInstaller.takeBack(this); // (Android would end the game for it)
         startActivities(new Intent[] {new Intent(this, UnderGameActivity.class), new Intent(this, GameActivity.class)});
     }
 

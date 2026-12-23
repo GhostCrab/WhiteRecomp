@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.whiterecomp.android.core.fetch.HttpPort;
+import io.whiterecomp.android.core.update.AppVersion;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -61,6 +65,18 @@ class AppReleaseCommandTest {
         assertTrue(notes.contains("`24ae59c4b4b66241d6d8d6e215bc3f5250f927b27e0d38275c8c790f092deb08`"), notes);
         assertTrue(notes.contains("toolchain-kit-v0"), notes);
         assertTrue(notes.contains("`567ee4a149106abd7c698398d3a8f0aec64ad9c5fc814fa8b8598a39dcd9292a`"), notes);
+    }
+
+    @Test
+    void aPublishedReleaseIsWhatTheAppIsOfferedOnlyWithTheSameFile() throws Exception {
+        Path apk = file("WhiteRecomp-v0.2.0-beta.1.apk", "hello");
+        AppVersion beta = AppVersion.ofTag("v0.2.0-beta.1").orElseThrow();
+        HttpPort github = (url, from) -> new HttpPort.Response(0, new ByteArrayInputStream(("[{\"tag_name\":\"v0.2.0-beta.1\",\"prerelease\":true,\"assets\":[{\"id\":1,"
+                + "\"name\":\"WhiteRecomp-v0.2.0-beta.1.apk\",\"state\":\"uploaded\",\"size\":5,\"digest\":\"sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\"}]}]")
+                .getBytes(StandardCharsets.UTF_8)));
+        assertEquals("the App is offered v0.2.0-beta.1\n", AppReleaseCommand.offered(beta, apk, github));
+        assertThrows(IllegalArgumentException.class, () -> AppReleaseCommand.offered(beta, file("other.apk", "hallo"), github));
+        assertThrows(IllegalArgumentException.class, () -> AppReleaseCommand.offered(AppVersion.ofTag("v0.1.0").orElseThrow(), apk, github));
     }
 
     @Test

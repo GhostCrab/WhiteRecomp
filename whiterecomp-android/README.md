@@ -10,7 +10,7 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
 |---|---|
 | `core/` | Plain Java with no Android classes. It makes the App's decisions, and its JVM tests run on the PC (the spec's seam 1). |
 | `app/` | The Android shell: the APK `io.whiterecomp.android`, labelled "WhiteRecomp". Java 17, plain Views, arm64-v8a, Android 10 (API 29) and newer. |
-| `app/src/debug/` | What only the debug APK carries: the service that `device-checks/in-app-build.sh` drives. |
+| `app/src/debug/` | What only the debug APK carries: the service that `device-checks/in-app-build.sh` drives, and a way to a stand-in for GitHub (`app/src/release/` has the release APK's own class in its place). |
 | `app/src/main/jni/` | The stub game loader, the APK's only native library (built with ndk-build). |
 | `game-hooks/` | The fork's own C files that the **Build** compiles into the game and links in with `-Wl,--wrap` (ADR 0002). Each file's header says what it does. |
 | `device-checks/` | adb scripts that check the App on a connected handheld (the spec's seam 2). |
@@ -66,6 +66,16 @@ The Storage step and Settings' Storage tab are the same pane (`StoragePane`), a 
 - **An SD card, or a folder picked in Android's picker,** needs "All files" access. `PlacePicker` asks for it only once such a place is chosen, and the choice counts only if it was given. The game goes into a folder `FINAL FANTASY XIII` there, unless the picked folder is the game's own. Android 10 has no such access to give, so it offers App storage alone.
 - **The choice is kept in `game_dir.txt`** in the App's folder, which the Runtime reads. There is none for App storage. Home goes by the same file (`GameFiles`), and never by another place where the Runtime might find a game.
 - **Changing the place** offers to move the files. The core's `GameMove` copies them all, switches the game over, and only then deletes the old ones, so a move cut short at any moment leaves a whole game; on one volume it renames the folder. `MoveService` runs it as a foreground service, and an App opened with an unfinished move (`files/game-move.txt`) goes on with it by itself.
+
+### Updates
+
+Settings' Updates tab (`UpdatesPane`) shows a newer version, downloads it and installs it, one press each. While there is one, Home has an Update button in its header.
+
+- **The check:** `Updates` asks GitHub for the list of the fork's releases (`AppRelease.REPO`) when the App is opened, at most every 6 hours, and says nothing when that fails. The core's `UpdateCheck` reads only the App's tags, passes over a release whose APK has no size or SHA-256, and offers beta versions only when they are switched on. A build of your own (`0.1.0-dev`) never checks: it has another key, so no release can go over it.
+- **The download** (`UpdateService`, the core's `Download`) goes into `files/update` of the App's private folder. It goes on where it stopped, connects to GitHub's own hosts alone (`UrlHttp.GITHUB`), and keeps nothing whose size or SHA-256 is another.
+- **Installing** is Android's (`UpdateInstaller`): it asks the Player, refuses a file signed with another key, and ends the App. It is refused while the game or any service of the App's runs, and a game or work that starts while Android's question is open takes the update back.
+- **A token for a private repo** is typed there and kept, with the beta choice, in `files/updates.txt` of the private folder. The core's `ReleaseSource` gives it to `api.github.com` alone, for the fork's own files: the App's and the **Toolchain kit**'s. A redirect to another host doesn't get it.
+- **To look at an update that isn't released,** the debug APK takes a stand-in for GitHub on the PC (`app/src/debug/java/io/whiterecomp/android/GitHub.java`). Give it a released version's name: `./gradlew assembleDebug -PappVersionName=0.1.0`.
 
 ### Options
 

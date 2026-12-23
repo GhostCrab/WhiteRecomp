@@ -69,3 +69,7 @@ jobs:
           [[ "$BETA" != true ]] || kind=(--prerelease --latest=false)
           gh release create "$TAG" "$RUNNER_TEMP/$APK" "$RUNNER_TEMP/$APK.sha256" -R "$GITHUB_REPOSITORY" --verify-tag \
             "${kind[@]}" --title "WhiteRecomp $NAME" --notes-file "$RUNNER_TEMP/notes.md"
+      - name: The App is offered it
+        # (the release list as an installed App reads it, with the size and SHA-256 that GitHub gives)
+        working-directory: whiterecomp-android
+        run: ./gradlew -q :pc:appRelease --args="offered $TAG $RUNNER_TEMP/$APK"

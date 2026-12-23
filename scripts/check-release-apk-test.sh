@@ -68,6 +68,7 @@ debug=whiterecomp-android/app/build/outputs/apk/debug/app-debug.apk
 if [[ -f "$debug" ]]; then
 	says "the debug APK: debuggable" fail "FAIL  it isn't debuggable" "$debug" --unsigned
 	says "the debug APK: its service, which adb can start" fail "io.whiterecomp.android.KitCheckService" "$debug" --unsigned
+	says "the debug APK: its stand-in for GitHub" fail "it takes a stand-in for GitHub" "$debug" --unsigned
 	says "the debug APK: its class" fail "KitCheckService, of app/src/debug/" "$debug" --unsigned
 else
 	echo "WRONG no debug APK at $debug: build it first (./gradlew :app:assembleDebug)"; failed=1

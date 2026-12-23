@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.pc;
 
+import io.whiterecomp.android.core.fetch.HttpPort;
 import io.whiterecomp.android.core.fetch.ReleaseAsset;
+import io.whiterecomp.android.core.fetch.ReleaseSource;
 import io.whiterecomp.android.core.fetch.ToolchainKitFetch;
+import io.whiterecomp.android.core.fetch.UrlHttp;
 import io.whiterecomp.android.core.update.AppRelease;
 import io.whiterecomp.android.core.update.AppVersion;
+import io.whiterecomp.android.core.update.UpdateCheck;
 import io.whiterecomp.android.core.upstream.UpstreamRelease;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -26,6 +30,8 @@ import java.util.Locale;
  *                             there is, one a line: refused unless TAG is newer than each of the App's among them
  *   notes TAG APK MESSAGE     the release's notes: the text of the file MESSAGE (what's new), then the APK's size and SHA-256 and the
  *                             releases this App pins (UpstreamRelease.PINNED, ToolchainKitFetch.PINNED)
+ *   offered TAG APK           asks GitHub as an installed App does, and fails unless it would be offered TAG with this very APK. GH_TOKEN, when
+ *                             it is set, is the token of a private repository
  * </pre>
  */
 public final class AppReleaseCommand {
@@ -44,7 +50,11 @@ public final class AppReleaseCommand {
     static String answer(String[] args) throws IOException {
         if (args.length == 3 && args[0].equals("version")) return version(tag(args[1]), text(args[2]));
         if (args.length == 4 && args[0].equals("notes")) return notes(tag(args[1]), Paths.get(args[2]), text(args[3]).trim());
-        throw new IllegalArgumentException("usage: version TAG TAGS | notes TAG APK MESSAGE");
+        if (args.length == 3 && args[0].equals("offered")) {
+            String token = System.getenv("GH_TOKEN");
+            return offered(tag(args[1]), Paths.get(args[2]), new ReleaseSource(new UrlHttp("whiterecomp-android-pc"), AppRelease.REPO, () -> token == null ? "" : token));
+        }
+        throw new IllegalArgumentException("usage: version TAG TAGS | notes TAG APK MESSAGE | offered TAG APK");
     }
 
     private static AppVersion tag(String tag) {
@@ -75,6 +85,15 @@ public final class AppReleaseCommand {
                 + "| Upstream release it was tested with | " + pinned(UpstreamRelease.PINNED) + " |\n"
                 + "| Toolchain kit | " + pinned(ToolchainKitFetch.PINNED) + " |\n\n"
                 + "The App downloads both by itself on your device. Nothing of Upstream's is in this file.\n";
+    }
+
+    static String offered(AppVersion version, Path apk, HttpPort github) throws IOException {
+        AppVersion before = new AppVersion(0, 0, 0, 1); // (older than every release)
+        UpdateCheck.Update update = new UpdateCheck(github, AppRelease.REPO).newest(before, version.isBeta())
+                .orElseThrow(() -> new IllegalArgumentException("the App finds no release"));
+        ReleaseAsset wanted = new ReleaseAsset(AppRelease.REPO, version.tag(), AppRelease.apkName(version), Files.size(apk), sha256(apk));
+        if (!update.apk().equals(wanted)) throw new IllegalArgumentException("the App is offered " + update.apk() + ", not " + wanted);
+        return "the App is offered " + version.tag() + "\n";
     }
 
     private static String pinned(ReleaseAsset asset) {
