@@ -12,6 +12,7 @@ import io.whiterecomp.android.core.CloudSync.State;
 import io.whiterecomp.android.core.Conflict.Answer;
 import io.whiterecomp.android.core.Conflict.Keep;
 import io.whiterecomp.android.core.SaveBackups.Backup;
+import io.whiterecomp.android.core.files.Sha1;
 import io.whiterecomp.android.core.steam.ScriptedSteam;
 import io.whiterecomp.android.core.steam.SteamAccount;
 import io.whiterecomp.android.core.steam.SteamException.Kind;
@@ -1990,6 +1991,47 @@ class CloudSyncTest {
         cloud.put(SAVE, save(3), NOON);
         assertCounts(0, 1, List.of(), sync.syncNow());
         assertHere(SAVE, 3);
+    }
+
+    /** As the App before ticket 31 left it after a first sync: every line it wrote, and no other. */
+    @Test
+    void theRecordOfAnOlderAppIsTakenOverAsItIs() throws IOException {
+        StringBuilder old = new StringBuilder("account=cid\ndevice=1234567890123\nlast=" + NOON + "\non=1\n");
+        List<String> names = List.of("ff13-00.dat", "ff13-01.dat", "ff13-02.dat", "ff13-03.dat");
+        for (int i = 0; i < names.size(); i++) {
+            gameWrites(names.get(i), i + 1, NOON + 5 * HOUR); // (it has the time it came here, not Steam's)
+            cloud.put(names.get(i), save(i + 1), NOON - HOUR);
+            old.append("synced.").append(names.get(i)).append('=').append(Sha1.of(save(i + 1))).append('\n');
+        }
+        record = old.toString();
+        sync = open();
+
+        assertTrue(sync.on());
+        assertFalse(sync.due());
+        assertEquals(NOON, sync.lastSynced());
+        assertEquals(List.of(), sync.conflicts());
+        assertEquals(SyncNeed.NOTHING, sync.need());
+        assertEquals(4, sync.states().size());
+
+        assertCounts(0, 0, List.of(), sync.look());
+        for (SaveState s : sync.states()) assertEquals(Standing.IN_STEP, s.standing());
+        record = old.toString(); // (and without a visit to the page before it)
+        sync = open();
+        assertCounts(0, 0, List.of(), sync.sync());
+        assertEquals(0, cloud.calls("upload"));
+        assertEquals(0, cloud.calls("download"));
+        assertEquals(List.of(), kept());
+        assertEquals(1234567890123L, new SaveSyncRecord(new Records(), "cid").device());
+
+        record = old.toString();
+        sync = open();
+        gameWrites(names.get(0), 11, NOON + 6 * HOUR); // (what changes on one side since is no Conflict)
+        cloud.put(names.get(1), save(12), NOON);
+        assertCounts(1, 1, List.of(), sync.sync());
+        assertOnSteam(names.get(0), 11);
+        assertHere(names.get(1), 12);
+        assertHere(names.get(2), 3);
+        assertTrue(sync.on());
     }
 
     /** Another account's visit takes nothing from the first one: neither what was in step, nor the switch. */

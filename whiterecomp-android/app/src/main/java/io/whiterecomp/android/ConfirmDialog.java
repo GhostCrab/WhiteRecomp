@@ -17,6 +17,8 @@ import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -46,12 +48,12 @@ final class ConfirmDialog {
 
     /** @param choices from left to right, beside Cancel; the last one has the focus */
     static Dialog show(Activity a, String question, String explanation, List<Choice> choices) {
-        return show(a, question, explanation, null, null, choices, "Cancel", false, false);
+        return show(a, question, explanation, null, null, choices, "Cancel", false);
     }
 
     /** One that no press of the Player's brought up: A, on its way to something else, must not say yes. */
     static Dialog showUnasked(Activity a, String question, String explanation, String yes, String no, Runnable onYes) {
-        return show(a, question, explanation, null, null, List.of(new Choice(yes, onYes)), no, true, false);
+        return show(a, question, explanation, null, null, List.of(new Choice(yes, onYes)), no, true);
     }
 
     /**
@@ -59,10 +61,9 @@ final class ConfirmDialog {
      * nothing.
      *
      * @param about what is chosen from, below the explanation
-     * @param stacked the choices one below the other, for a narrow screen
      */
-    static Dialog choose(Activity a, String question, String explanation, View about, List<Choice> choices, boolean stacked) {
-        return show(a, question, explanation, about, null, choices, null, true, stacked);
+    static Dialog choose(Activity a, String question, String explanation, View about, List<Choice> choices) {
+        return show(a, question, explanation, about, null, choices, null, true);
     }
 
     /**
@@ -76,7 +77,7 @@ final class ConfirmDialog {
         field.setFilters(new InputFilter[] {new InputFilter.LengthFilter(longest)});
         field.setText(text);
         field.setSelection(field.length());
-        show(a, question, explanation, field, field, List.of(new Choice(label, () -> onText.accept(field.getText().toString()))), "Cancel", false, false);
+        show(a, question, explanation, field, field, List.of(new Choice(label, () -> onText.accept(field.getText().toString()))), "Cancel", false);
     }
 
     /**
@@ -84,32 +85,33 @@ final class ConfirmDialog {
      * @param field the same, when it is to be typed in; null when it isn't
      * @param no the button that leaves everything as it is, before the choices; null when one of them does
      * @param firstHasFocus the first button, not the last
-     * @param stacked the buttons one below the other
      */
-    private static Dialog show(Activity a, String question, String explanation, View about, EditText field, List<Choice> choices, String no, boolean firstHasFocus,
-            boolean stacked) {
+    private static Dialog show(Activity a, String question, String explanation, View about, EditText field, List<Choice> choices, String no, boolean firstHasFocus) {
         Dialog dialog = new Dialog(a);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = Ui.card(a);
         Ui.below(card, Ui.heading(a, question), 0);
         Ui.below(card, Ui.body(a, explanation), 8);
         if (about != null) Ui.below(card, about, 12);
-        LinearLayout buttons = new LinearLayout(a);
-        buttons.setGravity(Gravity.END);
-        if (stacked) buttons.setOrientation(LinearLayout.VERTICAL);
-        if (no != null) buttons.addView(Ui.control(a, 0, no, Ui.Kind.TONAL, dialog::cancel));
+        int width = Math.min(Ui.dp(a, no == null ? (choices.size() > 3 ? 700 : 620) : choices.size() > 3 ? 600 : choices.size() > 2 ? 480 : 420),
+                a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 40));
+        List<View> buttons = new ArrayList<>();
+        if (no != null) buttons.add(Ui.control(a, 0, no, Ui.Kind.TONAL, dialog::cancel));
         for (Choice choice : choices) {
             View button = Ui.control(a, 0, choice.label(), Ui.Kind.TONAL, () -> {
                 dialog.dismiss();
                 choice.onPress().run();
             });
-            if (stacked) Ui.below(buttons, button, 8);
-            else buttons.addView(button, gapBefore(a, buttons.getChildCount() == 0));
+            buttons.add(button);
         }
-        View confirm = buttons.getChildAt(buttons.getChildCount() - 1);
-        View first = firstHasFocus ? buttons.getChildAt(0) : confirm; // (also what A presses after a touch, when nothing has the focus)
-        Ui.below(card, buttons, 18);
-        dialog.setContentView(card);
+        View confirm = buttons.get(buttons.size() - 1);
+        View first = firstHasFocus ? buttons.get(0) : confirm; // (also what A presses after a touch, when nothing has the focus)
+        Ui.below(card, rows(a, buttons, width - card.getPaddingLeft() - card.getPaddingRight()), 18);
+        // (a low screen may not hold all of it: what has the focus is scrolled to)
+        ScrollView scroll = new ScrollView(a);
+        scroll.setFocusable(false);
+        scroll.addView(card);
+        dialog.setContentView(scroll);
         dialog.setCanceledOnTouchOutside(true);
         // (a dialog is a window of its own: the Launcher's keys don't come through LauncherActivity here. A button that was
         // held as the question came up is let go here too: only one pressed here answers it)
@@ -131,7 +133,7 @@ final class ConfirmDialog {
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT)); // (the card has its own edge)
         if (field != null) window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         dialog.show();
-        window.setLayout(Math.min(Ui.dp(a, no == null ? (choices.size() > 3 ? 700 : 620) : choices.size() > 3 ? 600 : choices.size() > 2 ? 480 : 420), a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 40)), ViewGroup.LayoutParams.WRAP_CONTENT);
+        window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
         if (field != null) Ui.whenDone(field, confirm::performClick);
         if (field != null) field.requestFocus();
         // (a new window takes Android's word for whether the screen was touched last, which can be yes after the controller's buttons too:
@@ -147,9 +149,29 @@ final class ConfirmDialog {
         ((InputMethodManager) field.getContext().getSystemService(Context.INPUT_METHOD_SERVICE)).showSoftInput(field, 0);
     }
 
-    private static LinearLayout.LayoutParams gapBefore(Activity a, boolean first) {
-        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        at.leftMargin = first ? 0 : Ui.dp(a, 10);
-        return at;
+    /** The buttons at the right of one row where they fit; else as wide as the question, in pairs or one below the other. */
+    private static View rows(Activity a, List<View> buttons, int width) {
+        int gap = Ui.dp(a, 10);
+        int all = -gap;
+        int widest = 0;
+        for (View b : buttons) {
+            b.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+            all += b.getMeasuredWidth() + gap;
+            widest = Math.max(widest, b.getMeasuredWidth());
+        }
+        boolean oneRow = all <= width;
+        int inRow = oneRow ? buttons.size() : 2 * widest + gap <= width ? 2 : 1;
+        LinearLayout rows = Ui.column(a);
+        for (int i = 0; i < buttons.size(); i += inRow) {
+            LinearLayout row = new LinearLayout(a);
+            row.setGravity(Gravity.END);
+            for (View b : buttons.subList(i, Math.min(i + inRow, buttons.size()))) {
+                LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(oneRow ? ViewGroup.LayoutParams.WRAP_CONTENT : 0, ViewGroup.LayoutParams.WRAP_CONTENT, oneRow ? 0 : 1);
+                at.leftMargin = row.getChildCount() == 0 ? 0 : gap;
+                row.addView(b, at);
+            }
+            Ui.below(rows, row, 8);
+        }
+        return rows;
     }
 }

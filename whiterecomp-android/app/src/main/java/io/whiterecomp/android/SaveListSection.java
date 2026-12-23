@@ -62,7 +62,6 @@ final class SaveListSection implements SavesPane.Section {
 
     /** Both saves are shown, so that the Player sees what each button replaces. */
     private void choose(SaveState s) {
-        boolean narrow = page.activity.getResources().getConfiguration().screenWidthDp < 620;
         List<ConfirmDialog.Choice> choices = new ArrayList<>();
         choices.add(new ConfirmDialog.Choice("Cancel", () -> {}));
         choices.add(new ConfirmDialog.Choice("Back up", () -> backUp(s)));
@@ -71,7 +70,7 @@ final class SaveListSection implements SavesPane.Section {
         String text = !s.mayGet() ? "Steam has no save under this number, so sending this one replaces nothing."
                 : "\u201cSend to Steam\u201d replaces the one on Steam with this device's. \u201cGet from Steam\u201d replaces the one on this device with Steam's. "
                         + "The one that is replaced is backed up first, and can be restored from this page.";
-        ConfirmDialog.choose(page.activity, s.title(), s.standing().line + ". " + text, ConflictQuestion.sides(page.activity, s.here(), s.there(), narrow), choices, narrow);
+        ConfirmDialog.choose(page.activity, s.title(), s.standing().line + ". " + text, ConflictQuestion.sides(page.activity, s.here(), s.there()), choices);
     }
 
     private void get(SaveState s) {

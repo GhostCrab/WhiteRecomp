@@ -25,10 +25,8 @@ final class ConflictQuestion {
      * @param later what the button that decides nothing says; B and a tap beside it only close the question
      */
     static Dialog show(Activity a, Conflict c, boolean again, int more, String later, Runnable onLater, Consumer<Keep> onKeep) {
-        int width = a.getResources().getConfiguration().screenWidthDp;
-        boolean narrow = width < 560;
         boolean both = !c.movesTo().isEmpty();
-        LinearLayout sides = sides(a, c.here(), c.there(), narrow);
+        LinearLayout sides = sides(a, c.here(), c.there());
         String text = (again ? "Something has changed meanwhile, so nothing was replaced. " : "")
                 + "Which one do you want to keep, here and on Steam? The other is backed up first, and can be restored from Settings, Saves."
                 + (!both ? "" : " Or keep both: Steam's stays " + c.title() + ", and this device's becomes " + Save.title(c.movesTo())
@@ -39,7 +37,7 @@ final class ConflictQuestion {
                 new ConfirmDialog.Choice("Keep this device's", () -> onKeep.accept(Keep.HERE)),
                 new ConfirmDialog.Choice("Keep Steam's", () -> onKeep.accept(Keep.STEAMS))));
         if (both) choices.add(new ConfirmDialog.Choice("Keep both", () -> onKeep.accept(Keep.BOTH)));
-        return ConfirmDialog.choose(a, c.title() + " differs here and on Steam", text, sides, choices, both ? width < 740 : narrow);
+        return ConfirmDialog.choose(a, c.title() + " differs here and on Steam", text, sides, choices);
     }
 
     /**
@@ -47,7 +45,8 @@ final class ConflictQuestion {
      *
      * @param here null when there is none, like {@code there}
      */
-    static LinearLayout sides(Activity a, Conflict.Side here, Conflict.Side there, boolean narrow) {
+    static LinearLayout sides(Activity a, Conflict.Side here, Conflict.Side there) {
+        boolean narrow = a.getResources().getConfiguration().screenWidthDp < 560;
         LinearLayout sides = new LinearLayout(a);
         sides.setOrientation(narrow ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         if (here != null) add(sides, side(a, "On this device", here), narrow);

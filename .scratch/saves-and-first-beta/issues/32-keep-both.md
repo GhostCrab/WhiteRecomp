@@ -40,7 +40,7 @@ The core, the question's fourth button and the JVM tests are written, and `:core
 
 **Tests** (seam 1): `CloudSyncTest`, "both are kept", and `ConflictQuestionsTest`. The number (here, Steam, Shared save folder, none left, taken meanwhile here or during the upload); the dates; both as ordinary Saves afterwards; several at once; 12 cuts, each with both Saves whole somewhere, then finished by the next Sync, or asked again when nothing was begun, and a further Sync that moves nothing; under a game; either side changed halfway; the same answer twice. The cuts are thrown errors, not a killed process
 
-**Release notes:** `files/save-sync.txt` has a new kind of line (`both.`; what Steam had is ticket 33's `onsteam.` since the merge); an older file is read as it is. No new permission, download or address. New failures, all closed: a number that isn't free any more, or none, leaves both Saves as they are.
+**Release notes:** `files/save-sync.txt` has a new kind of line (`both.`; what Steam had is ticket 33's `steam.` since the merge); an older file is read as it is. No new permission, download or address. New failures, all closed: a number that isn't free any more, or none, leaves both Saves as they are.
 
 **For ticket 33:** `take` is now fetch, back up and `bring`. The record knows the names Steam had at the last look (`onSteam`). A Conflict that a Sync will finish by itself is counted as `waiting`, not among the `conflicts`
 
@@ -73,3 +73,5 @@ The question with its four buttons was seen by ticket 31, on the Thor Max at 192
 After the merge with tickets 31 and 33, `:core:test :app:assembleDebug` passes.
 
 **Not seen on a device:** "Keep both" pressed, and what the App then does (JVM tests only); the question on the Nova's smaller screen. Both go with ticket 33's look at the Saves page, with made-up Saves and the stand-in for Steam, before ticket 34 uses the real one.
+
+**Pressed on the Nova with ticket 33** (2026-12-23, test App, made-up Saves, the stand-in for Steam), compared by SHA-1: Steam's kept its number (`ff13-43.dat`), this device's lay under the free one the question had named (`ff13-03.dat`), both on both sides, with one Backup of this device's; no other Save changed. The question fits that screen since ticket 33 changed how its buttons are laid out.

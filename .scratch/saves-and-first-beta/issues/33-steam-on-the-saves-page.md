@@ -8,20 +8,20 @@
 
 **Blocks:** 34 (The first real Sync)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Each Save says whether it is in step, only on this device, only on Steam, changed here, changed on Steam, in Conflict, or waiting for the game to take in a newer one
 - [x] Saves that are only on Steam are listed with their chapter, place, play time and date
-- [ ] Opening the page asks Steam for its list if the Player is signed in and online, and changes nothing. The page says when Steam was last looked at, and when it can't be reached now
+- [x] Opening the page asks Steam for its list if the Player is signed in and online, and changes nothing. The page says when Steam was last looked at, and when it can't be reached now
 - [x] "Sync now" brings all into step and then asks about Conflicts
 - [x] "Send to Steam" and "Get from Steam" say what they will replace before they do it, back that up first, and don't ask about the Conflict they settle
 - [x] "Get from Steam" is refused while the game runs, with a sentence why; "Send to Steam" isn't
 - [x] All three work with the automatic Sync off. With it off, nothing but the Player's visit to the page or press there connects to Steam's cloud, and a test holds that
 - [x] What was last in step is remembered for the Steam account, by both kinds of Sync, whatever the switch says
-- [ ] Home's line shows, with the automatic Sync on, that Steam ended the sign-in, a Conflict waits, the storage is full, or Steam keeps the Saves in a way the App doesn't know. It leads to where that can be fixed. Being offline shows nothing
-- [ ] JVM tests for each state, each press and each of Home's reasons. The owner gets screenshots
+- [x] Home's line shows, with the automatic Sync on, that Steam ended the sign-in, a Conflict waits, the storage is full, or Steam keeps the Saves in a way the App doesn't know. It leads to where that can be fixed. Being offline shows nothing
+- [x] JVM tests for each state, each press and each of Home's reasons. The owner gets screenshots
 
-**Care:** On both handhelds the real App is signed in to the owner's account, so opening the finished page in it is the first real call to their Steam Cloud, though it only reads. So no agent opens the page there: its first real call is the owner's, in ticket 34. The three buttons aren't pressed on a real account before that either. Until then the page is looked at in the test App alone, with ticket 31's stand-in for Steam.
+**Care:** On both handhelds the real App is signed in to the owner's account, so opening the finished page in it is the first real call to their Steam Cloud, though it only reads. So no agent opens the page there: its first real call is the owner's, in ticket 34. (On the Thor Max the owner switched the automatic Sync on themselves on 2026-12-23, with an older build. It stays on.) The three buttons aren't pressed on a real account before that either. Until then the page is looked at in the test App alone, with ticket 31's stand-in for Steam.
 
 ## Comments
 
@@ -67,3 +67,22 @@ The core and the App's screens are written, and `:core:test :app:assembleDebug` 
 - "Sync now" without a connection isn't made up for later while the switch is off
 - After "Sync now" the questions come only if the Player is still on the page. Otherwise the Conflicts wait in its list
 - A look that finds the same Save on both sides notes it as in step
+
+### 2026-12-23: tried on the Nova
+
+With the test App, seven made-up Saves (03 and 40 to 45) and the folder that stands in for Steam, at 1280x960 (640x480 dp), about five minutes, by controller but for one tap. Both sides were compared by SHA-1 after each press.
+
+- **The page, switch off:** six states at once, each with its sentence; "Asking Steam for its list", then when it was last looked at. A row that had the focus while Steam was asked kept it, in the same place
+- **"Send to Steam":** the question shows both Saves, its four buttons fit in a row. Steam had this device's, its old one was a Backup, and no other Save moved
+- **"Get from Steam"** on one that only Steam had: it came at the press, and nothing else moved
+- **"Sync now":** the one changed on Steam came, the one only here went, and then the question about the Conflict
+- **Home, switch on:** the line about the Conflict led to the Saves tab, the one about an ended sign-in to the Steam tab
+- **"Keep both"** of that question: in ticket 32's Comments
+
+**Found and changed:** on this screen the Conflict's question had its buttons one below the other, and "Keep both" was cut off below the edge, where nobody could see it. Now a question's buttons stand in one row where they fit, else in pairs or one below the other, by their measured width, and a question higher than the screen scrolls (`ConfirmDialog`). Seen afterwards with the usual text and with Android's text size at 1.3, which gives pairs and the scrolling. The pairs are what "Decide later and play" should get here before Play; that question itself wasn't looked at on this screen.
+
+**The record of the owner's Thor Max,** whose first real Sync was made with an older build: `theRecordOfAnOlderAppIsTakenOverAsItIs` (JVM) has the same lines with made-up Saves. The switch stays on, the four count as in step, nothing is a Conflict, and neither a look nor a Sync sends or fetches anything. No fix was needed.
+
+**Not seen on a device:** the page without a connection, the lines about a full storage and an unknown way, "Get from Steam" refused under a game, a number that waits for the game (all by JVM tests); anything with the real Steam (ticket 34).
+
+The device was the same as the baseline afterwards. The test App, its Backups and its folder in Documents are gone.
