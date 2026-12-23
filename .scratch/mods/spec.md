@@ -201,6 +201,6 @@ I pick a mod's file or folder, and the App tells which one it is. For those from
 
 **Space, on 2026-12-23:** the Nova has about 13 GB free inside and 20 GB on its card, the Thor Max 110 GB and 83 GB, the PC 548 GB. HD Textures fit on both, on the Nova's card more easily.
 
-**Order.** After the Saves tickets, as the owner wants. The Randomizer needs "Back up all" (ticket 28) and the Conflicts (31); everything else depends on nothing outside. Hard Mode is the smallest step and brings the page. Ticket numbers go on from 58.
+**Order.** After the Saves tickets, as the owner wants. The Randomizer needs "Back up all" (ticket 28) and the Conflicts (31); everything else depends on nothing outside. Hard Mode is the smallest step and brings the page. The tickets are 58 to 67, in `issues/` beside this file.
 
 **Replaces in v1's spec:** "Mods in v1" being out of scope and "documented for later".

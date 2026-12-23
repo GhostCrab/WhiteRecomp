@@ -6,7 +6,7 @@
 
 **Blocked by:** 28 (Backups the Player makes, names, restores and deletes)
 
-**Blocks:** 32 (Keep both), 33 (Steam on the Saves page), 42 (The signing key and the first beta)
+**Blocks:** 32 (Keep both), 33 (Steam on the Saves page), 42 (The signing key and the first beta), 63 (The Randomizer)
 
 **Status:** ready-for-agent
 

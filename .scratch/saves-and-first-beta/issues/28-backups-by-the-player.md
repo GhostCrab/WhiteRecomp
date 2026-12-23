@@ -6,7 +6,7 @@
 
 **Blocked by:** 27 (The Saves page lists each Save)
 
-**Blocks:** 29 (Backups outlive an uninstall), 30 (Export and import), 31 (A Conflict is asked about)
+**Blocks:** 29 (Backups outlive an uninstall), 30 (Export and import), 31 (A Conflict is asked about), 63 (The Randomizer)
 
 **Status:** ready-for-agent
 
