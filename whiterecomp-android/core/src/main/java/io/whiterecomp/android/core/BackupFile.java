@@ -29,6 +29,8 @@ import java.util.TreeMap;
  * name=before the boss
  * end</pre>
  *
+ * <p>One that came from a folder of the Player's has a line more, {@code imported=1766491200123}: when it did.
+ *
  * <p>With the label last, a file that was cut short has no end and is no Backup. What the file is called says nothing: that is only for
  * people. A line with a key that isn't known is passed over.
  *
@@ -36,9 +38,10 @@ import java.util.TreeMap;
  * @param madeAt in milliseconds since 1970, like {@code writtenAt}
  * @param writtenAt when the Save in it was written; 0 when nobody knows
  * @param name the Player's for it; empty when it has none
+ * @param importedAt when it came from a folder of the Player's; 0 when it was made here
  * @param sha1 the Save's; empty for a copy that lies there without a label (SaveBackups)
  */
-public record BackupFile(String save, Why why, long madeAt, long writtenAt, String name, String sha1) {
+public record BackupFile(String save, Why why, long madeAt, long writtenAt, String name, long importedAt, String sha1) {
     /** The longest name, in characters. */
     public static final int NAME_LENGTH = 60;
 
@@ -46,14 +49,25 @@ public record BackupFile(String save, Why why, long madeAt, long writtenAt, Stri
     private static final String LAST = "end";
     /** More than any label has. */
     private static final int LABEL_BYTES = 4096;
+    /** No Backup's file is larger. */
+    static final int LONGEST = Save.BYTES + LABEL_BYTES;
 
     /** @param name as the Player typed it */
     static BackupFile of(String save, Why why, long madeAt, long writtenAt, String name, byte[] bytes) {
-        return new BackupFile(save, why, madeAt, writtenAt, onOneLine(name), Sha1.of(bytes));
+        return new BackupFile(save, why, madeAt, writtenAt, onOneLine(name), 0, Sha1.of(bytes));
     }
 
     BackupFile named(String name) {
-        return new BackupFile(save, why, madeAt, writtenAt, onOneLine(name), sha1);
+        return new BackupFile(save, why, madeAt, writtenAt, onOneLine(name), importedAt, sha1);
+    }
+
+    BackupFile importedAt(long at) {
+        return new BackupFile(save, why, madeAt, writtenAt, name, at, sha1);
+    }
+
+    /** Whether only the Player deletes it. */
+    boolean stays() {
+        return why == Why.PLAYER || why == Why.CONFLICT || why == Why.IMPORTED || importedAt != 0 || !name.isEmpty();
     }
 
     private static String onOneLine(String name) {
@@ -64,7 +78,7 @@ public record BackupFile(String save, Why why, long madeAt, long writtenAt, Stri
     /** The whole file, for that Save. */
     byte[] with(byte[] saveBytes) {
         String label = "\n" + FIRST + "\nsave=" + save + "\nwhy=" + why.name().toLowerCase(Locale.ROOT) + "\nmade=" + madeAt + "\nwritten=" + writtenAt
-                + "\nsha1=" + sha1 + "\nname=" + name + "\n" + LAST + "\n";
+                + (importedAt == 0 ? "" : "\nimported=" + importedAt) + "\nsha1=" + sha1 + "\nname=" + name + "\n" + LAST + "\n";
         byte[] end = label.getBytes(StandardCharsets.UTF_8);
         byte[] all = Arrays.copyOf(saveBytes, saveBytes.length + end.length);
         System.arraycopy(end, 0, all, saveBytes.length, end.length);
@@ -79,10 +93,15 @@ public record BackupFile(String save, Why why, long madeAt, long writtenAt, Stri
 
     /** All of a file that may be one; no more than that of a larger file, which is then none. Closes {@code in}. */
     static byte[] bytes(InputStream in) throws IOException {
-        byte[] most = new byte[Save.BYTES + LABEL_BYTES + 1];
+        byte[] most = new byte[LONGEST + 1];
         try (in) {
             return Arrays.copyOf(most, Streams.readUpTo(in, most, most.length));
         }
+    }
+
+    /** Whether a file of that size can be a whole Backup, or a whole Save. */
+    static boolean mayBe(long bytes) {
+        return bytes >= Save.BYTES && bytes <= LONGEST;
     }
 
     /** Reads only the label; null when the file is no whole Backup. */
@@ -117,7 +136,8 @@ public record BackupFile(String save, Why why, long madeAt, long writtenAt, Stri
         if (!Save.isName(save) || sha1.isEmpty()) return null;
         try {
             return new BackupFile(save, why(values.getOrDefault("why", "")), Long.parseLong(values.getOrDefault("made", "")),
-                    Long.parseLong(values.getOrDefault("written", "")), onOneLine(values.getOrDefault("name", "")), sha1);
+                    Long.parseLong(values.getOrDefault("written", "")), onOneLine(values.getOrDefault("name", "")),
+                    Long.parseLong(values.getOrDefault("imported", "0")), sha1);
         } catch (NumberFormatException e) {
             return null;
         }

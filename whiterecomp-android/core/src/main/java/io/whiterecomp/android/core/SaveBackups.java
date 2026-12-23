@@ -43,6 +43,8 @@ import java.util.regex.Pattern;
  * {@code ff13-02.dat.steam-20261223-101500}: those the Runtime puts aside, here or in the Shared save folder, which stay in its own
  * folder beside the game's Saves (docs/upstream-touchpoints.md); and those the App itself put aside before it had Backups, until
  * {@link #bringAlong} has made Backups of them.
+ *
+ * <p>To a folder of the Player's and back they go through BackupExchange.
  */
 public final class SaveBackups {
     /** Why it was made. */
@@ -72,12 +74,12 @@ public final class SaveBackups {
 
         /** Whether only the Player deletes it. */
         public boolean stays() {
-            return why() == Why.PLAYER || why() == Why.CONFLICT || why() == Why.IMPORTED || !about.name().isEmpty();
+            return about.stays();
         }
 
-        /** Whether it can be given a name: the Runtime's copies have no place for one. */
+        /** Whether it can be given a name: the Runtime's copies have no place for one, until they were exported and imported. */
         public boolean takesName() {
-            return why() != Why.GAME;
+            return why() != Why.GAME || labelled();
         }
 
         private boolean labelled() {
@@ -211,7 +213,7 @@ public final class SaveBackups {
             default: return null;
         }
         try {
-            return new BackupFile(parts.group(1).toLowerCase(Locale.ROOT), why, stamp().parse(parts.group(3)).getTime(), 0, "", "");
+            return new BackupFile(parts.group(1).toLowerCase(Locale.ROOT), why, stamp().parse(parts.group(3)).getTime(), 0, "", 0, "");
         } catch (ParseException e) {
             return null;
         }
@@ -249,6 +251,16 @@ public final class SaveBackups {
         return keep(BackupFile.of(save, why, now.getAsLong(), writtenAt, "", bytes), bytes, null);
     }
 
+    /** For a plain Save file of a folder of the Player's: what its Backup is to say. */
+    BackupFile imported(String save, long writtenAt, byte[] bytes) {
+        return BackupFile.of(save, Why.IMPORTED, now.getAsLong(), writtenAt, "", bytes);
+    }
+
+    /** One from a folder of the Player's, as it says it was made (BackupExchange). It stays, whatever the reason was. */
+    synchronized Backup takeIn(BackupFile about, byte[] bytes) throws IOException {
+        return keep(about.importedAt(now.getAsLong()), bytes, null);
+    }
+
     /** @param instead the file that this one takes the place of, so that it isn't found to be there already; null for none */
     private Backup keep(BackupFile about, byte[] bytes, Path instead) throws IOException {
         if (bytes.length != Save.BYTES) throw new IOException(about.save() + " isn't a whole save");
@@ -257,16 +269,21 @@ public final class SaveBackups {
             // (its bytes, not what its label says of them: this one is relied on)
             if (!b.file().equals(instead) && b.save().equals(about.save()) && b.about().sha1().equals(about.sha1()) && Arrays.equals(bytes, saveIn(b))) same = b;
         }
-        if (same != null && (same.stays() || about.why() == Why.APP && same.about().madeAt() >= about.madeAt())) {
+        if (same != null && (same.stays() || about.why() == Why.APP && about.importedAt() == 0 && same.about().madeAt() >= about.madeAt())) {
             return same.about().name().isEmpty() && !about.name().isEmpty() ? name(same, about.name()) : same;
         }
         // (a restored Save has a newer time than it was written at, so the earliest one that is known is right)
         long before = same == null ? 0 : same.about().writtenAt();
         long writtenAt = before != 0 && (about.writtenAt() == 0 || before < about.writtenAt()) ? before : about.writtenAt();
-        BackupFile label = new BackupFile(about.save(), about.why(), about.madeAt(), writtenAt, about.name(), about.sha1());
-        Path file = writeNew(label.save().replace(".dat", "") + "-" + stamp().format(new Date(label.madeAt())), label.with(bytes));
+        BackupFile label = new BackupFile(about.save(), about.why(), about.madeAt(), writtenAt, about.name(), about.importedAt(), about.sha1());
+        Path file = writeNew(fileName(label), label.with(bytes));
         if (same != null) deleteIfItCanBe(same.file());
         return new Backup(file, label, SaveDescription.of(bytes));
+    }
+
+    /** For people, who find the number and the date in it: ff13-02-20251223-101500. What tells it from others comes behind it. */
+    static String fileName(BackupFile about) {
+        return about.save().replace(".dat", "") + "-" + stamp().format(new Date(about.madeAt()));
     }
 
     /** One that can't be deleted now is there twice, which is no harm. */
