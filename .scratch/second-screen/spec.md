@@ -213,4 +213,4 @@ It changes to the battle page by itself when a battle begins and back when it en
 - In the game's code: the deck's count, active entry and roles, each battle unit's HP and highest HP, each character's record with CP, role levels and equipment, gil, play time, and the sign that a battle's display is up. Read, not tried
 - ff9-recomp-android is GPL-3.0, like the App, so its way of finding the display and keeping the focus may be taken over with its notice. Its pages can't be: they are made for that game
 
-**Order.** After the Saves tickets, as the owner wants, and the metrics page after ticket 46. The trial comes first of all here, and the battle page waits for its answer; the window, party, turbo and speed don't. Ticket numbers go on from 51.
+**Order.** After the Saves tickets, as the owner wants, and the metrics page after ticket 46. The trial comes first of all here, and the battle page waits for its answer; the window, party, turbo and speed don't. The tickets are 51 to 57, in `issues/` beside this file.

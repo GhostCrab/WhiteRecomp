@@ -6,7 +6,7 @@
 
 **Blocked by:** 45 (The frame rate and its graph over the running game)
 
-**Blocks:** 47 (In the game's own picture), 48 (The pill), 49 (Your own set, place and size), 50 (A button for it)
+**Blocks:** 47 (In the game's own picture), 48 (The pill), 49 (Your own set, place and size), 50 (A button for it), 57 (The Companion's metrics page)
 
 **Status:** ready-for-agent
 
