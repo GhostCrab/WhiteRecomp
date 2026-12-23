@@ -256,8 +256,12 @@ final class JavaSteamPort implements SteamPort {
     }
 
     static <T> T answer(Future<T> pending) throws SteamException {
+        return answer(pending, ANSWER_SECONDS);
+    }
+
+    static <T> T answer(Future<T> pending, int seconds) throws SteamException {
         try {
-            return pending.get(ANSWER_SECONDS, TimeUnit.SECONDS);
+            return pending.get(seconds, TimeUnit.SECONDS);
         } catch (CancellationException e) { // (what waited for an answer when the connection went)
             throw new SteamException(Kind.NO_CONNECTION, "no answer any more");
         } catch (InterruptedException | ExecutionException | TimeoutException e) {

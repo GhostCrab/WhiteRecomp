@@ -167,7 +167,9 @@ states() {
 	key BUTTON_A; check "A on Back goes to Home" press "Build"
 	game_folder_aside
 	adb shell "mkdir '$GAMEDIR'"
-	state Download "The game's files are missing." "Signing in to Steam comes in a later version of WhiteRecomp." home-download
+	local due="Sign in to Steam" # (the next step, unless the device is signed in already)
+	[[ "$(adb shell "run-as $PKG grep -c '^token=.' files/steam-account.txt 2>/dev/null" | tr -d '\r')" != 1 ]] || due="Download the game"
+	state Download "The game's files are missing." "$due" home-download
 	adb shell "rmdir '$GAMEDIR'"
 	place_aside
 	# (as after Start on the Welcome step; taken away again at the end where it wasn't there)

@@ -45,6 +45,8 @@ final class JavaSteamDepot implements SteamPort.Depot {
     private static final int SERVERS = 20;
     /** How many servers are asked for the list of files before it is given up. */
     private static final int MANIFEST_TRIES = 4;
+    /** For a chunk, or the list of files: eight chunks of 1 MB at a time are a lot for a slow connection. */
+    private static final int DOWNLOAD_SECONDS = 120;
 
     static {
         // (JavaSteam decrypts with the provider named "BC", and Android's own of that name has had no AES since Android 9.
@@ -103,7 +105,7 @@ final class JavaSteamDepot implements SteamPort.Depot {
         for (int tried = 1; ; tried++) {
             Server server = nextServer();
             try {
-                DepotManifest manifest = answer(calling(() -> client.downloadManifestFuture(depot, id, code, server, key)));
+                DepotManifest manifest = answer(calling(() -> client.downloadManifestFuture(depot, id, code, server, key)), DOWNLOAD_SECONDS);
                 if (manifest.getFilenamesEncrypted() && !manifest.decryptFilenames(key)) throw new SteamException(Kind.OTHER, "the names of the depot's files");
                 return manifest;
             } catch (SteamException e) {
@@ -141,7 +143,7 @@ final class JavaSteamDepot implements SteamPort.Depot {
         // (JavaSteam puts the packed chunk into the same array first, and one that doesn't pack well is the larger)
         byte[] buf = new byte[Math.max(data.getUncompressedLength(), data.getCompressedLength())];
         Server server = nextServer();
-        int n = answer(calling(() -> client.downloadDepotChunkFuture(depot, data, server, buf, key)));
+        int n = answer(calling(() -> client.downloadDepotChunkFuture(depot, data, server, buf, key)), DOWNLOAD_SECONDS);
         return n == buf.length ? buf : Arrays.copyOf(buf, Math.max(0, n));
     }
 

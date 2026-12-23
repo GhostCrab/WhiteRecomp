@@ -120,6 +120,8 @@ public final class DownloadService extends WorkService {
             perform(startId, () -> {}); // (the run before it in the queue ends first)
             return START_NOT_STICKY;
         }
+        paused = false; // (gone on with right after a pause, before this service was gone)
+        stop = false;
         show(0);
         perform(startId, () -> {
             Status ended = download();

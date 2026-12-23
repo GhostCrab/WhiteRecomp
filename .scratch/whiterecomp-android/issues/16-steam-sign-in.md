@@ -42,7 +42,7 @@
 
 - Steam closes a connection that nobody is signed in on after about a minute. The code was made anew each time and given up after 7 minutes with "Steam can't be reached", and a password sign-in would have ended while the Player looked for the phone. The sign-in now goes on over a new connection
 
-**Skipped, as the owner asked** ("no checks, skip ci stuff"): the commit hook, CI, the code review and the device check scripts. `scripts/check-no-sources.sh` was run and passed
+**Skipped, as the owner asked** ("no checks, skip ci stuff"): the commit hook, CI, the code review and the device check scripts. `scripts/check-no-sources.sh` was run and passed. `home-check.sh` follows the change (it expects the sign-in page, or the download on a device that is signed in) and hasn't been run
 
 **Release notes**
 
