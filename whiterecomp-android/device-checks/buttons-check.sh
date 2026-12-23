@@ -65,6 +65,8 @@ hook() {
 	check "the on-screen buttons keep their own meaning" case_passes touch
 	check "turbo presses 10 times a second" case_passes turbo
 	check "the game speed switch goes between normal and the speed picked" case_passes speed
+	check "with a button for it, the game starts at normal speed" case_passes start
+	check "without one, at the speed picked" case_passes always
 	check "the other boosters' switches press theirs, once a press" case_passes boosters
 	clean_up
 	trap - EXIT # (the other parts have one of their own)
@@ -139,11 +141,11 @@ by_controller() {
 	check "a button that another operation has swaps, A too" focus_is "Cancel: A"
 	key BUTTON_A; sleep 11; SCREEN=""
 	check "waiting leaves it as it is" focus_is "Cancel: A"
+	key BUTTON_X
+	check "X asks whether to clear the operation it is on" screen_has "Clear Cancel?"
 	key BUTTON_B
-	check "B asks whether to clear the operation it is on" screen_has "Clear Cancel?"
-	key BUTTON_B
-	check "B again leaves it as it is" focus_is "Cancel: A"
-	key BUTTON_B BUTTON_A
+	check "B leaves it as it is" focus_is "Cancel: A"
+	key BUTTON_X BUTTON_A
 	check "A clears it" focus_is "Cancel: None"
 	pad_press $BTN_A; sleep 0.3
 	pad_hold $BTN_X $BTN_B # (X is given as it is let go, with B still held)
@@ -153,8 +155,10 @@ by_controller() {
 	check "and letting go of it answers nothing" screen_has "It is on X now, and will have no button."
 	pad_press $BTN_A; sleep 0.5; SCREEN=""
 	check "a press of its own does" focus_is "Cancel: None"
-	key BUTTON_B
-	check "with nothing to clear, B goes back to the options" focus_is "Buttons"
+	key BUTTON_X
+	check "X does nothing on an operation without a button" focus_is "Cancel: None"
+	key DPAD_DOWN BUTTON_B
+	check "B goes back to the options, from one with a button too" focus_is "Buttons"
 }
 game() {
 	echo "== in the game"
@@ -165,25 +169,29 @@ game() {
 		applog_says "whiterecomp: buttons: a=b,b=a,turbo_a=k98,speed=k101" 2
 	for _ in 1 2 3 4 5 6; do title_menu && break; pad_press $BTN_START; sleep 2; done
 	need "Start brings the title's menu" title_menu
-	check "at the speed picked" speed_is 4.00x
+	check "at normal speed, though 4x is picked" speed_is 1.00x
 	pad_press $BTN_Z
-	check "the second extra button switches it off" speed_is 1.00x
+	check "the second extra button turns 4x on" speed_is 4.00x
 	pad_press $BTN_Z
-	check "and on again" speed_is 4.00x
+	check "and off again" speed_is 1.00x
 	pad_press $BTN_A; sleep 2
 	check "A, which cancels now, opens nothing" title_menu
-	pad_press $BTN_B; sleep 2
-	check "B, which accepts now, opens the saves" saves_shown
+	pad_press $BTN_B
+	check "B, which accepts now, opens the saves" soon saves_shown
 	shot saves
-	pad_press $BTN_A; sleep 2
-	check "A goes back" title_menu
-	pad_press $BTN_C; sleep 2
-	check "turbo accepts too" saves_shown
-	pad_press $BTN_A; sleep 2
-	check "A goes back once more" title_menu
-	touch_at 1087 850; sleep 2 # (the on-screen A, as in play.sh: hidden while the controller is used, so the first touch may only show it)
-	saves_shown > /dev/null || { touch_at 1087 850; sleep 2; }
-	check "the on-screen A still accepts" saves_shown
+	pad_press $BTN_A
+	check "A goes back" soon title_menu
+	pad_press $BTN_C
+	check "turbo accepts too" soon saves_shown
+	pad_press $BTN_A
+	check "A goes back once more" soon title_menu
+	touch_at 1087 850 # (the on-screen A, as in play.sh: hidden while the controller is used, so the first touch may only show it)
+	soon saves_shown > /dev/null || touch_at 1087 850
+	check "the on-screen A still accepts" soon saves_shown
+}
+soon() { # soon COMMAND: it holds within about 5 s (the game fades from one screen to the next), and says why when it doesn't
+	for _ in 1 2 3 4 5; do sleep 0.7; "$@" > /dev/null && return 0; done
+	"$@"
 }
 speed_is() { # speed_is N.NNx: what the game last said about its speed, within 3 s (it says it at the start and at each change)
 	local last=""
@@ -195,10 +203,15 @@ speed_is() { # speed_is N.NNx: what the game last said about its speed, within 3
 	echo "      (it says: ${last:-nothing})"
 	return 1
 }
-title_menu() { # the title with its menu: white, and a letter of the copyright line, which comes with the menu
-	local white letter
-	white=$(red_at 200 700) && letter=$(red_at 137 775) || return 1
-	(( white > 180 && letter < 100 )) || { echo "      (white $white, letter $letter)"; return 1; }
+title_menu() { # the title with its menu: white in three places far apart (one was, in a frame of the opening movie), and a letter
+	# of the copyright line, which comes with the menu
+	local white=() letter place
+	for place in "200 700" "1100 700" "100 400"; do
+		# shellcheck disable=SC2086 # (two arguments)
+		white+=("$(red_at $place)") || return 1
+	done
+	letter=$(red_at 137 775) || return 1
+	(( white[0] > 180 && white[1] > 180 && white[2] > 180 && letter < 100 )) || { echo "      (white ${white[*]}, letter $letter)"; return 1; }
 }
 saves_shown() { # the list of saves: black where the title is white
 	local black

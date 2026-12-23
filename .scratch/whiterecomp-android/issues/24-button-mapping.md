@@ -86,3 +86,25 @@ The owner's answers (2026-12-22):
 - **"Reset" beside each changed operation of the game's, and "All back to the usual buttons",** which asks first
 - **An `XRC_PAD_MAP` in a file from elsewhere** is shown, and taken over with the first change
 - **A handheld that gives an extra button another one's number** can't be helped by an App
+
+### 2026-12-22: open decisions settled
+
+**The owner decided**
+
+1. **The swap stays as built,** Accept never without a button. Confirmed
+2. **With a button for the game speed, the game starts at normal speed,** and a press turns on the speed picked in Options. Without one, the speed picked counts from the start, as before. New work, done here: the hook, and so a new Build
+3. **With no speed picked, the switch gives 2x.** Confirmed
+4. **X clears a line, and B goes back, as on every other page.** New work, done here. It replaces the owner's first wish, B to clear
+5. **The names and their order stay.** Confirmed
+
+**Decided without asking**
+
+- **"Operation" is a term in `GLOSSARY.md`.** No ADR: each of these is easy to change later
+- **The Game speed option says** that with a button for it, it counts only once that is pressed
+
+**Seen on the Nova:** `buttons-check.sh` (the hook, the page by controller, and the real game, which starts at normal speed with 4x picked), `options-check.sh --game` and `game-start-check.sh --no-push` passed again with the new hook
+
+**Found while checking it**
+
+- **X on a line without a button opened "Press a button":** Android makes a press of an X that nobody takes. Fixed, with a row in `docs/android-constraints.md`
+- **The in-game check took a frame of the opening movie for the title,** and pressed while the title still faded in. It looks at more points now, and waits for each screen

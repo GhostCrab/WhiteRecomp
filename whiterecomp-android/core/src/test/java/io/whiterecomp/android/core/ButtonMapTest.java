@@ -280,9 +280,9 @@ class ButtonMapTest {
     @Test
     void theGameSpeedSwitchSaysWhichSpeed() throws IOException {
         file.text = "XRC_BOOST=1\nXRC_BOOST_SPEED=4\n";
-        assertEquals("Between normal and 4x, the speed picked in Options.", row("Game speed on and off").note());
+        assertEquals("Normal at first. A press turns 4x on, as picked in Options.", row("Game speed on and off").note());
         file.text = "XRC_BOOST=1\n";
-        assertEquals("Between normal and 2x. Pick another speed in Options.", row("Game speed on and off").note());
+        assertEquals("Normal at first. A press turns 2x on: pick another speed in Options.", row("Game speed on and off").note());
     }
 
     // ---- what was pressed

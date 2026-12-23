@@ -194,7 +194,7 @@ public final class ButtonMap {
         if (operation != SPEED) return operation.note();
         String speed = OptionsTable.gameSpeed(config);
         // (2x: what the hook takes when none is picked, so that the button never does nothing)
-        return speed.equals("1x") ? "Between normal and 2x. Pick another speed in Options." : "Between normal and " + speed + ", the speed picked in Options.";
+        return speed.equals("1x") ? "Normal at first. A press turns 2x on: pick another speed in Options." : "Normal at first. A press turns " + speed + " on, as picked in Options.";
     }
 
     /**

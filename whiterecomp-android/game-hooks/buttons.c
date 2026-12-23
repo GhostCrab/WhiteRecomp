@@ -67,6 +67,7 @@ static struct {
 	atomic_int was;     // (a booster's switch: held at the last look)
 } given[OPERATIONS];
 static int mapped; // (whether ff13.cfg changes anything)
+static atomic_int slow_start; // (1: the speed picked in the options is still to be taken back, until its button is pressed)
 static pthread_once_t read_once = PTHREAD_ONCE_INIT;
 
 static int operation_of(const char *name, size_t length, int count) {
@@ -100,6 +101,8 @@ static void read_line(void) {
 		pair += length;
 		if (*pair == ',') pair++;
 	}
+	const char *speed = xrc_getenv_str("XRC_BOOST_SPEED");
+	atomic_store(&slow_start, given[SPEED].usual != NONE && speed && atof(speed) >= 1.125); // (as the game rounds it: 1.25 or more)
 	// (stderr is the Runtime's log, ff13.log)
 	if (mapped) fprintf(stderr, "whiterecomp: buttons: %s\n", text);
 }
@@ -151,6 +154,16 @@ static int turbo_down(int held) {
 
 // ---- the boosters' switches
 
+// With a button for the game speed, the game starts at normal speed (the owner's choice). The game takes the speed picked in
+// the options over a moment after its start, which this waits for; asking the Runtime for it first makes that the speed
+// which the menu's slider shows and the button brings
+static void start_at_normal_speed(void) {
+	if (!atomic_load(&slow_start) || !xrc_boost_on() || __atomic_load_n(&xrc_boost_speed, __ATOMIC_ACQUIRE) == 100) return;
+	if (!atomic_exchange(&slow_start, 0)) return;
+	xrc_boost_speed_value();
+	__atomic_store_n(&xrc_boost_speed, 100, __ATOMIC_RELEASE);
+}
+
 static void switch_booster(int operation) {
 	if (operation == SPEED) {
 		// (with no speed picked, 2x: a button that did nothing would look broken)
@@ -184,6 +197,7 @@ int __wrap_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]) {
 	int any = __real_xrc_android_player(pad_axis, pad_btn);
 	__real_xrc_touch_pad(touch_axis, touch_btn);
 
+	start_at_normal_speed();
 	int pressed[OPERATIONS]; // (0 to FULL: how far each operation's button is)
 	for (int i = 0; i < OPERATIONS; i++) {
 		int usual = given[i].usual;

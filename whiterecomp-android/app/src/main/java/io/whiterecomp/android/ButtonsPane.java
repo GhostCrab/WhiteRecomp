@@ -24,8 +24,8 @@ import java.util.Set;
  * can be given, those the Launcher itself uses too, so while it asks, all of them come here first (takesKey, takesMotion),
  * and it is left by touch, by Android's Back, or by waiting.
  *
- * In the list, B on an operation that has a button clears it, and so does a long press on the screen, once the Player has
- * said yes (ConfirmDialog). B goes back from anywhere else on the page, and Android's Back from everywhere.
+ * In the list, X on an operation that has a button clears it, and so does a long press on the screen, once the Player has
+ * said yes (ConfirmDialog). B goes back, as on every page.
  *
  * A button counts once it is let go, and whatever else is still held then is kept from the page until it is let go too:
  * no release presses something on the page that comes next.
@@ -80,7 +80,7 @@ final class ButtonsPane {
         Ui.below(pane, Ui.heading(activity, "Buttons"), 0);
         try {
             Ui.below(pane, Ui.body(activity, "What each button does in the game. Pick a line, then press the button for it. "
-                    + "B or a long press clears a line. The game's own hints go on showing the usual buttons."), 6);
+                    + "X or a long press clears a line. The game's own hints go on showing the usual buttons."), 6);
             if (!problem.isEmpty() && focus == null) Ui.below(pane, Ui.warning(activity, problem), 8);
             ButtonMap.Group group = null;
             boolean anyChanged = false;
@@ -133,13 +133,11 @@ final class ButtonsPane {
         return true;
     }
 
-    /** B while the list is shown: true when it is on an operation with a button, which it clears. */
+    /** X on an operation in the list, which it clears; true also when there is nothing to clear, or Android would make a press of it. */
     private boolean clears(KeyEvent e) {
         View focused = pane.findFocus();
-        if (e.getKeyCode() != KeyEvent.KEYCODE_BUTTON_B || focused == null || !(focused.getTag() instanceof ButtonMap.Row)) return false;
-        ButtonMap.Row row = (ButtonMap.Row) focused.getTag();
-        if (row.button() == null) return false;
-        if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) clear(row);
+        if (e.getKeyCode() != KeyEvent.KEYCODE_BUTTON_X || focused == null || !(focused.getTag() instanceof ButtonMap.Row)) return false;
+        if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) clear((ButtonMap.Row) focused.getTag());
         return true;
     }
 
@@ -207,7 +205,7 @@ final class ButtonsPane {
         }
     }
 
-    /** Every key but Android's own while it asks. In the list, only the B that clears, and what is still held from the asking. */
+    /** Every key but Android's own while it asks. In the list, only the X that clears, and what is still held from the asking. */
     boolean takesKey(KeyEvent e) {
         int key = e.getScanCode() != 0 ? e.getScanCode() : -e.getKeyCode(); // (a key that adb injects has no scan code)
         if (asking == null) {

@@ -48,6 +48,10 @@ _Avoid_: main menu, start screen, home screen (Android's own)
 `WhiteRecomp Saves` at the top of the device's storage, where the **Runtime** copies every save and from which it takes in newer ones; shared by every app built on the Runtime. Steam Cloud sync uses the game's own save folder, not this one.
 _Avoid_: cloud folder, backup folder
 
+**Operation**:
+Something a controller's button does in the game: one of the game's own (Accept, Map), turbo, or a booster's switch. Each has one button or none, and a button has one operation at most.
+_Avoid_: action (Home's next action), function, binding, command (the game's battle commands)
+
 **Dock**:
 The in-game slide-out drawer of metrics and live controls.
 _Avoid_: overlay, side panel, quick menu, HUD

@@ -14,6 +14,7 @@ typedef struct {
 } Key;
 extern struct Side { // (what the stand-ins give, and what reached them)
 	const char *line;             // WHITERECOMP_BUTTONS
+	const char *speed_line;       // XRC_BOOST_SPEED
 	short axis[6], touch_axis[6]; // the controllers', and the on-screen buttons'
 	unsigned char btn[15], touch_btn[15];
 	int menu_open, boosters, speed_picked, releases;
@@ -28,11 +29,16 @@ void xrc_input_release_all(void);
 struct Side side;
 int xrc_boost_speed = 100;
 unsigned xrc_boost_press, xrc_osd_hot;
-const char *xrc_getenv_str(const char *name) { return strcmp(name, "WHITERECOMP_BUTTONS") == 0 ? side.line : NULL; }
+const char *xrc_getenv_str(const char *name) {
+	return strcmp(name, "WHITERECOMP_BUTTONS") == 0 ? side.line : strcmp(name, "XRC_BOOST_SPEED") == 0 ? side.speed_line : NULL;
+}
 int xrc_menu_is_open(void) { return side.menu_open; }
 int xrc_boost_on(void) { return side.boosters; }
 void xrc_input_release_all(void) { side.releases++; }
-int xrc_boost_speed_value(void) { return side.speed_picked; }
+int xrc_boost_speed_value(void) { // (the first time: the speed the game runs at then, as the Runtime's own)
+	if (side.speed_picked == 0) side.speed_picked = xrc_boost_speed;
+	return side.speed_picked;
+}
 int32_t AKeyEvent_getKeyCode(const AInputEvent *event) { return ((const Key *)event)->key; }
 int32_t AKeyEvent_getScanCode(const AInputEvent *event) { return ((const Key *)event)->scan; }
 int32_t AKeyEvent_getAction(const AInputEvent *event) { return ((const Key *)event)->action; }
@@ -158,6 +164,24 @@ int main(int argc, char **argv) {
 		EXPECT(xrc_boost_speed == 400);
 		side.menu_open = side.boosters = 0;
 		press_once();
+		EXPECT(xrc_boost_speed == 400);
+	} else if (strcmp(name, "start") == 0) { // with 4x picked, normal speed until the button is pressed
+		side.line = "speed=k98";
+		side.speed_line = "4";
+		side.speed_picked = 0;
+		look(); // (the game hasn't read its options yet)
+		xrc_boost_speed = 400;
+		look();
+		EXPECT(xrc_boost_speed == 100);
+		press_once();
+		EXPECT(xrc_boost_speed == 400);
+		look();
+		EXPECT(xrc_boost_speed == 400); // (taken back once only)
+	} else if (strcmp(name, "always") == 0) { // without a button for it, the speed picked stays
+		side.line = "turbo_a=k98";
+		side.speed_line = "4";
+		xrc_boost_speed = 400;
+		look();
 		EXPECT(xrc_boost_speed == 400);
 	} else if (strcmp(name, "boosters") == 0) { // (ovr_game.c: 2 stats, 4 gil, 8 one-hit, 16 CP, 32 its multiplier, 64 drops)
 		side.line = "stats=a,gil=b,one_hit=y,cp=lb,cpx=k98,drops=rt,a=none";
