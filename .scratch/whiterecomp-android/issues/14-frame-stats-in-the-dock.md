@@ -4,12 +4,12 @@
 
 **Stories:** 56, 59
 
-**Blocked by:** 13 (The Dock, with the device's metrics)
+**Blocked by:** 13 (The Dock, with the device's metrics). The owner wants 25 (The App's options while playing) first
 
 **Status:** ready-for-agent
 
 - [ ] The hook is in `whiterecomp-android/game-hooks/`, compiled by the Build as the others are, and has its row in the touchpoints ledger
-- [ ] The Dock shows FPS, in lines of the core's `DeviceMetrics`, the average frame time and the worst of the last second
+- [ ] Above the other numbers (the owner's choice, ticket 13), the Dock shows FPS, in lines of the core's `DeviceMetrics`, the average frame time and the worst of the last second
 - [ ] Its numbers agree with the Runtime's own 30-second log lines, to within 0.5 fps, in the same stretch of play on the Nova
 - [ ] Costs nothing that can be measured: the 30-second windows with and without the hook differ by no more than two runs without it do. Measured in both orders: in ticket 13 the run with the Dock always came second and had about a tenth more frames over 20 ms, which may be the hook or the warmer device
 - [ ] A game library built without the hook still starts, and the Dock leaves the FPS lines out

@@ -71,3 +71,4 @@ The owner's order: first what can be built and checked remotely on the Nova, whi
 | 22 | The updater, with release source and token | 21 | The fork is public today and holds the Toolchain kit's release. The token matters only once the repo is private |
 | 23 | The readiness check and log sharing | 10 | Android installs the App even on a device without Vulkan 1.1, the graphics system the game needs, so this check has to say that it won't run |
 | 24 | Button mapping, turbo and the handheld's extra buttons (asked for on 2026-12-22; comes before 13) | 12 | Like the frame statistics it needs a hook, and so a new Build |
+| 25 | The App's options while playing, from the Dock (asked for on 2026-12-22; comes before 14) | 13 | Like the Dock it needs a hook, and so a new Build |

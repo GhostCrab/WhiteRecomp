@@ -17,7 +17,7 @@
 - [x] Fits 1280x960 and is usable with the controller alone. While it is open, the game gets no button presses, and a button held as it opens or closes presses nothing in the game or the Dock when it is let go (ticket 24 had both bugs: the core's `ButtonPress` and `game-hooks/buttons.c` show how, the hook's wrap of `xrc_input_release_all` too)
 - [x] The core turns raw readings into the lines shown, with JVM tests (units, missing readings)
 - [x] Each hook has its row in `docs/upstream-touchpoints.md`
-- [ ] The owner picks the chord. It must not be one the Runtime uses: Start + Select opens its menu, or LB + RB with `XRC_MENU_COMBO`, unless the next item frees it
+- [x] (Start + Select) The owner picks the chord. It must not be one the Runtime uses: Start + Select opens its menu, or LB + RB with `XRC_MENU_COMBO`, unless the next item frees it
 - [x] Start + Select (and the on-screen options button) no longer open the Runtime's menu, which stays reachable from the Dock's own action (the owner's decision, 2026-12-22, ticket 12: the App now has its own options). Every way in goes through `xrc_menu_show`, called from `xrc_android.c` and `xrc_touch.c`, so a wrap of it in the Build (ADR 0002) can ignore those calls and let the Dock's own through. That menu is still the only place to change an option or a booster while playing, and has Photo Mode and the return to Orphan's Cradle. `game-end-check.sh` and `options-check.sh` open it with the on-screen button: they change with this
 
 ## Comments
@@ -98,3 +98,21 @@ The same frame rate, the same work for the main thread (81 to 83 %) and the GPU 
 
 **Moved to ticket 09** (only play or a hand shows them): the chord with real thumbs, Pause in a battle and in a cutscene by ear, and the Power line with the charger out
 
+### 2026-12-22: open decisions settled
+
+The owner tried the Dock on the Nova first: it worked as described, the performance was fine and the numbers were good.
+
+**The owner decided**
+
+1. **Start + Select opens the Dock,** with the 150 ms that either button alone waits for it. Confirmed
+2. **Closing the Dock lets a paused game go on.** Confirmed
+3. **The on-screen options button opens the Dock.** Confirmed
+4. **The numbers and their order stay,** and FPS goes above them. Confirmed; the second half is new work: ticket 14
+5. **Options is to open the App's own options, not the Runtime's menu.** New work: ticket 25, which has the owner's four answers about it, and comes before ticket 14. Until then it opens the Runtime's menu, as built
+
+**Decided without asking**
+
+- **A ticket of its own for it:** the App would write its options while the game runs, which it never does today
+- **No ADR:** each of these is easy to change later
+
+**Seen by the owner on the way:** the controller's rumble, an open item of ticket 09

@@ -89,6 +89,7 @@ Upstream's desktop launcher, and every Upstream file, stay unchanged, so the for
 46. As a player, I want options I change in the game's own menu to show up in the App's options screen, so that the two never disagree.
 47. As a player, I want options that need a rebuild marked as such, and everything else applied at the next launch, so that I know what a change costs.
 47a. As a player, I want to choose which button does what in the game, and give my handheld's extra buttons a job (another button's, turbo, or a booster's switch such as game speed), so that the controls suit my hands and my device.
+47b. As a player, I want the same options while I play as in the Launcher, taking effect at once where the game can, so that I can judge a change where it matters.
 
 ### Saves
 
@@ -105,7 +106,7 @@ Upstream's desktop launcher, and every Upstream file, stay unchanged, so the for
 55. As a player, I want to open the Dock with a swipe from the screen edge or a controller button chord, so that I can reach it without leaving the game.
 56. As a player, I want the Dock to show FPS and frame time, so that I can see how the game runs.
 57. As a player, I want the Dock to show battery level and temperature, SoC temperature, CPU clocks, RAM use and power draw, so that I can judge thermals and battery life.
-58. As a player, I want to pause the game, open Upstream's options menu, or quit from the Dock, so that common actions are one gesture away.
+58. As a player, I want to pause the game, open the options, or quit from the Dock, so that common actions are one gesture away.
 59. As a player, I want the Dock to cost no frame rate while it's closed, so that it never hurts my game.
 60. As a player, I want the Dock sized for a small handheld screen and fully controller-navigable, so that it suits my device.
 
@@ -180,7 +181,7 @@ Core modules (deep modules with small interfaces):
 - **Foreground services** (data sync type) run the download and the Build, with notification progress, pause and cancel. Android 15 and newer stop such a service after 6 hours in 24: the download then pauses and keeps what it has, a notification says "Download paused by Android: open WhiteRecomp to continue", and opening the App continues it with no other press. The notification permission (Android 13 and newer) is asked for once, when the Player starts the first download, with a line saying it is for progress; refused, the download and the Build still run, with their progress inside the App (`docs/android-constraints.md`).
 - **Storage picking** uses the system folder picker, converted to a path. "All files" access is requested only for an SD card or custom folder.
 - **A save-file watcher** in the game process tells CloudSync when the game writes a save.
-- **The Dock** is an Android View drawer in a window of its own over the game's, opened by a swipe from the right edge or a controller chord, closed by default. A fork-owned hook in the game notices both (ticket 13). Its metrics come from Android and sysfs (battery, temperatures, CPU clocks, RAM, power). Where a device doesn't let apps read the SoC temperature, the Dock leaves that line out (ticket 06; `docs/android-constraints.md`). FPS and frame time come from the Runtime hook below. Its actions are pause, open Upstream's in-game menu, and quit. It polls every 500 ms only while open.
+- **The Dock** is an Android View drawer in a window of its own over the game's, opened by a swipe from the right edge or a controller chord, closed by default. A fork-owned hook in the game notices both (ticket 13). Its metrics come from Android and sysfs (battery, temperatures, CPU clocks, RAM, power). Where a device doesn't let apps read the SoC temperature, the Dock leaves that line out (ticket 06; `docs/android-constraints.md`). FPS and frame time come from the Runtime hook below. Its actions are pause, the options (the App's own page, ticket 25; until then Upstream's in-game menu), and quit. It polls every 500 ms only while open.
 
 ### Runtime hooks (the only changes to Runtime behaviour in v1)
 
@@ -210,7 +211,7 @@ Core modules (deep modules with small interfaces):
 - Translating the game (XRC); the Bundle already carries the translated code.
 - Shipping or publishing Upstream's Runtime or translated code in any form.
 - Mods in v1 (documented in `docs/upstream-mods.md` for later).
-- Second-screen support, changing settings live from the Dock, and metrics drawn inside the game's own frame (all later).
+- Second-screen support, and metrics drawn inside the game's own frame (all later).
 - Steam achievement sync (achievements stay local through the Runtime).
 - Converting cutscenes to MP4 on the device, and Upstream's Asset Reducer.
 - The Play Store, and any distribution other than the fork's GitHub releases.
