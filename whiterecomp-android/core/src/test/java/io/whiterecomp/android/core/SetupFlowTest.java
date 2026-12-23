@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Seam 1: setup's step from what is on the device, for each step, for coming back, and for a step undone later.
+package io.whiterecomp.android.core;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import io.whiterecomp.android.core.SetupFlow.Step;
+import org.junit.jupiter.api.Test;
+
+class SetupFlowTest {
+    private static final String GAME_FOLDER = FakeStorage.APP + "/FINAL FANTASY XIII";
+
+    private final FakeStorage storage = new FakeStorage();
+    private boolean welcomed;
+    private boolean signedIn;
+    private boolean prepared;
+    private boolean library;
+
+    private Step now() {
+        return SetupFlow.now(new SetupFlow.Results(welcomed, GameFiles.look(storage), signedIn, prepared, library));
+    }
+
+    @Test
+    void aNewPlayerGoesThroughEveryStepInOrder() {
+        assertEquals(Step.WELCOME, now());
+        welcomed = true;
+        assertEquals(Step.STORAGE, now());
+        storage.folders.add(GAME_FOLDER);
+        assertEquals(Step.STEAM, now());
+        signedIn = true;
+        assertEquals(Step.DOWNLOAD, now());
+        storage.gameIn(GAME_FOLDER);
+        assertEquals(Step.PREPARE, now());
+        prepared = true;
+        assertEquals(Step.BUILD, now());
+        library = true;
+        assertEquals(Step.DONE, now());
+    }
+
+    @Test
+    void aDeviceThatHasEverythingIsDoneAtOnce() {
+        storage.gameIn(GAME_FOLDER);
+        library = true;
+        assertEquals(Step.DONE, now());
+    }
+
+    @Test
+    void withTheGameFilesThereNobodyHasToSignIn() {
+        storage.gameIn(GAME_FOLDER);
+        assertEquals(Step.PREPARE, now());
+    }
+
+    @Test
+    void aLibraryNeedsNothingPrepared() {
+        storage.folders.add(GAME_FOLDER);
+        library = true;
+        signedIn = true;
+        assertEquals(Step.DOWNLOAD, now());
+        storage.gameIn(GAME_FOLDER);
+        assertEquals(Step.DONE, now());
+    }
+
+    @Test
+    void filesDeletedLaterLeadBackToTheirStep() {
+        aNewPlayerGoesThroughEveryStepInOrder();
+        storage.files.clear();
+        assertEquals(Step.DOWNLOAD, now());
+        signedIn = false;
+        assertEquals(Step.STEAM, now());
+        storage.folders.clear();
+        assertEquals(Step.STORAGE, now());
+    }
+
+    @Test
+    void aPlaceThatCannotBeReachedLeadsBackToStorage() {
+        aNewPlayerGoesThroughEveryStepInOrder();
+        storage.chosenFolder = "/storage/721F-BB8D/FINAL FANTASY XIII";
+        assertEquals(Step.STORAGE, now()); // (the access was taken away)
+        storage.allFilesAccess = true;
+        assertEquals(Step.STORAGE, now()); // (the card is out)
+        storage.appFolder = null;
+        assertEquals(Step.STORAGE, now());
+    }
+
+    @Test
+    void homesButtonAndSetupsStepAgree() {
+        GameLibraryTest.FakeFolder folder = new GameLibraryTest.FakeFolder();
+        assertEquals(Home.Action.SET_UP, home(folder).next());
+        welcomed = true;
+        assertEquals(Home.Action.SET_UP, home(folder).next());
+        storage.folders.add(GAME_FOLDER);
+        assertEquals(Home.Action.DOWNLOAD, home(folder).next());
+        assertEquals(Step.STEAM, now());
+        storage.gameIn(GAME_FOLDER);
+        assertEquals(Home.Action.BUILD, home(folder).next());
+        assertEquals(Step.PREPARE, now());
+        folder.files.put("game/libmain.so", 1L);
+        library = true;
+        assertEquals(Home.Action.PLAY, home(folder).next());
+        assertEquals(Step.DONE, now());
+    }
+
+    private Home home(GameLibraryTest.FakeFolder folder) {
+        return Home.look(storage, folder, java.util.Optional.empty(), LastGame.NOTHING);
+    }
+}

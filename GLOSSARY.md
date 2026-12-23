@@ -44,6 +44,10 @@ _Avoid_: frontend, setup (for the whole)
 The **Launcher**'s first screen: the game's card, with one button for the **Player**'s next action (Set up, Download, **Build** or Play).
 _Avoid_: main menu, start screen, home screen (Android's own)
 
+**App storage**:
+The **App**'s own folder on the device's shared storage: the recommended place for the game's files, which needs no permission and goes when the App is uninstalled. The other places are an SD card and a folder the **Player** picks.
+_Avoid_: internal storage, app data, private folder (the App's other one, where the built game library lies)
+
 **Shared save folder**:
 `WhiteRecomp Saves` at the top of the device's storage, where the **Runtime** copies every save and from which it takes in newer ones; shared by every app built on the Runtime. Steam Cloud sync uses the game's own save folder, not this one.
 _Avoid_: cloud folder, backup folder

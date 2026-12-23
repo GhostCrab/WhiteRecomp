@@ -10,17 +10,22 @@ import android.util.Log;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import io.whiterecomp.android.core.GameFiles;
+import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.GameRun;
 import io.whiterecomp.android.core.Home;
 import io.whiterecomp.android.core.LastGame;
+import io.whiterecomp.android.core.LauncherPage;
+import io.whiterecomp.android.core.SetupFlow;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
 
 /**
  * The Launcher: the App's icon opens this, in the main process. It shows one page at a time: Home (HomePage), Settings
- * and Builds (TabbedPage), or a page saying that an action comes later (LaterPage). Home's state is the core's
- * decision (Home.java), looked up again whenever the Launcher comes forward.
+ * and Builds (TabbedPage), or the guided setup (SetupPage). Which page that is, Home's state and setup's step are the core's
+ * decisions (LauncherPage.java, Home.java, SetupFlow.java), looked up again whenever the Launcher comes forward. Files that
+ * are being moved to another place go on moving then too, if something had cut that short (MoveService).
  *
  * Play starts the game (GameActivity, in the ":game" process) on top of the Launcher, which stays underneath, so a
  * game that ends comes back to Home, also after a crash (UnderGameActivity sees to that). Before that it writes the options' defaults
@@ -40,17 +45,16 @@ import java.util.List;
  * Controllers: the D-pad moves the focus (Android's own focus search), A presses, B goes back, L1/R1 step through a
  * page's tabs. The Buttons page gets every button first while it asks for one.
  */
-public final class LauncherActivity extends Activity implements HomePage.Actions {
+public final class LauncherActivity extends Activity implements HomePage.Actions, SetupPage.Actions {
     static final String TAG = "WhiteRecomp";
-
-    private enum Screen { HOME, SETTINGS, BUILDS, LATER }
 
     private static final List<TabbedPage.Tab> BUILDS = List.of(
             TabbedPage.Tab.later("Now", "No Build is running. Building the game on this device comes in a later version."),
             TabbedPage.Tab.later("History", "Past Builds are listed here in a later version."));
 
-    private Screen screen = Screen.HOME;
-    private int tab; // (the picked tab of Settings or Builds)
+    private LauncherPage shown = LauncherPage.OPENED;
+    private DeviceStorage storage;
+    private PlacePicker places;
     private Home home; // (what Home shows, or showed last)
     private Page page;
 
@@ -64,18 +68,17 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        storage = new DeviceStorage(this);
+        places = new PlacePicker(this, storage, saved, this::lookAnew);
         if (saved == null) {
             goBackToRunningGame();
             if (isTaskRoot()) forgetSeenEnding(); // (opened afresh, not over a Launcher that is still there)
         } else { // (made again after a rotation, or after Android ended the process)
-            Screen was = Screen.valueOf(saved.getString("screen"));
-            // (LATER belongs to the action Home showed then, which may be another by now)
-            screen = was == Screen.LATER ? Screen.HOME : was;
-            tab = saved.getInt("tab");
+            shown = LauncherPage.restored(saved.getString("page"), saved.getInt("tab"));
         }
         looksLeft = LOOKS;
         home = lookAtDevice();
-        show(screen);
+        show(shown);
     }
 
     @Override
@@ -87,15 +90,24 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        out.putString("screen", screen.name());
-        out.putInt("tab", tab);
+        out.putString("page", shown.kind().name());
+        out.putInt("tab", shown.tab());
+        places.save(out);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        places.onActivityResult(request, result, data);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         looksLeft = LOOKS;
+        boolean moving = MoveService.continueUnfinished(this);
         lookAgain();
+        if (moving || shown.showsPlaces()) show(shown);
         logNextAction(); // (each time, changed or not: the device checks wait for it)
     }
 
@@ -109,17 +121,21 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         handler.removeCallbacksAndMessages(null);
     }
 
+    @Override
+    protected void onDestroy() {
+        places.close();
+        super.onDestroy();
+    }
+
     private void lookAgain() {
         if (!GameProcess.running(this)) looksLeft--; // (Android's record can only come once the game is gone)
         Home now = lookAtDevice();
         if (!now.equals(home)) {
             home = now;
             logNextAction();
-            if (screen == Screen.HOME || screen == Screen.LATER) {
-                show(Screen.HOME);
-            }
+            if (shown.redrawnWhenTheDeviceChanged()) show(shown);
         }
-        if (screen == Screen.HOME && lastGame.ending().bad()) {
+        if (shown.kind() == LauncherPage.Kind.HOME && lastGame.ending().bad()) {
             GameRunFile marks = new GameRunFile(getFilesDir());
             if (!GameRun.parse(marks.read()).seen()) marks.add(GameRun.SEEN);
         }
@@ -127,35 +143,42 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         if (!endingKnown && looksLeft > 0) handler.postDelayed(this::lookAgain, 500);
     }
 
+    /** The game's place is another, or a move of its files began or ended: the page is drawn anew, whichever it is. */
+    private void lookAnew() {
+        home = lookAtDevice();
+        show(shown);
+    }
+
     private Home lookAtDevice() {
         File shared = getExternalFilesDir(null); // (makes the folder on the first ask)
         if (shared == null) Log.w(TAG, "the App's folder on shared storage can't be reached now");
         AppFolder folder = new AppFolder(getFilesDir());
         lastGame = LastGame.look(new GameTraces(this, shared), looksLeft > 0);
-        return Home.look(new SharedFolder(shared), folder, folder.lastBuild(), lastGame);
+        return Home.look(storage, folder, folder.lastBuild(), lastGame);
     }
 
     // ---- pages
 
-    private void show(Screen next) {
-        Screen from = screen;
-        screen = next;
-        switch (next) {
+    private void show(LauncherPage.Kind kind) {
+        show(new LauncherPage(kind, 0));
+    }
+
+    private void show(LauncherPage next) {
+        LauncherPage.Kind from = shown.kind();
+        shown = next;
+        boolean wide = getResources().getConfiguration().screenWidthDp >= TabbedPage.SIDEBAR_FROM_DP;
+        switch (next.kind()) {
             case HOME: {
                 HomePage homePage = new HomePage(this, home, this);
                 if (page instanceof HomePage) homePage.startAsOn((HomePage) page);
-                if (from == Screen.BUILDS) homePage.startOnBuilds();
-                if (from == Screen.SETTINGS) homePage.startOnSettings();
+                if (from == LauncherPage.Kind.BUILDS) homePage.startOnBuilds();
+                if (from == LauncherPage.Kind.SETTINGS) homePage.startOnSettings();
                 page = homePage;
                 break;
             }
-            case SETTINGS: {
-                boolean wide = getResources().getConfiguration().screenWidthDp >= TabbedPage.SIDEBAR_FROM_DP;
-                page = new TabbedPage(this, "Settings", settings(), wide, tab, t -> tab = t, this::goHome);
-                break;
-            }
-            case BUILDS: page = new TabbedPage(this, "Builds", BUILDS, false, tab, t -> tab = t, this::goHome); break;
-            case LATER: page = new LaterPage(this, home.next(), this::goHome); break;
+            case SETUP: page = new SetupPage(this, setupStep(), wide, new StoragePane(this, storage, places, this::lookAnew), this); break;
+            case SETTINGS: page = new TabbedPage(this, "Settings", settings(), wide, next.tab(), this::picked, this::goHome); break;
+            case BUILDS: page = new TabbedPage(this, "Builds", BUILDS, false, next.tab(), this::picked, this::goHome); break;
         }
         View start = page.firstFocus();
         start.setFocusedByDefault(true); // (where the first press of the D-pad goes after a touch)
@@ -166,36 +189,73 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private List<TabbedPage.Tab> settings() {
         return List.of(
                 new TabbedPage.Tab("Options", new OptionsPane(this, OptionsPane.table(this), runtimeConfig(), null, null)),
-                TabbedPage.Tab.later("Storage", "Choosing where the game goes comes in a later version."),
+                // (its place in the list: LauncherPage.STORAGE)
+                new TabbedPage.Tab("Storage", new StoragePane(this, storage, places, this::lookAnew)),
                 TabbedPage.Tab.later("Steam", "Signing in to Steam comes in a later version."),
                 TabbedPage.Tab.later("Saves", "Syncing your saves with Steam Cloud comes in a later version."),
                 TabbedPage.Tab.later("Updates", "Updating WhiteRecomp from here comes in a later version."),
                 TabbedPage.Tab.later("Help", "Checking your device and sharing logs come in a later version."));
     }
 
-    private void goHome() {
-        show(Screen.HOME);
+    private void picked(int tab) {
+        shown = new LauncherPage(shown.kind(), tab);
+    }
+
+    @Override
+    public void goHome() {
+        home = lookAtDevice(); // (a card put in or taken out while another page was open)
+        show(LauncherPage.Kind.HOME);
     }
 
     @Override
     public void openSettings() {
-        tab = 0;
-        show(Screen.SETTINGS);
+        show(LauncherPage.Kind.SETTINGS);
+    }
+
+    @Override
+    public void openStorage() {
+        show(LauncherPage.STORAGE);
     }
 
     @Override
     public void openBuilds() {
-        tab = 0;
-        show(Screen.BUILDS);
+        show(LauncherPage.Kind.BUILDS);
+    }
+
+    // ---- setup
+
+    /** Signing in and Prepare come with their tickets (16, 18): nothing on the device can have passed them yet. */
+    private SetupFlow.Step setupStep() {
+        boolean library = GameLibrary.find(new AppFolder(getFilesDir())).isPresent();
+        return SetupFlow.now(new SetupFlow.Results(welcomedMark().exists(), GameFiles.look(storage), false, false, library));
+    }
+
+    private File welcomedMark() {
+        return new File(getFilesDir(), "setup-welcomed.txt");
+    }
+
+    @Override
+    public void welcomed() {
+        try {
+            DeviceStorage.write(welcomedMark(), "The Player has read what setup needs.\n");
+        } catch (IOException e) {
+            Log.w(TAG, "setup can't be begun", e);
+        }
+        show(LauncherPage.Kind.SETUP);
     }
 
     @Override
     public void next(Home.Action action) {
-        if (action == Home.Action.PLAY) {
+        Home now = lookAtDevice();
+        if (now.next() != action) { // (the card went out, or came in, since Home was drawn)
+            home = now;
+            logNextAction();
+            show(LauncherPage.Kind.HOME);
+        } else if (action == Home.Action.PLAY) {
             waitsLeft = 50; // (5 s: a process that hangs as it ends doesn't make the button do nothing for good)
             play();
         } else {
-            show(Screen.LATER);
+            show(LauncherPage.Kind.SETUP);
         }
     }
 
@@ -205,7 +265,8 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         GameRunFile marks = new GameRunFile(getFilesDir());
         boolean running = GameProcess.running(this);
         boolean leaving = running && GameRun.parse(marks.read()).leaving();
-        if (leaving && waitsLeft-- > 0) { // (a game started into a process that is ending would end with it)
+        // (a game started into a process that is ending would end with it, and one whose folder gets another name now loses it)
+        if ((leaving || MoveService.renames(this)) && waitsLeft-- > 0) {
             handler.postDelayed(this::play, 100);
             return;
         }
@@ -278,6 +339,9 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                     if (!e.isCanceled()) onBackPressed();
                 }
                 return true;
+            case KeyEvent.KEYCODE_BUTTON_X:
+            case KeyEvent.KEYCODE_BUTTON_Y:
+                return true; // (no meaning on this page: Android would make a press of it, of whatever has the focus)
             case KeyEvent.KEYCODE_BUTTON_L1:
                 if (pressed) page.stepTab(-1);
                 return true;
@@ -295,7 +359,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         if (page.back()) {
             return;
         }
-        if (screen == Screen.HOME) {
+        if (shown.kind() == LauncherPage.Kind.HOME) {
             super.onBackPressed();
         } else {
             goHome();

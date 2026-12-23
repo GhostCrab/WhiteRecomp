@@ -45,11 +45,16 @@ public record Home(Action next, String line, List<String> log) {
      */
     public static Home look(GameFiles.Storage storage, GameLibrary.PrivateFolder privateFolder, Optional<BuildRecord> lastBuild,
             LastGame lastGame) {
-        switch (GameFiles.look(storage)) {
+        GameFiles files = GameFiles.look(storage);
+        switch (files.state()) {
             case STORAGE_UNAVAILABLE:
                 return new Home(Action.SET_UP, "This device's storage can't be reached now.");
             case NO_PLACE_YET:
                 return new Home(Action.SET_UP, "The game isn't on this device yet.");
+            case NO_ACCESS:
+                return new Home(Action.SET_UP, "WhiteRecomp no longer has the \u201cAll files\u201d access it needs to reach the game.");
+            case PLACE_GONE:
+                return new Home(Action.SET_UP, "The game's place can't be reached now: " + files.folder());
             case MISSING:
                 return new Home(Action.DOWNLOAD, "The game's files are missing.");
             case THERE:

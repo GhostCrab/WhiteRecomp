@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android.core;
+
+/**
+ * The guided setup: its steps in order, and the one the Player is at. That is worked out afresh from what is on the device,
+ * never from a remembered step, so setup goes on where it was left after a restart, passes over what is already there, and
+ * goes back to a step whose result was deleted. Home's button (Home.java) says the same in one word.
+ */
+public final class SetupFlow {
+    public enum Step {
+        WELCOME("Welcome"),
+        STORAGE("Storage"),
+        STEAM("Steam sign-in"),
+        DOWNLOAD("Download"),
+        PREPARE("Prepare"),
+        BUILD("Build"),
+        DONE("Done");
+
+        /** The step's name for the Player. */
+        public final String label;
+
+        Step(String label) {
+            this.label = label;
+        }
+    }
+
+    /**
+     * What the steps have brought about so far.
+     *
+     * @param welcomed the Player has read what setup needs and gone on
+     * @param signedIn the App can download from the Player's Steam account
+     * @param prepared what a Build needs is unpacked on the device
+     * @param library the game library is Built
+     */
+    public record Results(boolean welcomed, GameFiles files, boolean signedIn, boolean prepared, boolean library) {}
+
+    private SetupFlow() {}
+
+    /** The first step that is still to do. A later result makes the steps that lead to it unnecessary. */
+    public static Step now(Results r) {
+        boolean placed = r.files().state().placed();
+        boolean gameThere = r.files().state() == GameFiles.State.THERE;
+        if (!placed) {
+            // (a place that can't be reached was chosen once: whoever did that has been welcomed)
+            boolean fresh = r.files().state() == GameFiles.State.NO_PLACE_YET || r.files().state() == GameFiles.State.STORAGE_UNAVAILABLE;
+            return fresh && !r.welcomed() ? Step.WELCOME : Step.STORAGE;
+        }
+        if (!gameThere) return r.signedIn() ? Step.DOWNLOAD : Step.STEAM;
+        if (!r.library()) return r.prepared() ? Step.BUILD : Step.PREPARE;
+        return Step.DONE;
+    }
+}

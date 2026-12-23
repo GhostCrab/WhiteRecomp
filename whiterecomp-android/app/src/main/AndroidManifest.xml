@@ -15,9 +15,19 @@
         android:required="true" />
 
     <!-- Controller rumble: the Runtime vibrates a controller, or a handheld's own motors, through Android's Vibrator.
-         Android grants it without asking (docs/android-constraints.md). No storage permission on purpose: the Runtime reaches the Shared save folder
-         without one (ticket 05). -->
+         Android grants it without asking (docs/android-constraints.md). -->
     <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- "All files" access, for a game on an SD card or in a folder of the Player's. It is off until the Player switches it on in Android's
+         settings, and the App sends them there only when they choose such a place (PlacePicker). Neither App storage nor the
+         Shared save folder needs it (ticket 05). -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+
+    <!-- Moving the game's files to another place takes up to an hour or more: a foreground service goes on with the App out of
+         sight, and the wake lock with the screen off. Android grants all three without asking. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- A game to Android (isGame for launchers that still read it, appCategory for Android 8 and newer): it is listed
          with the games, and Android's game tools apply to it. enableOnBackInvokedCallback off: an app that targets
@@ -47,6 +57,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- (in the Launcher's process, which shows how far the move is) -->
+        <service
+            android:name=".MoveService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- (between the Launcher and the game, so that a crash of the game doesn't close the Launcher: its class says why) -->
         <activity

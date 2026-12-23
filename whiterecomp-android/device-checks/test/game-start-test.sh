@@ -145,7 +145,7 @@ for line in "PASS  the APK's manifest declares Vulkan 1.1 as required" "PASS  op
 	"PASS  the game executable loaded with its translated function count" "PASS  a Vulkan swap chain created" \
 	"PASS  no .cfg came from an APK asset" "PASS  the App folder's ff13.cfg was read (its XRC_MOVIES=bink taken)" \
 	"PASS  the APK's manifest marks the App as a game (isGame, the game category)" "PASS  the APK's manifest declares VIBRATE" \
-	"PASS  the APK's manifest asks for no storage permission" "PASS  the APK's manifest lets only one copy of the game run (singleTask)" \
+	"PASS  the APK's manifest asks for no storage permission but All files access" "PASS  the APK's manifest lets only one copy of the game run (singleTask)" \
 	"PASS  ff13.cfg names the turnip driver" "PASS  the hook served Turnip's files from the Bundle" \
 	"PASS  Turnip loaded as the Vulkan driver" "PASS  the game draws on Turnip" \
 	"      the frame rate, over 2 windows: 59.0 to 59.9 fps, the worst frame 82.7 ms" \
@@ -199,7 +199,7 @@ wrong_manifest '/:isGame(/d' "no isGame=true" "marks the App as a game (isGame, 
 wrong_manifest '/:appCategory(/s/=0/=1/' "its category isn't game" "marks the App as a game (isGame, the game category)"
 wrong_manifest 's/permission\.VIBRATE/permission.INTERNET/g' "no uses-permission android.permission.VIBRATE" "declares VIBRATE"
 wrong_manifest '/E: application/i\      E: uses-permission (line=27)\n        A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.permission.WRITE_EXTERNAL_STORAGE" (Raw: "x")' \
-	"it asks for android.permission.WRITE_EXTERNAL_STORAGE" "asks for no storage permission"
+	"it asks for android.permission.WRITE_EXTERNAL_STORAGE" "asks for no storage permission but All files access"
 wrong_manifest '/:launchMode(/d' "GameActivity isn't singleTask" "lets only one copy of the game run (singleTask)"
 }
 part_driver() {

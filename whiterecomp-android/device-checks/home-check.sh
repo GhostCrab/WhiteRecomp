@@ -7,12 +7,13 @@
 #   2. by controller: D-pad, A, B and L1/R1 through Home, Builds, Settings and back. Where a press moves the focus, exactly
 #      one control has it, whole on the screen
 #   3. by touch: Builds, Settings, a tab and Back by taps
-#   4. Home's other states, and the page each button leads to, by touch and by controller: the library moved aside (Build), an empty game folder
+#   4. Home's other states, and the step of setup each button leads to, by touch and by controller: the library moved aside (Build), an empty game folder
 #      (Download), none (Set up). The game folder is renamed and the library moved within its own storage, never copied
 #      or deleted, and both come back at the end, also when the run is cut short. After a run whose device went away,
-#      the next run puts them back first. What the App knows of the last game is moved aside the same way
+#      the next run puts them back first. What the App knows of the last game is moved aside the same way. The game has to be in
+#      App storage: a place chosen elsewhere (game_dir.txt) ends the check at once
 #   5. a screen narrower than 600dp (the display density raised for a moment): Settings has its tabs in a row. Android
-#      makes the Launcher again for that, here from the page that a now finished setup led to: it comes back on Home
+#      makes the Launcher again for that, here on a setup whose last step is done by then: it says so
 #   6. A on Play starts the game, which is then stopped
 # One device takes one check at a time, and Android takes 2 s to read its screen out: all of it is about 90 s on the Nova.
 # After a change, one half alone answers sooner. Saves a screenshot of each page to CACHE. Prints PASS or FAIL per check; exits non-zero when any check fails.
@@ -28,7 +29,6 @@ cd "$(dirname "$0")/.."
 CACHE=${CACHE:-${TMPDIR:-/tmp}/whiterecomp-home}
 APPDIR=/sdcard/Android/data/$PKG/files
 GAMEDIR="$APPDIR/FINAL FANTASY XIII"
-LATER="Not in this version yet"
 case ${1:-} in
 	"" | --pages | --states) half=${1:-} ;;
 	*) echo "usage: device-checks/home-check.sh [--pages | --states]"; exit 2 ;;
@@ -57,16 +57,18 @@ game_folder_back() { # (rmdir, never rm: only the empty folder this script made 
 put_back() {
 	adb shell am force-stop "$PKG" || true
 	adb shell wm density reset || true
+	adb shell "run-as $PKG sh -c 'if grep -qx home-check files/setup-welcomed.txt 2> /dev/null; then rm files/setup-welcomed.txt; fi'" || true
 	game_folder_back && library_back && last_game_back || echo "NOT PUT BACK: the game's files, library or last game's marks are still aside; run this script again with the device connected"
 }
-state() { # state <action> <line> <screenshot>: opened afresh, Home shows both, and the button leads to the page that says so
+state() { # state <action> <line> <text> <screenshot>: opened afresh, Home shows the first two, and the button leads to setup at the
+	# step that has the text
 	open_app
 	check "Home's next action is $1" wait_for_log "Home's next action: $1"
 	check "Home says: $2" screen_has "$2"
-	shot "$3"
+	shot "$4"
 	check "$1 can be pressed" press "$1"
-	check "it leads to a page saying that it comes later" screen_has "$LATER"
-	shot "$3-later"
+	check "it leads to setup: $3" screen_has "$3"
+	shot "$4-step"
 }
 
 # (the run is one function, read whole before it starts, and the call ends the file with exit on its line: an
@@ -79,6 +81,7 @@ main() {
 	adb install -r app/build/outputs/apk/debug/app-debug.apk > /dev/null
 	trap put_back EXIT
 	game_folder_back; library_back # (what a cut-off run left aside)
+	if [[ "$(on_device "$APPDIR/game_dir.txt")" == there ]]; then echo "the game's place isn't App storage (Settings, Storage): this check needs it there"; exit 1; fi
 	last_game_aside
 
 	echo "== Home, ready to play"
@@ -133,7 +136,7 @@ pages() {
 states() {
 	echo "== Home's other states"
 	library_aside
-	state Build "The game's files are here. Next comes the Build for this device." home-build
+	state Build "The game's files are here. Next comes the Build for this device." "Fetching what the Build needs comes in a later version of WhiteRecomp." home-build
 	key BUTTON_B
 	check "B goes back to Home" screen_has "The game's files are here. Next comes the Build for this device."
 	key DPAD_DOWN BUTTON_A
@@ -143,16 +146,21 @@ states() {
 	key BUTTON_A; check "A on Back goes to Home" press "Build"
 	game_folder_aside
 	adb shell "mkdir '$GAMEDIR'"
-	state Download "The game's files are missing." home-download
+	state Download "The game's files are missing." "Signing in to Steam comes in a later version of WhiteRecomp." home-download
 	adb shell "rmdir '$GAMEDIR'"
-	state "Set up" "The game isn't on this device yet." home-set-up
+	# (as after Start on the Welcome step; taken away again at the end where it wasn't there)
+	adb shell "run-as $PKG sh -c 'test -e files/setup-welcomed.txt || echo home-check > files/setup-welcomed.txt'"
+	state "Set up" "The game isn't on this device yet." "Where the game goes" home-set-up
+	check "App storage has the focus, to be chosen with A" focus_starts "App storage: "
 	game_folder_back
 	library_back
 
 	echo "== a screen narrower than 600dp"
 	SCREEN=""
 	adb shell wm density 400
-	check "the Launcher, made again, is on Home" screen_has "Ready to play."
+	check "the Launcher, made again, is still in setup, which is done" screen_has "Step 7 of 7: Done"
+	check "Go to Home can be tapped" press "Go to Home"
+	check "it goes to Home" screen_has "Ready to play."
 	check "no crash logged" no_crash_logged
 	check "Home fits: Play can be reached" focus_after_key "Play"
 	shot narrow-home
@@ -170,6 +178,13 @@ states() {
 	check "Play has the focus" focus_is "Play"
 	key BUTTON_A
 	check "A starts the game" wait_for_game
+}
+focus_starts() { # focus_starts <text>: the name of what has the focus begins so
+	local name
+	key DPAD_DOWN # (after a touch the first press only shows the focus)
+	read_screen || return 1
+	name=$(grep -F 'focused="true"' <<<"$SCREEN" | described)
+	[[ "$name" == "$1"* ]] || { echo "      (the focus is on \"$name\")"; return 1; }
 }
 focus_after_key() { key DPAD_DOWN; focus_is "$1"; }
 main "$@"; exit

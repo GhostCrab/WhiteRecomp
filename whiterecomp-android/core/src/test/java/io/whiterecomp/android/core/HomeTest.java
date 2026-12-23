@@ -5,39 +5,13 @@ package io.whiterecomp.android.core;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.whiterecomp.android.core.upstream.UpstreamRelease;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class HomeTest {
-    private static final String GAME_FOLDER = "FINAL FANTASY XIII";
-    private static final String GAME_EXE = "FINAL FANTASY XIII/white_data/prog/win/bin/ffxiiiimg.exe";
-
-    /** The App's folder on shared storage, in memory. */
-    static final class FakeStorage implements GameFiles.Storage {
-        boolean available = true;
-        final Set<String> folders = new HashSet<>();
-        final Map<String, Long> files = new HashMap<>();
-
-        @Override
-        public boolean available() {
-            return available;
-        }
-
-        @Override
-        public boolean hasFolder(String relativePath) {
-            return available && folders.contains(relativePath);
-        }
-
-        @Override
-        public long fileSize(String relativePath) {
-            return available ? files.getOrDefault(relativePath, -1L) : -1;
-        }
-    }
+    private static final String GAME_FOLDER = FakeStorage.APP + "/FINAL FANTASY XIII";
+    private static final String GAME_EXE = GAME_FOLDER + "/white_data/prog/win/bin/ffxiiiimg.exe";
 
     private final FakeStorage storage = new FakeStorage();
     private final GameLibraryTest.FakeFolder privateFolder = new GameLibraryTest.FakeFolder();
@@ -106,7 +80,7 @@ class HomeTest {
     void withSharedStorageAwayItSaysSoInsteadOfPlaying() {
         gameFilesThere();
         libraryThere();
-        storage.available = false;
+        storage.appFolder = null;
         assertEquals(new Home(Home.Action.SET_UP, "This device's storage can't be reached now."), home());
     }
 
@@ -160,5 +134,21 @@ class HomeTest {
         LastGame crashed = new LastGame(LastGame.Ending.CRASHED, List.of("the last line"));
         assertEquals(new Home(Home.Action.BUILD, "The game's files are here. Next comes the Build for this device."),
                 Home.look(storage, privateFolder, Optional.empty(), crashed));
+    }
+
+    @Test
+    void withTheGameOnACardThatIsOutItSetsUpAndSaysWhere() {
+        libraryThere();
+        storage.chosenFolder = "/storage/721F-BB8D/FINAL FANTASY XIII";
+        storage.allFilesAccess = true;
+        assertEquals(new Home(Home.Action.SET_UP, "The game's place can't be reached now: /storage/721F-BB8D/FINAL FANTASY XIII"), home());
+    }
+
+    @Test
+    void withTheAccessTakenAwayItSaysSoInsteadOfDownloadingAgain() {
+        libraryThere();
+        storage.chosenFolder = "/storage/721F-BB8D/FINAL FANTASY XIII";
+        storage.folders.add(storage.chosenFolder);
+        assertEquals(new Home(Home.Action.SET_UP, "WhiteRecomp no longer has the \u201cAll files\u201d access it needs to reach the game."), home());
     }
 }

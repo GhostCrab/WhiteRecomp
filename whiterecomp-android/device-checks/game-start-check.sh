@@ -3,7 +3,7 @@
 # Seam 2 for the device-built game in the App (tickets 05 and 08): FINAL FANTASY XIII, Built on the handheld by
 # on-device-build.sh, started with Play on the App's Home, and judged by the Runtime's own log (ff13.log in the App's folder).
 #   1. the debug APK's manifest (read from the built APK with the SDK's aapt2): Vulkan 1.1 required, the App marked as
-#      a game, VIBRATE declared, no storage permission, and only one copy of the game Activity (singleTask)
+#      a game, VIBRATE declared, no storage permission but "All files" access, and only one copy of the game Activity (singleTask)
 #   2. builds and installs the debug APK, and opens it once: the Launcher makes the App's folder
 #      (/sdcard/Android/data/io.whiterecomp.android/files, where the Runtime reads and writes everything)
 #   3. pushes the game files from the PC's Steam install into that folder's "FINAL FANTASY XIII", files already there
@@ -113,9 +113,9 @@ declares_vibrate() {
 	[[ -n "$(element uses-permission '"android.permission.VIBRATE"')" ]] && return 0
 	echo "      (no uses-permission android.permission.VIBRATE)"; return 1
 }
-no_storage_permission() { # (ticket 05, open decisions settled: the Shared save folder without one)
+only_all_files_access() { # (off until the Player switches it on for a game outside App storage: ticket 15. The Shared save folder needs none: ticket 05)
 	local asked
-	asked=$(grep -oE '"android\.permission\.((READ|WRITE|MANAGE)_EXTERNAL_STORAGE|READ_MEDIA_[A-Z_]+)"' <<<"$manifest_tree" | tr -d '"' | sort -u | paste -sd' ')
+	asked=$(grep -oE '"android\.permission\.((READ|WRITE)_EXTERNAL_STORAGE|READ_MEDIA_[A-Z_]+)"' <<<"$manifest_tree" | tr -d '"' | sort -u | paste -sd' ')
 	[[ -z "$asked" ]] || { echo "      (it asks for $asked)"; return 1; }
 }
 one_game_copy() {
@@ -127,7 +127,7 @@ judge_manifest() { # judge_manifest APK
 	check "the APK's manifest declares Vulkan 1.1 as required" vulkan_required
 	check "the APK's manifest marks the App as a game (isGame, the game category)" marked_as_game
 	check "the APK's manifest declares VIBRATE" declares_vibrate
-	check "the APK's manifest asks for no storage permission" no_storage_permission
+	check "the APK's manifest asks for no storage permission but All files access" only_all_files_access
 	check "the APK's manifest lets only one copy of the game run (singleTask)" one_game_copy
 }
 

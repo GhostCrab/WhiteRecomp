@@ -33,7 +33,7 @@
 #      the debug APK, and Animal Sniffer on the core and pc/ (no Java library call Android 10, the App's minSdk, lacks:
 #      Android lint doesn't check plain Java modules, and pc/ runs on the device too: device-checks/on-device-build.sh);
 #      then the debug APK's manifest (device-checks/game-start-check.sh --manifest-only: Vulkan 1.1 required, a game,
-#      VIBRATE, no storage permission, one copy of the game), and the fork's C files the Build links into the game, with
+#      VIBRATE, no storage permission but All files access, one copy of the game), and the fork's C files the Build links into the game, with
 #      the tests of the Turnip hook, the buttons' hook and the Dock's, compiled by the NDK (device-checks/turnip-hook-check.sh,
 #      device-checks/buttons-check.sh and device-checks/dock-check.sh, --compile-only)
 #

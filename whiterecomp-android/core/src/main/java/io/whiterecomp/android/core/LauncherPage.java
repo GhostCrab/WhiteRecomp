@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android.core;
+
+/**
+ * Which page the Launcher shows, and the picked tab on one that has tabs. Every page can be drawn whatever is on the device,
+ * so none has to be left because its reason has gone while the App was away: setup then shows the step that is due now,
+ * or that it is done.
+ */
+public record LauncherPage(Kind kind, int tab) {
+    public enum Kind { HOME, SETUP, SETTINGS, BUILDS }
+
+    /** The page of a Launcher that was just opened. */
+    public static final LauncherPage OPENED = new LauncherPage(Kind.HOME, 0);
+
+    /** Settings, on its Storage tab. */
+    public static final LauncherPage STORAGE = new LauncherPage(Kind.SETTINGS, 1);
+
+    /**
+     * The page of a Launcher that Android made again, after a rotation or after it had ended the App's process.
+     *
+     * @param kind the page's name as saved, perhaps by another version of the App; null when none was
+     */
+    public static LauncherPage restored(String kind, int tab) {
+        for (Kind k : Kind.values()) {
+            if (k.name().equals(kind)) return new LauncherPage(k, Math.max(0, tab));
+        }
+        return OPENED;
+    }
+
+    /** Whether the page is drawn anew when something on the device changed under it. */
+    public boolean redrawnWhenTheDeviceChanged() {
+        return kind == Kind.HOME || kind == Kind.SETUP;
+    }
+
+    /** Whether the page lists places for the game: it is drawn anew when the Launcher comes forward, since a card may have been put in. */
+    public boolean showsPlaces() {
+        return kind == Kind.SETUP || equals(STORAGE);
+    }
+}

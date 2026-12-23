@@ -22,19 +22,30 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
 
    | Button | When |
    |---|---|
-   | Set up | there is no `FINAL FANTASY XIII` folder in the App's folder on shared storage, or that storage can't be reached |
-   | Download | the folder is there, but the game's program isn't in it |
+   | Set up | no place has been chosen for the game yet, or the chosen one can't be reached: its card is out, or the App lost its access |
+   | Download | the place is there, but the game's program isn't in it |
    | Build | the game's files are there, but no game library is in the App's private folder (`files/game/libmain.so`) |
    | Play | both are there |
 
-2. Set up, Download and Build lead to a page saying that they come in a later version, until their tickets fill them in.
+2. Set up, Download and Build lead to the guided setup ("Setup and storage" below), at the step that is due.
 3. Play starts `GameActivity` in a separate `:game` process, so a game crash leaves the main process alive. The Launcher stays open underneath, so a game that ends comes back to Home, also after a crash (`UnderGameActivity` lies between the two, because Android closes the screen below a crashed one). Before the start, the Launcher writes into `ff13.cfg` the options' defaults that the game doesn't have by itself (the core's `OptionsTable`; "Options" below).
 4. `GameActivity` is a `NativeActivity`, Android's built-in Activity for apps written in C. NativeActivity loads only a library packaged in the APK, so it loads the stub `libgameloader.so`. The stub asks `GameActivity` for the game library's path, loads that library and passes NativeActivity's startup call on to it. It is `singleTask`, and a Launcher opened while the game runs brings that game forward (`GameProcess`), so there is never a second copy. The `:game` process ends with the game's Activity, also when the library can't be loaded.
 5. After a game that ended badly, Home says how in a sentence, in place of "Ready to play.", and shows the last lines of the game's log or the loader's reason. The core's `LastGame` decides it from the marks the game leaves in the App's private folder (`files/last-game.txt`, the core's `GameRun`) and Android's own record of the process (Android 11 and newer). It stays there until Play is pressed, or the App is closed completely and opened again. A quit shows nothing. A game that Android closed in the background isn't started again by itself: the App opens on Home, which says so.
 
 The game library must sit in the App's internal private folder. Shared storage, `Android/data` included, doesn't allow running code from it.
 
-Everything else the game uses is in the App's folder on shared storage, `Android/data/io.whiterecomp.android/files`. The Launcher has Android make that folder on its first start. Upstream's **Runtime** finds the folder by itself: it reads the game from `FINAL FANTASY XIII` there and its options from `ff13.cfg`, and it writes `ff13.log`, its saves (`cdrive/`) and its shader cache there. It also copies saves to and from the **Shared save folder** (`docs/upstream-touchpoints.md` has the details).
+Everything else the game uses is in the App's folder on shared storage, `Android/data/io.whiterecomp.android/files`. The Launcher has Android make that folder on its first start. Upstream's **Runtime** finds the folder by itself: it reads the game from `FINAL FANTASY XIII` there, or from the folder that `game_dir.txt` there names, and its options from `ff13.cfg`, and it writes `ff13.log`, its saves (`cdrive/`) and its shader cache there. It also copies saves to and from the **Shared save folder** (`docs/upstream-touchpoints.md` has the details).
+
+### Setup and storage
+
+Setup (`SetupPage`) goes through Welcome, Storage, Steam sign-in, Download, Prepare, Build and Done. The core's `SetupFlow` works the step out from what is on the device, each time, so setup goes on where it was left, passes over what is there already, and goes back when files were deleted. Only Welcome leaves a mark of its own, `files/setup-welcomed.txt`. The steps from Steam to Build say that they come later, until tickets 16 to 19.
+
+The Storage step and Settings' Storage tab are the same pane (`StoragePane`), a list of the core's `StorageChoice`:
+
+- **App storage** is the App's folder on shared storage. It needs no permission, and Android deletes it with the App.
+- **An SD card, or a folder picked in Android's picker,** needs "All files" access. `PlacePicker` asks for it only once such a place is chosen, and the choice counts only if it was given. The game goes into a folder `FINAL FANTASY XIII` there, unless the picked folder is the game's own. Android 10 has no such access to give, so it offers App storage alone.
+- **The choice is kept in `game_dir.txt`** in the App's folder, which the Runtime reads. There is none for App storage. Home goes by the same file (`GameFiles`), and never by another place where the Runtime might find a game.
+- **Changing the place** offers to move the files. The core's `GameMove` copies them all, switches the game over, and only then deletes the old ones, so a move cut short at any moment leaves a whole game; on one volume it renames the folder. `MoveService` runs it as a foreground service, and an App opened with an unfinished move (`files/game-move.txt`) goes on with it by itself.
 
 ### Options
 
