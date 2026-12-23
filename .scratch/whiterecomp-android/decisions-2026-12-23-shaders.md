@@ -1,6 +1,6 @@
 # Shaders before they are needed: findings of 2026-12-23
 
-The owner sees things pop in and asked whether shaders can be compiled ahead, as other apps do in a "build shaders" step. **Nothing is built.** The decisions follow at the end of this file once they are made.
+The owner sees things pop in and asked whether shaders can be compiled ahead, as other apps do in a "build shaders" step. **Nothing is built.** Written for `/to-spec` and `/to-tickets`; ticket numbers go on from 68.
 
 ## Found out
 
@@ -22,5 +22,25 @@ The owner sees things pop in and asked whether shaders can be compiled ahead, as
 
 **Not known**
 
-- Whether what the owner sees is this. The game also loads models and textures as one walks, on a PC too
+- How many pipelines the whole game needs. At the ratio of the lists (about two for each pixel shader, without anti-aliasing) it would be some 40,000, and at the Nova's 15 KB each some 600 MB. The Runtime reads the whole cache into memory at its start, which the Nova may not have room for
+- Whether the Runtime can be brought to make pipelines without the game being on the screen. The likely way: the game's library runs in a mode of ours and is given every shader of the files, and its own list and builders do the rest
 - How long a pipeline takes on the handhelds, and whether those of an area are ready before it is seen when the list has them
+
+## Decided
+
+The owner answered [1], [4], what "everything" means and the page. The rest are suggestions of the agent's that they didn't object to, marked (s).
+
+- **The cause is shaders** [1]: things pop in the first time only, and never again, also after a restart
+- **The Launcher prepares every shader in the game before play.** "Everything means every shader in the game", not only those that somebody has met. How long it takes is seen in testing. So finding out the drawing settings for all of them is a part of the feature, not an extra: from the materials in the game's files if they are there, else by preparing each likely setting
+- **It is on by default, and can be skipped** by a Player who wants to start right away
+- **Changing the graphics driver makes it run again**
+- **The Launcher has a page for the prepared shaders:** size, how many are ready of how many, when; Prepare now (what is missing), Rebuild (delete and make again), Purge (delete)
+- (s) In setup it comes right after the Build. Later it comes at Play when something is missing, with progress and "Skip and play", and then starts the game. Skipped, it doesn't ask again until something has changed
+- (s) Each driver has a set of its own, so that going back costs nothing. Today the Runtime overwrites the one with the other. Each can be purged by itself
+- (s) A new driver version, another anti-aliasing setting and a longer list are treated alike: only what is missing is made. It prepares for the anti-aliasing setting in use
+- (s) Purge keeps the small list of what the device has learned
+- (s) The App stays open with the screen on; leaving pauses it. If it can run in the background, it does, with a notification
+- (s) The App brings a starter list: what the two handhelds have, then what the owner's play and the agent's runs with the test Saves add. It is what there is until every shader is covered, and a check on that afterwards. Other Players' lists only once the App is public
+- (s) What isn't prepared still pops in, as now. An option makes the game wait for it instead
+- **First a measurement:** time and size for a pipeline, how long the known ones take, and what a whole cache does to memory and the game's start on the Nova. If the whole set doesn't fit there, the owner gets the numbers
+- A spec of its own, after the others. It depends on none of them
