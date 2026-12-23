@@ -70,3 +70,14 @@ The first four alone would have failed this item, so they were repeated in the o
 - **A game that stands still shows it:** a frame more than 0.1 s in coming counts before it is there, so the FPS falls and "worst" grows, past a second too
 - **At very high rates** the numbers are over the last 512 frames
 - **No ADR and no new glossary term:** the Dock's entry names the frame rate
+
+### 2026-12-22: open decisions settled
+
+**The owner decided**
+
+1. **The wording stays:** "FPS", and "Frame time" with "worst" for the longest frame of the last second. Confirmed
+2. **Paused, both lines keep what they said last.** Confirmed
+
+**Decided without asking**
+
+- **No new glossary term and no ADR:** both are easy to change later
