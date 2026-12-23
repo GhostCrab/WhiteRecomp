@@ -8,7 +8,9 @@
 
 **Blocks:** 44 (The first normal release)
 
-**Status:** ready-for-human
+**Status:** backlog
+
+**Don't start this ticket,** also when its blockers are resolved or a run is to build the whole spec. The owner put going public off on 2026-12-23 and takes it up again by naming this ticket.
 
 - [ ] The second beta is published on the owner's word, with the fixes there are by then
 - [ ] The installed first beta, with beta versions switched on, offers it by itself; with them off, it doesn't

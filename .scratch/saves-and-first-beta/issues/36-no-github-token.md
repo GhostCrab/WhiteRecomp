@@ -8,7 +8,9 @@
 
 **Blocks:** 42 (The signing key and the first beta)
 
-**Status:** ready-for-agent
+**Status:** backlog
+
+**Don't start this ticket,** also when its blockers are resolved or a run is to build the whole spec. The owner put going public off on 2026-12-23 and takes it up again by naming this ticket.
 
 - [ ] The Updates page has no token row or page, and no sentence of the App's asks for one
 - [ ] Release lists, the App's updates and the Toolchain kit are read and downloaded without one; the code that carried it is gone

@@ -8,7 +8,9 @@
 
 **Blocks:** 43 (An update from one beta to the next)
 
-**Status:** ready-for-human
+**Status:** backlog
+
+**Don't start this ticket,** also when its blockers are resolved or a run is to build the whole spec. The owner put going public off on 2026-12-23 and takes it up again by naming this ticket.
 
 - [ ] ps4star's answer allows it, or the owner decided after four weeks without one
 - [ ] The key is made by the owner, kept outside the repo and backed up in a second place. Its password is in no file, log or message

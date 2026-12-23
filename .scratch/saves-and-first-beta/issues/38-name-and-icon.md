@@ -8,7 +8,9 @@
 
 **Blocks:** 42 (The signing key and the first beta)
 
-**Status:** ready-for-agent
+**Status:** backlog
+
+**Don't start this ticket,** also when its blockers are resolved or a run is to build the whole spec. The owner put going public off on 2026-12-23 and takes it up again by naming this ticket.
 
 - [ ] The agent draws three icons and shows them to the owner side by side, as Android does: round, square and small, on a light and a dark background, beside Upstream's
 - [ ] None uses the game's logo, its lettering or Upstream's icon

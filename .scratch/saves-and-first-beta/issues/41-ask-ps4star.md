@@ -8,7 +8,9 @@
 
 **Blocks:** 42 (The signing key and the first beta)
 
-**Status:** ready-for-agent
+**Status:** backlog
+
+**Don't start this ticket,** also when its blockers are resolved or a run is to build the whole spec. The owner put going public off on 2026-12-23 and takes it up again by naming this ticket.
 
 - [ ] A draft of the message is shown to the owner. It says in a few sentences what the App is; that it fetches the Bundle from Upstream's own releases on the Player's device and carries none of it; that it will be named as unofficial, with an icon of its own; what is asked; and that a no is respected
 - [ ] What it states about the App is checked against the code first

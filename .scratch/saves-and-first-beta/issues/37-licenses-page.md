@@ -8,7 +8,9 @@
 
 **Blocks:** 42 (The signing key and the first beta)
 
-**Status:** ready-for-agent
+**Status:** backlog
+
+**Don't start this ticket,** also when its blockers are resolved or a run is to build the whole spec. The owner put going public off on 2026-12-23 and takes it up again by naming this ticket.
 
 - [ ] Every library in the release APK is listed, those that others brought along included, each with its version, its license and the full text, read from that library's own files or repository
 - [ ] The App's own license (GPL-3.0-or-later) and the address of its source code are on the page

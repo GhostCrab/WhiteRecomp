@@ -6,7 +6,9 @@
 
 **Blocked by:** 34 (The first real Sync), 39 (Strict rules), 43 (An update from one beta to the next)
 
-**Status:** ready-for-human
+**Status:** backlog
+
+**Don't start this ticket,** also when its blockers are resolved or a run is to build the whole spec. The owner put going public off on 2026-12-23 and takes it up again by naming this ticket.
 
 - [ ] The owner has played for longer on the beta, and says that it is good enough
 - [ ] What came in from the betas is fixed or named in the notes

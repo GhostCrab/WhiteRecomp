@@ -2,6 +2,8 @@
 
 Status: ready-for-agent
 
+**Going public is in the backlog (the owner, 2026-12-23):** tickets 36, 37, 38, 41, 42, 43 and 44. A run over this spec (`/implement-spec`) leaves them alone, blockers resolved or not, and is complete when the other tickets are resolved. Only the owner takes one up, by naming it. What this spec says about going public stays the plan for then.
+
 Vocabulary: `GLOSSARY.md` (above all **Save**, **Backup**, **Sync**, **Conflict**, **Shared save folder**). Decisions on record: ADR 0001 (the **Bundle** is fetched on the device), ADR 0002 (hooks before patches), ADR 0003 (the **Toolchain kit**), ADR 0005 (public from this fork). It builds on v1's spec, `.scratch/whiterecomp-android/spec.md`, which holds wherever this one doesn't say otherwise. The owner's answers behind it: `.scratch/whiterecomp-android/decisions-2026-12-23.md`.
 
 ## Problem Statement
@@ -225,7 +227,7 @@ The **App** does everything v1 set out to do on my handhelds: it signs in to Ste
 7. The metered question also covers Prepare and updates, and a download that slips from Wi-Fi onto a metered connection
 8. A Build notifies only when the App isn't in front
 
-**Order.** The tickets are 26 to 44, in `issues/` beside this file. Saves come first (26 to 34), and what needs nobody (35 to 40) can go beside them. The first beta also waits for ticket 31, so that nobody outside gets a Sync that picks a winner by itself. The message to ps4star can go out as soon as the owner approves it, since the answer may take weeks. The strict-rules run doesn't block a beta, but most phones enforce those rules, so it is worth having before the first one.
+**Order.** The tickets are 26 to 44, in `issues/` beside this file. Saves come first (26 to 34), and what needs nobody (35 to 40) can go beside them. The first beta also waits for ticket 31, so that nobody outside gets a Sync that picks a winner by itself. The rest is in the backlog; once the owner takes it up, the message to ps4star comes first, since the answer may take weeks. The strict-rules run doesn't block a beta, but most phones enforce those rules, so it is worth having before the first one.
 
 **Ticket numbers** go on from 26: "ticket 20" in code, docs and commits always means v1's.
 
