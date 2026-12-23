@@ -6,9 +6,11 @@ Milestone 0 asked whether a handheld can **Build** FINAL FANTASY XIII by itself 
 
 A Retroid Pocket Nova Builds the whole game inside the App in 5.4 minutes, and the game starts from the App's icon and plays at 59 to 60 fps. No **Upstream** file was edited, and nothing of Upstream's code is in the APK (the file that installs the App).
 
-One proof is missing: **all of this has run only on the Nova, which doesn't enforce Android's security rules.** It logs what Android would refuse an app, and lets it happen. Its rulebook allows what the App does, so the Thor Max should run it too, but nobody has seen that. The Build is the part with the most at stake, because it relies on a special way of starting programs. Ticket 09 checks it, in about a minute once the Thor Max is connected.
+An AYN Thor Max Builds it in 5.4 minutes too (ticket 09, 2026-12-22).
 
-The owner decided **go** on 2026-12-22. Of the v1 tickets below, only the Build service (19) waits for that check.
+One proof is missing: **neither handheld enforces Android's security rules.** Both log what Android would refuse an app, and let it happen. Their rulebooks allow what the App does, and their logs show nothing refused that the App needs, but nobody has seen it run where the rules are enforced. The Build is the part with the most at stake, because it relies on a special way of starting programs. `in-app-build.sh` checks it in about a minute on a device that enforces them (ticket 09).
+
+The owner decided **go** on 2026-12-22. Of the v1 tickets below, only the Build service (19) waits for that proof.
 
 The largest part of v1 that milestone 0 didn't touch is Steam: signing in, downloading the game and syncing saves. Working code to start from exists in ff9-recomp-android.
 
@@ -16,9 +18,9 @@ The largest part of v1 that milestone 0 didn't touch is Steam: signing in, downl
 
 | Question | Answer | Ticket |
 |---|---|---|
-| How long does a Build take? | 5.4 minutes in the App: 300 files compiled, 6 at a time, then joined into the game library in under a second. With 8 at a time it took 6.0 minutes, but started on a hotter device. Started from the PC instead (`adb shell`, a command line on the handheld), the same Build takes 19 to 20 minutes, because the Nova runs such programs slower. Only times measured in the App count | 04, 06 |
-| Peak memory? | 1.3 GB for the Build's programs with 6 files at a time, 1.8 GB with 8. At least 4.3 GB of the Nova's 7 GB stayed available | 06 |
-| Peak temperature? | The hottest processor sensor peaked at 96 °C and averaged 94 °C over a Build. The sensor on the main circuit board reached 65 °C (72 °C in a second Build straight after), and the battery 34 °C (39 °C). The owner decided that heat never pauses a Build: Android slows the chip itself | 04, 06 |
+| How long does a Build take? | 5.4 minutes in the App: 300 files compiled, 6 at a time, then joined into the game library in under a second. With 8 at a time it took 6.0 minutes, but started on a hotter device. The Thor Max, with 8 at a time, took 5.4 minutes too. Started from the PC instead (`adb shell`, a command line on the handheld), the same Build takes 19 to 20 minutes, because the Nova runs such programs slower. Only times measured in the App count | 04, 06 |
+| Peak memory? | 1.3 GB for the Build's programs with 6 files at a time, 1.8 GB with 8. At least 4.3 GB of the Nova's 7 GB stayed available, and 8.5 GB of the Thor Max's 15 GB (8 files at a time, 1.8 GB) | 06, 09 |
+| Peak temperature? | The hottest processor sensor peaked at 96 °C and averaged 94 °C over a Build. The sensor on the main circuit board reached 65 °C (72 °C in a second Build straight after), and the battery 34 °C (39 °C). On the Thor Max: 96 °C, 63 °C and 28 °C. The owner decided that heat never pauses a Build: Android slows the chip itself | 04, 06 |
 | Which Upstream asset carries the Android files? | All of them carry the same ones. The App uses the smallest, `WhiteRecomp-v0.0.43-linux-arm64.tar.gz` (54 MB) | 03 |
 | Do whole `.wmp` cutscenes play? | Yes, through the game's own video player, once the options file `ff13.cfg` says `XRC_MOVIES=bink`. Only the opening movie was tried: the full set is 43 GB, more than the Nova has free | 05 |
 | Does the game depend on Upstream's package name (Android's identifier for an app)? | No. The **Runtime** finds the App's own folder by itself | 05 |
@@ -30,7 +32,8 @@ The largest part of v1 that milestone 0 didn't touch is Steam: signing in, downl
 
 ## What isn't proven
 
-- **Anything on a device that enforces Android's rules:** the Build first of all, and also loading the game library, Turnip and the Shared save folder (ticket 09).
+- **Anything on a device that enforces Android's rules:** the Build first of all, and also loading the game library, Turnip and the Shared save folder. The Thor Max turned out not to enforce them either (ticket 09).
+- **The game itself on the Thor Max.** Only the Build and a stand-in game library ran there.
 - **The owner's own play on Turnip:** the real controller in play, rumble felt, the icon tapped mid-game (ticket 09). With touches sent from the PC, the game played for about 5 minutes with no fault seen, and the log shows rumble sent to the controller.
 - **A long session or a heavy scene.** Every frame rate is from light spots early in the game.
 - **Any Android version but 13,** and any chip but the Snapdragon 8 Gen 2.
@@ -62,7 +65,7 @@ The owner's order: first what can be built and checked remotely on the Nova, whi
 | 16 | Steam sign-in | 15 | Untested. Starts from ff9-recomp-android's code |
 | 17 | The game's download, repair and the cutscenes switch | 16 | Cutscenes left out become 4 KB stand-ins. The owner decided when to ask for notifications, and what happens at Android 15's 6-hour limit |
 | 18 | Prepare: the Bundle and the Toolchain kit fetched by the App | 15 | The App's own code unpacks the Bundle in about 7 seconds and the kit in 1.3. Both go in the App's private folder |
-| 19 | The Build service and the builds page | 18, and ticket 09's Thor Max check | Every step works today in a test service inside the debug App, driven by a script. This ticket turns that into the App's own code. It needs three permissions Android grants without asking |
+| 19 | The Build service and the builds page | 18, and ticket 09's proof on an enforcing device | Every step works today in a test service inside the debug App, driven by a script. This ticket turns that into the App's own code. It needs three permissions Android grants without asking |
 | 20 | Steam Cloud save sync | 11, 16 | The game's own save folder is known (`docs/upstream-touchpoints.md`) |
 | 21 | App releases from CI | 10 | Not in ticket 07's list, but the updater has nothing to offer without it |
 | 22 | The updater, with release source and token | 21 | The fork is public today and holds the Toolchain kit's release. The token matters only once the repo is private |

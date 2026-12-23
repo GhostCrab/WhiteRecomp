@@ -4,16 +4,17 @@
 
 **Blocked by:** nothing. It needs the owner to connect the Thor Max, and to play on the Nova.
 
-**Blocks:** 19 (The Build service and the builds page), by the Thor Max half only
+**Blocks:** 19 (The Build service and the builds page), by the item on an enforcing device only
 
 **Status:** ready-for-human
 
 The Thor Max (an agent runs it, once the owner has connected it by USB and accepted "Allow USB debugging" on its screen, and has agreed to the debug App being installed and Building there). The scripts refuse any device but the Nova until `DEVICE_OK=1` says that the owner agreed:
 
-- [ ] `whiterecomp-android/device-checks/in-app-build.sh` passes. It shows whether the Thor Max enforces Android's rules ("SELinux enforcing" or "permissive"). If it is permissive too, the proof is still missing, and the owner is told
-- [ ] `whiterecomp-android/device-checks/loader-check.sh` passes: an enforcing device loads a game library from the App's storage
-- [ ] With the owner's agreement, `in-app-build.sh --full`: a second handheld's Build time, memory and heat for the report
-- [ ] `docs/android-constraints.md`'s **[to verify]** rows about the Thor Max are updated: SELinux, the temperature sensors, and what it does with an App marked as a game. So is `docs/milestone-0-report.md`
+- [x] `whiterecomp-android/device-checks/in-app-build.sh` passes. It shows whether the Thor Max enforces Android's rules ("SELinux enforcing" or "permissive"). If it is permissive too, the proof is still missing, and the owner is told. **It is permissive too**
+- [ ] The proof itself, on a device that enforces Android's rules: `in-app-build.sh` says "SELinux enforcing" and passes, and so does `loader-check.sh`. Which device is the owner's choice (Comments)
+- [x] `whiterecomp-android/device-checks/loader-check.sh` passes on the Thor Max: it loads a game library from the App's storage
+- [x] With the owner's agreement, `in-app-build.sh --full`: a second handheld's Build time, memory and heat for the report
+- [x] `docs/android-constraints.md`'s **[to verify]** rows about the Thor Max are updated: SELinux, the temperature sensors, and what it does with an App marked as a game. So is `docs/milestone-0-report.md`
 - [ ] The game itself on the Thor Max (Turnip, the Shared save folder) is the owner's choice: now, with `on-device-build.sh` and `game-start-check.sh` (about 45 minutes and 20 GB), or later with v1's first Build
 
 The Nova (the owner, by hand; `device-checks/game-start-check.sh --no-push` or the App's icon starts the game):
@@ -24,6 +25,31 @@ The Nova (the owner, by hand; `device-checks/game-start-check.sh --no-push` or t
 - [ ] The game starts and plays with the Nova's Wi-Fi off (moved here from ticket 11: wireless adb drops with it)
 - [ ] An achievement's pop-up at the top of the screen is seen once, while playing (moved here from ticket 11). The game's log then has a line "xrc: achievements: … unlocked", and `xrc_achievements.txt` lies in the folder above the game's own saves
 - [ ] The boosters that need a battle won, set under Settings, Options (moved here from ticket 12, where the game took all seven): with CP multiplier 4x, a battle gives four times the CP; with Item drops on "Always common", every enemy that has an item leaves it; with Max CP, every character shows 999,999 CP in the Crystarium. Chapter 1 has no CP, so this needs a later save. **Don't save with Max CP or Max gil on**: the save keeps them
-- [ ] The buttons, by hand (ticket 24): under Settings, Options, Buttons, press the Nova's real extra buttons for Turbo accept and Game speed on and off, and see that each shows a number of its own (98 and 101 are expected; the checks only pressed them over adb). Then hold turbo in a battle and switch the speed
+- [x] The buttons, by hand (ticket 24): under Settings, Options, Buttons, press the Nova's real extra buttons for Turbo accept and Game speed on and off, and see that each shows a number of its own (98 and 101 are expected; the checks only pressed them over adb). The owner tried the options, the buttons, turbo and the speed switch: all worked as expected. `ff13.cfg` holds 98 and 101
+- [ ] Hold turbo in a battle and switch the speed there
 - [ ] Look whether the Nova lists WhiteRecomp among its games, now that it is marked as one (`docs/android-constraints.md`)
 - [ ] Delete "Save Data 03" (chapter 1, 3:08:23) if unwanted: ticket 08's test save, in the game and as `ff13-02.dat` in `WhiteRecomp Saves`
+
+## Comments
+
+### 2026-12-22: the Thor Max's checks, and the owner's try of the buttons
+
+**The Thor Max** (AYN Thor, Android 13, Snapdragon 8 Gen 2, 15 GB of memory), over wireless adb. The owner agreed to the App being installed and to a full Build. The App stays installed; the owner's own WhiteRecomp and its save weren't touched.
+
+- **`loader-check.sh`:** all passed. An earlier run was stopped (see the second screen below)
+- **`in-app-build.sh --full`:** all passed. 302 files, 8 at a time, 5.4 minutes. Peaks: 1.8 GB for the Build's programs, 96 °C processor, 63 °C board, 28 °C battery (27 °C at the start). At least 8.5 GB of memory stayed free. An earlier run was cut short: `scripts/check.sh`, run beside it, took all of the PC's processor, and adb timed out
+- **Its SELinux is permissive, like the Nova's.** So this doesn't prove the Build on a device that enforces Android's rules. Its policy holds both rules the App's way of starting the compiler needs, and its log shows only the refusals already known to be harmless
+- **Temperature sensors:** open to the App. **Marked as a game:** Android's game service lists the App on both handhelds
+- **A second screen.** A Settings page left open on it changed twice a second, and Android's screen reader, which waits until nothing changes, failed after 12 s each time. `adb.sh`'s `open_app` now shows every other screen's home page first (`other_screens_home`). Tests: `game-start-test.sh --screens` on the fake device, and tried on the Thor Max with Settings open
+
+**The Nova:** the owner's try of the options, the buttons, turbo and the speed switch passed. The last game's log has 8 presses of the speed switch; that game was too short to have reached a battle.
+
+**Release notes:** nothing reaches Players. Only the device checks, their tests and the docs changed.
+
+**Open decision (owner)**
+
+1. **Where the proof on an enforcing device comes from.** It blocks ticket 19, which also waits for 18.
+
+**Decided without asking**
+
+- **The proof is an item of its own,** so the Thor Max's checks can be ticked without calling it done.

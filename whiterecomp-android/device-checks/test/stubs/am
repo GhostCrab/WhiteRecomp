@@ -74,6 +74,8 @@ case $1 in
 		} > "$inbox/$step.log" 2>&1
 		mv "$inbox/$step.status" "$inbox/$step.exit" ;;
 	start)
+		# (another screen's own home page: noted for the test, and nothing to do with the App)
+		case "$*" in *--display*) echo "$*" >> "$FAKE_ROOT/screens.txt"; exit 0 ;; esac
 		mkdir -p "$app"
 		not_single=${FAKE_NOT_SINGLE_TASK:-}
 		case "$*" in *android.intent.category.LAUNCHER*) not_single="" ;; esac

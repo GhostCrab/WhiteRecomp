@@ -1,8 +1,10 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # dumpsys window, faked: the device is unlocked. dumpsys activity activities, faked, in Android 13's words on the Nova: a Hist line per copy of the game Activity
-# (stubs/am), and in front the game, or the home screen once stubs/input pressed Home
+# (stubs/am), and in front the game, or the home screen once stubs/input pressed Home. dumpsys window displays: the screens,
+# with one numbered FAKE_SECOND_SCREEN when that is set, in the Thor Max's words and order
 [ "$1" != window ] || echo "    isKeyguardShowing=false"
+[ "$*" != "window displays" ] || printf '  Display: mDisplayId=%s (organized)\n' ${FAKE_SECOND_SCREEN:-} 0
 [ "$1" = activity ] || exit 0
 [ ! -f "$FAKE_ROOT/game.running" ] || while read -r _; do
 	echo "    * Hist  #0: ActivityRecord{1a2b3c u0 io.whiterecomp.android/.GameActivity} t42}"

@@ -9,6 +9,8 @@
 #                     would fail the adb it cut off and turn the match into a failure
 #   - open_app():     wakes the screen, dismisses a swipe lock and goes Home first; a sleeping or locked device shows
 #                     no App, and one opened straight over a just-woken screen can't be read by UI dumps
+#   - other_screens_home(): a UI dump waits for a moment in which no screen changes. On the Thor Max a Settings page left open on
+#                     the second screen changed twice a second: every dump took 12 s and failed (ticket 09)
 #   - read_screen():  retries the UI dump; one taken while the lock screen animates away has no window to read. A dump takes
 #                     2 s on the Nova, so checks of an unchanged screen share one
 #                     It lists what is visible alone: a row further down the page isn't there until the page is scrolled
@@ -156,6 +158,11 @@ tap_icon() { # start the App with the intent a home screen sends for its icon: t
 open_plainly() { # start the App by its component alone, as a game frontend may: to Android not the icon's intent
 	adb shell am start -W -n "$PKG/.LauncherActivity" > /dev/null
 }
+other_screens_home() { # every screen but the first shows its own home page; what was open there stays open behind it
+	# (by that page's intent: the Home key, sent to the second screen, left Settings in front there)
+	adb shell 'for screen in $(dumpsys window displays | sed -n "s/.*Display: mDisplayId=\([1-9][0-9]*\).*/\1/p"); do
+		am start --display $screen -a android.intent.action.MAIN -c android.intent.category.SECONDARY_HOME; done' > /dev/null
+}
 open_app() { # open the App the way its icon does, from a stopped state, with a cleared log, on a woken screen
 	SCREEN=""
 	adb shell input keyevent KEYCODE_WAKEUP
@@ -163,6 +170,7 @@ open_app() { # open the App the way its icon does, from a stopped state, with a 
 	# (Home before the launch: an App opened straight over a just-woken screen gives every UI dump "null root node",
 	# for a minute and more, on the Nova)
 	adb shell input keyevent KEYCODE_HOME
+	other_screens_home
 	adb shell am force-stop "$PKG"
 	clear_log
 	tap_icon

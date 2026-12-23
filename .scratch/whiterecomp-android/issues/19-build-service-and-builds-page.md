@@ -4,7 +4,7 @@
 
 **Stories:** 28, 29, 30, 31, 32, 33, 34, 35, 36, 37
 
-**Blocked by:** 18 (Prepare), 09 (its Thor Max half: the App can run the Toolchain kit where Android's rules are enforced)
+**Blocked by:** 18 (Prepare), 09 (its item on an enforcing device: the App can run the Toolchain kit where Android's rules are enforced)
 
 **Status:** ready-for-agent
 
