@@ -57,3 +57,7 @@ The Nova (the owner, by hand; `device-checks/game-start-check.sh --no-push` or t
 **Decided without asking**
 
 - **The proof is an item of its own,** so the Thor Max's checks can be ticked without calling it done.
+
+### 2026-12-23: Saves for the checks that need a later one
+
+The owner offered copies of their Steam Saves (chapters 7 and 8) for testing. So the agent can try the boosters that need CP, the paradigms and the Dock's options in a battle: ticket P of the draft in `.scratch/whiterecomp-android/decisions-2026-12-23.md`, which has the rules for these copies.

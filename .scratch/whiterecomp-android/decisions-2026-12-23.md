@@ -19,8 +19,14 @@ Notes from the interview after tickets 16, 17 and 19 to 23. **Nothing here is bu
 - ps4star is asked before the first beta. The owner approves the text. No means nothing is published; four weeks without an answer means the owner decides again
 - Name "WhiteRecomp for Android (unofficial)", an icon of its own that the owner picks from three, the ID stays `io.whiterecomp.android`
 - Releases begin as betas, with a page of the libraries' licenses in the App [4]. The first normal release waits for a longer playtest, the first real Sync and the test under strict rules
-- New commits use GitHub's private address for the owner's email. The history stays as it is
+- New commits use GitHub's private address for the owner's email. The name `rpielow` stays, and so does the history
 - `.github/workflows/app-release.yml` goes into CLAUDE.md's list [35]
+
+**The owner's Steam Saves serve as test Saves** (the owner's idea)
+
+- They are in chapters 7 and 8, at 12 hours, where the handhelds' are in chapter 1. That opens paradigms, the Crystarium and later battles to the checks. They aren't late game: the story has 13 chapters
+- **Always copies, under numbers that nobody uses,** and with the automatic Sync off. A copy may be saved over, unlike the owner's own. Afterwards it goes from the game's folder and from the Shared save folder, where the Runtime puts it too, and the owner's are compared with before
+- They are the owner's: never in the repo, a release or a shared log
 
 **The rest**
 
@@ -41,8 +47,11 @@ Notes from the interview after tickets 16, 17 and 19 to 23. **Nothing here is bu
 - **Both handhelds have a system setting `enforce_switch_selinux`,** 0 now, so the maker's settings app should have a switch. Not found on the screen yet, and never tried
 - **Upstream still has no license.** GitHub's "Other" is its list of third-party licenses
 
+- **Copies of all eight Saves, from both sides,** are on the owner's PC in `%LOCALAPPDATA%\whiterecomp\saves-2026-12-23` (`steam`, `thor`, `nova`, with their SHA-1 in `sha1.txt`). They are test Saves, and the copy of both sides that ticket F needs, unless the owner plays on before that
+
 ## Still to find out, by the agent
 
+- Whether a Save of the PC game loads on the handhelds. The Runtime is made for it, and nobody has tried it here
 - Which folder an app may write to without a permission that outlives an uninstall, and whether the App can read it after it was installed again (Android 10, 11 and newer)
 - Which file the game writes when the Player saves over one whose number inside differs from its name
 - How many numbers the game knows, for "Keep both" when none is free
@@ -64,6 +73,7 @@ Seams: the two there are. Seam 1, the core's JVM tests with a scripted Steam, a 
 | I | The name and the icon, picked by the owner | none |
 | J | The libraries' licenses in the App | none |
 | K | The Build and the game under strict rules on the Nova (from ticket 09) | none |
+| P | What only a later Save shows, with copies of the owner's Steam Saves: paradigms and the quick paradigm option, the button for them (L1), four times the CP, item drops, max CP, and the Dock's options in a battle (from ticket 09) | none |
 | L | The message to ps4star, approved and sent by the owner | none |
 | M | The signing key and the first beta, with the owner (from ticket 21) | H, I, J, L |
 | N | An update from one beta to the next, by the owner on the Nova (from ticket 22) | M |
@@ -72,5 +82,5 @@ Seams: the two there are. Seam 1, the core's JVM tests with a scripted Steam, a 
 ## Hands-on, by the owner
 
 - **Done:** a while of play on the Thor Max, "it looked good"
-- **When there is time:** sign in by password on the Nova, then Repair there with cutscenes off; the Dock by hand, and a pause with sound in a battle and in a cutscene; Home and back into the game; the Power line unplugged, on both; the game with the Nova's Wi-Fi off; the wording
+- **When there is time:** sign in by password on the Nova, then Repair there with cutscenes off; the Dock by hand, and a pause with sound in a battle and in a cutscene; Home and back into the game; the Power line unplugged, on both; the game with the Nova's Wi-Fi off; the wording. With P done by the agent, what is left for the owner is how it feels
 - **Later:** F, I, L, M, N
