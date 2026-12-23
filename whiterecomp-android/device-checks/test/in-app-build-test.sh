@@ -18,7 +18,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.." # (whiterecomp-android/)
 # shellcheck source=SCRIPTDIR/lib.sh
-. device-checks/test/lib.sh # (expect, refuse, broken, run_parts, test_result)
+. device-checks/test/lib.sh # (expect, refuse, broken, run_parts, build_units, test_result)
 [[ $# != 0 ]] || run_parts device-checks/test/in-app-build-test.sh few full wrong devices
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -62,7 +62,7 @@ part_full() {
 echo "== 2. the whole game, the folder kept"
 out=$(JOBS=3 run --full --keep)
 refuse "$out" "$broken"
-expect "$out" "PASS  it compiled the whole game, each of its $((10 + $(find game-hooks -name '*.c' | wc -l))) sources" # (the fake Bundle's 10, and the fork's hooks)
+expect "$out" "PASS  it compiled the whole game, each of its $(build_units) sources"
 expect "$out" "ALL PASSED"
 grep -q '^      jobs:     3 ' <<<"$out" || { echo "FAIL  JOBS=3 didn't reach the Build"; failed=1; }
 [[ -f "$folder/obj/libmain.so" ]] || { echo "FAIL  --keep deleted the test folder"; failed=1; }

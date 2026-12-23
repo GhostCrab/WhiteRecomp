@@ -26,6 +26,9 @@ run_parts() { # run_parts <test script> <part>...: "<script> --<part>" for every
 	rm -rf "$out"
 	exit $bad
 }
+build_units() { # how many units the fake device's Build has: the C files stubs/app_process unpacks, and the fork's hooks
+	echo $(( $(grep -ohE '(gen|runtime|cross)/[A-Za-z0-9_/]+\.c\b' device-checks/test/stubs/app_process | sort -u | wc -l) + $(find game-hooks -name '*.c' | wc -l) ))
+}
 test_result() { # the test's last line: exits non-zero when any expectation failed
 	[[ $failed == 0 ]] && echo "ALL PASSED" || { echo "SOME CHECKS FAILED"; exit 1; }
 }

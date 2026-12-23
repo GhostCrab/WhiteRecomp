@@ -35,10 +35,8 @@
 #     (flag_sets)
 #   - Android 13's toybox xargs has no -P: JOBS workers claim units with mkdir, which only one of them can win
 #   - the fork's hooks/*.c (hook_*) are compiled too, with a kind and a stamp of their own, and linked in with -Wl,--wrap
-#     on the functions they stand in for. Now six: buttons.c, which gives each button its operation, dock.c, the game's
-#     side of the Dock, options.c and frames.c, its options and its FPS, touch_controls.c, which can keep the on-screen buttons shown, and turnip_assets.c, which answers
-#     the Runtime's requests for Turnip's files from the Bundle (ADR 0004). The Bundle's folder is compiled into it, so Turnip needs the Bundle to stay
-#     where the Build found it
+#     on the functions they stand in for. Each one's header says what it does. The Bundle's folder is compiled into turnip_assets.c
+#     (ADR 0004), so Turnip needs the Bundle to stay where the Build found it
 # Lines starting with @ are for on-device-build.sh and in-app-build.sh to read: @time <phase> <seconds>, @jobs, @units, @pgo, @peak.
 #
 # Inside the App, KIT_LOADER=/system/bin/linker64. Android refuses to start a program file from an app's own storage, but

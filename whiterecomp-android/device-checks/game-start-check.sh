@@ -84,7 +84,7 @@ aapt2_bin() { # the newest build-tools' aapt2
 read_manifest() { # read_manifest APK: its manifest as aapt2's text tree, into manifest_tree
 	local tool
 	tool=$(aapt2_bin)
-	[[ -n "$tool" ]] || { echo "      (no aapt2 under $ANDROID_HOME/build-tools)"; return 1; }
+	[[ -n "$tool" ]] || { echo "      (no aapt2 under $ANDROID_HOME/build-tools, which holds: $(ls "$ANDROID_HOME"/build-tools/* 2>&1 | paste -sd' '))"; return 1; }
 	manifest_tree=$("$tool" dump xmltree --file AndroidManifest.xml "$(host_path "$1")" | tr -d '\r')
 	[[ -n "$manifest_tree" ]]
 }
@@ -123,7 +123,7 @@ one_game_copy() {
 	echo "      (GameActivity isn't singleTask)"; return 1
 }
 judge_manifest() { # judge_manifest APK
-	check "the APK's manifest can be read ($1)" read_manifest "$1"
+	need "the APK's manifest can be read ($1)" read_manifest "$1"
 	check "the APK's manifest declares Vulkan 1.1 as required" vulkan_required
 	check "the APK's manifest marks the App as a game (isGame, the game category)" marked_as_game
 	check "the APK's manifest declares VIBRATE" declares_vibrate

@@ -498,9 +498,17 @@ on_the_field() { # the minimap's inside, at three places: a dark blue green with
 		for place in "982 200" "1114 186" "1138 150"; do set -- $place; tail -c +$(( 16 + ($2 * 1280 + $1) * 4 + 1 )) $f | head -c 3; done; rm -f $f' | od -An -tu1 -w3)
 	awk '$1 <= 14 && $3 >= 18 && $3 <= 80 && $3 >= $2 - 2 { n++ } END { exit n != 3 }' <<<"$colours"
 }
+dock_turned() { adb logcat -d -s 'WhiteRecomp:*' | tr -d '\r' | grep -E 'the Dock is (open|closed)$' | tail -1 || true; } # the log's last line of that, with its time
 quit_from_dock() { # the Dock opened, down to Quit game, and down to Quit in its question
-	start_and_select
-	dock_says "is open" > /dev/null || { start_and_select; dock_says "is open" || return 1; } # (it was open: the first closed it)
+	local before now=""
+	for _ in 1 2; do # (twice: if it was open, the first closes it)
+		before=$(dock_turned)
+		start_and_select
+		# (a line that is new: the old one says "open" for a moment longer, and the presses went into a closing Dock)
+		for _ in 1 2 3 4 5 6; do now=$(dock_turned); [[ "$now" == "$before" ]] || break; sleep 0.5; done
+		[[ "$now" == "$before" || "$now" != *"is open" ]] || break
+	done
+	[[ "$now" != "$before" && "$now" == *"is open" ]] || { echo "      (Start + Select doesn't open the Dock)"; return 1; }
 	pad_dpad DOWN; pad_dpad DOWN; pad_press 304; pad_dpad DOWN; pad_press 304
 }
 start_and_select() { pad_events 315:1 314:1 0.15 314:0 315:0; } # which opens the Dock

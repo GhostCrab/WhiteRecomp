@@ -55,7 +55,11 @@ start_game() { # start_game KEY=VALUE...
 	open_app
 	wait_for_log "Home's next action: Play" && press Play && applog_says "xrc: gamepads: " 30 || { echo "the game doesn't start"; return 1; }
 }
-quit_game() { quit_from_dock && no_game_process && cfg_back; }
+quit_game() {
+	if quit_from_dock && no_game_process; then cfg_back; return; fi
+	echo "the game didn't quit: it runs on, with the device's own ff13.cfg still aside (quit again, or the next start brings it back)"
+	return 1
+}
 rows() { for _ in $(seq "$2"); do pad_dpad "$1" 0.06; done; } # rows UP|DOWN COUNT
 pad() { # pad BUTTON[,SECONDS]
 	local code seconds=0.15

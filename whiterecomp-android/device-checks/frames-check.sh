@@ -6,14 +6,17 @@
 # nothing told its few more slow frames from the heat's.
 #   A   before.so in the Build folder: on-device-build.sh --hooks keeps the library from before the first change, --keep the present one
 #   B   obj/libmain.so there: the one Built now
-# It prints a line a run and one a library, and says whether B's slow frames are within what the two runs of A differ by. That
-# is for a person to weigh: it isn't a PASS or a FAIL. The device's own ff13.cfg, the App's own library and what the App knows
+# It prints a line a run and one a library, and says whether B's slow frames are within what the runs of A differ by. That
+# is for a person to weigh: it isn't a PASS or a FAIL. Two runs of A can be close by chance (ticket 14: 64 more of them against 32,
+# then none in the other order), so more than that is decided by a second time with ORDER=BAAB and the first one's output in EARLIER. The device's own ff13.cfg, the App's own library and what the App knows
 # of the last game are moved aside and come back at the end, also when the run is cut short.
 #
 #   device-checks/frames-check.sh      (from whiterecomp-android/; in the background: about 2 minutes a run, 8 for the four)
 # Env: ORDER (default ABBA), SECONDS_EACH (default 60, in windows of 10), A and B (other libraries, by their paths on the
-# device), CFG_LINES (lines of ff13.cfg to add, between spaces). ANDROID_SERIAL and ADB: see adb.sh.
+# device), CFG_LINES (lines of ff13.cfg to add, between spaces), EARLIER (a file with the output of a run before, of the same two libraries,
+# judged together with this one). ANDROID_SERIAL and ADB: see adb.sh.
 set -euo pipefail
+EARLIER=${EARLIER:+$(realpath "$EARLIER")} # (before the cd: it may be relative)
 cd "$(dirname "$0")/.."
 . device-checks/adb.sh # (adb, need, load_newest_save, library_into_app, ...: the shared helpers)
 ORDER=${ORDER:-ABBA}
@@ -45,12 +48,27 @@ one_run() { # one_run A|B: its line, "LIBRARY FPS OVER20 OVER34 WORST BUSY GPU",
 	tail -2 <<<"$RUNS" | head -1 | awk '{ printf "      %s: %s fps, %s frames over 20 ms, %s over 34, the worst %s ms, main thread %s%%, GPU %s%%\n", $1, $2, $3, $4, $5, $6, $7 }'
 }
 
+earlier_runs() { # the runs' lines in EARLIER, as RUNS has them
+	[[ -z "$EARLIER" ]] || sed -nE 's/^ +([AB]): ([0-9.]+) fps, ([0-9]+) frames over 20 ms, ([0-9]+) over 34, the worst ([0-9.]+) ms, main thread (-?[0-9]+)%, GPU ([0-9]+)%.*/\1 \2 \3 \4 \5 \6 \7/p' "$EARLIER"
+}
+together() { # of RUNS' lines on its input: a line a library, and what they say
+	awk 'NF { n[$1]++; fps[$1] += $2; slow[$1] += $3; if (!($1 in low) || $3 < low[$1]) low[$1] = $3; if ($3 > high[$1]) high[$1] = $3 }
+		END { for (l in n) printf "      %s: %.1f fps, %.0f frames over 20 ms a run, in %d runs\n", l, fps[l] / n[l], slow[l] / n[l], n[l]
+			if (n["A"] < 2 || !n["B"]) exit
+			apart = slow["B"] / n["B"] - slow["A"] / n["A"]; spread = high["A"] - low["A"]
+			printf "      B has %+.0f of them a run; the runs of A differ by %d\n", apart, spread
+			if (apart <= spread) print "      within what chance does"
+			else if (n["A"] < 4) print "      not decided: keep this output in a file, and run it again with ORDER=BAAB EARLIER=<that file>"
+			else print "      more than chance does: look for the cause" }'
+}
+
 # (the run is one function, read whole before it starts, and the call ends the file with exit on its line: an
 # edit to this file during a run can't change what the running copy does next)
 main() {
 	local i there
 	RUNS=""
 	nova_only
+	[[ -z "$EARLIER" || -n "$(earlier_runs)" ]] || { echo "no runs in $EARLIER"; exit 1; }
 	no_game_running || { echo "the game is running on the device: close it first"; exit 1; }
 	for i in "$A" "$B"; do
 		there=$(on_device "$i")
@@ -64,10 +82,7 @@ main() {
 	write_cfg XRC_VK_DRIVER=turnip XRC_MOVIES=bink XRC_RESOLUTION=1280x960 XRC_FXAA=4 XRC_GAME_ARGS=-MSAA=0 XRC_FPS=60 XRC_TOUCH=0 XRC_FRAME_STATS_S=10 ${CFG_LINES:-}
 	for (( i = 0; i < ${#ORDER}; i++ )); do echo "== run $((i + 1)) of ${#ORDER}: ${ORDER:i:1}"; one_run "${ORDER:i:1}"; done
 	echo "== together"
-	awk 'NF { n[$1]++; fps[$1] += $2; slow[$1] += $3; if (!($1 in low) || $3 < low[$1]) low[$1] = $3; if ($3 > high[$1]) high[$1] = $3 }
-		END { for (l in n) printf "      %s: %.1f fps, %.0f frames over 20 ms a run\n", l, fps[l] / n[l], slow[l] / n[l]
-			if (n["A"] > 1 && n["B"]) { apart = slow["B"] / n["B"] - slow["A"] / n["A"]
-				printf "      B has %+.0f of them a run; two runs of A differ by %d\n", apart, high["A"] - low["A"] } }' <<<"$RUNS"
+	{ earlier_runs; echo "$RUNS"; } | together
 	check_result
 }
 main "$@"; exit

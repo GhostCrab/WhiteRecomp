@@ -12,7 +12,7 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
 | `app/` | The Android shell: the APK `io.whiterecomp.android`, labelled "WhiteRecomp". Java 17, plain Views, arm64-v8a, Android 10 (API 29) and newer. |
 | `app/src/debug/` | What only the debug APK carries: the service that `device-checks/in-app-build.sh` drives. |
 | `app/src/main/jni/` | The stub game loader, the APK's only native library (built with ndk-build). |
-| `game-hooks/` | The fork's own C files that the **Build** compiles into the game and links in with `-Wl,--wrap` (ADR 0002). Now six: the Turnip hook (ADR 0004), one that keeps the on-screen buttons shown, one that gives each button its operation, and the game's side of the **Dock**, its options and its FPS. |
+| `game-hooks/` | The fork's own C files that the **Build** compiles into the game and links in with `-Wl,--wrap` (ADR 0002). Each file's header says what it does. |
 | `device-checks/` | adb scripts that check the App on a connected handheld (the spec's seam 2). |
 | `pc/` | Commands run on the PC that drive the core against the real world. Never part of the APK. |
 

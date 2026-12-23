@@ -22,7 +22,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.." # (whiterecomp-android/)
 # shellcheck source=SCRIPTDIR/lib.sh
-. device-checks/test/lib.sh # (expect, refuse, broken, run_parts, test_result)
+. device-checks/test/lib.sh # (expect, refuse, broken, run_parts, build_units, test_result)
 [[ $# != 0 ]] || run_parts device-checks/test/on-device-build-test.sh build flags calls loader
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -48,7 +48,7 @@ export ADB=$PWD/device-checks/test/fake-adb.sh KIT=$work/kit.zip ASSET=$work/Whi
 export CACHE=$work/cache POLL=1 JOBS=2
 run() { device-checks/on-device-build.sh "$@" 2>&1 | tr -d '\r' || true; }
 
-units=$((10 + $(find game-hooks -name '*.c' | wc -l))) # (the fake Bundle's 10 sources, and the fork's hooks)
+units=$(build_units)
 
 part_build() {
 echo "== 1. a clean Build"

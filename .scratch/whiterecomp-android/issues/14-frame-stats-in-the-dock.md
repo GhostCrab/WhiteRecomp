@@ -81,3 +81,10 @@ The first four alone would have failed this item, so they were repeated in the o
 **Decided without asking**
 
 - **No new glossary term and no ADR:** both are easy to change later
+
+### 2026-12-22: retro
+
+- **`quit_from_dock` waits for a new line of the log** after each Start + Select. With the Dock open already, it could take the old "is open" for the answer and press into a closing Dock: the likely cause of a quit that missed once, by the code. `play.sh` says so when the game didn't quit
+- **`frames-check.sh` says when four runs don't decide it,** and judges a second time together with the first (`EARLIER`, `ORDER=BAAB`). On this ticket's own two outputs it says "not decided", then "within what chance does"
+- **`game-start-check.sh` ends at a manifest it can't read,** and says what the SDK's folder held. One CI run (ticket 25's retro) failed there once, and its log didn't show why. The cause isn't known
+- **No more counts of the hooks in prose:** both were out of date. The fake-device tests count the fake Bundle's sources themselves
