@@ -16,10 +16,14 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -291,6 +295,48 @@ final class Ui {
             }
         });
         if (text.isAttachedToWindow()) handler.post(look); // (a tab picked on a page that is on the screen already)
+    }
+
+    // ---- something to type
+
+    /** @param autofill what Android's password manager may fill in; null for nothing */
+    static EditText field(Activity activity, String label, int type, String autofill) {
+        EditText field = new EditText(activity);
+        field.setHint(label);
+        field.setSingleLine(true);
+        field.setInputType(type);
+        field.setTextSize(16);
+        field.setTextColor(activity.getColor(R.color.text));
+        field.setHintTextColor(activity.getColor(R.color.text_quiet));
+        field.setBackground(round(activity.getColor(R.color.background), dp(activity, 14)));
+        field.setForeground(focusRing(activity, 14));
+        field.setDefaultFocusHighlightEnabled(false);
+        field.setPadding(dp(activity, 16), 0, dp(activity, 16), 0);
+        field.setMinHeight(dp(activity, 52));
+        field.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        if (autofill != null) field.setAutofillHints(autofill);
+        else field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        return field;
+    }
+
+    /** Done on the keyboard, or Enter, does {@code go}. */
+    static void whenDone(EditText field, Runnable go) {
+        field.setOnEditorActionListener((v, action, e) -> {
+            boolean enter = e != null && e.getAction() == KeyEvent.ACTION_DOWN; // (a keyboard with keys)
+            if (action != EditorInfo.IME_ACTION_DONE && !enter) return false;
+            go.run();
+            return true;
+        });
+    }
+
+    /** Puts the keyboard away. Whether it was there; before Android 11 nobody can tell, and its own Back key closes it. */
+    static boolean hideKeyboard(Activity activity) {
+        View decor = activity.getWindow().getDecorView();
+        WindowInsets insets = decor.getRootWindowInsets();
+        boolean shown = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && insets != null && insets.isVisible(WindowInsets.Type.ime());
+        InputMethodManager keyboard = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+        keyboard.hideSoftInputFromWindow(decor.getWindowToken(), 0);
+        return shown;
     }
 
     // ---- layout

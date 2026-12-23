@@ -3,6 +3,7 @@ package io.whiterecomp.android.core.fetch;
 
 import io.whiterecomp.android.core.files.Folders;
 import io.whiterecomp.android.core.files.Streams;
+import io.whiterecomp.android.core.update.AppRelease;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -22,7 +23,7 @@ import java.util.zip.ZipFile;
  */
 public final class ToolchainKitFetch {
     /** The kit this App release Builds with: the release of ticket 02, LLVM 21.1.8. */
-    public static final ReleaseAsset PINNED = new ReleaseAsset("GhostCrab/WhiteRecomp", "toolchain-kit-v0",
+    public static final ReleaseAsset PINNED = new ReleaseAsset(AppRelease.REPO, "toolchain-kit-v0",
             "toolchain-kit-llvm21.1.8-android-arm64.zip", 54_824_512L,
             "567ee4a149106abd7c698398d3a8f0aec64ad9c5fc814fa8b8598a39dcd9292a");
 

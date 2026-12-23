@@ -3,6 +3,7 @@
 // APK. ./gradlew :pc:run --args="..." runs UpstreamBundleCommand. Its unpack also runs on a handheld:
 // device-checks/on-device-build.sh converts this module to Android bytecode and runs it there with app_process,
 // so it calls only Android 10's Java library (the Animal Sniffer signature below).
+// ./gradlew :pc:appRelease --args="..." runs AppReleaseCommand, for the App's own releases.
 plugins {
     id 'application'
     id 'ru.vyarus.animalsniffer'
@@ -18,6 +19,17 @@ dependencies {
     // (Android 10's Java library too: device-checks/on-device-build.sh runs this command on the handheld, with
     // app_process, to unpack the Bundle on its case-sensitive storage -- core/build.gradle)
     signature 'net.sf.androidscents.signature:android-api-level-29:10_r5@signature'
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+    testLogging { // (as in core/build.gradle)
+        events 'failed'
+        exceptionFormat 'full'
+    }
 }
 
 application {
@@ -25,6 +37,7 @@ application {
 }
 
 animalsniffer {
+    sourceSets = [sourceSets.main]
     ignore 'java.lang.Record' // (D8 turns records into plain classes: core/build.gradle)
 }
 
@@ -34,4 +47,12 @@ run {
     // (tighter than any Android app's default heap: an unpack that fits here fits on the device too, since the
     // core streams each block instead of holding it, Bundle.java)
     maxHeapSize = '128m'
+}
+
+tasks.register('appRelease', JavaExec) {
+    group = 'application'
+    description = "The App's own releases: a tag's version code, and a release's notes (AppReleaseCommand)"
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.whiterecomp.android.pc.AppReleaseCommand'
+    workingDir = rootProject.projectDir
 }

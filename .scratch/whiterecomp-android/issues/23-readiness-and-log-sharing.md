@@ -28,7 +28,7 @@
 
 **Tests and their seams**
 
-- **Seam 1:** `ReadinessTest` (each level, and each thing it is decided from), `BadGameTest`, `LogTextTest`, `LogReportTest` (`nothingPrivateIsInIt` puts an account's name, one of them an email address, a token and a SteamID into every log)
+- **Seam 1:** `ReadinessTest` (each level, and each thing it is decided from), `BadGameTest`, `LogTextTest`, `LogReportTest` (`nothingPrivateIsInIt` puts an account's name, one of them an email address, a token and a SteamID into every log; `theGitHubTokenIsNotInIt` does it with the token of ticket 22)
 - **Seam 2:** `game-end-check.sh` has a fourth part: after a crash and then a game that was quit, the logs are shared from the Help tab, and the file is judged
 
 **On the Nova**
@@ -54,7 +54,7 @@
 **Release notes**
 
 - **No new permission, network endpoint or library.** The pinned Upstream release and the Toolchain kit are unchanged
-- **A content provider** in the manifest: Android's way to hand a file to another app. It is closed to all but the app the Player picks, and has one file
+- **A content provider** in the manifest: Android's way to hand a file to another app. It is closed to all but the app the Player picks, and has one file. `scripts/check-release-apk.sh` passes: it adds no exported component and no new kind of file
 - **Storage:** `files/last-bad-game.txt`, up to 1.1 MB, and the shared file in the App's cache
 - **New failures:** a log that can't be kept never stops a game. A shared file that can't be written says so on the page
 
@@ -74,5 +74,6 @@
 - **The log of a bad ending is kept until the next bad ending,** however many games end well in between
 - **A very long log** is shared with its first 64 KB and its last 1 MB
 - **The Vulkan version is the one the device declares,** and the graphics driver's name comes from OpenGL: a Vulkan driver that crashes would have taken the Launcher along
-- **What looks like an account is taken out too** (email addresses, sign-in tokens, SteamIDs), since the App no longer knows the name of one that has signed out
+- **The saves' sync** (ticket 20) keeps records and copies of saves in the App's private folder. Sharing never reads them: it reads the three logs by name and nothing else
+- **What looks like an account is taken out too** (email addresses, sign-in and GitHub tokens, SteamIDs), since the App no longer knows the name of one that has signed out
 - **`home-check.sh`** wasn't run: it is for a release, or when asked

@@ -10,7 +10,7 @@ Licensed under the GNU General Public License, version 3 or later (`LICENSE`). E
 |---|---|
 | `core/` | Plain Java with no Android classes. It makes the App's decisions, and its JVM tests run on the PC (the spec's seam 1). |
 | `app/` | The Android shell: the APK `io.whiterecomp.android`, labelled "WhiteRecomp". Java 17, plain Views, arm64-v8a, Android 10 (API 29) and newer. |
-| `app/src/debug/` | What only the debug APK carries: the service that `device-checks/in-app-build.sh` drives. |
+| `app/src/debug/` | What only the debug APK carries: the service that `device-checks/in-app-build.sh` drives, and a way to a stand-in for GitHub (`app/src/release/` has the release APK's own class in its place). |
 | `app/src/main/jni/` | The stub game loader, the APK's only native library (built with ndk-build). |
 | `game-hooks/` | The fork's own C files that the **Build** compiles into the game and links in with `-Wl,--wrap` (ADR 0002). Each file's header says what it does. |
 | `device-checks/` | adb scripts that check the App on a connected handheld (the spec's seam 2). |
@@ -67,6 +67,16 @@ The Storage step and Settings' Storage tab are the same pane (`StoragePane`), a 
 - **The choice is kept in `game_dir.txt`** in the App's folder, which the Runtime reads. There is none for App storage. Home goes by the same file (`GameFiles`), and never by another place where the Runtime might find a game.
 - **Changing the place** offers to move the files. The core's `GameMove` copies them all, switches the game over, and only then deletes the old ones, so a move cut short at any moment leaves a whole game; on one volume it renames the folder. `MoveService` runs it as a foreground service, and an App opened with an unfinished move (`files/game-move.txt`) goes on with it by itself.
 
+### Updates
+
+Settings' Updates tab (`UpdatesPane`) shows a newer version, downloads it and installs it, one press each. While there is one, Home has an Update button in its header.
+
+- **The check:** `Updates` asks GitHub for the list of the fork's releases (`AppRelease.REPO`) when the App is opened, at most every 6 hours, and says nothing when that fails. The core's `UpdateCheck` reads only the App's tags, passes over a release whose APK has no size or SHA-256, and offers beta versions only when they are switched on. A build of your own (`0.1.0-dev`) never checks: it has another key, so no release can go over it.
+- **The download** (`UpdateService`, the core's `Download`) goes into `files/update` of the App's private folder. It goes on where it stopped, connects to GitHub's own hosts alone (`UrlHttp.GITHUB`), and keeps nothing whose size or SHA-256 is another.
+- **Installing** is Android's (`UpdateInstaller`): it asks the Player, refuses a file signed with another key, and ends the App. It is refused while the game or any service of the App's runs, and a game or work that starts while Android's question is open takes the update back.
+- **A token for a private repo** is typed there and kept, with the beta choice, in `files/updates.txt` of the private folder. The core's `ReleaseSource` gives it to `api.github.com` alone, for the fork's own files: the App's and the **Toolchain kit**'s. A redirect to another host doesn't get it.
+- **To look at an update that isn't released,** the debug APK takes a stand-in for GitHub on the PC (`app/src/debug/java/io/whiterecomp/android/GitHub.java`). Give it a released version's name: `./gradlew assembleDebug -PappVersionName=0.1.0`.
+
 ### Help: this device, and the logs
 
 Settings' Help tab (`HelpPane`) says whether this device can run the game, and shares the logs.
@@ -74,7 +84,7 @@ Settings' Help tab (`HelpPane`) says whether this device can run the game, and s
 - **The core's `Readiness`** answers "supported" (Snapdragon 8 Gen 2 or newer), "best effort", or "can't run the game" (no Vulkan 1.1) from what `DeviceFacts` reads: the processor's model, the Vulkan version its maker declares, the graphics driver, the memory and the free space. Setup's Welcome step says the same before anything is downloaded. Too little free space is named, and leaves the answer as it is.
 - **One text file is shared** (`LogShare`; the core's `LogReport`): the App's version, that answer, the newest Build's log (`files/builds/<when it began>.log`), the log of the last game that ended badly, and `ff13.log`. `SharedLog` hands it to the app that the Player picks in Android's share sheet, and hands out nothing else.
 - **A game that ends badly has its log kept** in `files/last-bad-game.txt` (the core's `BadGame`) before the next game starts `ff13.log` over. It stays until another game ends badly.
-- **Nothing private goes in.** Saves and the Steam account's file are never put in it. The core's `LogText` takes the account's name and token out of the finished text, and anything that looks like an email address, a sign-in token or a SteamID.
+- **Nothing private goes in.** Only the logs are read for it: no save, nothing of the saves' sync, and neither the Steam account's file nor the Updates tab's. The core's `LogText` takes the account's name and token and the GitHub token out of the finished text, and anything that looks like an email address, such a token or a SteamID.
 
 ### Options
 
@@ -94,6 +104,17 @@ The Buttons page (`ButtonsPane`, opened from the Options tab) shows the core's `
 - The 16 usual buttons are saved by their names, and any other by the number Android reports for it: its key code or, where it has none, the kernel's scan code. So any button of any handheld can be given, but the page can't say what is printed on one outside the 16. A button that sends the same number as another can't be told apart from it.
 - A button has one operation. Giving one that is in use swaps the two, and Accept always keeps one.
 - The on-screen buttons keep their own meaning, and so do the buttons in the Dock.
+
+### Saves
+
+Settings' Saves tab (`SavesPane`) has the switch of the sync with Steam Cloud, "Sync now", and the saves that were replaced. The sync is off until the **Player** switches it on, and until then nothing connects to Steam for it.
+
+- **The core's `CloudSync` decides each save by itself:** the side that changed since the last sync wins; when both changed, the newer save; on the very first sync, Steam's. Nothing is ever deleted. `files/save-sync.txt` in the App's private folder keeps the switch, the account it is for, and what each save was when it was last in step.
+- **It works on the game's own save folder,** never on the **Shared save folder**, which is the Runtime's. A save from Steam gets the time it came here: with an older one, the Runtime would put the shared folder's copy back over it.
+- **Every save it replaces is put aside first,** in `save-backups` in the App's folder on shared storage (`SaveBackups`). The tab lists them, with those that the Runtime put aside, and can put each back.
+- **When** (`SaveSync`, in the Launcher's process): Play waits for a sync, 20 seconds at most, and "Play now" doesn't wait. `SaveSyncService` does those that nobody waits for: after a game, when the game writes a save (its process watches the folder), and once the device is online again.
+- **While the game runs, saves only go to Steam.** One that is newer there comes after the game has ended.
+- `JavaSteamCloud` asks Steam's Cloud service itself, since JavaSteam's own handler leaves out Steam's result: a list that Steam refused would look like an empty cloud.
 
 ### The Dock
 
@@ -117,9 +138,25 @@ You need a JDK 17 (`JAVA_HOME`) and an Android SDK (`ANDROID_HOME`). Gradle down
 ./gradlew test lintDebug assembleDebug    # what scripts/check.sh runs; the APK lands in app/build/outputs/apk/debug/
 ```
 
+## Releases
+
+A pushed tag publishes a release of the App (`.github/workflows/app-release.yml`), so pushing one is the owner's decision. The steps for making the signing key once are in ticket 21.
+
+- **Tags:** `vX.Y.Z`, or `vX.Y.Z-beta.N` for the beta channel alone, on `main`, and newer than every release there is. `git tag -a v0.1.0 -m "..."` gives the release its notes: they open with the tag's message.
+- **The version code** comes from the tag: X, three digits each for Y and Z, and two for the beta, 99 where there is none. `v0.1.0-beta.3` is 100003 and `v0.1.0` is 100099 (the core's `AppVersion`).
+- **What is published:** `WhiteRecomp-v0.1.0.apk` with its size and SHA-256 in the notes, and the **Upstream** release and **Toolchain kit** it pins, with theirs.
+- **What stops a release:** a missing key, another key than the one `app/release-certificate.txt` names, a failing core test, or `scripts/check-release-apk.sh`: too big, anything of the debug APK, or any file of a kind it doesn't know, the **Bundle**'s among them. A library that brings new kinds of files adds them there.
+- **Code shrinking is off** (R8, `minifyEnabled`): the APK is 32 MB, nearly all of it the Steam libraries. It needs keep rules for JavaSteam and protobuf, and a sign-in and a download tried again.
+
+The same build without a key, for a look at it (Android doesn't install an unsigned APK):
+
+```sh
+./gradlew assembleRelease && bash ../scripts/check-release-apk.sh app/build/outputs/apk/release/app-release-unsigned.apk --unsigned
+```
+
 ## PC commands
 
-`pc/` holds `UpstreamBundleCommand`, which drives the core's UpstreamFetch (`core/src/main/java/io/whiterecomp/android/core/upstream/`) against **Upstream**'s real release assets. Run it from this folder:
+`pc/` holds two commands. `UpstreamBundleCommand` drives the core's UpstreamFetch (`core/src/main/java/io/whiterecomp/android/core/upstream/`) against **Upstream**'s real release assets. Run it from this folder:
 
 ```sh
 ./gradlew -q :pc:run --args="fetch DIR"                         # download the pinned asset into DIR; refused unless its SHA-256 matches
@@ -128,6 +165,8 @@ You need a JDK 17 (`JAVA_HOME`) and an Android SDK (`ANDROID_HOME`). Gradle down
 ./gradlew -q :pc:run --args="report ASSET..."                   # per asset: its size, its Bundle's, and any Build part it lacks
 ./gradlew -q :pc:run --args="unpack ASSET DIR"                  # the Build's parts of the asset's Bundle, into DIR; deletes whatever else is in their folders there (gen/, runtime/, include/, ...)
 ```
+
+`AppReleaseCommand` is what the release workflow asks for a tag's version and a release's notes: `./gradlew -q :pc:appRelease --args="..."`, with its commands in its header.
 
 An ASSET is a file on the PC: a launcher, or a `.tar.gz` or `.zip` holding one. Put DIR outside the repo: nothing unpacked from the Bundle may be committed (ADR 0001).
 

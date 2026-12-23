@@ -21,6 +21,9 @@
     <!-- The downloads: what a Build needs (PrepareService). Android grants it without asking. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Whether there is a connection, for the saves' sync with Steam Cloud (SaveSync). Android grants it without asking. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- How far the download is, with the App out of sight. Android 13 and newer ask the Player, once, with the first download; refused,
          it runs all the same (DownloadPane). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -35,6 +38,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Updates: Android lets the App hand it a newer WhiteRecomp only when the Player has switched on "install unknown apps" for it, which
+         the App asks for with the first one (UpdatesPane). Android's own question comes with each. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- A game to Android (isGame for launchers that still read it, appCategory for Android 8 and newer): it is listed
          with the games, and Android's game tools apply to it. enableOnBackInvokedCallback off: an app that targets
@@ -89,6 +96,22 @@
             android:authorities="${applicationId}.shared-log"
             android:exported="false"
             android:grantUriPermissions="true" />
+
+        <!-- (there too: a newer WhiteRecomp's download, and what Android's installer answers) -->
+        <service
+            android:name=".UpdateService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <receiver
+            android:name=".UpdateInstaller"
+            android:exported="false" />
+
+        <!-- (and there: the saves' sync that nobody waits for. The permission is Android's own: only it, and the App itself, may start
+             the service) -->
+        <service
+            android:name=".SaveSyncService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- (between the Launcher and the game, so that a crash of the game doesn't close the Launcher: its class says why) -->
         <activity

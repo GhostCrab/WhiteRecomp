@@ -5,7 +5,6 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.util.Log;
@@ -59,15 +58,9 @@ final class LogShare {
     }
 
     private static String report(Context c) throws IOException {
-        String version;
-        try {
-            version = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
-        } catch (PackageManager.NameNotFoundException e) {
-            throw new IOException(e); // (the App itself: it can't be missing)
-        }
         String device = Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE;
-        return new LogReport(version, device, DeviceFacts.readiness(c, new DeviceStorage(c)), new LogFile(LogReport.lastBuildLog(c.getFilesDir().toPath()).toFile()),
-                BadGame.kept(new BadGameFile(c)), gameLog(c)).text(Steam.account(c), Instant.now(), ZoneId.systemDefault());
+        return new LogReport(Updates.installedName(c), device, DeviceFacts.readiness(c, new DeviceStorage(c)), new LogFile(LogReport.lastBuildLog(c.getFilesDir().toPath()).toFile()),
+                BadGame.kept(new BadGameFile(c)), gameLog(c)).text(Steam.account(c), Updates.settings(c), Instant.now(), ZoneId.systemDefault());
     }
 
     /** Before the marks of the last game go, and before the next one writes its log over that one's. A failure never stops a game. */

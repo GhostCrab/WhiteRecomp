@@ -12,6 +12,8 @@ public final class FetchException extends IOException {
         CUT_OFF,
         /** The server won't give the file. */
         REFUSED,
+        /** The download leads to a host that isn't GitHub's. Its message is for the Player. */
+        OTHER_HOST,
         /** Too little free space on the device. */
         NO_ROOM,
         /** The Toolchain kit's zip isn't one. */

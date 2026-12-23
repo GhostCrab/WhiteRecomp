@@ -1,6 +1,6 @@
 #!/bin/sh
 # Fails if git's index holds a file this repo must never publish: C/C++ sources, the launcher's bundle.bin, translated
-# code pages, or the game's own files. The translated game code ships only inside the launcher executables.
+# code pages, the game's own files, or a keystore (the key the App's releases are signed with). The translated game code ships only inside the launcher executables.
 # The pattern is upstream's no_sources (launcher_src/publish.sh), which only runs in ff13decomp2; this runs it here.
 # One exception: the Android App's own C files (whiterecomp-android/, e.g. its stub game loader) are the fork's, under
 # the GPL, so a C/C++ file there passes when its first line is "// SPDX-License-Identifier: GPL-3.0-or-later" (read
@@ -9,7 +9,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 SPDX='// SPDX-License-Identifier: GPL-3.0-or-later'
-bad=$(git ls-files | grep -iE '\.(c|h|cc|cpp|hpp|inc)$|(^|/)bundle\.bin$|(^|/)page_[0-9a-f]+\.|(^|/)ffxiiiimg[^/]*\.exe$|(^|/)bink2w32\.dll$|\.wmp$' \
+bad=$(git ls-files | grep -iE '\.(c|h|cc|cpp|hpp|inc)$|(^|/)bundle\.bin$|(^|/)page_[0-9a-f]+\.|(^|/)ffxiiiimg[^/]*\.exe$|(^|/)bink2w32\.dll$|\.wmp$|\.(p12|pfx|jks|keystore)$' \
 	| while IFS= read -r f; do
 		case "$f" in
 		whiterecomp-android/*)

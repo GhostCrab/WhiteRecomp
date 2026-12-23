@@ -13,7 +13,7 @@ import io.whiterecomp.android.core.Home;
 
 /**
  * Home: the game's card with one big button for the next action, as the core decided it (Home.java), and the ways to
- * the Builds page and Settings in the header. After a game that ended badly, the lines to read about it are in a box
+ * the Builds page and Settings in the header, with one more while there is a newer WhiteRecomp. After a game that ended badly, the lines to read about it are in a box
  * under the button.
  */
 final class HomePage implements Page {
@@ -24,6 +24,8 @@ final class HomePage implements Page {
         void openBuilds();
 
         void openSettings();
+
+        void openUpdates();
     }
 
     /** The height of everything on Home but the banner, in dp. */
@@ -37,12 +39,18 @@ final class HomePage implements Page {
     private final View log; // (null when there is nothing to read)
     private View firstFocus;
 
-    HomePage(Activity a, Home home, Actions actions) {
+    /** @param newerApp there is a newer WhiteRecomp to install */
+    HomePage(Activity a, Home home, boolean newerApp, Actions actions) {
         LinearLayout column = Ui.column(a);
 
         LinearLayout header = Ui.below(column, Ui.header(a, "WhiteRecomp"), 0);
         buildsButton = Ui.control(a, R.drawable.ic_build, "Builds", Ui.Kind.TONAL, actions::openBuilds);
         settingsButton = Ui.control(a, R.drawable.ic_settings, "Settings", Ui.Kind.TONAL, actions::openSettings);
+        if (newerApp) {
+            LinearLayout.LayoutParams before = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            before.rightMargin = Ui.dp(a, 10);
+            header.addView(Ui.control(a, R.drawable.ic_download, "Update", Ui.Kind.TONAL, actions::openUpdates), before);
+        }
         header.addView(buildsButton);
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         gap.leftMargin = Ui.dp(a, 10);

@@ -22,7 +22,12 @@ public final class Sha1 {
     private Sha1() {}
 
     public static String of(byte[] bytes) {
-        return hex(digest().digest(bytes));
+        return hex(bytes(bytes));
+    }
+
+    /** As the 20 bytes themselves. */
+    public static byte[] bytes(byte[] of) {
+        return digest().digest(of);
     }
 
     public static String of(Path file, Read read) throws IOException {

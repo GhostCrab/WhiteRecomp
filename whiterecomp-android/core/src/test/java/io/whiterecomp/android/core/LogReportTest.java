@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.whiterecomp.android.core.steam.SteamAccount;
+import io.whiterecomp.android.core.update.UpdateSettings;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,6 +27,18 @@ class LogReportTest {
     private final FakeLog gameLog = new FakeLog();
     private Optional<BadGame> badGame = Optional.empty();
     private String account = "";
+    private String updatesTab = ""; // (what is kept of Settings' Updates tab)
+    private final UpdateSettings updates = new UpdateSettings(new UpdateSettings.Store() {
+        @Override
+        public String read() {
+            return updatesTab;
+        }
+
+        @Override
+        public void write(String text) {
+            updatesTab = text;
+        }
+    });
 
     private String report() throws IOException {
         storage.free.put("/storage/emulated/0", 100_000_000_000L);
@@ -41,7 +54,7 @@ class LogReportTest {
                 account = text;
             }
         });
-        return new LogReport("0.1.0-dev", "Retroid Pocket Nova, Android 13", readiness, buildLog, badGame, gameLog).text(steam, NOW, ZoneId.of("America/Los_Angeles"));
+        return new LogReport("0.1.0-dev", "Retroid Pocket Nova, Android 13", readiness, buildLog, badGame, gameLog).text(steam, updates, NOW, ZoneId.of("America/Los_Angeles"));
     }
 
     @Test
@@ -98,7 +111,7 @@ class LogReportTest {
     void aProblemOfTheDeviceIsInIt() throws IOException {
         storage.gameIn(FakeStorage.APP + "/FINAL FANTASY XIII");
         Readiness old = Readiness.look(new Readiness.Device("SM8550", 0x400000, "Adreno (TM) 740", "", 12_000_000_000L), storage, 0);
-        String text = new LogReport("1", "x", old, buildLog, badGame, gameLog).text(new SteamAccount(none()), NOW, ZoneId.of("UTC"));
+        String text = new LogReport("1", "x", old, buildLog, badGame, gameLog).text(new SteamAccount(none()), updates, NOW, ZoneId.of("UTC"));
         assertTrue(text.contains("\nThis device can't run the game.\n"), text);
         assertTrue(text.contains("\nVulkan: 1.0. The game needs Vulkan 1.1 or newer.\n"), text);
     }
@@ -116,6 +129,18 @@ class LogReportTest {
             assertFalse(report.contains(TOKEN.toLowerCase(Locale.ROOT)), report);
             assertFalse(report.contains("76561197960287930"), report);
             assertTrue(report.contains("xrc: steam: user [removed] token=[removed]"), report);
+        }
+    }
+
+    @Test
+    void theGitHubTokenIsNotInIt() throws IOException {
+        // (the older kind has nothing to tell it by: only the App knows that it is one)
+        for (String token : new String[] {"github_pat_11ABCDEFG0abcdefghijkl_MNOPQRSTUV", "0123456789abcdef0123456789abcdef01234567"}) {
+            assertTrue(updates.keepToken(token));
+            buildLog.text = "GET https://api.github.com/ with Bearer " + token + "\n";
+            String report = report();
+            assertFalse(report.contains(token), report);
+            assertTrue(report.contains("with Bearer [removed]\n"), report);
         }
     }
 
@@ -140,7 +165,7 @@ class LogReportTest {
             }
         };
         String text = new LogReport("1", "x", Readiness.look(new Readiness.Device("", 0, "", "", 0), storage, 0), broken, badGame, gameLog)
-                .text(new SteamAccount(none()), NOW, ZoneId.of("UTC"));
+                .text(new SteamAccount(none()), updates, NOW, ZoneId.of("UTC"));
         assertTrue(text.contains("(can't be read: gone)\n"), text);
         assertTrue(text.contains("all well\n"), text);
     }

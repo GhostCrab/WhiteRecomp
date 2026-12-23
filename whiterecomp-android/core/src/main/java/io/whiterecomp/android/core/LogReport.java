@@ -2,6 +2,7 @@
 package io.whiterecomp.android.core;
 
 import io.whiterecomp.android.core.steam.SteamAccount;
+import io.whiterecomp.android.core.update.UpdateSettings;
 import io.whiterecomp.android.core.upstream.UpstreamRelease;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
@@ -10,6 +11,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -18,8 +20,9 @@ import java.util.regex.Pattern;
  * The one text file the Player shares about a problem: the App's version, what the device can do (Readiness.java), the last
  * Build's log, the log of the last game that ended badly (BadGame.java) and the last game's own, {@code ff13.log}.
  *
- * <p>Only these are ever read for it: no save, and no file of the Steam account's. What the account's name and token are is asked for
- * to take them out of the finished text, should a log ever hold them (LogText.java).
+ * <p>Only these are ever read for it: no save, none of the records and copies that the saves' sync keeps, and neither the
+ * Steam account's file nor the Updates tab's. The account's name and token and the GitHub token are asked for to take them out of the
+ * finished text, should a log ever hold them (LogText.java).
  *
  * @param app the App's version
  * @param device the device's maker's name for it, and its Android
@@ -54,7 +57,7 @@ public record LogReport(String app, String device, Readiness readiness, LogText.
         return newest;
     }
 
-    public String text(SteamAccount account, Instant now, ZoneId zone) {
+    public String text(SteamAccount account, UpdateSettings updates, Instant now, ZoneId zone) {
         StringBuilder s = new StringBuilder("WhiteRecomp ").append(app).append(", for Upstream's ").append(UpstreamRelease.PINNED.tag()).append('\n');
         s.append(device).append('\n').append("Shared on ").append(time(now.toEpochMilli(), zone)).append('\n');
         heading(s, "This device").append('\n').append(readiness.level().sentence).append('\n');
@@ -67,7 +70,7 @@ public record LogReport(String app, String device, Readiness readiness, LogText.
             lines(s, bad.log());
         });
         log(s, "The last game's log, " + GAME_LOG, gameLog, zone, badGame.filter(bad -> bad.isStill(gameLog)).isPresent());
-        return LogText.withoutPrivate(s.toString(), account.name(), account.token());
+        return LogText.withoutPrivate(s.toString(), Arrays.asList(account.token(), account.name(), updates.token()));
     }
 
     private static StringBuilder heading(StringBuilder s, String heading) {

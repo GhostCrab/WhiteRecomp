@@ -50,6 +50,7 @@ abstract class WorkService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        if (!(this instanceof UpdateService)) UpdateInstaller.takeBack(this); // (Android would end this work for it)
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel(channel, channelName, NotificationManager.IMPORTANCE_LOW));
         awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WhiteRecomp:" + channel);

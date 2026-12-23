@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -36,19 +37,21 @@ class LogTextTest {
     void theAccountsNameAndTokenAreTakenOut() {
         String secret = "eyAidHlwIjogIkpXVCIgfQ.c2VjcmV0.c2ln";
         assertEquals("signed in as [removed], with [removed], [removed] again",
-                LogText.withoutPrivate("signed in as SomePlayer, with " + secret + ", someplayer again", "SomePlayer", secret));
+                LogText.withoutPrivate("signed in as SomePlayer, with " + secret + ", someplayer again", Arrays.asList("SomePlayer", secret)));
     }
 
     @Test
     void anAccountThatIsAnEmailAddressIsTakenOut() {
-        assertEquals("for [removed]:", LogText.withoutPrivate("for player.one+ff@mail.example.org:", "player.one+ff@mail.example.org", ""));
+        assertEquals("for [removed]:", LogText.withoutPrivate("for player.one+ff@mail.example.org:", Arrays.asList("player.one+ff@mail.example.org", "")));
     }
 
     @Test
     void whatOnlyLooksPrivateIsTakenOutToo() { // (an account that has signed out since, whose name nobody has any more)
-        assertEquals("a [removed] b", LogText.withoutPrivate("a player.one@mail.example.org b", "", ""));
-        assertEquals("a [removed] b", LogText.withoutPrivate("a eyAidHlwIjogIkpXVCIgfQ.eyJzdWIiOiI3.Zm9v-_x b", "", ""));
-        assertEquals("saves of [removed]/save", LogText.withoutPrivate("saves of 76561197960287930/save", "", ""));
+        assertEquals("a [removed] b", LogText.withoutPrivate("a player.one@mail.example.org b", Arrays.asList("", "")));
+        assertEquals("a [removed] b", LogText.withoutPrivate("a eyAidHlwIjogIkpXVCIgfQ.eyJzdWIiOiI3.Zm9v-_x b", Arrays.asList("", "")));
+        assertEquals("a [removed], b", LogText.withoutPrivate("a ghp_abcdefghijklmnopqrstuvwxyz0123456789, b", Arrays.asList()));
+        assertEquals("a [removed], b", LogText.withoutPrivate("a github_pat_11ABCDEFG0abcdefghijkl_MNOPQRSTUV, b", Arrays.asList()));
+        assertEquals("saves of [removed]/save", LogText.withoutPrivate("saves of 76561197960287930/save", Arrays.asList("", "")));
     }
 
     @Test
@@ -56,7 +59,7 @@ class LogTextTest {
         String line = "xrc: vulkan: GPU 0: Turnip Adreno (TM) 740 (5143:43050a01, integrated, Vulkan 1.4): score 101127\n"
                 + "OpenGL ES 3.2 V@0676.53 (GIT@69e13475cb, I1df7ad3aa9, 1703680572) (Date:12/27/23)\n"
                 + "/data/app/~~UIYuWkDZRH-h4swH8vX93w==/io.whiterecomp.android-kxJbFePxKex3subvnQKQuA==/base.apk\n";
-        assertEquals(line, LogText.withoutPrivate(line, "", ""));
-        assertFalse(LogText.withoutPrivate(line, "", "").contains("[removed]"));
+        assertEquals(line, LogText.withoutPrivate(line, Arrays.asList("", "")));
+        assertFalse(LogText.withoutPrivate(line, Arrays.asList("", "")).contains("[removed]"));
     }
 }

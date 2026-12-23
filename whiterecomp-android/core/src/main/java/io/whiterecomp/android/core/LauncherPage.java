@@ -15,6 +15,9 @@ public record LauncherPage(Kind kind, int tab) {
     /** Settings, on its Storage tab. */
     public static final LauncherPage STORAGE = new LauncherPage(Kind.SETTINGS, 1);
 
+    /** Settings, on its Updates tab. */
+    public static final LauncherPage UPDATES = new LauncherPage(Kind.SETTINGS, 4);
+
     /**
      * The page of a Launcher that Android made again, after a rotation or after it had ended the App's process.
      *
