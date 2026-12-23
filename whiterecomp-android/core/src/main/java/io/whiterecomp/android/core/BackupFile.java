@@ -3,7 +3,9 @@ package io.whiterecomp.android.core;
 
 import io.whiterecomp.android.core.SaveBackups.Why;
 import io.whiterecomp.android.core.files.Sha1;
+import io.whiterecomp.android.core.files.Streams;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
@@ -73,6 +75,14 @@ public record BackupFile(String save, Why why, long madeAt, long writtenAt, Stri
     byte[] saveIn(byte[] all) {
         byte[] bytes = Arrays.copyOf(all, Save.BYTES);
         return Sha1.of(bytes).equals(sha1) ? bytes : null;
+    }
+
+    /** All of a file that may be one; no more than that of a larger file, which is then none. Closes {@code in}. */
+    static byte[] bytes(InputStream in) throws IOException {
+        byte[] most = new byte[Save.BYTES + LABEL_BYTES + 1];
+        try (in) {
+            return Arrays.copyOf(most, Streams.readUpTo(in, most, most.length));
+        }
     }
 
     /** Reads only the label; null when the file is no whole Backup. */

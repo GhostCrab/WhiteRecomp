@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Seam 1: the Backups over a real folder: what is made, what stays, what goes, and the copies from before there were any. Restoring
-// one is CloudSync's (CloudSyncTest), the file's own shape BackupFile's (BackupFileTest).
+// Seam 1: the Backups over real folders: what is made, what stays, what goes, and the copies from before there were any. Restoring
+// one is CloudSync's (CloudSyncTest), the file's own shape BackupFile's (BackupFileTest). Where they lie, the App's own folder or the
+// one that outlives an uninstall, is LastingBackupsTest's.
 package io.whiterecomp.android.core;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -46,7 +47,7 @@ class SaveBackupsTest {
 
     /** The App started anew: only what was written stays. */
     private SaveBackups open() {
-        return new SaveBackups(own, saves, () -> now);
+        return new SaveBackups(own, null, saves, () -> now);
     }
 
     private static byte[] save(int game) {

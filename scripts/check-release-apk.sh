@@ -72,6 +72,8 @@ no_debug_class() {
 	done < <(find "$repo/whiterecomp-android/app/src/debug/java" -name '*.java')
 	# (GitHub.java, which each has its own of: only the debug one can be led away from GitHub)
 	if grep -qaF github-stand-in "${dex[@]}"; then echo "it takes a stand-in for GitHub"; bad=1; fi
+	# (EarlierFiles.java, likewise: only the debug one can pretend that Android hides files)
+	if grep -qaF earlier-files-hidden "${dex[@]}"; then echo "it can hide an earlier installation's Backups"; bad=1; fi
 	[[ $seen == 1 ]] || { echo "no debug classes found to look for"; return 1; }
 	return $bad
 }
