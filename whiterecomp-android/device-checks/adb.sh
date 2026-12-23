@@ -14,7 +14,9 @@
 #   - read_screen():  retries the UI dump; one taken while the lock screen animates away has no window to read. A dump takes
 #                     2 s on the Nova, so checks of an unchanged screen share one
 #                     It lists what is visible alone: a row further down the page isn't there until the page is scrolled
-#   - press():        a control pressed by its name where the UI dump has it, so no check knows a place on a screen
+#   - press():        a control pressed by its name where the UI dump has it, so no check knows a place on a screen; press_starting() by
+#                     how its name begins (a row's value or free space at the end varies), tap_text() by a text, in Android's own
+#                     screens too (Settings, the folder picker), and on_screen() lists the texts and controls to press
 #   - key(), focus_is(): a controller's buttons, and which control has the focus after them
 #   - library_aside(), library_back(): the device's own game library put out of the way for a check, and back
 #   - last_game_aside(), last_game_back(): the same for what the App knows of the last game
@@ -51,20 +53,29 @@
 #   - asset_download(): the pinned Upstream asset, fetched by the PC command, which checks its SHA-256
 #   - kit_download(), kit_matches(): the Toolchain kit from the fork's release, and its SHA-256 compared with the
 #     .sha256 beside it, for every check that runs the kit (a kit that isn't the published one isn't worth running)
-# ADB overrides the adb on PATH; ANDROID_SERIAL picks the device when several are connected.
+# ADB overrides the adb on PATH; ANDROID_SERIAL picks the device when several are connected. Without it, device-checks/device.env
+# does, where a worktree has one (scripts/worktree.sh --device): it names the worktree's own handheld and adb server, so that two
+# sessions side by side never reach each other's.
 PKG=io.whiterecomp.android
 ADB=${ADB:-adb}
 failed=0
+device_env=$(dirname "${BASH_SOURCE[0]}")/device.env
+# shellcheck source=/dev/null
+if [[ -z "${ANDROID_SERIAL:-}" && -f "$device_env" ]]; then set -a; . "$device_env"; set +a; fi
 
 # (`command` so an ADB of plain "adb" runs the program, not this function)
 adb() { device_agreed "$1" && MSYS_NO_PATHCONV=1 command "$ADB" "$@"; }
 agreed="" # (set once the device has been looked at)
 device_agreed() { # the Nova or the Thor Max, which are free to use (CLAUDE.md), or DEVICE_OK=1: the owner agreed to this device in this session
-	local model
+	local model connected
 	[[ -z "$agreed" && "${DEVICE_OK:-}" != 1 ]] || return 0
 	case $1 in connect | devices | get-state | get-serialno) return 0 ;; esac # (these change nothing, and work without a device)
 	model=$(MSYS_NO_PATHCONV=1 command "$ADB" shell getprop ro.product.model | tr -d '\r') || true
 	if [[ "$model" == "Retroid Pocket Nova" || "$model" == "AYN Thor" ]]; then agreed=1; return 0; fi
+	if [[ -z "$model" && -z "${ANDROID_SERIAL:-}" ]]; then
+		connected=$(MSYS_NO_PATHCONV=1 command "$ADB" devices | tr -d '\r' | awk '$2 == "device" {print $1}' | paste -sd' ')
+		[[ "$connected" != *" "* ]] || { echo "adb $1 refused: several devices are connected ($connected). Set ANDROID_SERIAL to the one that is yours" >&2; return 1; }
+	fi
 	[[ -n "$model" ]] || model="a device that doesn't say its model"
 	echo "adb $1 refused: $model is neither the Nova nor the Thor Max. Ask the owner first, then set DEVICE_OK=1" >&2
 	return 1
@@ -232,20 +243,30 @@ screen_shows() { # screen_shows <text>: somewhere in a View's text of the App's,
 	done
 	return 1
 }
-press() { # press <name> [long]: a tap, or a long press, on the control of that name (the Launcher's controls carry it as their description)
+press() { press_node "content-desc=\"$1\"" 'clickable="true"' "$1" "${2:-}"; } # press <name> [long]: a tap, or a long press, on the
+	# control of that name (the Launcher's controls carry it as their description)
+press_starting() { press_node "content-desc=\"$1" 'clickable="true"' "$1"; } # press_starting <start of the name>
+tap_text() { press_node "text=\"$1\"" "" "$1"; } # tap_text <text>: where that text stands, on any app's screen
+on_screen() { # what is on the screen now, read afresh: each text, then each control to press by its name
+	SCREEN=""; read_screen || return 1
+	sed -n 's/.* text="\([^"][^"]*\)".*/\1/p' <<<"$SCREEN" | indent
+	grep -F 'clickable="true"' <<<"$SCREEN" | sed -n 's/.*content-desc="\([^"][^"]*\)".*/press: \1/p' | indent
+}
+press_node() { # press_node <attribute text> <another it must have> <name for the message> [long]: the helpers above; up to 5 tries
 	local node x1 y1 x2 y2
+	[[ -n "$3" ]] || { echo "      (nothing named to press)"; return 1; } # (it would press the first control without a name)
 	for _ in 1 2 3 4 5; do
 		read_screen || true
-		node=$(grep -F "content-desc=\"$1\"" <<<"$SCREEN" | grep -F 'clickable="true"' | head -1 || true)
+		node=$(grep -F -- "$1" <<<"$SCREEN" | grep -F -- "$2" | head -1 || true)
 		[[ -z "$node" ]] || break
 		SCREEN=""
 		sleep 1
 	done
-	[[ -n "$node" ]] || { echo "      (no \"$1\" to press on the screen)"; return 1; }
+	[[ -n "$node" ]] || { echo "      (no \"$3\" to press on the screen)"; return 1; }
 	read -r x1 y1 x2 y2 < <(sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' <<<"$node")
 	SCREEN=""
 	x1=$(( (x1 + x2) / 2 )) y1=$(( (y1 + y2) / 2 ))
-	if [[ "${2:-}" == long ]]; then adb shell input swipe $x1 $y1 $x1 $y1 900; else adb shell input tap $x1 $y1; fi
+	if [[ "${4:-}" == long ]]; then adb shell input swipe $x1 $y1 $x1 $y1 900; else adb shell input tap $x1 $y1; fi
 }
 key() { # key NAME...: pressed one after the other
 	local k

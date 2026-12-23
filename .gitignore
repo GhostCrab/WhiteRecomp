@@ -27,6 +27,8 @@ bink2w32.dll
 /whiterecomp-android/**/build/
 /whiterecomp-android/**/.cxx/
 /whiterecomp-android/local.properties
+# the handheld of this worktree (scripts/worktree.sh --device)
+/whiterecomp-android/device-checks/device.env
 # the linters CI uses, fetched for local checks (scripts/fetch-linters.sh)
 /.tools/
 # this PC's Claude Code settings (tool paths)

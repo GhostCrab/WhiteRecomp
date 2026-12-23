@@ -10,8 +10,8 @@
 #   4. Home's other states, and the step of setup each button leads to, by touch and by controller: the library moved aside (Build), an empty game folder
 #      (Download), none (Set up). The game folder is renamed and the library moved within its own storage, never copied
 #      or deleted, and both come back at the end, also when the run is cut short. After a run whose device went away,
-#      the next run puts them back first. What the App knows of the last game is moved aside the same way. The game has to be in
-#      App storage: a place chosen elsewhere (game_dir.txt) ends the check at once
+#      the next run puts them back first. What the App knows of the last game is moved aside the same way, and so is game_dir.txt
+#      where the game is on an SD card or in another folder
 #   5. a screen narrower than 600dp (the display density raised for a moment): Settings has its tabs in a row. Android
 #      makes the Launcher again for that, here on a setup whose last step is done by then: it says so
 #   6. A on Play starts the game, which is then stopped
@@ -28,7 +28,7 @@ cd "$(dirname "$0")/.."
 . device-checks/adb.sh # (adb, check, open_app, press, read_screen, ...: the shared helpers)
 CACHE=${CACHE:-${TMPDIR:-/tmp}/whiterecomp-home}
 APPDIR=/sdcard/Android/data/$PKG/files
-GAMEDIR="$APPDIR/FINAL FANTASY XIII"
+GAMEDIR="$APPDIR/FINAL FANTASY XIII" # (or the place chosen in the App: main asks the device)
 case ${1:-} in
 	"" | --pages | --states) half=${1:-} ;;
 	*) echo "usage: device-checks/home-check.sh [--pages | --states]"; exit 2 ;;
@@ -54,11 +54,24 @@ game_folder_aside() { adb shell "test ! -e '$GAMEDIR' || test -e '$GAMEDIR.aside
 game_folder_back() { # (rmdir, never rm: only the empty folder this script made may go)
 	adb shell "test ! -e '$GAMEDIR.aside' || { rmdir '$GAMEDIR' 2> /dev/null; test ! -e '$GAMEDIR' && mv '$GAMEDIR.aside' '$GAMEDIR'; }"
 }
+place_aside() { adb shell "test ! -e '$APPDIR/game_dir.txt' || mv '$APPDIR/game_dir.txt' '$APPDIR/game_dir.aside'"; }
+place_back() { adb shell "test ! -e '$APPDIR/game_dir.aside' || mv '$APPDIR/game_dir.aside' '$APPDIR/game_dir.txt'"; }
+find_place() { # GAMEDIR as the App has it: the folder game_dir.txt names, if there is one
+	local chosen
+	chosen=$(adb shell "cat '$APPDIR/game_dir.txt' 2> /dev/null || true" | tr -d '\r' | head -1)
+	[[ -z "$chosen" ]] || GAMEDIR=$chosen
+	echo "      (the game's place: $GAMEDIR)"
+}
+narrow_density() { # a density at which this screen, held sideways, is 512dp wide: 400 on the Nova, 600 on the Thor Max
+	local size
+	size=$(adb shell wm size | tr -d '\r' | sed -n 's/.*Physical size: //p')
+	echo $(( (${size%x*} > ${size#*x} ? ${size%x*} : ${size#*x}) * 160 / 512 ))
+}
 put_back() {
 	adb shell am force-stop "$PKG" || true
 	adb shell wm density reset || true
 	adb shell "run-as $PKG sh -c 'if grep -qx home-check files/setup-welcomed.txt 2> /dev/null; then rm files/setup-welcomed.txt; fi'" || true
-	game_folder_back && library_back && last_game_back || echo "NOT PUT BACK: the game's files, library or last game's marks are still aside; run this script again with the device connected"
+	game_folder_back && place_back && library_back && last_game_back || echo "NOT PUT BACK: the game's files, library or last game's marks are still aside; run this script again with the device connected"
 }
 state() { # state <action> <line> <text> <screenshot>: opened afresh, Home shows the first two, and the button leads to setup at the
 	# step that has the text
@@ -80,8 +93,7 @@ main() {
 	if game_process_up; then echo "the game is running on the device: close it first"; exit 1; fi
 	adb install -r app/build/outputs/apk/debug/app-debug.apk > /dev/null
 	trap put_back EXIT
-	game_folder_back; library_back # (what a cut-off run left aside)
-	if [[ "$(on_device "$APPDIR/game_dir.txt")" == there ]]; then echo "the game's place isn't App storage (Settings, Storage): this check needs it there"; exit 1; fi
+	place_back; find_place; game_folder_back; library_back # (what a cut-off run left aside)
 	last_game_aside
 
 	echo "== Home, ready to play"
@@ -148,16 +160,18 @@ states() {
 	adb shell "mkdir '$GAMEDIR'"
 	state Download "The game's files are missing." "Signing in to Steam comes in a later version of WhiteRecomp." home-download
 	adb shell "rmdir '$GAMEDIR'"
+	place_aside
 	# (as after Start on the Welcome step; taken away again at the end where it wasn't there)
 	adb shell "run-as $PKG sh -c 'test -e files/setup-welcomed.txt || echo home-check > files/setup-welcomed.txt'"
 	state "Set up" "The game isn't on this device yet." "Where the game goes" home-set-up
 	check "App storage has the focus, to be chosen with A" focus_starts "App storage: "
+	place_back
 	game_folder_back
 	library_back
 
 	echo "== a screen narrower than 600dp"
 	SCREEN=""
-	adb shell wm density 400
+	adb shell wm density "$(narrow_density)"
 	check "the Launcher, made again, is still in setup, which is done" screen_has "Step 7 of 7: Done"
 	check "Go to Home can be tapped" press "Go to Home"
 	check "it goes to Home" screen_has "Ready to play."

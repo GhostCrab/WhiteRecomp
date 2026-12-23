@@ -136,9 +136,11 @@ final class StoragePane implements TabbedPage.Content {
                     changed.run();
                     return;
                 }
-                text.setText(switched || now.total() > 0 && now.done() == now.total() ? "Finishing\u2026 If the game is running, this waits until it is closed."
+                String line = switched || now.total() > 0 && now.done() == now.total() ? "Finishing\u2026 If the game is running, this waits until it is closed."
                         : now.total() == 0 ? "Getting ready\u2026"
-                        : now.percent() + " %: " + StorageChoice.size(now.done()) + " of " + StorageChoice.size(now.total()));
+                        : now.percent() + " %: " + StorageChoice.size(now.done()) + " of " + StorageChoice.size(now.total());
+                // (only a new text: Android takes the same one for a change of the screen too, and what reads screens waits for a still one)
+                if (!line.contentEquals(text.getText())) text.setText(line);
                 handler.postDelayed(this, 500);
             }
         };

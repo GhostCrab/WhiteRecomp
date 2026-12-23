@@ -42,7 +42,14 @@ When a spec's tickets are built side by side (`/implement-spec`), each ticket ge
 
 - The foundation ticket's notes list the shared helpers it provides, so the parallel tickets reuse them rather than each writing its own.
 - Run `scripts/check.sh` after every merge into the integration branch, clean merges included: two branches can each add the same function and merge without a conflict into code that no longer builds.
-- Only one session at a time drives a device over adb. Device checks for parallel tickets run one after another.
+- One session per handheld: two sessions on one device would press each other's buttons. With a handheld each, give the second session its own: `scripts/worktree.sh ticket-NN main --device <its Wi-Fi address>` pins every device script in that worktree to it, through an adb server the other session never sees. Give long scripts a `CACHE` folder of their own.
+
+**Two tickets by two sessions, straight onto `main`** (tickets 15 and 25). Pick tickets that touch different files. The first session works in the main folder, the second in a worktree. When the second is done:
+
+1. `git rebase main`, then `./gradlew -q :core:test :app:assembleDebug`: the other ticket may have landed meanwhile.
+2. Finish the device checks on that merged App, and commit.
+3. `git push origin ticket-NN:main`, and follow its CI run. Rejected means the other session pushed first: `git fetch`, `git rebase origin/main`, and again.
+4. Tell the other session to pull (`SendMessage`): its own `main` is behind now.
 
 ## A small change with no ticket
 

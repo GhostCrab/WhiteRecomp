@@ -10,22 +10,28 @@
 # connect.
 set -uo pipefail
 root=${FAKE_ROOT:?set FAKE_ROOT to the folder of the fake device}
-stubs=$(cd "$(dirname "$0")/stubs" && pwd)
-map() { sed "s#/system/etc/selinux#$root/system/etc/selinux#g; s#/data/local/tmp#$root/data/local/tmp#g; s#/sdcard#$root/sdcard#g; s#/sys/class/power_supply#$root/sys/class/power_supply#g" <<<"$1"; }
+stubs=${0%/*}/stubs
+[[ "$stubs" == /* ]] || stubs=$PWD/$stubs
+# (in bash alone: starting programs is slow in Git Bash on Windows, and without the three it took a call half its time)
+map() { # map TEXT: into mapped, with the device's paths under the root
+	local path
+	mapped=$1
+	for path in /system/etc/selinux /data/local/tmp /sdcard /sys/class/power_supply; do mapped=${mapped//"$path"/"$root$path"}; done
+}
 case ${1:-} in
 	get-state) echo device ;;
 	get-serialno) echo fake-device ;;
 	connect | install) ;;
-	shell | exec-out) shift; FAKE_ROOT=$root PATH="$stubs:$PATH" sh -c "$(map "$*")" ;;
+	shell | exec-out) shift; map "$*"; FAKE_ROOT=$root PATH="$stubs:$PATH" sh -c "$mapped" ;;
 	push) # push [--sync] SRC... DEST: into DEST when it is a folder or ends in /
 		shift
 		sync=()
 		[[ "${1:-}" == --sync ]] && { sync=(-u); shift; }
-		dest=$(map "${*: -1}")
+		map "${*: -1}"; dest=$mapped
 		set -- "${@:1:$#-1}"
 		if [[ -d "$dest" || "$dest" == */ ]]; then mkdir -p "$dest" && cp -pR "${sync[@]}" "$@" "$dest"; else cp -p "${sync[@]}" "$1" "$dest"; fi
 		echo "$*: 1 file pushed, 0 skipped. (fake)" ;;
-	pull) cp "$(map "$2")" "$3" ;;
+	pull) map "$2"; cp "$mapped" "$3" ;;
 	logcat)
 		case "$*" in
 			*events*" -c"*) : > "$root/logcat.txt"; : > "$root/crash.txt"; echo "--------- beginning of events" > "$root/events.txt" ;;

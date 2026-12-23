@@ -98,3 +98,12 @@ Built beside ticket 25, in a worktree of its own, with the Thor Max as the devic
 - **An unfinished move goes on by itself** when the App is opened: the owner decided the same for a paused download (ticket 07)
 - **The wording** stays as shown, open to change at any time
 - **App storage** is in the glossary. No ADR: each of these is easy to change later
+
+### 2026-12-22: retro
+
+- **A session keeps to its own handheld:** `scripts/worktree.sh --device` pins a worktree's device scripts to one (`device-checks/device.env`, read by `adb.sh`), through an adb server of its own. With several devices and none chosen, `adb.sh` says so. It copies the linters too: this ticket's checks had skipped them
+- **Two sessions on two tickets,** and how the second one gets onto `main`: `docs/agents/ticket-workflow.md`
+- **Helpers for any app's screen** in `adb.sh`: `press_starting`, `tap_text`, `on_screen`. An empty name presses nothing
+- **A move's progress line** is drawn only when its text changed: on the Thor Max the screen was read 5 times out of 5 during a move
+- **`home-check.sh`** works with the game on an SD card, and at any screen size. It passed on the Thor Max (56 checks), so nothing changed by this ticket is left unrun
+- **The fake adb** starts three programs fewer for each call: a part of `game-start-test.sh` takes 11 s, not 15
