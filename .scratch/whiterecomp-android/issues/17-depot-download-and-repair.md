@@ -14,4 +14,4 @@
 - [ ] At Android 15's 6-hour limit the download pauses and keeps what it has, a notification says "Download paused by Android: open WhiteRecomp to continue", and opening the App continues it with no other press (the owner's decision, ticket 07). Proved in JVM tests, and on Android 15 when such a device is at hand
 - [ ] Home says Download until the whole game is there. Today the core's `GameFiles` (ticket 10) goes by the game's program alone, as the Runtime does, so a download that got that file first would say Build or Play too early
 - [ ] `XRC_MOVIES=bink` is written when cutscenes are included
-- [ ] On the Nova: Repair on the files already there downloads nothing; one damaged file is found and fetched again. A full download is the owner's choice (19 GB)
+- [ ] On the Nova: Repair on the files already there downloads nothing; one damaged file is found and fetched again. A full download is run on the Thor Max, which has the room (the owner, 2026-12-22)

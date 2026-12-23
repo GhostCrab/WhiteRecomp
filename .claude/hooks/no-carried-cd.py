@@ -1,8 +1,10 @@
-"""PreToolUse hook for the Bash tool (.claude/settings.json): refuses a command whose cd would carry over.
+"""PreToolUse hook for the Bash tool (.claude/settings.json): puts a command whose cd would carry over in parentheses.
 
 A cd outside parentheses moves every later Bash call, those sent in the same message included, so calls written for the
-repo root fail with "No such file or directory" (tickets 10 and 11). Going to the repo root itself is allowed.
-Reads the tool call as JSON on stdin; exit code 2 refuses it and shows stderr to the agent.
+repo root fail with "No such file or directory" (tickets 10 and 11). Refusing it cost a retry five times in ticket 13,
+so the hook writes the parentheses itself and says so. Going to the repo root itself is left alone.
+Reads the tool call as JSON on stdin and answers with the changed input. It gives no permission decision, so the
+permission rules judge the changed command as they would any other.
 """
 import json
 import os
@@ -60,6 +62,9 @@ if __name__ == "__main__":
     call = json.load(sys.stdin)
     target = carried(call.get("tool_input", {}).get("command", ""), os.environ.get("CLAUDE_PROJECT_DIR") or call.get("cwd", ""))
     if target is not None:
-        print(f"This cd ({target or 'home'}) would carry over to every later Bash call, parallel ones included. "
-              f"Write it in parentheses, (cd {target or 'FOLDER'} && ...), or use paths from the repo root.", file=sys.stderr)
-        sys.exit(2)
+        changed = dict(call["tool_input"], command="(\n" + call["tool_input"]["command"] + "\n)")  # (updatedInput replaces the whole input)
+        print(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "updatedInput": changed,
+            "additionalContext": f"This command ran in parentheses, so its cd ({target or 'home'}) doesn't carry over to the next call.",
+        }}))

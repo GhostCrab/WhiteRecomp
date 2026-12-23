@@ -30,7 +30,7 @@ The Nova (the owner, by hand; `device-checks/game-start-check.sh --no-push` or t
 - [ ] The Dock by hand (moved here from ticket 13): Start + Select with real thumbs opens it and does nothing in the game; the swipe from the right edge; and Pause with sound, in a battle and in a cutscene: it stops at once and goes on without a crackle or a jump
 - [ ] The Dock's Power line with the charger out, on the Nova and on the Thor Max (moved here from ticket 13): both were only seen plugged in, where it says so instead of a number. A few watts are expected
 - [ ] Look whether the Nova lists WhiteRecomp among its games, now that it is marked as one (`docs/android-constraints.md`)
-- [ ] Delete "Save Data 03" (chapter 1, 3:08:23) if unwanted: ticket 08's test save, in the game and as `ff13-02.dat` in `WhiteRecomp Saves`
+- [x] "Save Data 03", once ticket 08's test save, stays: the owner played on from it and saved over it (2026-12-22, 3:10:53). It is theirs, and no check may write or delete it
 
 ## Comments
 

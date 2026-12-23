@@ -24,6 +24,12 @@
 # Prints PASS or FAIL per check; exits non-zero when any check fails.
 #
 #   device-checks/on-device-build.sh [--clean] [--interrupt SECONDS]   (from whiterecomp-android/)
+#   device-checks/on-device-build.sh --hooks                            (after a change in game-hooks/ or game_build.sh, in about 10
+#                                                                        seconds: only those are pushed, Built with the objects of the last
+#                                                                        Build, and the library put into the App. The library before it
+#                                                                        stays in the folder as before.so, for frames-check.sh, until
+#                                                                        --keep replaces it)
+#   device-checks/on-device-build.sh --keep                             (the library as it is Built now becomes before.so)
 #   device-checks/on-device-build.sh --flags-only                       (step 1 alone: scripts/check.sh runs it, so an
 #                                                                        Upstream sync that changes a flag fails there)
 # --clean deletes the objects first (a full Build). CACHE (default ${TMPDIR:-/tmp}/whiterecomp-device-build) keeps the
@@ -40,13 +46,14 @@ cd "$(dirname "$0")/.."
 DIR=/data/local/tmp/whiterecomp-build
 CACHE=${CACHE:-${TMPDIR:-/tmp}/whiterecomp-device-build}
 ODIN_SRC=../launcher_src
-clean=0 interrupt=0 flags_only=0
+clean=0 interrupt=0 flags_only=0 only=""
 while [[ $# -gt 0 ]]; do
 	case $1 in
 		--clean) clean=1 ;;
 		--interrupt) interrupt=${2:?--interrupt needs SECONDS}; shift ;;
 		--flags-only) flags_only=1 ;;
-		*) echo "usage: device-checks/on-device-build.sh [--clean] [--interrupt SECONDS] | --flags-only"; exit 2 ;;
+		--hooks | --keep) only=$1 ;;
+		*) echo "usage: device-checks/on-device-build.sh [--clean] [--interrupt SECONDS] | --hooks | --keep | --flags-only"; exit 2 ;;
 	esac
 	shift
 done
@@ -54,9 +61,38 @@ dev() { adb shell "cd $DIR && $1" | tr -d '\r'; } # dev <command line>: run in t
 objects() { dev "ls obj/*.o 2> /dev/null | grep -vc pgo_probe || true"; } # how many units' objects it holds
 log_value() { sed -n "s/^@$2 //p" "$1" | tail -1; } # log_value LOG KEY: the rest of the last "@KEY ..." line
 
+no_build_running() { # (it would race this one's objects)
+	[[ -z "$(dev "pgrep -f '[g]ame_build.sh' || true")" ]] && return 0
+	echo "a Build is already running in $DIR: wait for it, or stop it (adb shell pkill -f '[g]ame_build.sh')"
+	return 1
+}
+push_hooks() { # game_build.sh and the fork's C files; a hook deleted here goes there too
+	adb push device-checks/game_build.sh "$DIR/" > /dev/null
+	adb shell "rm -rf $DIR/hooks && mkdir $DIR/hooks"
+	adb push game-hooks/*.c "$DIR/hooks/" > /dev/null
+}
+hooks_only() {
+	local built out
+	built=$(on_device "$DIR/obj/libmain.so")
+	[[ "$built" == there ]] || { echo "no Build in $DIR yet: run device-checks/on-device-build.sh first"; exit 1; }
+	no_build_running || exit 1
+	if [[ $only == --keep ]]; then
+		need "the library as it is now is kept as before.so" dev "cp obj/libmain.so before.so"
+		return
+	fi
+	no_game_running || { echo "the game is running on the device: close it first"; exit 1; }
+	push_hooks
+	dev "test -e before.so || cp obj/libmain.so before.so"
+	out=$(dev "OPT=${OPT:-} CPU=${CPU:-} PGO=${PGO:-} JOBS=${JOBS:-} sh game_build.sh $DIR 2>&1; echo \"exit \$?\"")
+	grep -v '^  probe:' <<<"$out" | indent
+	need "the Build succeeds" test "$(tail -1 <<<"$out")" == "exit 0"
+	check "the library is in the App's private folder" library_into_app
+}
+
 # (the run is one function, read whole before it starts, and the call ends the file with exit on its line: an
 # edit to this file during a run can't change what the running copy does next)
 main() {
+	[[ -z "$only" ]] || { hooks_only; check_result; exit 0; }
 	echo "== the flags match Upstream's Odin sources"
 	# odin_flags FILE ANCHOR [LINES]: the quoted words on the line holding ANCHOR (and the LINES after it), less the
 	# formats Upstream fills in (-O%d, -mcpu=%s, --ld-path=%s): what an Android Build of Upstream's passes literally
@@ -128,16 +164,13 @@ main() {
 
 	echo "== push to $DIR"
 	adb shell mkdir -p "$DIR/tmp"
-	# (a Build still running there, from a run whose PC side died: it would race this one's objects. The Build runs
-	# detached on purpose, run_build, so only this guard keeps two apart)
-	if [[ -n "$(dev "pgrep -f '[g]ame_build.sh' || true")" ]]; then
-		echo "a Build is already running in $DIR: wait for it, or stop it (adb shell pkill -f '[g]ame_build.sh')"; exit 1
-	fi
+	# (a Build still running there, from a run whose PC side died. The Build runs detached on purpose, run_build, so only
+	# this guard keeps two apart)
+	no_build_running || exit 1
 	push_changed "$asset" "$DIR/${asset##*/}"
 	push_changed "$kit" "$DIR/kit.zip"
-	adb push "$(host_path "$CACHE/pc-dex.zip")" device-checks/game_build.sh "$DIR/" > /dev/null
-	adb shell "rm -rf $DIR/hooks && mkdir $DIR/hooks" # (a hook deleted here goes there too)
-	adb push game-hooks/*.c "$DIR/hooks/" > /dev/null
+	adb push "$(host_path "$CACHE/pc-dex.zip")" "$DIR/" > /dev/null
+	push_hooks
 	[[ $clean == 1 ]] && adb shell rm -rf "$DIR/obj" "$DIR/build.log" "$DIR/build.exit"
 
 	echo "== the Bundle, unpacked on the device"

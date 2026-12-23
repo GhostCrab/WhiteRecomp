@@ -116,3 +116,14 @@ The owner tried the Dock on the Nova first: it worked as described, the performa
 - **No ADR:** each of these is easy to change later
 
 **Seen by the owner on the way:** the controller's rumble, an open item of ticket 09
+
+### 2026-12-22: retro
+
+- **Checks at fixed places run on the Nova alone** (`nova_only` in `adb.sh`), now that the Thor Max is free to use too. `scripts/check.sh` fails on one that lacks it, and on a check that takes a device's silence for "nothing found"
+- **`frames-check.sh`:** two game libraries in turn, A B B A, so that a warmer device can't pass for a slower game
+- **`on-device-build.sh --hooks`:** a changed hook in the App in 10 seconds. **`play.sh load` and `dock`:** to the field, and Start + Select
+- **The check of the sound is in `adb.sh`,** for ticket 25's volume options
+- **`scripts/runtime-grep.sh`** searches the Runtime without other systems' files and with short names
+- **The hook for a `cd` that carries over** puts the command in parentheses itself, where it refused it before
+- **Save Data 03 is the owner's now:** they played on from the old test save and saved over it. The tools load the newest save and write none
+- **Far less testing per ticket** (the owner): about five minutes of trying the change on a device, then the commit hook and CI. The device check scripts run for a release, a new Upstream release, or when the owner asks (`docs/agents/ticket-workflow.md`)

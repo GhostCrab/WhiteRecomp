@@ -41,6 +41,11 @@
 #   - arm64_library(): the ELF header's machine has two names, toybox's "arm64" and binutils' "AArch64"
 #   - on_device():    whether a path is on the device, in the device's own words. "adb shell test -e" answers "no" to a dropped
 #                     connection too: loader-check.sh once could have taken that for a missing game folder, and deleted it
+#   - nova_only():    pressed on another screen, the fixed places of a check are somewhere else, and its FAILs mean nothing
+#   - library_into_app(): the game library that on-device-build.sh Built, into the App's private folder
+#   - title_menu(), saves_shown(), load_newest_save(), on_the_field(), start_and_select(): the game brought to the field, and the Dock's chord
+#   - sound_stopped(), sound_goes_on_whole(): Android's own record of how loud its output was. It showed a dropout of half
+#                     a second after a pause, which nothing else did (ticket 13)
 #   - need():         loader-check.sh once waited 4 minutes for steps that could no longer pass after an early one failed
 #   - indent(), phase_times(): the checks' own output, and game_build.sh's times for the record
 #   - asset_download(): the pinned Upstream asset, fetched by the PC command, which checks its SHA-256
@@ -63,6 +68,13 @@ device_agreed() { # the Nova or the Thor Max, which are free to use (CLAUDE.md),
 	[[ -n "$model" ]] || model="a device that doesn't say its model"
 	echo "adb $1 refused: $model is neither the Nova nor the Thor Max. Ask the owner first, then set DEVICE_OK=1" >&2
 	return 1
+}
+nova_only() { # for a check that presses or looks at fixed places, or uses the built-in controller: ends the script on any other device
+	local size
+	size=$(adb shell "wm size; cat /proc/bus/input/devices" | tr -d '\r')
+	[[ "$size" == *960x1280* || "$size" == *1280x960* ]] && contains "$size" 'Name="Xbox Wireless Controller"' && return 0
+	echo "this check knows only the Nova: its 1280x960 screen and its built-in controller"
+	exit 1
 }
 contains() { grep -qF -- "$2" <<<"$1"; } # contains <text> <fixed string>
 host_path() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
@@ -248,6 +260,17 @@ focus_is() { # focus_is <name>: that control alone has the focus, and all of it 
 	read -r x1 y1 x2 y2 < <(sed -E 's/.*bounds="\[(-?[0-9]+),(-?[0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' <<<"$focused")
 	(( x1 >= 0 && y1 >= 0 && x2 <= width && y2 <= height && x2 > x1 && y2 > y1 )) || { echo "      (it is at $x1,$y1 to $x2,$y2 of $width x $height)"; return 1; }
 }
+BUILD=${BUILD:-/data/local/tmp/whiterecomp-build} # (on-device-build.sh's folder on the device)
+app_library_sha() { adb shell "run-as $PKG sha256sum files/game/libmain.so 2>/dev/null" | cut -d' ' -f1 || true; }
+library_into_app() { # library_into_app [FILE, default the Built one]: unless it is there already. Read by the shell, written by the App's own
+	# user: the App's private folder is the App's alone
+	local from=${1:-$BUILD/obj/libmain.so} want
+	want=$(adb shell "sha256sum '$from'" | cut -d' ' -f1)
+	[[ -n "$want" ]] || { echo "      (no $from: run device-checks/on-device-build.sh first)"; return 1; }
+	if [[ "$(app_library_sha)" == "$want" ]]; then echo "      (already there)"; return 0; fi
+	adb shell "cat '$from' | run-as $PKG sh -c 'mkdir -p files/game && cat > files/game/libmain.so.new && mv files/game/libmain.so.new files/game/libmain.so'"
+	[[ "$(app_library_sha)" == "$want" ]]
+}
 library_aside() { # the App's own game library (minutes of Building) out of the way, until library_back; with none there, an
 	# empty folder is put aside, so that library_back takes away what a check left
 	adb shell "run-as $PKG sh -c 'test -e files/game.aside || { mkdir -p files/game && mv files/game files/game.aside; }'"
@@ -401,10 +424,62 @@ open_game_menu() { # the Runtime's own menu, through the Dock: a swipe from the 
 	touch_at 1010 462
 	dock_says "is closed" && applog_says "xrc: menu: open" 3
 }
+title_menu() { # the title with its menu: white in three places far apart (one was, in a frame of the opening movie), and a letter
+	# of the copyright line, which comes with the menu
+	local white=() letter place
+	for place in "200 700" "1100 700" "100 400"; do
+		# shellcheck disable=SC2086 # (two arguments)
+		white+=("$(red_at $place)") || return 1
+	done
+	letter=$(red_at 137 775) || return 1
+	(( white[0] > 180 && white[1] > 180 && white[2] > 180 && letter < 100 )) || { echo "      (white ${white[*]}, letter $letter)"; return 1; }
+}
+saves_shown() { # the list of saves: black where the title is white
+	local black
+	black=$(red_at 200 700) || return 1
+	(( black < 30 )) || { echo "      (the point's red is $black)"; return 1; }
+}
+load_newest_save() { # from the game's start to the field, by the controller: the first save in the list, the newest. It is the
+	# owner's, whose place changes as they play: loaded, never written. The last screen before the field waits for A
+	for _ in 1 2 3 4 5 6 7 8; do title_menu > /dev/null && break; pad_press 315; sleep 1.2; done
+	title_menu || return 1
+	pad_press 304
+	soon saves_shown || return 1
+	sleep 1 # (the list slides in)
+	pad_press 304; sleep 1; pad_press 304 # (which save, and Yes)
+	for _ in $(seq 20); do on_the_field && return 0; sleep 1; pad_press 304 0.1; done
+	echo "      (the field doesn't come up)"
+	return 1
+}
+on_the_field() { # the minimap's inside, at three places: a dark blue green with next to no red, which nothing round it has
+	local colours
+	colours=$(adb exec-out 'f=/data/local/tmp/whiterecomp-point; screencap > $f
+		for place in "982 200" "1114 186" "1138 150"; do set -- $place; tail -c +$(( 16 + ($2 * 1280 + $1) * 4 + 1 )) $f | head -c 3; done; rm -f $f' | od -An -tu1 -w3)
+	awk '$1 <= 14 && $3 >= 18 && $3 <= 80 && $3 >= $2 - 2 { n++ } END { exit n != 3 }' <<<"$colours"
+}
+start_and_select() { pad_events 315:1 314:1 0.15 314:0 315:0; } # which opens the Dock
+sound_history() { # Android's record of how loud its output was, silence left out: "SECONDS new|on" a line, by the device's clock (a line
+	# for each half second; "new" where a silence came before it). The first line is the clock now
+	adb shell 'date +%H:%M:%S; dumpsys media.audio_flinger' | tr -d '\r' | awk '
+		function seconds(clock, t) { split(clock, t, ":"); return t[1] * 3600 + t[2] * 60 + t[3] }
+		NR == 1 { print seconds($1), "now"; next }
+		/Signal power history:$/ { on = 1; next }
+		on && /-\|/ { exit }
+		on && /^ *[0-9][0-9]-[0-9][0-9] / { print seconds($2), ($3 == "[" ? "new" : "on") }'
+}
+sound_stopped() { # silent for the last 2 s, and there was a sound in the 8 s before
+	sound_history | awk 'NR == 1 { now = $1; next } { last = $1 } END { exit !(NR > 1 && now - last >= 2 && now - last < 10) }' || { echo "      (there is a sound, or there was none before)"; return 1; }
+}
+sound_goes_on_whole() { # a sound within the last 2 s, and one silence before it at most in the last 4: the pause's own
+	sound_history | awk 'NR == 1 { now = $1; next } { last = $1 } now - $1 < 4 && $2 == "new" { gaps++ } END { exit !(NR > 1 && now - last < 2 && gaps <= 1) }' \
+		|| { echo "      (silent, or it broke off:)"; sound_history | tail -5 | indent; return 1; }
+}
 touch_at() { adb shell input swipe "$1" "$2" "$1" "$2" 150; } # (held 150 ms, as in play.sh)
 quit_from_menu() { touch_at 1130 795; sleep 1; touch_at 1130 795; } # QUIT GAME in the Runtime's open menu, which asks once (the Nova's screen)
-game_process_up() { adb shell pidof "$PKG:game" > /dev/null; }
-no_game_running() { ! game_process_up; }
+game_process_up() { [[ "$(app_pid :game)" == [0-9]* ]]; }
+no_game_running() { # in the device's own words: a dropped connection is no answer
+	[[ "$(adb shell "pidof $PKG:game || echo none" | tr -d '\r')" == none ]]
+}
 activities() { adb shell dumpsys activity activities | tr -d '\r'; }
 red_at() { # red_at X Y: how red that point of the Nova's 1280x960 screen is, 0 to 255; fails when no screenshot can be read
 	local red
@@ -421,7 +496,7 @@ same_launcher() { # same_launcher PID: the Launcher's process is still that one
 app_pid() { adb shell "pidof $PKG$1 || true" | tr -d '\r'; } # app_pid [:game]: that process of the App's, or nothing
 in_front() { grep -q "ResumedActivity: .*$PKG/\.$1[ }]" <<<"${2:-$(activities)}"; } # in_front <Activity> [<activities' output>]
 no_game_process() { # up to 5 s: a process takes a moment to end
-	for _ in 1 2 3 4 5; do game_process_up || return 0; sleep 1; done
+	for _ in 1 2 3 4 5; do no_game_running && return 0; sleep 1; done
 	return 1
 }
 main_process_up() { adb shell pidof "$PKG" > /dev/null; }

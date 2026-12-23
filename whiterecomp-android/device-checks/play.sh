@@ -10,6 +10,8 @@
 #                                      other (306 and 309 are the Nova's extra ones), held that long (0.15 s)
 #   hold:BUTTON,SECONDS                pad: that lets the next steps go on meanwhile (a shot of what holding it does)
 #   stick:DX,DY,SECONDS                the left stick held: DX right, DY down, 150 is all the way (stick:0,-150,5 runs on)
+#   load                               from the game's start to the field, with the newest save, which is the owner's: loaded, not written
+#   dock                               Start + Select, which opens the Dock
 #   wait:SECONDS
 #   shot                               a screenshot; all of a run's are joined in OUT, three to a row (half size;
 #                                      needs Python with Pillow)
@@ -71,8 +73,7 @@ PY
 main() {
 	local step a shots=()
 	[[ $# -gt 0 ]] || { sed -n '/^# Steps:/,/^set /p' device-checks/play.sh; exit 2; }
-	contains "$(adb shell wm size)" "960x1280" || contains "$(adb shell wm size)" "1280x960" \
-		|| { echo "not the Nova's 1280x960 screen: the buttons would be elsewhere"; exit 1; }
+	nova_only
 	adb shell pidof "$PKG:game" > /dev/null || { echo "the game isn't running"; exit 1; }
 	work=$(mktemp -d)
 	trap 'rm -rf "$work"' EXIT
@@ -84,6 +85,8 @@ main() {
 			pad:*) pad "${step#pad:}" ;;
 			hold:*,*) pad "${step#hold:}" & sleep 0.6 ;;
 			stick:*,*,*) IFS=, read -ra a <<<"${step#stick:}"; stick "${a[@]}" ;;
+			load) load_newest_save || exit 1 ;;
+			dock) start_and_select ;;
 			wait:*) sleep "${step#wait:}" ;;
 			shot) adb exec-out screencap -p > "$work/${#shots[@]}.png"; shots+=("$(host_path "$work/${#shots[@]}.png")") ;;
 			gpu) gpu ;;

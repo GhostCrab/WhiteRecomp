@@ -30,10 +30,8 @@ esac
 # (the run is one function, read whole before it starts, and the call ends the file with exit on its line: an
 # edit to this file during a run can't change what the running copy does next)
 main() {
-	local size
 	mkdir -p "$CACHE"
-	size=$(adb shell wm size)
-	contains "$size" "960x1280" || contains "$size" "1280x960" || { echo "not the Nova's 1280x960 screen: the game's menu would be elsewhere"; exit 1; }
+	nova_only
 	if game_process_up; then echo "the game is running on the device: close it first"; exit 1; fi
 	echo "== build and install"
 	./gradlew -q :app:assembleDebug

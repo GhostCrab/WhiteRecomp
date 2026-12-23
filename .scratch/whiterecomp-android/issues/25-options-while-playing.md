@@ -8,6 +8,8 @@
 
 **Status:** ready-for-agent
 
+For the work on the Nova: `on-device-build.sh --hooks` puts a changed hook into the App in 10 seconds, `play.sh load` goes to the field, and `adb.sh` has the check of the sound (`sound_stopped`, `sound_goes_on_whole`) for the volume options.
+
 What ticket 13 found out:
 
 - **How the Runtime's menu changes an option** (`change` in `xrc_menu.c`): `xrc_setenv(key, value, 1)`, for the minimap's shape and the HUD's layout a function besides (`xrc_minimap_apply`, `xrc_uw_hud_apply`), then it writes the changed keys into `ff13.cfg`. The game's code looks again whenever a value was set (`XRC_ENV_CHANGED`, `xrc_env.h`). None of these is static, so a fork-owned hook can call them; `game-hooks/dock.c` has the way from Java into the game

@@ -6,6 +6,8 @@
 
 **Blocked by:** 15 (The setup flow and the storage step)
 
+**Devices:** the Thor Max has much more free memory than the Nova, so what fills a device is tried there (the owner, 2026-12-22)
+
 **Status:** ready-for-agent
 
 - [ ] ToolchainKitFetch in the core, beside UpstreamFetch, both over HttpPort with resume; JVM tests for a wrong SHA-256, a cut connection and no space left

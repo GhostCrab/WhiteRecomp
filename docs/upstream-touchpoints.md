@@ -2,7 +2,7 @@
 
 Every **Upstream** internal the fork relies on (see ADR 0002). On each Upstream upgrade, check every row against the new release before an App release pins it. Add a row as soon as new code starts relying on something of Upstream's.
 
-Runtime file names (`xrc_android.c`, `host_steam.c`, ...) are files in the **Bundle**'s `runtime/` folder. Search them on the PC, in the unpacked copy `$WHITERECOMP_BUNDLE` names (set in `.claude/settings.local.json`), not over adb. With no copy, or one of an older release than the pinned one, unpack the pinned asset with the PC command's `unpack` (`whiterecomp-android/README.md`, "PC commands") into a folder outside the repo: nothing unpacked may be committed (ADR 0001).
+Runtime file names (`xrc_android.c`, `host_steam.c`, ...) are files in the **Bundle**'s `runtime/` folder. Search them with `scripts/runtime-grep.sh PATTERN`, which leaves out other systems' files, on the PC, in the unpacked copy `$WHITERECOMP_BUNDLE` names (set in `.claude/settings.local.json`), not over adb. With no copy, or one of an older release than the pinned one, unpack the pinned asset with the PC command's `unpack` (`whiterecomp-android/README.md`, "PC commands") into a folder outside the repo: nothing unpacked may be committed (ADR 0001).
 
 | Touchpoint | Where Upstream defines it | What the fork relies on | Check on upgrade |
 |---|---|---|---|

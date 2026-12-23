@@ -11,6 +11,6 @@
 - [ ] The hook is in `whiterecomp-android/game-hooks/`, compiled by the Build as the others are, and has its row in the touchpoints ledger
 - [ ] Above the other numbers (the owner's choice, ticket 13), the Dock shows FPS, in lines of the core's `DeviceMetrics`, the average frame time and the worst of the last second
 - [ ] Its numbers agree with the Runtime's own 30-second log lines, to within 0.5 fps, in the same stretch of play on the Nova
-- [ ] Costs nothing that can be measured: the 30-second windows with and without the hook differ by no more than two runs without it do. Measured in both orders: in ticket 13 the run with the Dock always came second and had about a tenth more frames over 20 ms, which may be the hook or the warmer device
+- [ ] Costs nothing that can be measured: the 30-second windows with and without the hook differ by no more than two runs without it do. Measured by `device-checks/frames-check.sh`, in both orders: in ticket 13 the run with the Dock always came second and had about a tenth more frames over 20 ms, which may be the hook or the warmer device
 - [ ] A game library built without the hook still starts, and the Dock leaves the FPS lines out
 - [ ] The hook alone has a test on the device in seconds, as `turnip-hook-check.sh` does for Turnip's, and `on-device-build.sh` fails if the wrapped function is gone from the Runtime

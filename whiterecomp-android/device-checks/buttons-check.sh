@@ -60,6 +60,7 @@ hook() {
 
 with_own_state() { # with_own_state COMMAND...: on the App as it is now, installed, with an ff13.cfg of the check's own
 	mkdir -p "$CACHE"
+	nova_only
 	if game_process_up; then echo "the game is running on the device: close it first"; exit 1; fi
 	echo "== build and install"
 	./gradlew -q :app:assembleDebug
@@ -176,21 +177,6 @@ game() {
 	check "the on-screen A still accepts" soon saves_shown
 }
 speed_is() { applog_last_says "xrc: boosters: speed " "$1,"; } # speed_is N.NNx (the game says it at the start and at each change)
-title_menu() { # the title with its menu: white in three places far apart (one was, in a frame of the opening movie), and a letter
-	# of the copyright line, which comes with the menu
-	local white=() letter place
-	for place in "200 700" "1100 700" "100 400"; do
-		# shellcheck disable=SC2086 # (two arguments)
-		white+=("$(red_at $place)") || return 1
-	done
-	letter=$(red_at 137 775) || return 1
-	(( white[0] > 180 && white[1] > 180 && white[2] > 180 && letter < 100 )) || { echo "      (white ${white[*]}, letter $letter)"; return 1; }
-}
-saves_shown() { # the list of saves: black where the title is white
-	local black
-	black=$(red_at 200 700) || return 1
-	(( black < 30 )) || { echo "      (the point's red is $black)"; return 1; }
-}
 pad_hold() { # pad_hold FIRST SECOND: both held, FIRST let go, then SECOND
 	pad_events "$1:1" 0.2 "$2:1" 0.2 "$1:0" 0.3 "$2:0"
 	sleep 0.5

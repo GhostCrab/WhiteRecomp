@@ -24,7 +24,7 @@ cd "$(dirname "$0")/.."
 . device-checks/adb.sh # (adb, check, need, host_path, pad_press, ...: the shared helpers)
 SCRATCH=/data/local/tmp/whiterecomp-dock-hook
 CACHE=${CACHE:-${TMPDIR:-/tmp}/whiterecomp-dock}
-BTN_A=304 BTN_B=305 BTN_SELECT=314 BTN_START=315 # (the kernel's numbers, for pad_press)
+BTN_A=304 BTN_B=305 # (the kernel's numbers, for pad_press)
 part=${1:-}
 
 case_passes() { hook_test_passes "$SCRATCH/dock_test" "$1"; } # case_passes NAME: one case of dock_hook_test.c, on the device
@@ -54,6 +54,7 @@ hook() {
 
 with_own_state() { # with_own_state COMMAND...: on the App as it is now, installed, with an ff13.cfg of the check's own
 	mkdir -p "$CACHE"
+	nova_only
 	if game_process_up; then echo "the game is running on the device: close it first"; exit 1; fi
 	echo "== build and install"
 	./gradlew -q :app:assembleDebug
@@ -89,23 +90,6 @@ stands_still() { # over 3 s; a hold comes with the next frame
 	sleep 3
 	[[ "$(picture)" == "$before" ]] || { echo "      (the picture moves)"; return 1; }
 }
-sound_history() { # Android's record of how loud its output was, silence left out: "SECONDS new|on" a line, by the device's clock (a line
-	# for each half second; "new" where a silence came before it). The first line is the clock now
-	adb shell 'date +%H:%M:%S; dumpsys media.audio_flinger' | tr -d '\r' | awk '
-		function seconds(clock, t) { split(clock, t, ":"); return t[1] * 3600 + t[2] * 60 + t[3] }
-		NR == 1 { print seconds($1), "now"; next }
-		/Signal power history:$/ { on = 1; next }
-		on && /-\|/ { exit }
-		on && /^ *[0-9][0-9]-[0-9][0-9] / { print seconds($2), ($3 == "[" ? "new" : "on") }'
-}
-sound_stopped() { # silent for the last 2 s, and there was a sound in the 8 s before
-	sound_history | awk 'NR == 1 { now = $1; next } { last = $1 } END { exit !(NR > 1 && now - last >= 2 && now - last < 10) }' || { echo "      (there is a sound, or there was none before)"; return 1; }
-}
-sound_goes_on_whole() { # a sound within the last 2 s, and one silence before it at most in the last 4: the pause's own
-	sound_history | awk 'NR == 1 { now = $1; next } { last = $1 } now - $1 < 4 && $2 == "new" { gaps++ } END { exit !(NR > 1 && now - last < 2 && gaps <= 1) }' \
-		|| { echo "      (silent, or it broke off:)"; sound_history | tail -5 | indent; return 1; }
-}
-start_and_select() { pad_events $BTN_START:1 $BTN_SELECT:1 0.15 $BTN_SELECT:0 $BTN_START:0; }
 menu_never_opened() { # by the log of this game, which has to be there
 	local log
 	log=$(adb shell "cat $APPLOG") && contains "$log" "xrc: gamepads: " && ! contains "$log" "xrc: menu: open"

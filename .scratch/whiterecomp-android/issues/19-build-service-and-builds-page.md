@@ -16,4 +16,4 @@
 - [ ] A successful Build writes its record beside the library (the core's `BuildRecord`, ticket 10, which Home already reads), after the library is in place
 - [ ] A game Built with an older Upstream release, kit or options is marked out of date, with an offer to rebuild on the Builds page. Home keeps saying Play, with its line about the older release (the owner's decision, ticket 10); the line also has to cover an older kit or other options
 - [ ] A new game library clears what Home says about the last game: a sentence like "this device can't load it" was about the old one (the marks in `files/last-game.txt`, ticket 11)
-- [ ] On the Nova: a clean Build of the whole game takes about as long as `in-app-build.sh --full` (5.4 minutes), and the game starts from it
+- [ ] On the Nova, or the Thor Max, which has more free memory (the owner, 2026-12-22): a clean Build of the whole game takes about as long as `in-app-build.sh --full` (5.4 minutes), and the game starts from it

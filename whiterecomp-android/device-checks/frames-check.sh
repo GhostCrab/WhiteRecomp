@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# What a change costs in frames: the real game on the Nova with one game library and then another, standing in the field where
+# the newest save is, measured by the Runtime's own frame lines and the GPU's load. The order is A B B A, so that a
+# device getting warmer weighs on both alike: in ticket 13 the second library always ran on a warmer one, and
+# nothing told its few more slow frames from the heat's.
+#   A   before.so in the Build folder: on-device-build.sh --hooks keeps the library from before the first change, --keep the present one
+#   B   obj/libmain.so there: the one Built now
+# It prints a line a run and one a library, and says whether B's slow frames are within what the two runs of A differ by. That
+# is for a person to weigh: it isn't a PASS or a FAIL. The device's own ff13.cfg, the App's own library and what the App knows
+# of the last game are moved aside and come back at the end, also when the run is cut short.
+#
+#   device-checks/frames-check.sh      (from whiterecomp-android/; in the background: about 2 minutes a run, 8 for the four)
+# Env: ORDER (default ABBA), SECONDS_EACH (default 60, in windows of 10), A and B (other libraries, by their paths on the
+# device), CFG_LINES (lines of ff13.cfg to add, between spaces). ANDROID_SERIAL and ADB: see adb.sh.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+. device-checks/adb.sh # (adb, need, load_newest_save, library_into_app, ...: the shared helpers)
+ORDER=${ORDER:-ABBA}
+A=${A:-$BUILD/before.so}
+B=${B:-$BUILD/obj/libmain.so}
+WINDOWS=$(( ${SECONDS_EACH:-60} / 10 ))
+SETTLE=2 # (windows left out after the field is reached: it loads on for a while)
+
+windows() { adb shell "grep -a 'xrc: android: the last 10 s' $APPLOG || true" | tr -d '\r'; }
+window_count() { windows | grep -c . || true; }
+put_back() { library_back || true; own_state_back; }
+one_run() { # one_run A|B: its line, "LIBRARY FPS OVER20 OVER34 WORST BUSY GPU", into RUNS
+	local library=$A have want gpu
+	[[ $1 == A ]] || library=$B
+	adb shell am force-stop "$PKG"
+	need "library $1 is in the App" library_into_app "$library"
+	adb shell "rm -f $APPLOG"
+	open_app
+	need "the game starts" eval 'wait_for_log "Home'"'"'s next action: Play" && press Play && applog_says "xrc: gamepads: " 40'
+	need "the field is on the screen" load_newest_save
+	have=$(window_count)
+	want=$((have + SETTLE + WINDOWS))
+	while (( $(window_count) < want )); do in_front GameActivity || need "the game stays in front" false; sleep 5; done
+	gpu=$(adb shell 'for i in 1 2 3 4 5 6; do cat /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage; sleep 0.5; done' | tr -d '\r%' | awk '{ b += $1 } END { printf "%.0f", b / NR }')
+	need "still in the field" on_the_field
+	RUNS+=$(windows | tail -"$WINDOWS" | sed -nE 's/.*: ([0-9]+) frames \(([0-9.]+) fps, the worst ([0-9.]+) ms\); the main thread busy (-?[0-9]+)%.*, ([0-9]+) over 20 ms, ([0-9]+) over 34 ms.*/\2 \3 \4 \5 \6/p' \
+		| awk -v name="$1" -v gpu="$gpu" '{ fps += $1; if ($2 > worst) worst = $2; busy += $3; slow += $4; slower += $5 }
+			END { printf "%s %.1f %d %d %.1f %.0f %s\n", name, fps / NR, slow, slower, worst, busy / NR, gpu }')$'\n'
+	tail -2 <<<"$RUNS" | head -1 | awk '{ printf "      %s: %s fps, %s frames over 20 ms, %s over 34, the worst %s ms, main thread %s%%, GPU %s%%\n", $1, $2, $3, $4, $5, $6, $7 }'
+}
+
+# (the run is one function, read whole before it starts, and the call ends the file with exit on its line: an
+# edit to this file during a run can't change what the running copy does next)
+main() {
+	local i there
+	RUNS=""
+	nova_only
+	no_game_running || { echo "the game is running on the device: close it first"; exit 1; }
+	for i in "$A" "$B"; do
+		there=$(on_device "$i")
+		[[ "$there" == there ]] || { echo "no $i on the device: on-device-build.sh --hooks or --keep makes it"; exit 1; }
+	done
+	trap put_back EXIT
+	library_back # (what a cut-off run left aside)
+	own_state_aside
+	library_aside
+	# shellcheck disable=SC2086 # (a line a word)
+	write_cfg XRC_VK_DRIVER=turnip XRC_MOVIES=bink XRC_RESOLUTION=1280x960 XRC_FXAA=4 XRC_GAME_ARGS=-MSAA=0 XRC_FPS=60 XRC_TOUCH=0 XRC_FRAME_STATS_S=10 ${CFG_LINES:-}
+	for (( i = 0; i < ${#ORDER}; i++ )); do echo "== run $((i + 1)) of ${#ORDER}: ${ORDER:i:1}"; one_run "${ORDER:i:1}"; done
+	echo "== together"
+	awk 'NF { n[$1]++; fps[$1] += $2; slow[$1] += $3; if (!($1 in low) || $3 < low[$1]) low[$1] = $3; if ($3 > high[$1]) high[$1] = $3 }
+		END { for (l in n) printf "      %s: %.1f fps, %.0f frames over 20 ms a run\n", l, fps[l] / n[l], slow[l] / n[l]
+			if (n["A"] > 1 && n["B"]) { apart = slow["B"] / n["B"] - slow["A"] / n["A"]
+				printf "      B has %+.0f of them a run; two runs of A differ by %d\n", apart, high["A"] - low["A"] } }' <<<"$RUNS"
+	check_result
+}
+main "$@"; exit

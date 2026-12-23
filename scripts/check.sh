@@ -18,7 +18,8 @@
 #      fork-owned workflows (macos-launcher.yml is Upstream's, mirrored), shellcheck on scripts/, .githooks/ and the
 #      App's device checks (their test and its stubs too)
 #   4. every device check run from the PC ends in `main "$@"; exit` (its run one function, so an edit during a run
-#      can't change what the running copy does next), none takes a failed adb for "not on the device", the on-device Build's flags hold every flag Upstream's Odin
+#      can't change what the running copy does next), none takes a failed adb for "not on the device" or for "nothing found", those that press
+#      fixed places run on the Nova alone, the on-device Build's flags hold every flag Upstream's Odin
 #      sources give an Android Build
 #      (whiterecomp-android/device-checks/on-device-build.sh --flags-only: an Upstream sync that changes one fails
 #      here), the App's options have or name as left out every key Upstream's launcher writes for the game (cfg_game_lines),
@@ -160,6 +161,30 @@ guessed=$(grep -nE '(^|[[:space:];])(if|elif|while|until)( !)? adb shell "?(test
 	whiterecomp-android/device-checks/*.sh | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true)
 if [[ -n "$guessed" ]]; then
 	echo "\"adb shell test\" decides what a script does next (use adb.sh's on_device):"; printf '%s\n' "$guessed"; flunk
+else
+	echo "ok"
+fi
+
+step "device checks take no silence for an answer"
+# ("! adb ... | grep X" passes when the device didn't answer at all: four such checks in ticket 13's review. Read the answer
+# into a variable, see that it holds what it always holds, then look for X. in-app-build.sh asks "adb get-state" beside its own)
+silent=$(grep -nE '!( command)? *adb |! *[a-z_]+ \| *grep' whiterecomp-android/device-checks/*.sh | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#|\$PKG:build' || true)
+if [[ -n "$silent" ]]; then
+	echo "a check that passes when adb fails:"; printf '%s\n' "$silent"; flunk
+else
+	echo "ok"
+fi
+
+step "device checks at fixed places run on the Nova alone"
+# (they would press beside the buttons of another screen, and FAIL for nothing: the Thor Max is free to use since ticket 13)
+anywhere=""
+for f in whiterecomp-android/device-checks/*.sh; do
+	[[ "${f##*/}" != adb.sh ]] || continue
+	grep -qE '^[[:space:]]*([^#[:space:]].*)?\b(red_at|touch_at|pad_press|pad_events|pad_dpad|page_down|page_up|press_below|open_game_menu|quit_from_menu|title_menu|on_the_field)\b' "$f" || continue
+	grep -qE '^[[:space:]]*nova_only$' "$f" || anywhere+="$f"$'\n'
+done
+if [[ -n "$anywhere" ]]; then
+	echo "device checks that use fixed places or the Nova's controller without nova_only (adb.sh):"; printf '%s' "$anywhere"; flunk
 else
 	echo "ok"
 fi

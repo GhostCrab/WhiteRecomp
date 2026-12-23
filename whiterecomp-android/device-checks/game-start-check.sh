@@ -45,7 +45,6 @@ cd "$(dirname "$0")/.."
 . device-checks/adb.sh # (adb, check, open_app, contains, host_path, ...: the shared helpers)
 GAME=${GAME:-/c/Program Files (x86)/Steam/steamapps/common/FINAL FANTASY XIII}
 WHOLE_MOVIES=${WHOLE_MOVIES:-z000.win32.wmp z000_us.win32.wmp}
-BUILD=${BUILD:-/data/local/tmp/whiterecomp-build}
 DRIVER=${DRIVER:-turnip}
 [[ "$DRIVER" == turnip || "$DRIVER" == system ]] || { echo "DRIVER is turnip or system, not $DRIVER"; exit 2; }
 WAIT=${WAIT:-180}
@@ -219,17 +218,6 @@ totals_match() { # totals_match PLAN DEVICE
 }
 
 # ---- 4. the game library
-build_sha() { adb shell "sha256sum '$BUILD/obj/libmain.so'" | cut -d' ' -f1; }
-app_sha() { adb shell "run-as $PKG sha256sum files/game/libmain.so 2>/dev/null" | cut -d' ' -f1 || true; }
-copy_library() {
-	local want
-	want=$(build_sha)
-	[[ -n "$want" ]] || { echo "      (no $BUILD/obj/libmain.so: run device-checks/on-device-build.sh first)"; return 1; }
-	if [[ "$(app_sha)" == "$want" ]]; then echo "      (already there)"; return 0; fi
-	# (read by the shell, written by the App's own user: the App's private folder is the App's alone)
-	adb shell "cat '$BUILD/obj/libmain.so' | run-as $PKG sh -c 'mkdir -p files/game && cat > files/game/libmain.so.new && mv files/game/libmain.so.new files/game/libmain.so'"
-	[[ "$(app_sha)" == "$want" ]]
-}
 build_opt_level() { adb shell "cat '$BUILD/obj/pages.stamp' 2>/dev/null" | grep -o ' -O[0-3sz]' | head -1 | tr -d ' ' || true; }
 
 # ---- 6. the judgement
@@ -385,8 +373,8 @@ main() {
 	check "no MP4 in the device's movie folder" no_mp4s
 
 	echo "== the game library (from $BUILD)"
-	check "the device-built libmain.so is in the App's private folder" copy_library
-	echo "      SHA-256 $(app_sha), Built at $(build_opt_level)"
+	check "the device-built libmain.so is in the App's private folder" library_into_app
+	echo "      SHA-256 $(app_library_sha), Built at $(build_opt_level)"
 
 	echo "== start from the App's icon and Home's button"
 	local lines="'XRC_MOVIES=bink'"
