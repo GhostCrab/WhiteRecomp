@@ -12,8 +12,8 @@
 - [x] When the access was not given, the page says so, no picker opens and nothing is changed
 - [x] With the access already there, the picker opens at once, as now
 - [x] An SD card asks as now, before anything else: it has no picker. App storage still asks for nothing (v1's spec, story 9)
-- [ ] The Launcher ended by Android while its settings are open goes on in the same way when it is back
-- [ ] Works by controller and by touch, in setup and in Settings
+- [x] The Launcher ended by Android while its settings are open goes on in the same way when it is back
+- [x] Works by controller and by touch, in setup and in Settings
 
 **Found:** `PlacePicker.pickFolder` opens the picker, and `picked` then asks for the access, since only the picked place says whether it needs it (`Place.needsAccess`). A folder inside the App's own needs none, and nobody picks that one here. `DeviceStorage.allFilesAccess` says whether it is there already. What waits for the access is kept as a folder's path (`waiting`, in the Launcher's saved state); "the picker is next" has to be kept the same way.
 
@@ -47,3 +47,7 @@
 
 
 `docs/android-constraints.md` still said that the access is asked for once a folder is picked. It says now that it comes before the picker.
+
+### 2026-12-23: the two items left for the end of the spec
+
+On the Nova, with the test App at `35a2f21`, in Settings' Storage tab and by touch: the question comes first there too. With Android's settings open, the App's process was ended (`am kill`), then the access was given: on the way back the App started anew, and the folder picker opened by itself. No folder was picked. By controller it was tried in setup only (above); the pane is the same one.

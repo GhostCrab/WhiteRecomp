@@ -58,6 +58,6 @@ With the finished build of this spec (`f54b737`), the automatic Sync on. The own
 - The record that the older build had left was taken over: nothing was asked, and the four from before stayed as they were
 - The Backup of the Thor's own first Save moved to `Documents/WhiteRecomp Backups`, unchanged
 
-**Seen on the way:** the sync before Play ended with "The last sync was cut short. The next one does the rest", and the next one did. Why it was cut short wasn't looked into.
+**Seen on the way:** the sync before Play ended with "The last sync was cut short. The next one does the rest", and the next one did. By the log, "Play now" was pressed 0.8 seconds after Play, which starts the game without waiting for the Sync. That works as built; ticket 77 has the question it raises.
 
 **Still open:** the new Save in the PC game's own list; an upload over a Save that Steam has already (this one replaced nothing, so it says nothing about a late list); a Conflict's question with the real Steam; Wi-Fi off; the Nova; the owner's decision about new Players.
