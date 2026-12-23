@@ -73,11 +73,6 @@ final class SaveSync {
         });
     }
 
-    /** Anything else that waits for a sync under way: putting a save back. */
-    static void afterTheSync(Runnable work) {
-        WORKER.execute(work);
-    }
-
     static boolean online(Context context) {
         ConnectivityManager network = context.getSystemService(ConnectivityManager.class);
         NetworkCapabilities now = network.getNetworkCapabilities(network.getActiveNetwork());

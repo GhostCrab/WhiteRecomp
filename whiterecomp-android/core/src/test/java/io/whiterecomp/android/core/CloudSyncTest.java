@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.whiterecomp.android.core.CloudSync.Result;
 import io.whiterecomp.android.core.CloudSync.State;
 import io.whiterecomp.android.core.SaveBackups.Backup;
-import io.whiterecomp.android.core.SaveBackups.From;
 import io.whiterecomp.android.core.steam.ScriptedSteam;
 import io.whiterecomp.android.core.steam.SteamAccount;
 import java.io.IOException;
@@ -40,6 +39,8 @@ class CloudSyncTest {
     private String account = "account=cid\ntoken=secret-token\n";
     private String record = "";
     private boolean gameRuns;
+    /** A game that is seen for the first time after so many looks; -1 for none. */
+    private int looksUntilItRuns = -1;
     private boolean online = true;
     /** Later than the clock, for what has to be some time ago. */
     private long later;
@@ -67,7 +68,7 @@ class CloudSyncTest {
 
         @Override
         public boolean gameRuns() {
-            return gameRuns;
+            return gameRuns || looksUntilItRuns >= 0 && looksUntilItRuns-- == 0;
         }
 
         @Override
@@ -150,10 +151,10 @@ class CloudSyncTest {
         assertEquals(List.of(), kept());
     }
 
-    /** What was put aside, newest first: "STEAM ff13-00.dat 2". */
+    /** What was put aside, newest first: "CONFLICT ff13-00.dat 2". */
     private List<String> kept() throws IOException {
         List<String> kept = new ArrayList<>();
-        for (Backup b : sync.backups().list()) kept.add(b.from() + " " + b.save() + " " + Files.readAllBytes(b.file())[0]);
+        for (Backup b : sync.backups().list()) kept.add(b.why() + " " + b.save() + " " + Files.readAllBytes(b.file())[0]);
         return kept;
     }
 
@@ -241,7 +242,7 @@ class CloudSyncTest {
 
         assertOnSteam(SAVE, 2);
         assertHere(SAVE, 2);
-        assertEquals(List.of("BOTH ff13-00.dat 1"), kept());
+        assertEquals(List.of("APP ff13-00.dat 1"), kept());
     }
 
     @Test
@@ -253,7 +254,7 @@ class CloudSyncTest {
 
         assertHere(SAVE, 2);
         assertOnSteam(SAVE, 2);
-        assertEquals(List.of("BOTH ff13-00.dat 1"), kept());
+        assertEquals(List.of("APP ff13-00.dat 1"), kept());
     }
 
     // ---- both sides
@@ -268,7 +269,7 @@ class CloudSyncTest {
 
         assertHere(SAVE, 2);
         assertOnSteam(SAVE, 2);
-        assertEquals(List.of("STEAM ff13-00.dat 3"), kept());
+        assertEquals(List.of("CONFLICT ff13-00.dat 3"), kept());
     }
 
     @Test
@@ -281,7 +282,7 @@ class CloudSyncTest {
 
         assertHere(SAVE, 3);
         assertOnSteam(SAVE, 3);
-        assertEquals(List.of("HERE ff13-00.dat 2"), kept());
+        assertEquals(List.of("CONFLICT ff13-00.dat 2"), kept());
     }
 
     @Test
@@ -306,7 +307,7 @@ class CloudSyncTest {
         assertCounts(1, 0, List.of(THIRD), sync.sync());
 
         assertOnSteam(THIRD, 2);
-        assertEquals(List.of("STEAM ff13-02.dat 3"), kept());
+        assertEquals(List.of("CONFLICT ff13-02.dat 3"), kept());
     }
 
     @Test
@@ -335,7 +336,7 @@ class CloudSyncTest {
 
         assertHere(SAVE, 2);
         assertOnSteam(SAVE, 2);
-        assertEquals(List.of("HERE ff13-00.dat 1"), kept());
+        assertEquals(List.of("CONFLICT ff13-00.dat 1"), kept());
     }
 
     @Test
@@ -351,7 +352,7 @@ class CloudSyncTest {
 
         assertEquals(State.DONE, open().sync().state());
         assertHere(THIRD, 4);
-        assertEquals(List.of("HERE ff13-02.dat 3"), kept());
+        assertEquals(List.of("CONFLICT ff13-02.dat 3"), kept());
     }
 
     @Test
@@ -364,7 +365,7 @@ class CloudSyncTest {
         sync.switchOn();
         cloud.put(SAVE, save(2), NOON - HOUR);
         assertCounts(0, 1, List.of(SAVE), sync.sync());
-        assertEquals(List.of("HERE ff13-00.dat 1"), kept());
+        assertEquals(List.of("CONFLICT ff13-00.dat 1"), kept());
     }
 
     // ---- a save that is gone on one side
@@ -394,7 +395,7 @@ class CloudSyncTest {
         assertCounts(1, 0, List.of(), sync.sync());
 
         assertOnSteam(SAVE, 2);
-        assertEquals(List.of("BOTH ff13-00.dat 1"), kept());
+        assertEquals(List.of("APP ff13-00.dat 1"), kept());
     }
 
     /**
@@ -441,7 +442,7 @@ class CloudSyncTest {
         later = HOUR;
         assertCounts(1, 0, List.of(SAVE), sync.sync());
         assertOnSteam(SAVE, 3);
-        assertEquals(List.of("STEAM ff13-00.dat 2"), kept());
+        assertEquals(List.of("CONFLICT ff13-00.dat 2"), kept());
     }
 
     /** The game is about to replace the save here, so that one doesn't go to Steam any more either. */
@@ -589,7 +590,7 @@ class CloudSyncTest {
 
         assertCounts(1, 0, List.of(), open().sync());
         assertOnSteam(SAVE, 2);
-        assertEquals(List.of("BOTH ff13-00.dat 1"), kept()); // (put aside once, not once for each try)
+        assertEquals(List.of("APP ff13-00.dat 1"), kept()); // (backed up once, not once for each try)
     }
 
     /** Steam has the save, and the App never heard so. */
@@ -729,10 +730,10 @@ class CloudSyncTest {
         assertCounts(1, 0, List.of(), sync.sync()); // (and what was in step is still known)
     }
 
-    // ---- the saves put aside
+    // ---- restoring a Backup
 
     @Test
-    void aSavePutBackGoesToSteamToo() throws IOException {
+    void aRestoredSaveGoesToSteamToo() throws IOException {
         inStep();
         gameWrites(SAVE, 2, NOON + HOUR);
         cloud.put(SAVE, save(3), NOON + 2 * HOUR);
@@ -740,17 +741,17 @@ class CloudSyncTest {
         Backup mine = sync.backups().list().get(0);
         long before = System.currentTimeMillis() - 2000;
 
-        assertEquals("", sync.putBack(mine));
+        assertEquals("", sync.restore(mine));
 
         assertHere(SAVE, 2);
         assertTrue(Files.getLastModifiedTime(saves.resolve(SAVE)).toMillis() >= before);
-        assertEquals(List.of("HERE ff13-00.dat 2", "HERE ff13-00.dat 3"), kept().stream().sorted().toList());
+        assertEquals(List.of("APP ff13-00.dat 3", "CONFLICT ff13-00.dat 2"), kept());
         assertCounts(1, 0, List.of(), sync.sync());
         assertOnSteam(SAVE, 2);
     }
 
     @Test
-    void aSaveCanBePutBackWithTheSyncOffButNotUnderAGame() throws IOException {
+    void aBackupCanBeRestoredWithTheSyncOffButNotUnderAGame() throws IOException {
         inStep();
         cloud.put(SAVE, save(2), NOON + HOUR);
         sync.sync();
@@ -758,25 +759,122 @@ class CloudSyncTest {
         Backup old = sync.backups().list().get(0);
 
         gameRuns = true;
-        assertFalse(sync.putBack(old).isEmpty());
+        assertEquals("The game is running. Quit it before you restore a backup: it doesn't expect its saves to change.", sync.restore(old));
+        assertEquals(sync.restore(old), sync.whyNoRestore()); // (the page says so before anything is pressed)
         assertHere(SAVE, 2);
 
         gameRuns = false;
-        assertEquals("", sync.putBack(old));
+        assertEquals("", sync.whyNoRestore());
+        assertEquals("", sync.restore(old));
         assertHere(SAVE, 1);
         assertOnSteam(SAVE, 2);
     }
 
     /** Named as the Runtime names them, in the folder that it makes for them. */
     @Test
-    void whatTheRuntimePutAsideCanBePutBackToo() throws IOException {
+    void whatTheRuntimePutAsideCanBeRestoredToo() throws IOException {
         Path runtimes = Files.createDirectories(saves.resolveSibling("save_cloud_backup"));
         Files.write(runtimes.resolve("ff13-02.dat.shared-20251223-101500"), save(4));
         Files.write(runtimes.resolve("ff13-02.dat.local-20251223-101500.cloudtmp"), save(5));
         assertEquals(List.of("GAME ff13-02.dat 4"), kept());
 
-        assertEquals("", sync.putBack(sync.backups().list().get(0)));
+        assertEquals("", sync.restore(sync.backups().list().get(0)));
         assertHere(THIRD, 4);
+    }
+
+    /** Android lists the game's process only after a moment, and with the sync off nothing else tells of Play. */
+    @Test
+    void fromPlayOnNothingIsRestoredWithTheSyncOffEither() throws IOException {
+        gameWrites(SAVE, 1, NOON);
+        Backup old = sync.backups().make(SAVE);
+        gameWrites(SAVE, 2, NOON + HOUR);
+
+        sync.gameStarts();
+
+        assertFalse(sync.restore(old).isEmpty());
+        assertHere(SAVE, 2);
+        assertEquals("", record);
+        later = HOUR;
+        assertEquals("", sync.restore(old));
+        assertHere(SAVE, 1);
+    }
+
+    @Test
+    void theOneThatARestoreReplacesIsBackedUpWithItsDate() throws IOException {
+        gameWrites(SAVE, 1, NOON);
+        Backup old = sync.backups().make(SAVE);
+        gameWrites(SAVE, 2, NOON + HOUR);
+
+        assertEquals("", sync.restore(old));
+
+        assertHere(SAVE, 1);
+        assertEquals(List.of("APP ff13-00.dat 2", "PLAYER ff13-00.dat 1"), kept());
+        assertEquals(NOON + HOUR, sync.backups().list().get(0).about().writtenAt());
+    }
+
+    @Test
+    void whenItCanNotBeBackedUpNothingIsReplaced() throws IOException {
+        Path runtimes = Files.createDirectories(saves.resolveSibling("save_cloud_backup"));
+        Files.write(runtimes.resolve("ff13-00.dat.shared-20251223-101500"), save(4));
+        gameWrites(SAVE, 2, NOON);
+        Files.write(app.resolve(CloudSync.BACKUPS), new byte[1]); // (a file where the folder has to be)
+
+        assertEquals("That backup can't be restored: this device's storage may be full. Your saves are as they were.", sync.restore(sync.backups().list().get(0)));
+
+        assertHere(SAVE, 2);
+    }
+
+    @Test
+    void aDamagedBackupReplacesNothing() throws IOException {
+        gameWrites(SAVE, 1, NOON);
+        Backup old = sync.backups().make(SAVE);
+        gameWrites(SAVE, 2, NOON);
+        byte[] damaged = Files.readAllBytes(old.file());
+        damaged[1000]++;
+        Files.write(old.file(), damaged);
+
+        assertEquals("That backup is damaged. Your saves are as they were.", sync.restore(old));
+
+        assertHere(SAVE, 2);
+    }
+
+    /** It is the oldest of the App's own: the one that makes room for the Save it replaces. */
+    @Test
+    void theOldestOfTheAppsOwnCanBeRestored() throws IOException {
+        for (int i = 1; i <= 11; i++) {
+            later += HOUR;
+            gameWrites(SAVE, i, NOON + i * HOUR);
+            sync.backups().keep(SaveBackups.Why.APP, SAVE, save(i), NOON);
+        }
+        gameWrites(SAVE, 99, NOON);
+        List<Backup> all = sync.backups().list();
+        Backup oldest = all.get(all.size() - 1);
+
+        looksUntilItRuns = 1; // (a game starts in the middle of it)
+        assertEquals("The game started meanwhile, and its saves are as they were.", sync.restore(oldest));
+        assertHere(SAVE, 99);
+        assertTrue(Files.exists(oldest.file()));
+        assertEquals("", sync.restore(oldest));
+
+        assertHere(SAVE, 1);
+        assertEquals(10, kept().size());
+        assertEquals("APP ff13-00.dat 99", kept().get(0));
+    }
+
+    /** It is no Save, so it is no Backup either, but it isn't thrown away. */
+    @Test
+    void whatLayInTheSavesPlaceIsPutAsideToo() throws IOException {
+        gameWrites(SAVE, 1, NOON);
+        Backup old = sync.backups().make(SAVE);
+        Files.write(saves.resolve(SAVE), new byte[] {7, 7, 7});
+
+        assertEquals("", sync.restore(old));
+
+        assertHere(SAVE, 1);
+        assertEquals(1, kept().size());
+        try (var files = Files.list(app.resolve(CloudSync.BACKUPS))) {
+            assertTrue(files.anyMatch(p -> p.toFile().length() == 3));
+        }
     }
 
     /** One old save for each new one the Player makes: these alone are thinned out. */
@@ -792,9 +890,9 @@ class CloudSyncTest {
             assertCounts(1, 0, List.of(), sync.sync());
         }
         List<String> kept = kept();
-        assertEquals("BOTH ff13-00.dat 15", kept.get(0));
-        assertEquals("BOTH ff13-00.dat 6", kept.get(9));
-        assertEquals(List.of("STEAM ff13-00.dat 98"), kept.subList(10, kept.size()));
+        assertEquals("APP ff13-00.dat 15", kept.get(0));
+        assertEquals("APP ff13-00.dat 6", kept.get(9));
+        assertEquals(List.of("CONFLICT ff13-00.dat 98"), kept.subList(10, kept.size()));
     }
 
     /** The Runtime puts one aside for each save the Player makes, which must not hide the few that lost. */
@@ -808,14 +906,14 @@ class CloudSyncTest {
         for (int i = 1; i <= 5; i++) Files.write(runtimes.resolve("ff13-00.dat.shared-2099010" + i + "-120000"), save(i));
 
         List<String> newest = new ArrayList<>();
-        for (Backup b : sync.backups().newest(2)) newest.add(b.from() + " " + Files.readAllBytes(b.file())[0]);
+        for (Backup b : sync.backups().newest(2)) newest.add(b.why() + " " + Files.readAllBytes(b.file())[0]);
 
-        assertEquals(List.of("GAME 5", "GAME 4", "STEAM 98"), newest);
+        assertEquals(List.of("GAME 5", "GAME 4", "CONFLICT 98"), newest);
         assertEquals(6, kept().size());
     }
 
     @Test
-    void eachSavePutAsideSaysWhatIsInIt() throws IOException {
+    void eachBackupSaysWhatIsInIt() throws IOException {
         inStep();
         Files.write(saves.resolve(SAVE), MadeUpSave.of("Chapter 1: A\n\nHere\nPlay Time: 001:00:00", 1));
         Files.setLastModifiedTime(saves.resolve(SAVE), FileTime.fromMillis(NOON + HOUR));
@@ -858,7 +956,7 @@ class CloudSyncTest {
         assertEquals("1 save went to Steam.", sync.sync().text());
         gameWrites(THIRD, 2, NOON + HOUR);
         cloud.put(THIRD, save(3), NOON + 2 * HOUR);
-        assertEquals("1 save came from Steam. Save Data 03 had changed here and on Steam: the one that was replaced is below.", sync.sync().text());
+        assertEquals("1 save came from Steam. Save Data 03 had changed here and on Steam: the one that was replaced is among the backups.", sync.sync().text());
         assertTrue(sync.lastSynced() > NOON);
     }
 }

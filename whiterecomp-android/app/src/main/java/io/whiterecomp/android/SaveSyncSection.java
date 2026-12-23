@@ -48,7 +48,7 @@ final class SaveSyncSection implements SavesPane.Section {
         }
         ConfirmDialog.show(page.activity, "Sync your saves with Steam?",
                 "The first time, the saves on Steam win: one here that differs is replaced by Steam's. After that, the side that changed wins, or the newer save if both did. "
-                        + "Every save that is replaced is put aside first, and can be put back from this page. Nothing is synced until you press \u201cSync now\u201d or Play.",
+                        + "Every save that is replaced is backed up first, and can be restored from this page. Nothing is synced until you press \u201cSync now\u201d or Play.",
                 "Switch on", () -> change(page.sync::switchOn));
     }
 
