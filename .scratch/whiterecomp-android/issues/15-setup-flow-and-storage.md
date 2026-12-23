@@ -83,3 +83,18 @@ Built beside ticket 25, in a worktree of its own, with the Thor Max as the devic
 - **A chosen place that is gone** never makes the App use another copy of the game
 - **The move's notification** stays out of sight until notifications are allowed, which ticket 17 asks for
 - **Android 10** offers App storage alone
+
+### 2026-12-22: open decisions settled
+
+**The owner decided** (shown six screenshots from the Thor Max)
+
+1. **The game goes to the top of the SD card,** with "All files" access, and stays there when the App is uninstalled. Confirmed
+2. **A place with too little room can be chosen,** and its row says so. Confirmed
+3. **"Don't move" stays,** beside Move and Cancel. Confirmed
+4. **The Thor Max keeps the game** on its SD card and the Build folder, for the coming tickets
+
+**Decided without asking**
+
+- **An unfinished move goes on by itself** when the App is opened: the owner decided the same for a paused download (ticket 07)
+- **The wording** stays as shown, open to change at any time
+- **App storage** is in the glossary. No ADR: each of these is easy to change later
