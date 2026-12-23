@@ -4,6 +4,7 @@ package io.whiterecomp.android;
 import android.content.Context;
 import android.content.Intent;
 import android.util.Log;
+import io.whiterecomp.android.core.GameFilesException;
 import io.whiterecomp.android.core.GameMove;
 import java.io.IOException;
 
@@ -103,10 +104,9 @@ public final class MoveService extends WorkService {
         }
     }
 
-    /** The core's own sentences as they are; what Android says about a file only makes sense with a word about it. */
+    /** What Android says about a file only makes sense with a word about it. */
     private static String problem(IOException e) {
-        String text = String.valueOf(e.getMessage());
-        return e.getClass() == IOException.class && text.endsWith(".") ? text : "A file couldn't be copied: " + text;
+        return e instanceof GameFilesException ? e.getMessage() : "A file couldn't be copied: " + e.getMessage();
     }
 
     private void copied(long done, long total) {

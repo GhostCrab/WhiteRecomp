@@ -12,6 +12,7 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -31,6 +32,9 @@ public final class GameBuild {
     public interface Device extends BuildRunner.Device {
         /** In milliseconds since 1970. */
         long wallClock();
+
+        /** Whether a game runs now, from the library before. */
+        boolean gameRuns();
 
         /** The App's version and the device, for the head of the log. */
         String describe();
@@ -150,10 +154,19 @@ public final class GameBuild {
         device.flush();
         Files.move(library, place, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         BuildHistory.write(files.resolve(BuildRecord.PATH), make.text());
-        // (what Home says of the last game was about the library before)
-        Path marks = files.resolve(GameRun.PATH);
-        if (Files.exists(marks)) Files.write(marks, GameRun.NEW_LIBRARY.getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
+        forgetLastGame();
         device.flush();
+    }
+
+    /** What Home says of the last game was about the library before. Not of one that still runs: how that ends is yet to be told. */
+    private void forgetLastGame() throws IOException {
+        Path marks = files.resolve(GameRun.PATH);
+        if (!Files.exists(marks) || device.gameRuns()) return;
+        try {
+            Files.write(marks, GameRun.NEW_LIBRARY.getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
+        } catch (NoSuchFileException e) {
+            // (Play was pressed at this moment, and forgot that game itself)
+        }
     }
 
     private synchronized void log(String line) {

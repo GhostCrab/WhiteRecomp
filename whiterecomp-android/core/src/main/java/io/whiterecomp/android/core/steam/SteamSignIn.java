@@ -119,7 +119,7 @@ public final class SteamSignIn {
             try {
                 SteamToken token = way.go(this);
                 show(Status.at(Stage.CHECKING));
-                connection.logOn(token);
+                connection.logOn(token, SteamAccount.newSession());
                 SteamPort.Ownership ownership = connection.ownership(SteamAccount.APP, SteamAccount.DEPOT);
                 problem = problem(ownership, token.account());
                 if (problem.isEmpty()) keep(token);

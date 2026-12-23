@@ -84,3 +84,12 @@ There is no release yet, so everything was tried against a stand-in for GitHub o
 - **Upstream's file is fetched without the token**
 - **`SteamPane`'s text field and keyboard helpers moved to `Ui`,** for the token's form
 - **No review by the review skill:** no second reviewer was started for this ticket
+
+### 2026-12-23: review fixes
+
+The finding of the review of `v1-integration` that belongs here.
+
+- **"Don't install it now" counts at once.** Pressed while the App still checked the file, it was lost, and Android asked all the same. The install now asks right before it hands the file over whether it is still wanted (`UpdateInstaller.stillWanted`); a game or other work that begins then takes it back the same way
+- **What an update would cut short** is asked of each service (`WorkService.endedByAnUpdate`), in place of a test for one class
+
+**Not proved:** the press itself on a device. It needs a released App and a newer one

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core.fetch;
 
+import io.whiterecomp.android.core.files.Sha1;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -143,17 +144,6 @@ public final class Download {
                 md.update(buf, 0, n);
             }
         }
-        return hex(md.digest());
-    }
-
-    /** Lower-case hex, two digits a byte (HexFormat is Android 14's). */
-    private static String hex(byte[] bytes) {
-        char[] digits = "0123456789abcdef".toCharArray();
-        char[] out = new char[bytes.length * 2];
-        for (int i = 0; i < bytes.length; i++) {
-            out[2 * i] = digits[(bytes[i] >> 4) & 0xf];
-            out[2 * i + 1] = digits[bytes[i] & 0xf];
-        }
-        return new String(out);
+        return Sha1.hex(md.digest());
     }
 }

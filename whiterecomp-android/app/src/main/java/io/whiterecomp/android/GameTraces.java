@@ -10,7 +10,6 @@ import io.whiterecomp.android.core.LastGame;
 import io.whiterecomp.android.core.LogReport;
 import java.io.File;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 import java.util.Optional;
 
 /** The core's view of what the last game left: its marks, Android's record of its process, and the Runtime's ff13.log. */
@@ -62,11 +61,8 @@ final class GameTraces implements LastGame.Traces {
 
     @Override
     public byte[] logEnd(int most) {
-        try (RandomAccessFile in = new RandomAccessFile(log, "r")) {
-            byte[] end = new byte[(int) Math.min(most, in.length())];
-            in.seek(in.length() - end.length);
-            in.readFully(end);
-            return end;
+        try {
+            return new LogFile(log).end(most);
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "the game's log can't be read", e);
             return new byte[0];

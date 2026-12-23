@@ -2,6 +2,7 @@
 package io.whiterecomp.android.core.steam;
 
 import java.io.IOException;
+import java.security.SecureRandom;
 
 /**
  * The Steam account the App is signed in to. All it keeps is a sign-in token and the account's name, in a small text file in
@@ -20,6 +21,8 @@ public final class SteamAccount {
     /** FINAL FANTASY XIII on Steam, and the depot with its North America / Europe edition, the one Upstream's code is from. */
     public static final int APP = 292120;
     public static final int DEPOT = 292122;
+
+    private static final SecureRandom SESSIONS = new SecureRandom();
 
     private final Store store;
 
@@ -66,13 +69,21 @@ public final class SteamAccount {
         }
         SteamPort.Connection connection = port.connect();
         try {
-            connection.logOn(token);
+            connection.logOn(token, newSession());
             return connection;
         } catch (SteamException e) {
             connection.close();
             if (e.kind() == SteamException.Kind.SIGNED_OUT) forget(token);
             throw e;
         }
+    }
+
+    /**
+     * A number for one connection alone. A download and a sync of the saves run side by side, and so may another handheld of the
+     * Player's behind the same router: with one number for all, each would end the other.
+     */
+    static int newSession() {
+        return 1 + SESSIONS.nextInt(Integer.MAX_VALUE); // (0 is none to Steam)
     }
 
     private synchronized void forget(SteamToken token) throws IOException {

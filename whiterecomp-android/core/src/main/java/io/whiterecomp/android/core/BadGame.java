@@ -23,6 +23,9 @@ public record BadGame(long startedAt, long logWrittenAt, String sentence, String
         /** Empty when there is none. */
         String read();
 
+        /** The first line alone, of a file that can have 1 MB; empty when there is none. */
+        String firstLine();
+
         /** All of it anew. */
         void write(String text) throws IOException;
     }
@@ -31,7 +34,8 @@ public record BadGame(long startedAt, long logWrittenAt, String sentence, String
     public static void keep(LastGame.Traces traces, LastGame last, LogText.File log, Store store) throws IOException {
         if (!last.ending().bad()) return;
         GameRun run = GameRun.parse(traces.marks());
-        if (kept(store).filter(k -> k.startedAt() == run.startedAt()).isPresent()) return;
+        // (the Launcher asks at every look, on the thread that draws)
+        if (parse(store.firstLine(), "").filter(k -> k.startedAt() == run.startedAt()).isPresent()) return;
         long writtenAt = log.writtenAt();
         boolean own = LastGame.wroteLog(run, writtenAt);
         String text = run.loadFailure().isPresent() ? run.loadFailure().get() + "\n" : own ? LogText.of(log) : "";
@@ -42,10 +46,14 @@ public record BadGame(long startedAt, long logWrittenAt, String sentence, String
     public static Optional<BadGame> kept(Store store) {
         String text = store.read();
         int end = text.indexOf('\n');
-        String[] first = text.substring(0, Math.max(0, end)).split(" ", 3);
+        return parse(text.substring(0, Math.max(0, end)), text.substring(end + 1));
+    }
+
+    private static Optional<BadGame> parse(String firstLine, String log) {
+        String[] first = firstLine.split(" ", 3);
         if (first.length < 3) return Optional.empty();
         try {
-            return Optional.of(new BadGame(Long.parseLong(first[0]), Long.parseLong(first[1]), first[2], text.substring(end + 1)));
+            return Optional.of(new BadGame(Long.parseLong(first[0]), Long.parseLong(first[1]), first[2], log));
         } catch (NumberFormatException e) {
             return Optional.empty();
         }

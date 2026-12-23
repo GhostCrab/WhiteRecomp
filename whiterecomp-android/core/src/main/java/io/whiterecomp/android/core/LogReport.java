@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core;
 
-import io.whiterecomp.android.core.build.GameBuild;
 import io.whiterecomp.android.core.steam.SteamAccount;
 import io.whiterecomp.android.core.update.UpdateSettings;
 import io.whiterecomp.android.core.upstream.UpstreamRelease;
 import java.io.IOException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * The one text file the Player shares about a problem: the App's version, what the device can do (Readiness.java), the last
@@ -23,39 +18,25 @@ import java.util.regex.Pattern;
  *
  * <p>Only these are ever read for it: no save, none of the records and copies that the saves' sync keeps, and neither the
  * Steam account's file nor the Updates tab's. The account's name and token and the GitHub token are asked for to take them out of the
- * finished text, should a log ever hold them (LogText.java).
+ * finished text, should a log ever hold them (LogText.java). A Build's log that is shared by itself goes the same way
+ * ({@link #ofBuild}).
  *
  * @param app the App's version
  * @param device the device's maker's name for it, and its Android
  */
 public record LogReport(String app, String device, Readiness readiness, LogText.File buildLog, Optional<BadGame> badGame, LogText.File gameLog) {
-    /** The Build service's folder inside the App's private one: each Build's log is in it as {@code <when it began>.log} (ticket 19). */
-    private static final String BUILDS = GameBuild.FOLDER;
-    private static final Pattern BUILD_LOG = Pattern.compile("(\\d{1,18})\\.log");
     /** What the Runtime writes in the App's folder on shared storage, over again with each game. */
     public static final String GAME_LOG = "ff13.log";
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-    /**
-     * The newest Build's log; a path with nothing there when no Build has left one.
-     *
-     * @param files the App's private folder
-     */
-    public static Path lastBuildLog(Path files) throws IOException {
-        Path newest = files.resolve(BUILDS).resolve("none.log");
-        long began = -1;
-        if (!Files.isDirectory(files.resolve(BUILDS))) return newest;
-        try (DirectoryStream<Path> builds = Files.newDirectoryStream(files.resolve(BUILDS))) {
-            for (Path file : builds) {
-                Matcher name = BUILD_LOG.matcher(file.getFileName().toString());
-                if (name.matches() && Long.parseLong(name.group(1)) > began) {
-                    began = Long.parseLong(name.group(1));
-                    newest = file;
-                }
-            }
-        }
-        return newest;
+    /** One Build's log as it may leave the device. */
+    public static String ofBuild(LogText.File log, SteamAccount account, UpdateSettings updates) throws IOException {
+        return LogText.withoutPrivate(LogText.of(log), secrets(account, updates));
+    }
+
+    private static List<String> secrets(SteamAccount account, UpdateSettings updates) {
+        return Arrays.asList(account.token(), account.name(), updates.token());
     }
 
     public String text(SteamAccount account, UpdateSettings updates, Instant now, ZoneId zone) {
@@ -71,7 +52,7 @@ public record LogReport(String app, String device, Readiness readiness, LogText.
             lines(s, bad.log());
         });
         log(s, "The last game's log, " + GAME_LOG, gameLog, zone, badGame.filter(bad -> bad.isStill(gameLog)).isPresent());
-        return LogText.withoutPrivate(s.toString(), Arrays.asList(account.token(), account.name(), updates.token()));
+        return LogText.withoutPrivate(s.toString(), secrets(account, updates));
     }
 
     private static StringBuilder heading(StringBuilder s, String heading) {

@@ -100,10 +100,10 @@ public record GameMove(String from, String to, long files, long bytes, How how) 
         Path source = Paths.get(from);
         Path target = Paths.get(to);
         if (target.startsWith(source) || source.startsWith(target)) {
-            throw new IOException("The game can't be moved into its own folder. Choose another folder.");
+            throw new GameFilesException("The game can't be moved into its own folder. Choose another folder.");
         }
         if (Files.exists(target) && !list(target).isEmpty()) {
-            throw new IOException("There are other files in " + to + ". Choose another folder.");
+            throw new GameFilesException("There are other files in " + to + ". Choose another folder.");
         }
         Map<String, Long> files = list(source);
         kept.record(new GameMove(from, to, files.size(), total(files), How.RENAME).text());
@@ -168,7 +168,7 @@ public record GameMove(String from, String to, long files, long bytes, How how) 
                 }
             }
             if (move.renames()) {
-                if (!move.isWholeIn(target)) throw new IOException(unreachable(move.from));
+                if (!move.isWholeIn(target)) throw new GameFilesException(unreachable(move.from));
                 progress.copied(move.bytes, move.bytes);
             } else if (!move.copy(device, progress)) {
                 return Outcome.STOPPED;
@@ -179,7 +179,7 @@ public record GameMove(String from, String to, long files, long bytes, How how) 
         }
         // (a game that is running has its files open in the old place, and opens more as it goes)
         if (!untilNoGameRuns(device)) return Outcome.STOPPED;
-        if (!Files.isDirectory(target)) throw new IOException(unreachable(move.to));
+        if (!Files.isDirectory(target)) throw new GameFilesException(unreachable(move.to));
         deleteCopied(source, target);
         device.record("");
         return Outcome.MOVED;
@@ -245,7 +245,7 @@ public record GameMove(String from, String to, long files, long bytes, How how) 
     private boolean copy(Device device, Progress progress) throws IOException {
         Path source = Paths.get(from);
         Path target = Paths.get(to);
-        if (!isWholeIn(source)) throw new IOException(unreachable(from));
+        if (!isWholeIn(source)) throw new GameFilesException(unreachable(from));
         Map<String, Long> all = list(source);
         long total = total(all);
         long[] done = {0};
@@ -258,7 +258,7 @@ public record GameMove(String from, String to, long files, long bytes, How how) 
         long needed = total - done[0] + StorageChoice.MARGIN_BYTES;
         long free = device.freeBytes(target);
         if (free >= 0 && free < needed) {
-            throw new IOException("Not enough room there: " + StorageChoice.sizeRoundedUp(needed) + " needed, " + StorageChoice.size(free) + " free.");
+            throw new GameFilesException("Not enough room there: " + StorageChoice.sizeRoundedUp(needed) + " needed, " + StorageChoice.size(free) + " free.");
         }
         progress.copied(done[0], total);
         Collections.reverse(left); // (the list has the program first)
@@ -266,7 +266,7 @@ public record GameMove(String from, String to, long files, long bytes, How how) 
             Path part = target.resolve(file + PART);
             Files.createDirectories(part.getParent());
             if (!copyFile(source.resolve(file), part, device, n -> progress.copied(done[0] += n, total))) return false;
-            if (size(part) != all.get(file)) throw new IOException(unreachable(from));
+            if (size(part) != all.get(file)) throw new GameFilesException(unreachable(from));
             Files.move(part, target.resolve(file), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         }
         return true;

@@ -9,6 +9,7 @@ import android.content.pm.PackageInstaller;
 import android.os.Build;
 import android.util.Log;
 import io.whiterecomp.android.core.fetch.ReleaseAsset;
+import io.whiterecomp.android.core.fetch.StoppedException;
 import io.whiterecomp.android.core.update.UpdateCheck;
 import java.io.IOException;
 import java.io.InputStream;
@@ -22,9 +23,17 @@ import java.nio.file.Path;
  * Updater.java (GPL-3.0-or-later).
  *
  * <p>Nothing else may run then (Updates.whyNotInstall). That is asked before the file is handed over and again before the Player is
- * asked; a game or other work that begins while Android's question is still open takes the update back ({@link #takeBack}).
+ * asked; a game or other work that begins while Android's question is still open takes the update back ({@link #takeBack}), as the
+ * Player can. One that is still being read here then never gets to Android.
  */
 public final class UpdateInstaller extends BroadcastReceiver {
+    /** The install that nobody has taken back; null: none. */
+    private static Object wanted;
+
+    private static synchronized void stillWanted(Object install) throws StoppedException {
+        if (wanted != install) throw new StoppedException();
+    }
+
     /** Installs what UpdateService downloaded. Android lets an app do that only once the Player allowed it (UpdatesPane asks). */
     static void install(Context anyContext) {
         Context context = anyContext.getApplicationContext();
@@ -35,20 +44,32 @@ public final class UpdateInstaller extends BroadcastReceiver {
             Updates.now(began.failed(Updates.Stage.DOWNLOADED, whyNot));
             return;
         }
+        Object install = new Object();
+        synchronized (UpdateInstaller.class) {
+            wanted = install;
+        }
         Updates.now(began.at(Updates.Stage.INSTALLING));
         new Thread(() -> {
             try {
                 ReleaseAsset apk = began.found().apk();
-                handOver(context, UpdateService.fetch(context, apk, (done, total) -> {}), apk.size());
+                handOver(context, UpdateService.fetch(context, apk, (done, total) -> stillWanted(install)), apk.size(), install);
             } catch (IOException | RuntimeException e) {
-                Log.w(LauncherActivity.TAG, "updates: the file can't be handed to Android", e);
-                Updates.now(began.failed(UpdateService.isHere(context, began.found().apk()) ? Updates.Stage.DOWNLOADED : Updates.Stage.IDLE,
-                        e instanceof IOException ? UpdateCheck.problem((IOException) e) : "Android didn't take the update. Try again."));
+                failed(context, began, install, e);
             }
         }, "update-install").start();
     }
 
-    private static void handOver(Context context, Path apk, long size) throws IOException {
+    private static synchronized void failed(Context context, Updates.Status began, Object install, Exception e) {
+        if (wanted != install) {
+            Log.i(LauncherActivity.TAG, "updates: taken back before Android had it");
+            return; // (the page says so already)
+        }
+        Log.w(LauncherActivity.TAG, "updates: the file can't be handed to Android", e);
+        Updates.now(began.failed(UpdateService.isHere(context, began.found().apk()) ? Updates.Stage.DOWNLOADED : Updates.Stage.IDLE,
+                e instanceof IOException ? UpdateCheck.problem((IOException) e) : "Android didn't take the update. Try again."));
+    }
+
+    private static void handOver(Context context, Path apk, long size, Object install) throws IOException {
         PackageInstaller installer = context.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(context.getPackageName()); // (Android refuses any other app's file then)
@@ -63,7 +84,10 @@ public final class UpdateInstaller extends BroadcastReceiver {
             // (mutable: the installer writes its answer into it. It names this class, so nobody else gets it)
             PendingIntent answer = PendingIntent.getBroadcast(context, id, new Intent(context, UpdateInstaller.class),
                     PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0));
-            session.commit(answer.getIntentSender());
+            synchronized (UpdateInstaller.class) { // (taken back up to here, it stays so; later, takeBack ends the session)
+                stillWanted(install);
+                session.commit(answer.getIntentSender());
+            }
         } catch (IOException | RuntimeException e) {
             installer.abandonSession(id);
             throw e;
@@ -71,7 +95,8 @@ public final class UpdateInstaller extends BroadcastReceiver {
     }
 
     /** A game or other work begins: an update that Android hasn't put in place yet isn't any more. */
-    static void takeBack(Context context) {
+    static synchronized void takeBack(Context context) {
+        wanted = null;
         PackageInstaller installer = context.getPackageManager().getPackageInstaller();
         for (PackageInstaller.SessionInfo session : installer.getMySessions()) {
             try {

@@ -28,11 +28,17 @@ import java.util.concurrent.atomic.AtomicReference;
  * Carries out a DepotPlan: the stand-ins first, then one file after the other, always eight chunks at a time. Each chunk is checked by its SHA-1 before it
  * is written, and each file by its own once it is whole on the storage; only then it gets its name. Whatever ends it, the next
  * plan finds every chunk that was written.
+ *
+ * <p>A game that runs has its files open, so nothing is put aside, written in place or renamed then. A cutscene is the
+ * exception: it takes the place of its stand-in in one step. One that is damaged isn't: it is repaired in itself, and waits too.
  */
 final class DepotDownloader {
     interface Device {
         /** -1 when it isn't known. */
         long freeBytes(Path folder);
+
+        /** Makes the change and gives true, or false while a game runs. None starts before the change is made. */
+        boolean unlessGameRuns(GameDownload.Change change) throws IOException;
 
         /** The work has to end as soon as it can. */
         boolean stopped();
@@ -70,18 +76,21 @@ final class DepotDownloader {
         this.progress = progress;
     }
 
+    /** The game runs, and all that can be done under it is done. */
+    static final class GameRunsException extends IOException {}
+
+    /** @throws GameRunsException once only what a running game keeps from being done is left */
     void run(DepotPlan plan) throws IOException {
         total = plan.total();
         done.set(plan.total() - plan.need());
         progress.at(done.get(), total);
         long free = device.freeBytes(folder);
         long wanted = plan.need() + StorageChoice.MARGIN_BYTES;
-        if (free >= 0 && plan.need() > 0 && free < wanted) throw new NoRoomException("The rest of the download needs " + StorageChoice.sizeRoundedUp(wanted)
+        if (free >= 0 && plan.need() > 0 && free < wanted) throw new GameFilesException("The rest of the download needs " + StorageChoice.sizeRoundedUp(wanted)
                 + " free in the game's place, and there are " + StorageChoice.size(free) + ". Make some room and try again.");
-        // (first, so that from here on the folder doesn't look like the whole game)
-        for (Item item : plan.items()) {
-            if (item.aside() && item.file().name().equalsIgnoreCase(GameFiles.PROGRAM)) putAside(item);
-        }
+        // (first, so that from here on the folder doesn't look like the whole game. With a game running, each file asks for it again)
+        device.unlessGameRuns(() -> putProgramAside(plan));
+        boolean gameRan = false;
         ExecutorService workers = Executors.newFixedThreadPool(WORKERS);
         try {
             // (a chunk for each stand-in, of which it keeps 4 KB: one after the other, 36 of them took over half a minute)
@@ -90,11 +99,32 @@ final class DepotDownloader {
             });
             for (Item item : plan.items()) {
                 checkStopped();
-                if (!item.standIn()) fetch(item, workers);
+                if (item.standIn()) continue;
+                if (gameRan && isProgram(item)) break; // (it comes last, and says that all the others are there)
+                try {
+                    fetch(plan, item, workers);
+                } catch (GameRunsException e) {
+                    gameRan = true;
+                }
             }
         } finally {
             workers.shutdown();
         }
+        if (gameRan) throw new GameRunsException();
+    }
+
+    private static boolean isProgram(Item item) {
+        return item.file().name().equalsIgnoreCase(GameFiles.PROGRAM);
+    }
+
+    private void putProgramAside(DepotPlan plan) throws IOException {
+        for (Item item : plan.items()) {
+            if (item.aside() && isProgram(item)) putAside(item);
+        }
+    }
+
+    private void change(GameDownload.Change change) throws IOException {
+        if (!device.unlessGameRuns(change)) throw new GameRunsException();
     }
 
     private void putAside(Item item) throws IOException {
@@ -113,12 +143,18 @@ final class DepotDownloader {
         progress.at(done.addAndGet(item.need()), total);
     }
 
-    private void fetch(Item item, ExecutorService workers) throws IOException {
+    private void fetch(DepotPlan plan, Item item, ExecutorService workers) throws IOException {
         DepotFile file = item.file();
         Path there = DepotPlan.path(folder, file);
         Path part = DepotPlan.part(there);
         Files.createDirectories(there.getParent());
-        if (item.aside()) putAside(item);
+        boolean cutscene = DepotPlan.cutscene(file);
+        if (!cutscene || item.aside()) {
+            change(() -> {
+                if (!cutscene) putProgramAside(plan);
+                if (item.aside()) putAside(item);
+            });
+        }
         try (FileChannel out = FileChannel.open(part, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
             together(workers, item.missing(), chunk -> {
                 byte[] bytes = chunk(chunk);
@@ -132,10 +168,12 @@ final class DepotDownloader {
         }
         if (file.size() > 0 && !Sha1.of(part, n -> checkStopped()).equals(file.sha1())) {
             Files.delete(part);
-            throw new IOException("A file isn't as Steam has it, though every part of it was: " + file.name() + ". The storage may be failing. Try again.");
+            throw new GameFilesException("A file isn't as Steam has it, though every part of it was: " + file.name() + ". The storage may be failing. Try again.");
         }
-        if (file.name().equalsIgnoreCase(GameFiles.PROGRAM)) device.flush(); // (it says that all the others are there)
-        Files.move(part, there, StandardCopyOption.REPLACE_EXISTING);
+        if (isProgram(item)) device.flush(); // (it says that all the others are there)
+        GameDownload.Change named = () -> Files.move(part, there, StandardCopyOption.REPLACE_EXISTING);
+        if (cutscene) named.make();
+        else change(named);
         checked.add(file, there);
     }
 
@@ -201,14 +239,8 @@ final class DepotDownloader {
     }
 
     /** Asked before every write: another app can take the room meanwhile. */
-    private void needRoom() throws NoRoomException {
+    private void needRoom() throws GameFilesException {
         long free = device.freeBytes(folder);
-        if (free >= 0 && free < LEAST_FREE) throw new NoRoomException("The game's place has no room left for the rest of the download. Make some room and try again.");
-    }
-
-    static final class NoRoomException extends IOException {
-        NoRoomException(String text) {
-            super(text);
-        }
+        if (free >= 0 && free < LEAST_FREE) throw new GameFilesException("The game's place has no room left for the rest of the download. Make some room and try again.");
     }
 }

@@ -45,6 +45,7 @@ Steam sign-in (`SteamPane`, also Settings' Steam tab) shows a QR code for the St
 - Only an account that has the game's North America / Europe edition is kept: Steam gives it the key of depot 292122.
 - `files/steam-account.txt` in the App's private folder holds the account's name and a sign-in token, never the password. Neither goes into the log. When Steam no longer takes the token, the core's `SteamAccount` forgets it and setup asks again.
 - Steam closes a connection that nobody is signed in on after about a minute. The adapter connects anew and goes on with the same sign-in.
+- Every connection signs in with a random number of its own (the core's `SteamAccount`): of two sessions with the same one Steam ends the older, and a download, a sync of the saves and a second handheld may run side by side.
 
 Download (`DownloadPane`, and the repair on Settings' Steam tab) fetches depot 292122 from Steam. The core's `GameDownload` runs it over a `DepotPlan` and a `DepotDownloader`, in `DownloadService`:
 
@@ -52,7 +53,8 @@ Download (`DownloadPane`, and the repair on Settings' Steam tab) fetches depot 2
 - The game's program comes last, and is put aside while other files are missing: Home and setup take a folder for the game by it.
 - Cutscenes left out become their first 4 KB, Upstream's stand-in. A whole one that is there stays.
 - `files/game-download.txt` keeps the choice of cutscenes and whether the download runs, is paused or is done; `files/game-download-checked.txt` lists the files found whole until it is over. A download that was cut short goes on when the App is opened, unless the Player paused it.
-- It never runs at the same time as a move of the files, or over a running game.
+- It never runs at the same time as a move of the files.
+- **Nothing changes under a running game.** Such a game has its files open, so from the moment Play is pressed (`GameProcess`) no file is put aside, repaired or renamed. Only cutscenes that were left out still arrive, since each takes its stand-in's place in one step. Whatever else is left waits for the game's end, without a connection to Steam, and then goes on by itself.
 
 Prepare gets what a **Build** needs, with nothing to press (`PrepareService`, the core's `Prepare`):
 
@@ -91,9 +93,9 @@ Settings' Updates tab (`UpdatesPane`) shows a newer version, downloads it and in
 Settings' Help tab (`HelpPane`) says whether this device can run the game, and shares the logs.
 
 - **The core's `Readiness`** answers "supported" (Snapdragon 8 Gen 2 or newer), "best effort", or "can't run the game" (no Vulkan 1.1) from what `DeviceFacts` reads: the processor's model, the Vulkan version its maker declares, the graphics driver, the memory and the free space. Setup's Welcome step says the same before anything is downloaded. Too little free space is named, and leaves the answer as it is.
-- **One text file is shared** (`LogShare`; the core's `LogReport`): the App's version, that answer, the newest Build's log (`files/builds/<when it began>.log`), the log of the last game that ended badly, and `ff13.log`. `SharedLog` hands it to the app that the Player picks in Android's share sheet, and hands out nothing else.
+- **One text file is shared** (`LogShare`; the core's `LogReport`): the App's version, that answer, the newest Build's log (`files/builds/<when it began>.log`), the log of the last game that ended badly, and `ff13.log`. `SharedLog` hands it to the app that the Player picks in Android's share sheet, and hands out nothing else. The Builds page shares one Build's log the same way.
 - **A game that ends badly has its log kept** in `files/last-bad-game.txt` (the core's `BadGame`) before the next game starts `ff13.log` over. It stays until another game ends badly.
-- **Nothing private goes in.** Only the logs are read for it: no save, nothing of the saves' sync, and neither the Steam account's file nor the Updates tab's. The core's `LogText` takes the account's name and token and the GitHub token out of the finished text, and anything that looks like an email address, such a token or a SteamID.
+- **Nothing private goes in.** Only the logs are read for it: no save, nothing of the saves' sync, and neither the Steam account's file nor the Updates tab's. The core's `LogText` takes the account's name and token and the GitHub token out of every text that is shared, and anything that looks like an email address, such a token or a SteamID.
 
 ### Options
 
@@ -119,7 +121,8 @@ The Buttons page (`ButtonsPane`, opened from the Options tab) shows the core's `
 Settings' Saves tab (`SavesPane`) has the switch of the sync with Steam Cloud, "Sync now", and the saves that were replaced. The sync is off until the **Player** switches it on, and until then nothing connects to Steam for it.
 
 - **The core's `CloudSync` decides each save by itself:** the side that changed since the last sync wins; when both changed, the newer save; on the very first sync, Steam's. Nothing is ever deleted. `files/save-sync.txt` in the App's private folder keeps the switch, the account it is for, and what each save was when it was last in step.
-- **It works on the game's own save folder,** never on the **Shared save folder**, which is the Runtime's. A save from Steam gets the time it came here: with an older one, the Runtime would put the shared folder's copy back over it.
+- **It works on the game's own save folder,** and never writes to the **Shared save folder**, which is the Runtime's. A save from Steam gets the time it came here: with an older one, the Runtime would put the shared folder's copy back over it.
+- **A newer save in the Shared save folder comes first.** The next game takes it in, so until then the sync leaves that save alone here and on Steam, and says so. The sync after that game treats it as a change made here. On the very first sync Steam's save wins over it too. Where Android doesn't let the App see into that folder, the sync can't know of it.
 - **Every save it replaces is put aside first,** in `save-backups` in the App's folder on shared storage (`SaveBackups`). The tab lists them, with those that the Runtime put aside, and can put each back.
 - **When** (`SaveSync`, in the Launcher's process): Play waits for a sync, 20 seconds at most, and "Play now" doesn't wait. `SaveSyncService` does those that nobody waits for: after a game, when the game writes a save (its process watches the folder), and once the device is online again.
 - **While the game runs, saves only go to Steam.** One that is newer there comes after the game has ended.

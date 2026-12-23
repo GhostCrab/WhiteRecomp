@@ -11,7 +11,7 @@ import android.widget.TextView;
 import io.whiterecomp.android.core.Readiness;
 import io.whiterecomp.android.core.SetupFlow;
 import io.whiterecomp.android.core.SetupFlow.Step;
-import java.util.function.Supplier;
+import java.util.function.Consumer;
 
 /**
  * The guided setup, at the step the core says is due (SetupFlow.java): the steps in a list at the left on a wide screen, or one
@@ -33,10 +33,10 @@ final class SetupPage implements Page {
 
     /**
      * @param storage the Storage step's content; {@code steam}, {@code download}, {@code prepare} and {@code build} are those of their steps
-     * @param readiness asked for at the Welcome step
+     * @param readiness asked for at the Welcome step, which shows the rest once it is told
      */
     SetupPage(Activity a, Step now, boolean wide, StoragePane storage, SteamPane steam, DownloadPane download, PreparePane prepare, BuildPane build,
-            Supplier<Readiness> readiness, Actions actions) {
+            Consumer<Consumer<Readiness>> readiness, Actions actions) {
         this.steam = now == Step.STEAM ? steam : null;
         LinearLayout column = Ui.column(a);
         LinearLayout header = Ui.below(column, Ui.headerWithBack(a, "Set up", actions::goHome), 0);
@@ -54,7 +54,7 @@ final class SetupPage implements Page {
             Ui.below(column, card, 8);
         }
         switch (now) {
-            case WELCOME: welcome(card, readiness.get(), actions); break;
+            case WELCOME: welcome(card, readiness, actions); break;
             case STORAGE:
                 storage.show(card);
                 if (storage.first() != null) firstFocus = storage.first();
@@ -91,11 +91,24 @@ final class SetupPage implements Page {
         view = Ui.page(a, column);
     }
 
-    private void welcome(LinearLayout card, Readiness device, Actions actions) {
+    private void welcome(LinearLayout card, Consumer<Consumer<Readiness>> readiness, Actions actions) {
         Context c = card.getContext();
         Ui.below(card, Ui.heading(c, "Welcome to WhiteRecomp"), 0);
         Ui.below(card, Ui.body(c, "It downloads your own copy of FINAL FANTASY XIII from Steam and Builds it for this device. You can stop at any time and go on later."), 6);
         Ui.below(card, Ui.section(c, "This device"), 14);
+        TextView looking = Ui.below(card, Ui.body(c, HelpPane.LOOKING), 2);
+        readiness.accept(device -> {
+            card.removeView(looking);
+            View before = firstFocus;
+            showWhatItNeeds(card, device, actions);
+            before.setFocusedByDefault(false); // (what the Launcher does with a page's first control)
+            firstFocus.setFocusedByDefault(true);
+            if (before.isFocused()) firstFocus.requestFocus();
+        });
+    }
+
+    private void showWhatItNeeds(LinearLayout card, Readiness device, Actions actions) {
+        Context c = card.getContext();
         Ui.below(card, HelpPane.verdict(c, device), 2);
         for (Readiness.Check check : device.checks()) {
             if (!check.problem().isEmpty()) Ui.below(card, Ui.body(c, check.problem()), 2);

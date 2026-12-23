@@ -20,11 +20,18 @@ class BadGameTest {
     private final LastGameTest.FakeTraces traces = new LastGameTest.FakeTraces();
     private final FakeLog log = new FakeLog();
     private String kept = "";
+    private int readWhole;
 
     private final BadGame.Store store = new BadGame.Store() {
         @Override
         public String read() {
+            readWhole++;
             return kept;
+        }
+
+        @Override
+        public String firstLine() {
+            return kept.split("\n", 2)[0];
         }
 
         @Override
@@ -76,6 +83,7 @@ class BadGameTest {
         game(STARTED, "the crash\n", NATIVE_CRASH, 11);
         log.text = "";
         game(STARTED, null, NATIVE_CRASH, 11);
+        assertEquals(0, readWhole); // (up to 1 MB, and the Launcher looks twice a second)
         assertEquals("the crash\n", kept().log());
     }
 

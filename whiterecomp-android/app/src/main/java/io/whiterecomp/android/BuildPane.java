@@ -95,7 +95,7 @@ final class BuildPane {
         Ui.below(pane, Ui.warning(activity, build.problem()), 6);
         addLog(pane, Ui.log(activity, BuildLog.end(log, LOG_BYTES), "The Build's log"));
         View again = begin(pane, "Try again", true);
-        Ui.below(pane, Ui.control(activity, 0, "Share the log", Ui.Kind.TONAL, () -> BuildLog.share(activity, log)), 10);
+        BuildLog.shareButton(activity, pane, log, 10);
         return again;
     }
 

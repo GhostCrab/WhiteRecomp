@@ -103,6 +103,7 @@ final class DownloadPane {
         if (!now.running()) return null;
         if (now.stage() == null || now.stage() == Stage.CONNECTING) return "Connecting to Steam\u2026";
         if (now.stage() == Stage.WAITING) return "Steam can't be reached now. The download goes on by itself when it can.";
+        if (now.stage() == Stage.GAME_RUNS) return "The game is running. The rest goes on by itself once it has ended.";
         String far = StorageChoice.size(now.done()) + " of " + StorageChoice.size(now.total());
         if (now.stage() == Stage.CHECKING) return now.total() == 0 ? "Reading Steam's list of files\u2026" : "Checking the files that are here: " + far;
         if (now.done() >= now.total()) return "Finishing\u2026";

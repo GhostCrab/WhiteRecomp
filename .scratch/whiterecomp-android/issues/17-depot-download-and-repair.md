@@ -74,3 +74,29 @@
 - **A lost connection** is waited for, trying again every 30 s, and given up after 40 tries without a new byte
 - **Changing the game's place** waits until a running download is paused
 - **A damaged file** has only its damaged chunks fetched again
+
+### 2026-12-23: review fixes
+
+The findings of the review of `v1-integration` that belong here.
+
+- **Nothing changes under a running game any more.** Play could start a game while a repair ran, and files were then put aside and written under it. Now nothing is put aside, written in place or renamed while a game runs. The download does what it can, closes its connection, and waits with a stage of its own (`GAME_RUNS`): "The game is running. The rest goes on by itself once it has ended." Then it goes on by itself. "Close the game first" is gone, also for the round after a lost connection
+- **Cutscenes go on meanwhile,** since each takes its stand-in's place in one step. A damaged cutscene doesn't: it is repaired in itself, and its place is empty meanwhile. The review had wanted all cutscenes to go on
+- **That the cutscenes are there** is written into `ff13.cfg` after the game too, whose own process writes that file while it runs
+- **Between Play and the game's process,** which Android lists only after a moment, `GameProcess.starts` counts as a running game for 10 s. A change to the files and that mark exclude each other, and Play looks once more whether the game is there: a repair that was faster leads back to Home, which says Download
+- **While it waits for a game** the device may sleep: it lets its wake lock go
+- **A Pause pressed before the work had begun** was lost, and the download went on by itself at the next look
+- **The Player's sentences have a type of their own** (`GameFilesException`), here and in the move of the files. Before, a full stop at the end told them from Android's words
+- **Tests (seam 1):** 8 in `GameDownloadTest`, "while the game runs"
+
+**Not proved**
+
+- **All of it on a device:** the Nova isn't signed in to Steam. On the Thor Max: put `steam_appid.txt` of the game's folder aside, press "Check and repair", then Play. `adb logcat -s WhiteRecomp` has to say `GAME_RUNS`, the file has to stay away and the game's program in its place while the game runs; after Quit it has to say `CONNECTING`, `CHECKING`, `DOWNLOADING` and "the game is whole" with nothing pressed
+- **The moment between Play and the game's process:** by the code alone, in the App's own part of it
+
+**Open decisions (owner)**
+
+5. **A download or repair while the game runs** waits for its end, but for new cutscenes. Others: Play asks whether to pause the repair; or no Play during one. Where: `DepotDownloader.run`, `LauncherActivity.play`
+
+**Decided without asking**
+
+- **The connection is closed while it waits,** and the files are compared again afterwards. Those found whole aren't read again

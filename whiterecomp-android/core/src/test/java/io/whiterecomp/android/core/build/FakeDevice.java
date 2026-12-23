@@ -11,6 +11,7 @@ final class FakeDevice implements GameBuild.Device {
     volatile long now = 1_000_000;
     volatile boolean batteryLow;
     Runnable onPause = () -> {};
+    boolean gameRuns;
     int flushes;
 
     @Override
@@ -52,6 +53,11 @@ final class FakeDevice implements GameBuild.Device {
     @Override
     public long wallClock() {
         return 1_766_500_000_000L + now;
+    }
+
+    @Override
+    public boolean gameRuns() {
+        return gameRuns;
     }
 
     @Override

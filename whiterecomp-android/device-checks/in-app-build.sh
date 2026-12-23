@@ -5,16 +5,16 @@
 # from the PC, with the App closed. It needs no game files.
 #   1. installs the debug APK and puts the App's own game library aside. What a Build needs, setup's Prepare step fetches first where it
 #      isn't there yet (111 MB from GitHub)
-#   2. deletes the objects of the largest page and of one Runtime source, and has the App Build: those two compiled, the whole game linked.
-#      Where the device has no objects yet, and with --full, every file is compiled: then it is the record of a Player's Build,
-#      its time and memory
+#   2. puts the App's own objects aside and works on a copy (184 MB) without those of the largest page and of one Runtime source, and has the
+#      App Build: those two compiled, the whole game linked. Where the device has no objects yet, and with --full, which copies none, every
+#      file is compiled: then it is the record of a Player's Build, its time and memory
 #   3. checks that the ":build" process runs in an app's SELinux domain, that the Build is done and in the history, and that its library
 #      is an ARM64 one, in its place with the record beside it
 #   4. checks that Android's rules allow this, and not just that it ran. A handheld may ship with SELinux permissive
 #      (the Nova does): Android then only logs what it would refuse, and everything runs. So the check says which it is, reads the device's
 #      policy for the two rules the loader needs, and the log for refusals during the Build (EXPECTED below names the ones looked at and
 #      harmless)
-#   5. puts the library back, and deletes what Prepare fetched where nothing was there before. The history keeps the Build
+#   5. puts the library and the objects back, and deletes what Prepare fetched where nothing was there before. The history keeps the Build
 # Prints PASS or FAIL per check; exits non-zero when any check fails.
 #
 #   device-checks/in-app-build.sh [--full]     (from whiterecomp-android/; ANDROID_SERIAL and ADB: see adb.sh)
@@ -35,10 +35,17 @@ esac
 in_app() { adb shell "run-as $PKG sh -c 'cd files && $1'" | tr -d '\r'; } # in_app <command line>: in the App's private folder
 had_build=there
 
+OBJ=build-obj.aside # (beside the Build's folder, whose own steps never see it)
+objects_aside() { # the App's own objects (minutes of Building) out of the way, until objects_back. Kept if a run cut short had put them aside already
+	in_app "test -e $OBJ || test ! -d build/obj || mv build/obj $OBJ"
+}
+objects_back() { # puts them back, over the check's own; does nothing when none were put aside
+	in_app "test ! -e $OBJ || { rm -rf build/obj && mv $OBJ build/obj; }"
+}
 put_back() {
 	adb shell am force-stop "$PKG" || true
 	[[ "$had_build" == there ]] || in_app "rm -rf build" || true # (this check's own)
-	library_back && last_game_back || echo "NOT PUT BACK: the App's library or the last game's marks are still aside; run this script again with the device connected"
+	library_back && last_game_back && objects_back || echo "NOT PUT BACK: the App's library, its objects or the last game's marks are still aside; run this script again with the device connected"
 }
 selinux() { # whether the device enforces its rules, by its own log of the refusals (the Nova doesn't let adb shell run getenforce)
 	local log
@@ -66,8 +73,9 @@ main() {
 	adb install -r app/build/outputs/apk/debug/app-debug.apk > /dev/null
 	had_build=$(in_app "if test -e build; then echo there; else echo none; fi")
 	trap put_back EXIT
-	library_aside; last_game_aside
-	if [[ $full == 1 ]]; then in_app "rm -rf build/obj"; fi
+	library_aside; last_game_aside; objects_aside
+	in_app "rm -rf build/obj" # (what a run cut short left of its own)
+	if [[ $full == 0 ]]; then in_app "test ! -e $OBJ || cp -pr $OBJ build/obj"; fi # (with their times, which the Build goes by)
 	page=$(in_app "ls -S build/bundle/gen/src 2> /dev/null | grep ^page_ | head -1") # (the largest)
 	in_app "rm -f build/obj/${page%.c}.o build/obj/rt_xrc_rt.o"
 	todo=$(in_app "ls build/obj 2> /dev/null | grep -c [.]o\$ || true")

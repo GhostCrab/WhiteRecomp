@@ -298,7 +298,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         // (nobody has to know about it: it begins by itself. Only from the screen, which Android lets start such work)
         if (step == SetupFlow.Step.PREPARE && inFront) PrepareService.runUnlessToldWhyNot(this);
         return new SetupPage(this, step, wide, new StoragePane(this, storage, places, this::lookAnew), steam, download, new PreparePane(this::lookAnew), build,
-                () -> DeviceFacts.readiness(this, storage), this);
+                then -> DeviceFacts.look(this, storage, then), this);
     }
 
     private SetupFlow.Step setupStep() {
@@ -349,6 +349,13 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         }
         if (!running || leaving) { // (never under a running game, whose Dock writes ff13.cfg too)
             if (!synced && syncBeforePlay()) return;
+            GameProcess.starts();
+            if (GameFiles.look(storage).state() != GameFiles.State.THERE) { // (a repair put the game aside since Play was pressed: DownloadService)
+                GameProcess.startsNot();
+                goHome();
+                logNextAction();
+                return;
+            }
             prepareOptions();
             // (its ending may have become known only now: pressed right after a crash)
             LogShare.keepBadGame(this, traces(), LastGame.look(traces(), false));

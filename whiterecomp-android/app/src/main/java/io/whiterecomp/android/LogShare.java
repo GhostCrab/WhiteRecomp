@@ -14,31 +14,46 @@ import io.whiterecomp.android.core.LogReport;
 import io.whiterecomp.android.core.LogText;
 import java.io.File;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.function.Consumer;
 
 /**
- * The logs as one file for Android's share sheet, where the Player picks the app that gets it (the core's LogReport says what is in
- * it). The file is made anew each time in the App's cache, and SharedLog hands it to that app. Here too: the log of a game that
- * ended badly is kept before the next one starts (the core's BadGame).
+ * The logs, or one Build's, as one file for Android's share sheet, where the Player picks the app that gets it (the core's LogReport
+ * says what is in it, and takes out what is private). Nothing else of the App shares a log. The file is made anew each time in the
+ * App's cache, and SharedLog hands it to that app. Here too: the log of a game that ended badly is kept before the next one starts
+ * (the core's BadGame).
  */
 final class LogShare {
     private LogShare() {}
 
+    private interface Text {
+        String of(Context app) throws IOException;
+    }
+
     /** @param problem told on Android's main thread what went wrong, in a sentence, when the share sheet can't open */
     static void share(Activity a, Consumer<String> problem) {
+        share(a, "WhiteRecomp's logs", "Share the logs", LogShare::report, problem);
+    }
+
+    /** One Build's alone; {@code problem} as above. */
+    static void shareBuild(Activity a, Path log, Consumer<String> problem) {
+        share(a, "WhiteRecomp Build log", "Share the Build's log",
+                app -> LogReport.ofBuild(new LogFile(log.toFile()), Steam.account(app), Updates.settings(app)), problem);
+    }
+
+    private static void share(Activity a, String subject, String title, Text what, Consumer<String> problem) {
         Context app = a.getApplicationContext();
         new Thread(() -> {
             try {
-                byte[] text = report(app).getBytes(StandardCharsets.UTF_8);
+                byte[] text = what.of(app).getBytes(StandardCharsets.UTF_8);
                 File file = SharedLog.file(app);
                 Files.createDirectories(file.getParentFile().toPath());
                 Files.write(file.toPath(), text);
-                a.runOnUiThread(() -> open(a));
+                a.runOnUiThread(() -> open(a, subject, title));
             } catch (IOException e) {
                 Log.w(LauncherActivity.TAG, "the logs can't be put together", e);
                 a.runOnUiThread(() -> problem.accept("The file with the logs can't be written. Is the device's own storage full?"));
@@ -46,20 +61,21 @@ final class LogShare {
         }, "share-logs").start();
     }
 
-    private static void open(Activity a) {
+    private static void open(Activity a, String subject, String title) {
         if (a.isFinishing() || a.isDestroyed()) return;
         Uri file = SharedLog.uri(a);
         Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_STREAM, file)
-                .putExtra(Intent.EXTRA_SUBJECT, "WhiteRecomp's logs")
+                .putExtra(Intent.EXTRA_SUBJECT, subject)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         send.setClipData(ClipData.newRawUri(null, file)); // (the permission to read it goes with this one)
-        a.startActivity(Intent.createChooser(send, "Share the logs"));
+        a.startActivity(Intent.createChooser(send, title));
     }
 
     private static String report(Context c) throws IOException {
         String device = Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE;
-        return new LogReport(Updates.installedName(c), device, DeviceFacts.readiness(c, new DeviceStorage(c)), new LogFile(LogReport.lastBuildLog(c.getFilesDir().toPath()).toFile()),
+        File lastBuild = BuildService.history(c).newestLog().map(Path::toFile).orElse(new File(c.getFilesDir(), "no Build yet"));
+        return new LogReport(Updates.installedName(c), device, DeviceFacts.readiness(c, new DeviceStorage(c)), new LogFile(lastBuild),
                 BadGame.kept(new BadGameFile(c)), gameLog(c)).text(Steam.account(c), Updates.settings(c), Instant.now(), ZoneId.systemDefault());
     }
 
@@ -76,29 +92,6 @@ final class LogShare {
         return new LogFile(new File(c.getExternalFilesDir(null), LogReport.GAME_LOG)); // (with shared storage away, a file that isn't there)
     }
 
-    private record LogFile(File file) implements LogText.File {
-        @Override
-        public long writtenAt() {
-            return file.isFile() ? file.lastModified() : -1;
-        }
-
-        @Override
-        public long size() {
-            return file.length();
-        }
-
-        @Override
-        public byte[] read(long from, int most) throws IOException {
-            if (!file.isFile()) return new byte[0];
-            try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
-                byte[] bytes = new byte[(int) Math.min(most, in.length() - from)];
-                in.seek(from);
-                in.readFully(bytes);
-                return bytes;
-            }
-        }
-    }
-
     private record BadGameFile(File file) implements BadGame.Store {
         BadGameFile(Context c) {
             this(new File(c.getFilesDir(), BadGame.PATH));
@@ -107,6 +100,11 @@ final class LogShare {
         @Override
         public String read() {
             return DeviceStorage.text(file);
+        }
+
+        @Override
+        public String firstLine() {
+            return DeviceStorage.firstLine(file);
         }
 
         @Override

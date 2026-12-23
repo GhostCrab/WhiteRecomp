@@ -66,3 +66,12 @@
 - **Leaving the page** ends a sign-in under way; going to another app doesn't
 - **While Steam waits for the approval,** a code can be typed instead, where Steam takes one
 - **In Steam's list of devices** the App is "WhiteRecomp (<the device's model>)"
+
+### 2026-12-23: review fixes
+
+The findings of the review of `v1-integration` that belong here.
+
+- **Every connection signs in with a number of its own.** All of them used one fixed number, and Steam ends the older of two sessions with the same: a sync of the saves could end a download, and so could a second handheld behind the same router. The core draws a random one for each connection (`SteamAccount.newSession`, given to `SteamPort.logOn`)
+- **Test (seam 1):** `SteamAccountTest`: 40 connections of two handhelds, 40 numbers
+
+**Not proved:** two connections of one account side by side against Steam itself

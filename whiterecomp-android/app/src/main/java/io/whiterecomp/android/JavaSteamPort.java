@@ -41,8 +41,6 @@ import java.util.function.Consumer;
  * has no listener here, so nothing of a sign-in reaches Android's.
  */
 final class JavaSteamPort implements SteamPort {
-    /** Tells this session from the account's others: Steam ends the older of two with the same number. */
-    private static final int LOGIN_ID = 0x0F13A;
     private static final int ANSWER_SECONDS = 30;
     /** How often in a row a sign-in may lose its connection before anything was heard from Steam. */
     private static final int LOST_IN_A_ROW = 5;
@@ -178,11 +176,11 @@ final class JavaSteamPort implements SteamPort {
         }
 
         @Override
-        public void logOn(SteamToken token) throws SteamException {
+        public void logOn(SteamToken token, int session) throws SteamException {
             LogOnDetails details = new LogOnDetails();
             details.setUsername(token.account());
             details.setAccessToken(token.secret());
-            details.setLoginID(LOGIN_ID);
+            details.setLoginID(session);
             details.setShouldRememberPassword(true);
             if (!client.isConnected()) reconnect();
             user.logOn(details);

@@ -77,3 +77,20 @@
 - **The saves' sync** (ticket 20) keeps records and copies of saves in the App's private folder. Sharing never reads them: it reads the three logs by name and nothing else
 - **What looks like an account is taken out too** (email addresses, sign-in and GitHub tokens, SteamIDs), since the App no longer knows the name of one that has signed out
 - **`home-check.sh`** wasn't run: it is for a release, or when asked
+
+### 2026-12-23: review fixes
+
+The findings of the review of `v1-integration` that belong here.
+
+- **The device is looked at off the thread that draws,** on the Help tab and at setup's start. With a part of the game there, every file in its folder was measured while the page stood still. The page is there at once with "Looking at this device…"; at setup's start the rest of the page, with its button, follows the answer
+- **The kept log of a bad ending** was read whole, up to 1 MB, at every look of the Launcher, twice a second. Only its first line is now, which says whose it is
+- **Every log that is shared goes through the one filter,** a Build's from the Builds page too (ticket 19)
+- **Tests (seam 1):** `lookedAtAgainTheSameGameIsNotKeptAnew` also counts the reads; `nothingPrivateIsInABuildsLogEither`
+
+**On the Nova:** the Help tab filled in, and "Share the logs" opened Android's share sheet with the file, the last Build's log in it
+
+**Not proved:** setup's start on a device with the new order: the focus of a controller going to the button once that is there
+
+**Open decisions (owner)**
+
+8. **The wording** "Looking at this device…", for the moment before the answer

@@ -37,15 +37,7 @@ final class TabbedPage implements Page {
         }
     }
 
-    record Tab(String name, Content content) {
-        /** A tab that has nothing in it yet, and says so. */
-        static Tab later(String name, String text) {
-            return new Tab(name, pane -> {
-                Ui.below(pane, Ui.heading(pane.getContext(), name), 0);
-                Ui.below(pane, Ui.body(pane.getContext(), text), 6);
-            });
-        }
-    }
+    record Tab(String name, Content content) {}
 
     /** From this width on, Settings has its tabs in a sidebar (the spec's Launcher UI). */
     static final int SIDEBAR_FROM_DP = 600;

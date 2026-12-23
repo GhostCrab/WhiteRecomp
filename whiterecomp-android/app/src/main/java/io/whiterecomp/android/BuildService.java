@@ -145,7 +145,8 @@ public final class BuildService extends WorkService {
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && CANCEL.equals(intent.getAction())) {
             cancelled = true;
-            if (build != null) build.cancel();
+            GameBuild now = build; // (it ends by itself on the work's thread, also right here)
+            if (now != null) now.cancel();
             perform(startId, () -> {}); // (the Build before it in the queue ends first)
             return START_NOT_STICKY;
         }
@@ -161,10 +162,11 @@ public final class BuildService extends WorkService {
         // (asked for twice, and the first is done; or not prepared: the Launcher sees to that first)
         if (!GameBuild.wanted(files) || !PrepareService.step(this).done()) return;
         try {
-            build = new GameBuild(files, now(this), hooks(this), Collections.singletonList(LOADER), this::runProgram, new Device(), this::at);
-            if (cancelled) build.cancel();
+            GameBuild mine = new GameBuild(files, now(this), hooks(this), Collections.singletonList(LOADER), this::runProgram, new Device(), this::at);
+            build = mine;
+            if (cancelled) mine.cancel();
             Log.i(LauncherActivity.TAG, "the Build begins");
-            BuildHistory.Entry ended = build.run();
+            BuildHistory.Entry ended = mine.run();
             Log.i(LauncherActivity.TAG, "the Build ended: " + ended.result() + ", " + ended.compiled() + " of " + ended.units() + " files compiled, " + ended.times() + " " + ended.problem());
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "the Build's history can't be kept", e);
@@ -193,13 +195,18 @@ public final class BuildService extends WorkService {
     /** It goes on when the App is opened. */
     @Override
     void timedOut() {
-        if (build != null) build.interrupt();
+        interrupt();
     }
 
     @Override
     public void onDestroy() {
-        if (build != null) build.interrupt();
+        interrupt();
         super.onDestroy();
+    }
+
+    private void interrupt() {
+        GameBuild now = build;
+        if (now != null) now.interrupt();
     }
 
     /** One of the kit's programs, as ProcessRunner has it. */
@@ -270,6 +277,11 @@ public final class BuildService extends WorkService {
         @Override
         public long wallClock() {
             return System.currentTimeMillis();
+        }
+
+        @Override
+        public boolean gameRuns() {
+            return GameProcess.running(BuildService.this);
         }
 
         @Override

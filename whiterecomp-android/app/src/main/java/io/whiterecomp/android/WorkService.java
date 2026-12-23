@@ -28,6 +28,7 @@ abstract class WorkService extends Service {
     /** The work has to end as soon as it can, and goes on another time. */
     volatile boolean stop;
     private PowerManager.WakeLock awake;
+    private boolean over; // (nothing keeps the device awake for it any more)
     private String shownText;
 
     /**
@@ -50,7 +51,7 @@ abstract class WorkService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        if (!(this instanceof UpdateService)) UpdateInstaller.takeBack(this); // (Android would end this work for it)
+        if (endedByAnUpdate()) UpdateInstaller.takeBack(this);
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel(channel, channelName, NotificationManager.IMPORTANCE_LOW));
         awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WhiteRecomp:" + channel);
@@ -58,9 +59,17 @@ abstract class WorkService extends Service {
         keepAwake(true);
     }
 
-    /** The processor stays on with the screen off, from the beginning until the service ends; the work may let it go while it only waits. */
-    final void keepAwake(boolean on) {
-        if (on && !awake.isHeld()) awake.acquire(6 * 60 * 60 * 1000L);
+    /** Whether Android putting a new App in place would cut this work short: an update that waits for the Player's answer is taken back. */
+    boolean endedByAnUpdate() {
+        return true;
+    }
+
+    /**
+     * The processor stays on with the screen off, from the beginning until the service ends; the work may let it go while it only
+     * waits. From any thread: the work's own can still ask for it when the service has ended.
+     */
+    final synchronized void keepAwake(boolean on) {
+        if (on && !over && !awake.isHeld()) awake.acquire(6 * 60 * 60 * 1000L);
         if (!on && awake.isHeld()) awake.release();
     }
 
@@ -132,7 +141,10 @@ abstract class WorkService extends Service {
     public void onDestroy() {
         stop = true;
         worker.shutdown();
-        keepAwake(false);
+        synchronized (this) {
+            over = true;
+            keepAwake(false);
+        }
         super.onDestroy();
     }
 }

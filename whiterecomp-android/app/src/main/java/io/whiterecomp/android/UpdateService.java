@@ -51,6 +51,11 @@ public final class UpdateService extends WorkService {
     }
 
     @Override
+    boolean endedByAnUpdate() {
+        return false; // (it is what fetches one)
+    }
+
+    @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         show(0);
         perform(startId, this::download);

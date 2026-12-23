@@ -18,7 +18,8 @@ import java.util.Set;
 /**
  * The game's download from Steam, and its repair, which is the same over files that are there: from the Player's wish until every
  * file is as Steam has it (DepotPlan, DepotDownloader). The wish is kept in a record, so that a download goes on after the App or
- * the device was closed, unless the Player paused it. A connection that is lost is waited for.
+ * the device was closed, unless the Player paused it. A connection that is lost is waited for, and so is the end of a game that
+ * runs: its files don't change under it. Only cutscenes go on meanwhile (DepotDownloader).
  *
  * @param cutscenes they are wanted whole
  */
@@ -37,7 +38,14 @@ public record GameDownload(boolean cutscenes, State state) {
         CHECKING,
         DOWNLOADING,
         /** Steam can't be reached now, and is tried again. */
-        WAITING
+        WAITING,
+        /** What is left would change files under the game that runs: it goes on once that has ended. */
+        GAME_RUNS
+    }
+
+    /** Something done to the game's files or its options that is over in a moment. */
+    public interface Change {
+        void make() throws IOException;
     }
 
     /** Where the wish is kept, and which files were found whole since it was made. */
@@ -63,7 +71,11 @@ public record GameDownload(boolean cutscenes, State state) {
         /** -1 when it isn't known. */
         long freeBytes(Path folder);
 
+        /** Also true from the moment Play starts one. */
         boolean gameRuns();
+
+        /** Makes the change and gives true, or false while a game runs. None starts before the change is made. */
+        boolean unlessGameRuns(Change change) throws IOException;
 
         /** The work has to end as soon as it can; it can go on later. */
         boolean stopped();
@@ -124,7 +136,7 @@ public record GameDownload(boolean cutscenes, State state) {
      *
      * @throws StoppedException when the device said so
      * @throws SteamException when Steam refuses, or can't be reached for a long time
-     * @throws IOException for the storage, with a sentence for the Player where there is one ({@link #problem})
+     * @throws IOException for the storage, with a sentence for the Player where there is one (GameFilesException)
      */
     public static void run(Device device, SteamPort steam, SteamAccount account, Progress progress) throws IOException {
         GameDownload wish = unfinished(device).orElseThrow(StoppedException::new);
@@ -141,6 +153,9 @@ public record GameDownload(boolean cutscenes, State state) {
                     progress.at(stage, done, total);
                 });
                 break;
+            } catch (DepotDownloader.GameRunsException e) {
+                waitForTheGamesEnd(device, progress); // (with no connection open: a game can take hours)
+                round = 0;
             } catch (SteamException e) {
                 if (e.kind() != SteamException.Kind.NO_CONNECTION) throw e;
                 if (most[0] > before && before >= 0) round = 1;
@@ -149,16 +164,21 @@ public record GameDownload(boolean cutscenes, State state) {
                 DepotDownloader.waitFor(files(device), RETRY_MILLIS);
             }
         }
-        if (wish.cutscenes()) device.cutscenesAreThere();
+        // (the game's own process writes its options while it runs)
+        while (wish.cutscenes() && !device.unlessGameRuns(device::cutscenesAreThere)) waitForTheGamesEnd(device, progress);
         device.clearChecked(); // (the next repair reads everything)
         new GameDownload(wish.cutscenes(), State.DONE).keep(device);
+    }
+
+    private static void waitForTheGamesEnd(Device device, Progress progress) throws StoppedException {
+        progress.at(Stage.GAME_RUNS, 0, 0);
+        while (device.gameRuns()) DepotDownloader.waitFor(files(device), 1000);
     }
 
     private void once(Device device, SteamPort steam, SteamAccount account, Progress progress) throws IOException {
         if (device.stopped()) throw new StoppedException();
         GameFiles game = GameFiles.look(device.storage());
-        if (!game.state().placed()) throw new IOException("The game's place can't be reached now. Look at Storage in Settings.");
-        if (device.gameRuns()) throw new IOException("Close the game first: its files can't be changed while it runs.");
+        if (!game.state().placed()) throw new GameFilesException("The game's place can't be reached now. Look at Storage in Settings.");
         progress.at(Stage.CONNECTING, 0, 0);
         Path folder = Paths.get(game.folder());
         try (SteamPort.Connection connection = account.open(steam);
@@ -185,6 +205,11 @@ public record GameDownload(boolean cutscenes, State state) {
             }
 
             @Override
+            public boolean unlessGameRuns(Change change) throws IOException {
+                return device.unlessGameRuns(change);
+            }
+
+            @Override
             public boolean stopped() {
                 return device.stopped();
             }
@@ -204,9 +229,8 @@ public record GameDownload(boolean cutscenes, State state) {
     /** What the Player is told of a run that ended early. */
     public static String problem(IOException e) {
         if (e instanceof SteamException) return ((SteamException) e).text();
-        String text = String.valueOf(e.getMessage());
-        // (this core's own sentences as they are; what Android says about a file only makes sense with a word about it)
-        return text.endsWith(".") && text.contains(" ") ? text : "A file of the game couldn't be written: " + text;
+        // (what Android says about a file only makes sense with a word about it)
+        return e instanceof GameFilesException ? e.getMessage() : "A file of the game couldn't be written: " + e.getMessage();
     }
 
     /** Whether something of the game's cutscenes was left out in {@code folder}: there is a stand-in for one. */

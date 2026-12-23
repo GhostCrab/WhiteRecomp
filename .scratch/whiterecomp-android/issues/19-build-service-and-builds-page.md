@@ -100,3 +100,23 @@ Built overnight, side by side with tickets 20 to 23, ahead of ticket 09's proof 
 - **The log is shared as text,** its last 200,000 characters. It names the App, the device and the files, nothing about the Player
 - **`.gitignore`** names the Gradle folders one by one now, since the core has a package called `build`
 - **No review by the review skill:** no second reviewer was started for this ticket
+
+### 2026-12-23: review fixes
+
+The findings of the review of `v1-integration` that belong here.
+
+- **A Build that ends during play no longer hides that game's crash.** It wrote "new library" into the marks of the game that was running, and Home then said nothing of how that game ended. The mark is now only for a game that had ended (`GameBuild.forgetLastGame`). Play pressed at that very moment no longer makes the Build fail either
+- **Cancel near the end** could crash the `:build` process: the Build was looked at twice, and gone the second time
+- **The wake lock** could be taken again by the work's thread after the service had ended (`WorkService.keepAwake`), for every service
+- **A Build's log is shared as a file** through `LogShare`, with the account and the tokens taken out as in the Help tab's (`LogReport.ofBuild`). It went out as raw text, its last 200,000 characters
+- **One newest log and one log's end:** `LogReport.lastBuildLog` is gone for `BuildHistory.newestLog`, and `LogFile` reads the end of every log
+- **`in-app-build.sh` puts the App's own objects aside** and works on a copy, or with `--full` on none; they come back in the EXIT trap. It deleted them before
+- **Tests (seam 1):** `aGameThatRunsAsTheBuildEndsIsToldOfWhenItEnds`, `nothingPrivateIsInABuildsLogEither`
+
+**On the Nova:** `in-app-build.sh` passed (2 of 305 files, 10 s); all 315 objects had their old times again. The History tab's "Share the log" opened Android's share sheet with that Build's log in the file
+
+**Not proved:** a Build that ends during play and a crash after it, on a device; `in-app-build.sh --full` with the objects put aside; "Share the log" on the page of a Build that failed, which is the same button
+
+**Open decisions (owner)**
+
+11. **One Build's log goes as a file, with private things taken out.** Other: only the Help tab shares logs. Where: `BuildLog.shareButton`

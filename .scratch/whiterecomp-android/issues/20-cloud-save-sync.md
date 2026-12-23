@@ -100,3 +100,28 @@ About 20 minutes, with the PC's Steam signed in to the same account. Until step 
 - **A new save slot made on both sides** after the first sync goes by the newer one, not to Steam by itself
 - **Once online:** Android starts the sync by itself, also with the App closed; after a restart of the device, the App does it when it is opened
 - **What the Runtime puts aside is in the same list,** so that a save of the **Shared save folder** that lost to Steam's can be put back too
+
+### 2026-12-23: review fixes
+
+The findings of the review of `v1-integration` that belong here.
+
+- **An older save on Steam no longer beats a newer one in the Shared save folder.** The sync before Play saw only Steam's change, and stored that save with the time it arrived; the Runtime then took the shared one for older and put Steam's over it. The sync now looks into that folder, reading only, by the Runtime's own rule. A save there that the next game takes in is left alone on both sides; the Saves tab says "1 newer save is in the shared save folder: the next game takes it in, and it is synced after that."; and the sync after that game settles it like any change made here
+- **On the very first sync Steam's save still wins over it,** which goes beyond the review's wording. Steam's wins that sync whatever its age, so waiting would change nothing but one thing: the Player would play a game from the older save first, and lose that game's progress to Steam's. The Runtime puts the shared one aside in `save_cloud_backup`, and the Saves tab lists it
+- **Every connection has a number of its own** (ticket 16), so two handhelds that sync at the same moment no longer end each other's session. That replaces the line about one fixed number under "Not proved" above
+- **Tests (seam 1):** 5 in `CloudSyncTest`
+
+**On the Nova** (Android 13, without "All files" access): the App's own process listed the Shared save folder, read all three saves of Upstream's app in it, and saw both their times. A throwaway line in the log showed it; it isn't in the code
+
+**Not proved**
+
+- **Other Android versions and the Thor Max:** where Android doesn't let the App see into the folder, or shows it only its own files there, the sync goes on as before, and an older save on Steam can win
+- **A sync with a save waiting there,** on a device
+- **Saves put at the top of the internal storage or in `Download`:** the Runtime takes those in by the same rule, and the sync doesn't look there
+
+**Open decisions (owner)**
+
+9. **A newer save in the Shared save folder** waits for the next game. Others: Steam's wins, as before; or the App takes it in itself. Where: `CloudSync.isTakenInNext`
+
+**Decided without asking**
+
+- **Such a sync doesn't count as "everything in step",** so the time of the last sync stays as it was. It isn't due again either: only a game changes anything about it

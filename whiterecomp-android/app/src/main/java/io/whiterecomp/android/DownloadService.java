@@ -25,7 +25,8 @@ import java.io.File;
 /**
  * Downloads the game from Steam, or repairs it (the core's GameDownload), with the App out of sight and the screen off
  * (WorkService). The pages read how far it is from {@link #status}. Whatever ends it, the download's record stays, and the
- * Launcher goes on with it the next time it is in front, unless the Player paused it or was told of a problem.
+ * Launcher goes on with it the next time it is in front, unless the Player paused it or was told of a problem. While a game runs, it
+ * waits with everything that would change files under it (GameProcess).
  *
  * <p>It and a move of the game's files (MoveService) never run at the same time.
  */
@@ -151,7 +152,8 @@ public final class DownloadService extends WorkService {
         long began = SystemClock.elapsedRealtime();
         Device device = new Device();
         try {
-            if (!paused) GameDownload.run(device, Steam.PORT, Steam.account(this), this::at);
+            if (paused) throw new StoppedException(); // (before it had even begun)
+            GameDownload.run(device, Steam.PORT, Steam.account(this), this::at);
             Log.i(LauncherActivity.TAG, "the game is whole, after " + (SystemClock.elapsedRealtime() - began) / 1000 + " s");
             return IDLE;
         } catch (StoppedException e) {
@@ -173,9 +175,16 @@ public final class DownloadService extends WorkService {
     }
 
     private synchronized void at(Stage stage, long done, long total) {
-        if (stage != status.stage()) Log.i(LauncherActivity.TAG, "the game's download: " + stage + ", " + done + " of " + total);
+        boolean another = stage != status.stage();
+        if (another) Log.i(LauncherActivity.TAG, "the game's download: " + stage + ", " + done + " of " + total);
         status = new Status(true, stage, done, total, "", false);
-        if (!stop && stage == Stage.DOWNLOADING) update(percent(done, total));
+        if (another) keepAwake(stage != Stage.GAME_RUNS); // (a game can be left lying for hours)
+        if (!stop && (another || stage == Stage.DOWNLOADING)) update(stage == Stage.DOWNLOADING ? percent(done, total) : 0);
+    }
+
+    @Override
+    String text(int percent) {
+        return status.stage() == Stage.GAME_RUNS ? "Waits until the game has ended" : super.text(percent);
     }
 
     /** {@code files/game-download.txt} and, while one isn't over, the list of files found whole. */
@@ -233,7 +242,12 @@ public final class DownloadService extends WorkService {
 
         @Override
         public boolean gameRuns() {
-            return GameProcess.running(DownloadService.this);
+            return GameProcess.runsOrStarts(DownloadService.this);
+        }
+
+        @Override
+        public boolean unlessGameRuns(GameDownload.Change change) throws IOException {
+            return GameProcess.unlessRuns(DownloadService.this, change);
         }
 
         @Override

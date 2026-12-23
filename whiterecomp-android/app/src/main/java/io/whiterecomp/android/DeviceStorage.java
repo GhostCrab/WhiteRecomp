@@ -8,7 +8,9 @@ import android.os.StatFs;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
 import android.util.Log;
+import io.whiterecomp.android.core.GameFilesException;
 import io.whiterecomp.android.core.StorageChoice;
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -44,7 +46,7 @@ final class DeviceStorage implements StorageChoice.Device {
     /** The game is in {@code folder} from now on. */
     void choose(String folder) throws IOException {
         String app = appFolder();
-        if (app == null) throw new IOException("This device's storage can't be reached now.");
+        if (app == null) throw new GameFilesException("This device's storage can't be reached now.");
         write(gameDirFile(app), StorageChoice.gameDirText(this, folder));
     }
 
@@ -123,6 +125,18 @@ final class DeviceStorage implements StorageChoice.Device {
         if (!file.isFile()) return "";
         try {
             return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, file.getName() + " can't be read", e);
+            return "";
+        }
+    }
+
+    /** The file's first line alone; empty when there is none, or none that can be read. */
+    static String firstLine(File file) {
+        if (!file.isFile()) return "";
+        try (BufferedReader in = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
+            String line = in.readLine();
+            return line == null ? "" : line;
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, file.getName() + " can't be read", e);
             return "";

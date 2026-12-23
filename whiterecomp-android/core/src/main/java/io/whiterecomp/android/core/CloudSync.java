@@ -9,6 +9,7 @@ import io.whiterecomp.android.core.steam.SteamAccount;
 import io.whiterecomp.android.core.steam.SteamException;
 import io.whiterecomp.android.core.steam.SteamPort;
 import java.io.IOException;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,7 +39,9 @@ import java.util.regex.Pattern;
  *
  * <p>The Shared save folder is the Runtime's: before each game it takes in a save there that arrived later than the time of the
  * one here (docs/upstream-touchpoints.md). To this class that is a change here like any other. For the same reason a save that
- * comes from Steam has the time it came here, not Steam's: the Runtime would put the one it replaced back.
+ * comes from Steam has the time it came here, not Steam's: the Runtime would put the one it replaced back. A save that waits
+ * there for the next game would then count as the older one and be lost to Steam's, so it is looked for first, and nothing is done
+ * about its slot, on either side, until the game has taken it in. Nothing here ever writes to that folder.
  */
 public final class CloudSync {
     /** A small text file in the App's private folder (SaveSyncRecord). */
@@ -61,6 +64,12 @@ public final class CloudSync {
 
         /** In milliseconds since 1970. */
         long now();
+
+        /** The Shared save folder, only to look at; null when Android doesn't let the App see into it. */
+        Path sharedSaves();
+
+        /** When a file there arrived, as the Runtime counts it: the later of its two times, in milliseconds since 1970. */
+        long arrivedAt(Path file) throws IOException;
     }
 
     public enum State {
@@ -80,11 +89,12 @@ public final class CloudSync {
      * @param toSteam how many saves went there; {@code fromSteam}: how many came from there
      * @param bothChanged the saves that had changed on both sides, so that one of them was put aside
      * @param waiting how many saves on Steam are to come here once no game runs
+     * @param notTakenIn how many newer ones are in the Shared save folder, for the next game to take in: these were left alone
      * @param problem what went wrong; empty when nothing did
      */
-    public record Result(State state, int toSteam, int fromSteam, List<String> bothChanged, int waiting, String problem) {
+    public record Result(State state, int toSteam, int fromSteam, List<String> bothChanged, int waiting, int notTakenIn, String problem) {
         private static Result of(State state, String problem) {
-            return new Result(state, 0, 0, Collections.emptyList(), 0, problem);
+            return new Result(state, 0, 0, Collections.emptyList(), 0, 0, problem);
         }
 
         /** What the Player is told. */
@@ -101,6 +111,10 @@ public final class CloudSync {
             if (fromSteam > 0) text.append(count(fromSteam)).append(" came from Steam. ");
             if (toSteam > 0) text.append(count(toSteam)).append(" went to Steam. ");
             if (waiting > 0) text.append(count(waiting)).append(" on Steam comes here once the game has ended. ");
+            if (notTakenIn > 0) {
+                text.append(notTakenIn == 1 ? "1 newer save is" : notTakenIn + " newer saves are").append(" in the shared save folder: the next game takes ")
+                        .append(notTakenIn == 1 ? "it in, and it is" : "them in, and they are").append(" synced after that. ");
+            }
             for (String save : bothChanged) text.append(title(save)).append(" had changed here and on Steam: the one that was replaced is below. ");
             text.append(problem);
             if (text.length() == 0) text.append("Your saves are the same here and on Steam.");
@@ -262,6 +276,7 @@ public final class CloudSync {
         private int toSteam;
         private int fromSteam;
         private int waiting;
+        private int notTakenIn;
         private int strange;
         private final List<String> bothChanged = new ArrayList<>();
 
@@ -286,7 +301,7 @@ public final class CloudSync {
                 }
                 cloud = opened.cloud(SteamAccount.APP, record().device());
                 everySave();
-                return new Result(State.DONE, toSteam, fromSteam, bothChanged, waiting,
+                return new Result(State.DONE, toSteam, fromSteam, bothChanged, waiting, notTakenIn,
                         strange == 0 ? "" : "Something on Steam that isn't a whole save was left alone.");
             } catch (Refused e) {
                 return Result.of(e.state, e.getMessage());
@@ -319,29 +334,57 @@ public final class CloudSync {
                 if (name.length() != f.name().length()) throw new Refused(State.FAILED, "Steam keeps this game's saves in a way that WhiteRecomp doesn't know. Nothing was changed.");
                 there.put(name.toLowerCase(Locale.ROOT), f);
             }
-            Map<String, Path> here = new TreeMap<>();
-            if (Files.exists(saves)) {
-                try (DirectoryStream<Path> all = Files.newDirectoryStream(saves)) {
-                    for (Path p : all) {
-                        if (isSave(p.getFileName().toString())) here.put(p.getFileName().toString().toLowerCase(Locale.ROOT), p);
-                    }
-                }
-            }
+            Map<String, Path> here = Files.exists(saves) ? savesIn(saves) : new TreeMap<>();
+            Map<String, Path> shared = shared();
             TreeSet<String> names = new TreeSet<>(there.keySet());
             names.addAll(here.keySet());
             boolean first = !record().begun();
-            for (String name : names) oneSave(name, here.getOrDefault(name, saves.resolve(name)), there.get(name), first);
+            for (String name : names) oneSave(name, here.getOrDefault(name, saves.resolve(name)), there.get(name), shared.get(name), first);
             if (waiting > 0) return;
             synchronized (lock) {
                 boolean gameOver = mayReplace();
                 change(r -> {
-                    r.last(device.now());
+                    if (notTakenIn == 0) r.last(device.now());
                     if (gameOver) r.due(false);
                 });
             }
         }
 
-        private void oneSave(String name, Path file, CloudFile there, boolean first) throws IOException {
+        private Map<String, Path> savesIn(Path folder) throws IOException {
+            Map<String, Path> found = new TreeMap<>();
+            try (DirectoryStream<Path> all = Files.newDirectoryStream(folder)) {
+                for (Path p : all) {
+                    if (isSave(p.getFileName().toString())) found.put(p.getFileName().toString().toLowerCase(Locale.ROOT), p);
+                }
+            } catch (DirectoryIteratorException e) {
+                throw e.getCause();
+            }
+            return found;
+        }
+
+        /** Those of the Shared save folder; none where Android doesn't let the App see them. */
+        private Map<String, Path> shared() {
+            Path folder = device.sharedSaves();
+            try {
+                return folder != null && Files.isDirectory(folder) ? savesIn(folder) : Collections.emptyMap();
+            } catch (IOException e) {
+                return Collections.emptyMap();
+            }
+        }
+
+        /** Whether the Runtime puts {@code shared} over the save here before the next game, by its own rule: it counts in whole seconds. */
+        private boolean isTakenInNext(Path shared, byte[] mine, long changedAt) {
+            try {
+                if (Files.size(shared) != SAVE_BYTES) return false;
+                if (mine == null || mine.length != SAVE_BYTES) return true;
+                return device.arrivedAt(shared) / 1000 > changedAt / 1000 && !Arrays.equals(mine, Files.readAllBytes(shared));
+            } catch (IOException e) {
+                return false; // (what the App isn't let read, or is gone again)
+            }
+        }
+
+        /** @param shared the one in the Shared save folder; null when there is none */
+        private void oneSave(String name, Path file, CloudFile there, Path shared, boolean first) throws IOException {
             if (there != null && there.size() != SAVE_BYTES) {
                 strange++;
                 return;
@@ -357,13 +400,19 @@ public final class CloudSync {
                 return;
             }
             String last = record().synced(name);
+            // (on the first sync Steam's wins over it anyway, and the Runtime then puts it aside)
+            boolean steams = there != null && last == null && first;
+            if (shared != null && !steams && isTakenInNext(shared, mine, changedAt)) {
+                notTakenIn++;
+                return;
+            }
             boolean changedHere = !sha1.equals(last);
             boolean changedThere = there != null && !there.sha1().equals(last);
             boolean both = whole && there != null && changedHere && changedThere;
             boolean take;
             if (!whole) take = true;
             else if (there == null) take = false;
-            else if (both) take = last == null && first || there.changedAt() > changedAt;
+            else if (both) take = steams || there.changedAt() > changedAt;
             else take = changedThere;
 
             if (take && !replaceable()) {

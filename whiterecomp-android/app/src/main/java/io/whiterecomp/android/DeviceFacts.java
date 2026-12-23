@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android;
 
+import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.pm.FeatureInfo;
@@ -18,17 +19,28 @@ import io.whiterecomp.android.core.Readiness;
 import io.whiterecomp.android.core.files.Folders;
 import java.io.IOException;
 import java.nio.file.Paths;
+import java.util.function.Consumer;
 
 /**
  * What the device says about itself, for the core's Readiness: the processor and the memory from Android, the Vulkan version its maker
  * declares, and the graphics processor's name from its OpenGL driver, which comes with the Vulkan one. Nothing of Vulkan is
- * called here: a driver that crashes would take the Launcher along.
+ * called here: a driver that crashes would take the Launcher along. It takes a moment, with a part of the game there a long one, so
+ * the pages have it looked up on a thread of its own ({@link #look}).
  */
 final class DeviceFacts {
     private static String[] gpu; // (its name and its driver's version, which don't change)
 
     private DeviceFacts() {}
 
+    /** @param then given the answer on the thread that draws */
+    static void look(Activity a, DeviceStorage storage, Consumer<Readiness> then) {
+        new Thread(() -> {
+            Readiness found = readiness(a, storage);
+            a.runOnUiThread(() -> then.accept(found));
+        }, "device-facts").start();
+    }
+
+    /** Not for the thread that draws. */
     static Readiness readiness(Context context, DeviceStorage storage) {
         ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
         context.getSystemService(ActivityManager.class).getMemoryInfo(memory);

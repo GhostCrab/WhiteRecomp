@@ -33,6 +33,8 @@ class CloudSyncTest {
     private static final String THIRD = "ff13-02.dat";
 
     @TempDir Path app;
+    /** The Shared save folder, which the App only ever looks at; null where Android doesn't let it. */
+    @TempDir Path shared;
     private Path saves;
     private String account = "account=cid\ntoken=secret-token\n";
     private String record = "";
@@ -76,6 +78,17 @@ class CloudSyncTest {
         public long now() {
             return System.currentTimeMillis() + later;
         }
+
+        @Override
+        public Path sharedSaves() {
+            return shared;
+        }
+
+        /** (a file's second time can't be set: here the first stands for both) */
+        @Override
+        public long arrivedAt(Path file) throws IOException {
+            return Files.getLastModifiedTime(file).toMillis();
+        }
     }
 
     private final class Records implements CloudSync.Records {
@@ -112,6 +125,11 @@ class CloudSyncTest {
     private void gameWrites(String name, int what, long at) throws IOException {
         Files.write(saves.resolve(name), save(what));
         Files.setLastModifiedTime(saves.resolve(name), FileTime.fromMillis(at));
+    }
+
+    private void arrivesInTheSharedFolder(String name, byte[] bytes, long at) throws IOException {
+        Files.write(shared.resolve(name), bytes);
+        Files.setLastModifiedTime(shared.resolve(name), FileTime.fromMillis(at));
     }
 
     private void assertHere(String name, int what) throws IOException {
@@ -392,6 +410,91 @@ class CloudSyncTest {
         sync.sync();
 
         assertTrue(Files.getLastModifiedTime(saves.resolve(SAVE)).toMillis() >= before);
+    }
+
+    /**
+     * Steam's would get the time it came here, and the Runtime then take the newer save in the Shared save folder for older and
+     * put Steam's over it.
+     */
+    @Test
+    void aNewerSaveInTheSharedSaveFolderWaitsForTheGameAndIsThenSyncedLikeAnyOther() throws IOException {
+        inStep();
+        long synced = sync.lastSynced();
+        cloud.put(SAVE, save(2), NOON + HOUR);
+        cloud.put(THIRD, save(4), NOON);
+        arrivesInTheSharedFolder(SAVE, save(3), NOON + 2 * HOUR);
+
+        Result before = sync.sync();
+
+        assertCounts(0, 1, List.of(), before);
+        assertEquals("1 save came from Steam. 1 newer save is in the shared save folder: the next game takes it in, and it is synced after that.", before.text());
+        assertHere(SAVE, 1);
+        assertOnSteam(SAVE, 2);
+        assertHere(THIRD, 4);
+        assertArrayEquals(save(3), Files.readAllBytes(shared.resolve(SAVE)));
+        assertEquals(synced, sync.lastSynced());
+        assertFalse(sync.due()); // (only a game changes anything about it, and that makes it due)
+
+        sync.gameStarts();
+        gameWrites(SAVE, 3, NOON + 2 * HOUR); // (the Runtime takes it in)
+        later = HOUR;
+        assertCounts(1, 0, List.of(SAVE), sync.sync());
+        assertOnSteam(SAVE, 3);
+        assertEquals(List.of("STEAM ff13-00.dat 2"), kept());
+    }
+
+    /** The game is about to replace the save here, so that one doesn't go to Steam any more either. */
+    @Test
+    void aSaveThatTheNextGameReplacesDoesNotGoToSteam() throws IOException {
+        inStep();
+        gameWrites(SAVE, 2, NOON + HOUR);
+        arrivesInTheSharedFolder(SAVE, save(3), NOON + 2 * HOUR);
+
+        assertCounts(0, 0, List.of(), sync.sync());
+
+        assertOnSteam(SAVE, 1);
+        assertHere(SAVE, 2);
+    }
+
+    /** The game's save folder was emptied, or a slot is new: the Runtime takes in the one that is there. */
+    @Test
+    void aSaveThatOnlyTheSharedSaveFolderHasOnThisDeviceWaitsToo() throws IOException {
+        inStep();
+        cloud.put(THIRD, save(2), NOON);
+        arrivesInTheSharedFolder(THIRD, save(3), NOON + HOUR);
+
+        assertCounts(0, 0, List.of(), sync.sync());
+
+        assertFalse(Files.exists(saves.resolve(THIRD)));
+    }
+
+    @Test
+    void whatTheRuntimeWouldNotTakeInHoldsNothingUp() throws IOException {
+        inStep();
+        for (int i = 0; i < 4; i++) {
+            shared = Files.createDirectories(app.resolve("shared" + i));
+            if (i == 0) arrivesInTheSharedFolder(SAVE, save(9), NOON + 400); // (it got there in the second of the one here: the Runtime counts whole ones)
+            if (i == 1) arrivesInTheSharedFolder(SAVE, new byte[12], System.currentTimeMillis() + HOUR);
+            if (i == 2) arrivesInTheSharedFolder(SAVE, save(i + 1), System.currentTimeMillis() + HOUR); // (the same as here)
+            if (i == 3) shared = null; // (Android doesn't let the App see into it)
+            cloud.put(SAVE, save(i + 2), NOON + i * HOUR);
+            assertCounts(0, 1, List.of(), sync.sync());
+            assertHere(SAVE, i + 2);
+        }
+    }
+
+    /** Steam's wins that one whatever its time, so there is nothing to wait for: the Runtime puts the other aside. */
+    @Test
+    void onTheFirstSyncSteamsWinsOverTheSharedSaveFolderToo() throws IOException {
+        sync.switchOn();
+        gameWrites(SAVE, 1, NOON);
+        cloud.put(SAVE, save(2), NOON);
+        arrivesInTheSharedFolder(SAVE, save(3), NOON + HOUR);
+
+        assertCounts(0, 1, List.of(SAVE), sync.sync());
+
+        assertHere(SAVE, 2);
+        assertArrayEquals(save(3), Files.readAllBytes(shared.resolve(SAVE)));
     }
 
     /** The game's own files, and half of a save that is being written. */

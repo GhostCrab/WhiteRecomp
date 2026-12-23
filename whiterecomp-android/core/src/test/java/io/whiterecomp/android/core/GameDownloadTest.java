@@ -61,8 +61,10 @@ class GameDownloadTest {
         String record = "";
         String checked = "";
         long free = Long.MAX_VALUE;
-        boolean gameRuns;
+        volatile boolean gameRuns;
         volatile boolean stopped;
+        /** What happens meanwhile, whenever the download waits. */
+        volatile Runnable whileWaiting = () -> {};
         int cutscenesTold;
         final AtomicInteger pauses = new AtomicInteger();
 
@@ -107,6 +109,13 @@ class GameDownloadTest {
         }
 
         @Override
+        public boolean unlessGameRuns(GameDownload.Change change) throws IOException {
+            if (gameRuns) return false;
+            change.make();
+            return true;
+        }
+
+        @Override
         public boolean stopped() {
             return stopped;
         }
@@ -114,6 +123,7 @@ class GameDownloadTest {
         @Override
         public void pause(long millis) {
             pauses.incrementAndGet();
+            whileWaiting.run();
         }
 
         @Override
@@ -121,6 +131,7 @@ class GameDownloadTest {
 
         @Override
         public void cutscenesAreThere() {
+            assertFalse(gameRuns, "the game's own process writes its options now");
             cutscenesTold++;
         }
 
@@ -466,11 +477,159 @@ class GameDownloadTest {
         whole();
     }
 
-    @Test
-    void aRunningGameKeepsItsFiles() throws IOException {
+    // ---- while the game runs
+
+    /** The game runs until the download has waited for it a few times; {@code sees} looks at each of them. */
+    private void theGameRunsAnd(Runnable sees) {
         device.gameRuns = true;
+        AtomicInteger waits = new AtomicInteger();
+        device.whileWaiting = () -> {
+            if (!device.gameRuns || stages.get(stages.size() - 1) != Stage.GAME_RUNS) return;
+            sees.run();
+            if (waits.incrementAndGet() == 10) device.gameRuns = false;
+        };
+    }
+
+    private void assertUntouched(String name, byte[] before) {
+        try {
+            assertArrayEquals(before, there(name), name);
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    void aRepairWaitsForTheGamesEndAndGoesOnByItself() throws IOException {
+        download(true);
+        damage(FakeDepot.ZONE, 5);
+        byte[] damaged = there(FakeDepot.ZONE);
+        theGameRunsAnd(() -> {
+            assertUntouched(FakeDepot.ZONE, damaged);
+            assertUntouched(FakeDepot.PROGRAM, depot.contents.get(FakeDepot.PROGRAM));
+        });
+        download(true);
+        assertFalse(device.gameRuns);
+        assertTrue(stages.contains(Stage.GAME_RUNS));
+        whole();
+    }
+
+    /** A cutscene gets into its place in one step, so a game that runs has the one or the other. */
+    @Test
+    void cutscenesGoOnWhileTheGameRuns() throws IOException {
+        download(false);
+        damage(FakeDepot.ZONE, 5);
+        byte[] damaged = there(FakeDepot.ZONE);
+        theGameRunsAnd(() -> {
+            assertUntouched(FakeDepot.MOVIE, depot.contents.get(FakeDepot.MOVIE));
+            assertUntouched(FakeDepot.ZONE, damaged);
+            assertEquals(GameFiles.State.THERE, state());
+        });
+        download(true);
+        whole();
+        assertEquals(1, device.cutscenesTold);
+    }
+
+    @Test
+    void theGameIsToldOfItsCutscenesOnceItHasEnded() throws IOException {
+        download(false);
+        theGameRunsAnd(() -> assertEquals(0, device.cutscenesTold));
+        download(true);
+        whole();
+        assertEquals(1, device.cutscenesTold);
+    }
+
+    /** Its place is empty from when it is put aside until it is whole: one step it is not. */
+    @Test
+    void aDamagedCutsceneIsLeftToTheRunningGame() throws IOException {
+        download(true);
+        damage(FakeDepot.MOVIE, 7);
+        byte[] damaged = there(FakeDepot.MOVIE);
+        theGameRunsAnd(() -> assertUntouched(FakeDepot.MOVIE, damaged));
+        download(true);
+        whole();
+    }
+
+    @Test
+    void aGameThatStartsMeanwhileKeepsItsFiles() throws IOException {
+        download(false);
+        damage(FakeDepot.ZONE, 5);
+        byte[] damaged = there(FakeDepot.ZONE);
+        // (it reads and compares; before it changes anything the game is there)
+        steam.whenDepotOpens = () -> {
+            steam.whenDepotOpens = () -> {};
+            theGameRunsAnd(() -> assertUntouched(FakeDepot.ZONE, damaged));
+        };
+        download(false);
+        assertTrue(stages.contains(Stage.GAME_RUNS));
+        wholeButCutscenes();
+    }
+
+    @Test
+    void aConnectionLostUnderARunningGameIsWaitedForLikeAnyOther() throws IOException {
+        download(false);
+        damage(FakeDepot.ZONE, 5);
+        theGameRunsAnd(() -> {});
+        AtomicInteger asked = new AtomicInteger();
+        depot.fault = (chunk, bytes) -> {
+            if (asked.incrementAndGet() < 100) throw new SteamException(Kind.NO_CONNECTION, "offline");
+            return bytes;
+        };
+        download(true);
+        assertTrue(stages.contains(Stage.WAITING) && stages.contains(Stage.GAME_RUNS));
+        whole();
+    }
+
+    /** The program is only put in its place when everything else is whole. */
+    @Test
+    void aGameThatEndsHalfWayLeavesNoHalfRepairedGame() throws IOException {
+        download(true);
+        damage(FakeDepot.ZONE, 5);
+        damage(FakeDepot.PROGRAM, 5);
+        AtomicInteger looks = new AtomicInteger();
+        device.gameRuns = true;
+        steam.whenDepotOpens = () -> looks.incrementAndGet();
+        device.whileWaiting = () -> device.gameRuns = false;
+        depot.fault = (chunk, bytes) -> {
+            assertFalse(device.gameRuns);
+            assertEquals(GameFiles.State.MISSING, state());
+            return bytes;
+        };
+        download(true);
+        whole();
+        assertEquals(2, looks.get()); // (no connection is kept while it waits: a new one after the game)
+    }
+
+    /** The zone had to wait and the cutscene hadn't: the program says that all is there, so its turn doesn't come then. */
+    @Test
+    void aGameThatEndsDuringACutsceneDoesNotGetItsProgramBeforeTheRest() throws IOException {
+        download(false);
+        damage(FakeDepot.ZONE, 5);
+        damage(FakeDepot.PROGRAM, 5);
+        byte[] damaged = there(FakeDepot.PROGRAM);
+        device.gameRuns = true;
+        depot.fault = (chunk, bytes) -> {
+            if (depot.in(FakeDepot.MOVIE, chunk)) device.gameRuns = false;
+            return bytes;
+        };
+        AtomicInteger opened = new AtomicInteger();
+        steam.whenDepotOpens = () -> {
+            if (opened.incrementAndGet() == 2) assertUntouched(FakeDepot.PROGRAM, damaged);
+        };
+        download(true);
+        assertEquals(2, opened.get());
+        whole();
+    }
+
+    @Test
+    void itCanBePausedWhileItWaitsForTheGame() throws IOException {
+        download(true);
+        damage(FakeDepot.ZONE, 5);
+        device.gameRuns = true;
+        device.whileWaiting = () -> device.stopped = true;
         GameDownload.begin(device, true);
-        assertTrue(GameDownload.problem(assertThrows(IOException.class, this::run)).contains("Close the game"));
+        assertThrows(StoppedException.class, this::run);
+        assertEquals(State.RUNNING, GameDownload.unfinished(device).get().state());
+        assertEquals(steam.opened, steam.closed);
     }
 
     @Test

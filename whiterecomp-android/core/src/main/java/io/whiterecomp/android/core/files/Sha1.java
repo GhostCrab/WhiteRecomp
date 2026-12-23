@@ -60,6 +60,7 @@ public final class Sha1 {
         }
     }
 
+    /** Any bytes in lower-case hex, two digits each (HexFormat is Android 14's). */
     public static String hex(byte[] bytes) {
         char[] digits = "0123456789abcdef".toCharArray();
         char[] out = new char[bytes.length * 2];

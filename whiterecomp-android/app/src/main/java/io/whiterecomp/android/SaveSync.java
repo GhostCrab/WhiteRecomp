@@ -4,12 +4,16 @@ package io.whiterecomp.android;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.StructStat;
 import android.util.Log;
 import io.whiterecomp.android.core.CloudSync;
 import io.whiterecomp.android.core.CloudSync.Result;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -52,7 +56,7 @@ final class SaveSync {
             asked++;
         }
         WORKER.execute(() -> {
-            Result result = new Result(CloudSync.State.FAILED, 0, 0, Collections.emptyList(), 0, "Something went wrong in the sync. Try again.");
+            Result result = new Result(CloudSync.State.FAILED, 0, 0, Collections.emptyList(), 0, 0, "Something went wrong in the sync. Try again.");
             try {
                 result = sync.sync();
                 Log.i(LauncherActivity.TAG, "save sync: " + result);
@@ -102,6 +106,22 @@ final class SaveSync {
         @Override
         public long now() {
             return System.currentTimeMillis();
+        }
+
+        /** Where the Runtime has it, whichever user of the device this is (docs/upstream-touchpoints.md, "Shared save folder"). */
+        @Override
+        public Path sharedSaves() {
+            return Paths.get("/storage/emulated/0/WhiteRecomp Saves");
+        }
+
+        @Override
+        public long arrivedAt(Path file) throws IOException {
+            try {
+                StructStat s = Os.stat(file.toString());
+                return Math.max(s.st_mtime, s.st_ctime) * 1000;
+            } catch (ErrnoException e) {
+                throw new IOException(e);
+            }
         }
     }
 

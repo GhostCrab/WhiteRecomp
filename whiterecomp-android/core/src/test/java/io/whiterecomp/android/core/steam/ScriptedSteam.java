@@ -3,7 +3,10 @@ package io.whiterecomp.android.core.steam;
 
 import io.whiterecomp.android.core.steam.SteamException.Kind;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
@@ -25,10 +28,13 @@ public final class ScriptedSteam implements SteamPort {
     public Kind logOnFails;
     /** What there is to download; null for an account without it. */
     public Depot depot;
+    public Runnable whenDepotOpens = () -> {};
     public Cloud cloud;
     Ownership ownership = Ownership.OWNED;
     public int opened;
     public int closed;
+    /** The number that each connection signed in with. */
+    final List<Integer> sessions = Collections.synchronizedList(new ArrayList<>());
     SteamToken loggedOn;
     String asked = "";
 
@@ -64,7 +70,8 @@ public final class ScriptedSteam implements SteamPort {
         }
 
         @Override
-        public void logOn(SteamToken token) throws SteamException {
+        public void logOn(SteamToken token, int session) throws SteamException {
+            sessions.add(session);
             if (logOnFails != null) throw new SteamException(logOnFails, "scripted");
             loggedOn = token;
         }
@@ -79,6 +86,7 @@ public final class ScriptedSteam implements SteamPort {
         public Depot depot(int app, int id) throws SteamException {
             asked = app + "/" + id;
             if (depot == null) throw new SteamException(Kind.NO_GAME, "scripted");
+            whenDepotOpens.run();
             return depot;
         }
 

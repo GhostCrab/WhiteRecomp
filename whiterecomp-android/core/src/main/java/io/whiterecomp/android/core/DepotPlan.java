@@ -79,7 +79,7 @@ public record DepotPlan(List<Item> items, long total, long need) {
             items.add(new Item(file, missing(file, hasPart ? part : fromItself ? there : null, read), false, fromItself));
             if (!cutscene) aside = true;
         }
-        if (program == null) throw new IOException("Steam's list of the game's files doesn't have its program.");
+        if (program == null) throw new GameFilesException("Steam's list of the game's files doesn't have its program.");
         DepotFile last = program;
         List<Item> ofProgram = new ArrayList<>(items);
         ofProgram.removeIf(i -> i.file() != last);
@@ -108,7 +108,7 @@ public record DepotPlan(List<Item> items, long total, long need) {
     /** @throws IOException for a name that leads out of the folder, which nothing of Steam's should have */
     static Path path(Path folder, DepotFile file) throws IOException {
         Path there = folder.resolve(file.name()).normalize();
-        if (!there.startsWith(folder) || there.equals(folder)) throw new IOException("Steam's list of the game's files names a place outside its folder.");
+        if (!there.startsWith(folder) || there.equals(folder)) throw new GameFilesException("Steam's list of the game's files names a place outside its folder.");
         return there;
     }
 

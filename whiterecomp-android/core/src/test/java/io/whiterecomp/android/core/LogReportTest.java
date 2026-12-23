@@ -9,14 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.whiterecomp.android.core.steam.SteamAccount;
 import io.whiterecomp.android.core.update.UpdateSettings;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 class LogReportTest {
     private static final Instant NOW = Instant.parse("2026-12-23T04:10:00Z");
@@ -43,7 +40,11 @@ class LogReportTest {
     private String report() throws IOException {
         storage.free.put("/storage/emulated/0", 100_000_000_000L);
         Readiness readiness = Readiness.look(new Readiness.Device("QCS8550", 0x403000, "Adreno (TM) 740", "V@0676.53", 7_540_269_056L), storage, 0);
-        SteamAccount steam = new SteamAccount(new SteamAccount.Store() {
+        return new LogReport("0.1.0-dev", "Retroid Pocket Nova, Android 13", readiness, buildLog, badGame, gameLog).text(steam(), updates, NOW, ZoneId.of("America/Los_Angeles"));
+    }
+
+    private SteamAccount steam() {
+        return new SteamAccount(new SteamAccount.Store() {
             @Override
             public String read() {
                 return account;
@@ -54,7 +55,6 @@ class LogReportTest {
                 account = text;
             }
         });
-        return new LogReport("0.1.0-dev", "Retroid Pocket Nova, Android 13", readiness, buildLog, badGame, gameLog).text(steam, updates, NOW, ZoneId.of("America/Los_Angeles"));
     }
 
     @Test
@@ -170,15 +170,13 @@ class LogReportTest {
         assertTrue(text.contains("all well\n"), text);
     }
 
+    /** The Builds page shares a Build's log by itself: as much is taken out of that one. */
     @Test
-    void theLastBuildsLogIsTheNewestOfTheBuilds(@TempDir Path files) throws IOException {
-        assertFalse(Files.exists(LogReport.lastBuildLog(files))); // (no Build yet)
-        Path builds = Files.createDirectory(files.resolve("builds")); // (as the Build service keeps them: ticket 19)
-        assertFalse(Files.exists(LogReport.lastBuildLog(files)));
-        for (String name : new String[] {"999.log", "1766000000000.log", "1766000000001.log", "1766000000001.txt", "1766000000002.txt", "now.txt", "other.log"}) {
-            Files.write(builds.resolve(name), new byte[0]);
-        }
-        assertEquals(builds.resolve("1766000000001.log"), LogReport.lastBuildLog(files));
+    void nothingPrivateIsInABuildsLogEither() throws IOException {
+        account = "account=SomePlayer\ntoken=" + TOKEN + "\n";
+        assertTrue(updates.keepToken("0123456789abcdef0123456789abcdef01234567"));
+        buildLog.text = "302 files\nHOME=/data/someplayer\nBearer 0123456789abcdef0123456789abcdef01234567\n" + TOKEN + "\n";
+        assertEquals("302 files\nHOME=/data/[removed]\nBearer [removed]\n[removed]\n", LogReport.ofBuild(buildLog, steam(), updates));
     }
 
     private static SteamAccount.Store none() {

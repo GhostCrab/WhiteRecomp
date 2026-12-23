@@ -83,7 +83,7 @@ final class BuildHistoryPane implements TabbedPage.Content {
         Ui.below(pane, Ui.body(activity, b.result().label + "."
                 + (b.units() == 0 ? "" : " " + b.compiled() + " of " + b.units() + " files compiled, " + b.jobs() + " at a time.") + "\n" + about(b)), 6);
         BuildPane.addLog(pane, Ui.log(activity, BuildLog.end(history.log(b.began()), LOG_BYTES), "The Build's log"));
-        View share = Ui.below(pane, Ui.control(activity, 0, "Share the log", Ui.Kind.TONAL, () -> BuildLog.share(activity, history.log(b.began()))), 12);
+        View share = BuildLog.shareButton(activity, pane, history.log(b.began()), 12);
         scroll.to(0);
         share.requestFocus();
     }

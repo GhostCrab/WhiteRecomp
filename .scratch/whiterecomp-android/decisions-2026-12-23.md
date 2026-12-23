@@ -20,12 +20,14 @@ They can cost you something, or get harder to change later.
 9. **Play waits for the sync,** 20 seconds at most, with Play now beside it. A failed sync never stops the game. *Other:* no wait, or a question when it failed.
 10. **Problems with the sync** show on the Saves page alone. *Other:* a line on Home too.
 11. **Backups:** a save that lost to the other side is kept for good; of the ordinary earlier versions, the newest 10 for each save. Uninstalling the App deletes them.
+11a. **A newer save in `WhiteRecomp Saves`** (the folder all WhiteRecomps share) is left alone, here and on Steam, until the next game has taken it in; the sync after that game settles it, and the Saves page says so. Before, an older save on Steam won. On the very first sync Steam's still wins. *Other:* no wait, and Steam's wins as before; or the App copies the newer save in itself.
 
 ## Download and repair (17), signing in (16)
 
 12. **A repair that finds something wrong** makes Home say Download until it is fixed, so nobody plays on damaged files. Cutscenes don't count. *Other:* leave the game playable.
 13. **Cutscenes can be added later, not taken away.** *Other:* a button that frees their 43 GB.
 14. **An account without the game, or with another regional edition,** isn't kept, and the page says why. *Other:* stay signed in.
+14a. **A download or repair while the game runs** waits for the game's end with everything but new cutscenes, says so, and goes on by itself. Before, it could change files under the game, or stopped with "Close the game first". If a repair sets the game aside just as Play is pressed, Home comes back with Download. *Other:* Play asks whether to pause the repair, or isn't offered during one.
 
 ## The Build (19)
 
@@ -54,6 +56,7 @@ They can cost you something, or get harder to change later.
 31. **Too little free space** has its own line and doesn't change "This device is supported."
 32. **Sharing the logs** is on the Help page alone. *Other:* on Home too, after a crash.
 33. **The shared file** has the device's model, folder names and the save files' names and dates in it. Your account, tokens and saves aren't in it (checked with your real account on the Thor Max).
+33a. **One Build's log,** shared from the Builds page, goes as a file too, with your account and tokens taken out. Before, it went as text, as it was. *Other:* only the one file on the Help page.
 
 ## Wording to look at
 

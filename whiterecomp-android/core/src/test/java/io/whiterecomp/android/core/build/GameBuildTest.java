@@ -103,6 +103,16 @@ class GameBuildTest {
         assertTrue(GameRun.parse(text(GameRun.PATH)).newLibrary());
     }
 
+    /** What there is to tell of it comes later, and is about that game. */
+    @Test
+    void aGameThatRunsAsTheBuildEndsIsToldOfWhenItEnds() throws IOException {
+        String marks = GameRun.started(7, 5);
+        Files.write(files.resolve(GameRun.PATH), bytes(marks));
+        device.gameRuns = true;
+        assertEquals(Result.DONE, asked(MAKE).result());
+        assertEquals(marks, text(GameRun.PATH));
+    }
+
     @Test
     void withNoGameSoFarThereAreNoMarks() throws IOException {
         asked(MAKE);

@@ -18,8 +18,8 @@ import java.util.Optional;
  * @param finished the game closed its Activity itself, as every orderly end does
  * @param broughtBack Android made the Activity again after the process was gone
  * @param seen Home has shown the Player how it ended: the App, once closed and opened afresh, says no more about it
- * @param newLibrary a Build made another game library since: what there is to tell was about the one before. The game still may
- *     not start without Play
+ * @param newLibrary a Build made another game library since the game ended: what there is to tell was about the one before. The
+ *     game still may not start without Play
  * @param loadFailure why the game library couldn't be loaded, in the loader's words
  */
 public record GameRun(int pid, long startedAt, boolean finished, boolean broughtBack, boolean seen, boolean newLibrary,

@@ -24,8 +24,12 @@ public interface SteamPort {
         /** Neither the adapter nor the core keeps the password or logs it. */
         SteamToken signInByPassword(String account, String password, Guard guard) throws SteamException;
 
-        /** Signs in on this connection. Other Steam sessions of the account stay signed in. */
-        void logOn(SteamToken token) throws SteamException;
+        /**
+         * Signs in on this connection. Other Steam sessions of the account stay signed in.
+         *
+         * @param session the number Steam tells it from those by: of two with the same number it ends the older one
+         */
+        void logOn(SteamToken token, int session) throws SteamException;
 
         /** Whether the account signed in here may download that depot of that game. */
         Ownership ownership(int app, int depot) throws SteamException;
