@@ -76,7 +76,7 @@ Build makes the game library, and so does the Builds page's Now tab, with the sa
 The Storage step and Settings' Storage tab are the same pane (`StoragePane`), a list of the core's `StorageChoice`:
 
 - **App storage** is the App's folder on shared storage. It needs no permission, and Android deletes it with the App.
-- **An SD card, or a folder picked in Android's picker,** needs "All files" access. `PlacePicker` asks for it only once such a place is chosen, and the choice counts only if it was given. The game goes into a folder `FINAL FANTASY XIII` there, unless the picked folder is the game's own. Android 10 has no such access to give, so it offers App storage alone.
+- **An SD card, or a folder picked in Android's picker,** needs "All files" access. `PlacePicker` asks for it only once an SD card or "Another folder" is pressed, before the folder picker opens, and goes on only if it was given. The game goes into a folder `FINAL FANTASY XIII` there, unless the picked folder is the game's own. Android 10 has no such access to give, so it offers App storage alone.
 - **The choice is kept in `game_dir.txt`** in the App's folder, which the Runtime reads. There is none for App storage. Home goes by the same file (`GameFiles`), and never by another place where the Runtime might find a game.
 - **Changing the place** offers to move the files. The core's `GameMove` copies them all, switches the game over, and only then deletes the old ones, so a move cut short at any moment leaves a whole game; on one volume it renames the folder. `MoveService` runs it as a foreground service, and an App opened with an unfinished move (`files/game-move.txt`) goes on with it by itself.
 
