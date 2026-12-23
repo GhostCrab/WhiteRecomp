@@ -6,7 +6,7 @@
 # (app_process, readelf, run-as, getprop, am, ...). Its log is FAKE_ROOT/logcat.txt, its crash log FAKE_ROOT/crash.txt, its
 # events log FAKE_ROOT/events.txt, which a plain logcat neither reads nor clears, as on the Nova.
 # It answers what the checks ask: shell, exec-out, push (folders too; the files keep their times, as adb's do; --sync as cp -u: a file is copied only over
-# a missing or older one, as adb's --sync compares times), pull, install, logcat (-c, -d), get-state, get-serialno,
+# a missing or older one, as adb's --sync compares times), pull (folders too), install, logcat (-c, -d), get-state, get-serialno,
 # connect.
 set -uo pipefail
 root=${FAKE_ROOT:?set FAKE_ROOT to the folder of the fake device}
@@ -31,7 +31,7 @@ case ${1:-} in
 		set -- "${@:1:$#-1}"
 		if [[ -d "$dest" || "$dest" == */ ]]; then mkdir -p "$dest" && cp -pR "${sync[@]}" "$@" "$dest"; else cp -p "${sync[@]}" "$1" "$dest"; fi
 		echo "$*: 1 file pushed, 0 skipped. (fake)" ;;
-	pull) map "$2"; cp "$mapped" "$3" ;;
+	pull) map "$2"; cp -R "$mapped" "$3" ;; # (folders too)
 	logcat)
 		case "$*" in
 			*events*" -c"*) : > "$root/logcat.txt"; : > "$root/crash.txt"; echo "--------- beginning of events" > "$root/events.txt" ;;

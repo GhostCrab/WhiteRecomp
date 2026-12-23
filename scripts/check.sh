@@ -12,7 +12,8 @@
 #                               finished CI run on main failed (gh, when it is there and online)
 #
 # Steps:
-#   1. no forbidden files in git's index (scripts/check-no-sources.sh)
+#   1. no forbidden files in git's index (scripts/check-no-sources.sh); with --staged also that the commit names GitHub's private
+#      address (scripts/check-author.sh; .githooks/pre-push looks at every commit that is pushed)
 #   2. relative links in the agent docs resolve, backticked paths they name exist, and every agent doc is UTF-8
 #   3. the fork's workflows and shell scripts linted: actionlint (with shellcheck on their run: blocks) on the
 #      fork-owned workflows (macos-launcher.yml is Upstream's, mirrored), shellcheck on scripts/, .githooks/ and the
@@ -66,6 +67,11 @@ staged_files=$([[ $staged == 1 ]] && git diff --cached --name-only)
 
 step "no forbidden files"
 sh scripts/check-no-sources.sh || flunk
+
+if [[ $staged == 1 ]]; then
+	step "the commit's address is GitHub's private one"
+	bash scripts/check-author.sh || flunk
+fi
 
 agent_docs() { git ls-files --cached --others --exclude-standard -- CLAUDE.md CODING_STANDARDS.md GLOSSARY.md 'docs/**.md' "$@"; }
 
@@ -123,7 +129,7 @@ else
 		# (-P SCRIPTDIR/..: the device checks source device-checks/adb.sh from whiterecomp-android/)
 		lint_ok=1
 		"$ACTIONLINT" -shellcheck "$(command -v "$SHELLCHECK")" .github/workflows/checks.yml .github/workflows/toolchain-kit.yml .github/workflows/app-release.yml || lint_ok=0
-		"$SHELLCHECK" --severity=warning -x -P SCRIPTDIR/.. scripts/*.sh .githooks/pre-commit whiterecomp-android/device-checks/*.sh \
+		"$SHELLCHECK" --severity=warning -x -P SCRIPTDIR/.. scripts/*.sh .githooks/pre-commit .githooks/pre-push whiterecomp-android/device-checks/*.sh \
 			whiterecomp-android/device-checks/test/*.sh whiterecomp-android/device-checks/test/stubs/* || lint_ok=0
 		if [[ $lint_ok == 1 ]]; then echo "ok"; else flunk; fi
 	fi

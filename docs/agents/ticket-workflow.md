@@ -38,11 +38,28 @@ Commit directly on `main`, one commit per step, unless the owner names another b
 
 ## Several tickets at once
 
-When a spec's tickets are built side by side (`/implement-spec`), each ticket gets its own worktree from `scripts/worktree.sh <branch> <integration branch>`. The script needs no isolation support from the agent harness.
+When a spec's tickets are built side by side (`/implement-spec`), each ticket gets its own worktree from `scripts/worktree.sh <branch> <integration branch>`. The script needs no isolation support from the agent harness. One agent, the orchestrator, hands out tickets and handhelds and merges.
 
+**Before anyone starts,** the orchestrator runs `device-checks/saves-state.sh take <folder outside the repo>` for each handheld, and gives every agent this section.
+
+**Order**
+
+- **Code first, device after.** An agent commits its code with the ticket still open, so that it can be merged and the next tickets can build on it. Its short try on a handheld is a second commit.
+- **Test-only tickets come last,** when the others are closed, with anything wider than a short try: a long play-through, going through every option, the full `scripts/check.sh`. That happens once (the owner, ticket 40: "those full tests take forever"). Until then such work goes into its ticket as "to do at the end of the spec".
+- **A merge that isn't a fast-forward is committed with `git merge --no-commit`, then `git commit`,** so that the commit hook builds and tests the result: two branches can each add the same function and merge without a conflict into code that no longer builds.
 - The foundation ticket's notes list the shared helpers it provides, so the parallel tickets reuse them rather than each writing its own.
-- Run `scripts/check.sh` after every merge into the integration branch, clean merges included: two branches can each add the same function and merge without a conflict into code that no longer builds.
-- One session per handheld: two sessions on one device would press each other's buttons. With a handheld each, give the second session its own: `scripts/worktree.sh ticket-NN main --device <its Wi-Fi address>` pins every device script in that worktree to it, through an adb server the other session never sees. Give long scripts a `CACHE` folder of their own.
+
+**On the PC**
+
+- Every heavy job goes through `scripts/pc-lock.sh <ticket> <command>`, whose header says what counts as heavy.
+- Scripts, logs and pictures of the work go into the worktree's own `.tmp/`.
+- Source code stays as it is meant: a fault put in to see a test fail goes into a copy of the file in `.tmp/`. One was left in the Sync's code for a while (ticket 31).
+
+**On a handheld**
+
+- One agent for each at a time. With a handheld each, a worktree names its own: `scripts/worktree.sh ticket-NN <base> --device <its Wi-Fi address>` pins every device script in it to that one, through an adb server the others never see. Give long scripts a `CACHE` folder of their own.
+- `device-checks/saves-state.sh compare` before the first step there and after the last. What differs and is nobody's in the run is the owner's: they pick their handhelds up in the middle of a run. Stop there, find out what it was, and tell them.
+- Raw `adb` commands follow the scripts' rule too: with the automatic Sync on, the real App stays closed. Made-up data is shown in the test App (`-PtestApp`), and the game is never started in it, since it would use the owner's Shared save folder.
 
 **Two tickets by two sessions, straight onto `main`** (tickets 15 and 25). Pick tickets that touch different files. The first session works in the main folder, the second in a worktree. When the second is done:
 

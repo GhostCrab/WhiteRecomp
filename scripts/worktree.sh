@@ -8,6 +8,8 @@
 # --device gives it a handheld of its own, by its Wi-Fi address (192.168.1.153, port 5555 unless given): the device scripts there
 # reach only that one (device-checks/device.env, read by adb.sh), through an adb server of its own on port 5038, so the sessions
 # in other folders never see a second device. It connects it too, and says so when that fails.
+# .tmp/ in it is its own place for scripts, logs and pictures of the work, ignored by git: the agents of one session share one
+# scratchpad folder, where a script of one was overwritten by another's of the same name.
 # Remove one with: git worktree remove ../whiterecomp-wt-<branch>
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -31,6 +33,7 @@ git worktree add -b "$branch" "$dir" "$base"
 git -C "$dir" config core.hooksPath .githooks
 if [[ -f .claude/settings.local.json ]]; then cp .claude/settings.local.json "$dir/.claude/"; fi
 if [[ -d .tools ]]; then cp -R .tools "$dir/"; fi
+mkdir -p "$dir/.tmp"
 if [[ -n "$device" ]]; then
 	[[ "$device" == *:* ]] || device+=:5555
 	printf '%s\n' "ANDROID_SERIAL=$device" "ANDROID_ADB_SERVER_PORT=$port" "ADB_MDNS_AUTO_CONNECT=0" > "$dir/whiterecomp-android/device-checks/device.env"

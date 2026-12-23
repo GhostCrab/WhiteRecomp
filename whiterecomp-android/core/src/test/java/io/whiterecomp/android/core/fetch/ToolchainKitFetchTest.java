@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,13 @@ public class ToolchainKitFetchTest {
     @TempDir
     Path tmp;
 
+    /** The same time in every zip: by the clock, two zips of the same files could differ, and so did their SHA-256 now and then. */
+    public static ZipEntry entry(String name) {
+        ZipEntry entry = new ZipEntry(name);
+        entry.setTimeLocal(LocalDateTime.of(2026, 1, 1, 0, 0));
+        return entry;
+    }
+
     /**
      * A zip of these names, each file holding its own name. A name ending in "/" is a folder. Written as the kit's is: no
      * folder round it all, and an entry for each folder in it.
@@ -31,7 +39,7 @@ public class ToolchainKitFetchTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (ZipOutputStream z = new ZipOutputStream(out)) {
             for (String name : names) {
-                z.putNextEntry(new ZipEntry(name));
+                z.putNextEntry(entry(name));
                 if (!name.endsWith("/")) z.write(name.getBytes(StandardCharsets.UTF_8));
             }
         }

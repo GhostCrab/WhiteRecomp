@@ -3,6 +3,7 @@
 // release assets that carry them (a launcher executable, a .tar.gz or a .zip holding one), for the seam 1 tests.
 package io.whiterecomp.android.core.upstream;
 
+import io.whiterecomp.android.core.fetch.ToolchainKitFetchTest;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -14,7 +15,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.GZIPOutputStream;
-import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.tukaani.xz.LZMA2Options;
 import org.tukaani.xz.LZMAOutputStream;
@@ -173,9 +173,9 @@ public final class SyntheticBundle {
     static byte[] zip(String name, byte[] launcher) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (ZipOutputStream z = new ZipOutputStream(out)) {
-            z.putNextEntry(new ZipEntry("recomplauncher.json"));
+            z.putNextEntry(ToolchainKitFetchTest.entry("recomplauncher.json"));
             z.write("{}".getBytes(StandardCharsets.UTF_8));
-            z.putNextEntry(new ZipEntry(name));
+            z.putNextEntry(ToolchainKitFetchTest.entry(name));
             z.write(launcher);
         }
         return out.toByteArray();

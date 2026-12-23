@@ -235,7 +235,8 @@ Each script's header is its manual: what it checks, its options and environment 
 | `on-device-build.sh` | The whole Build through `adb shell`, against Upstream's flags | 19 to 20 minutes for the Build; with `--hooks`, 10 seconds for a changed hook, into the App too |
 | `frames-check.sh` | What a change costs in frames: two game libraries in turn, A B B A, standing in the field | 8 minutes |
 | `play.sh` | Nothing by itself: it presses the running game's on-screen buttons or the Nova's controller, loads the newest save, opens the Dock, and takes screenshots | |
+| `saves-state.sh` | The owner's Saves, Backups and options are the same after work on a device as before; it only reads | seconds |
 
 `scripts/check.sh` runs what needs no device: the manifest, the flags, the hooks' compile, and two of the scripts end to end against a fake device (`device-checks/test/`), which catches a script's own bugs in seconds.
 
-A new device check sources `device-checks/adb.sh`, whose header lists the device and Git Bash problems each helper handles. One that presses or looks at fixed places calls `nova_only` first. Through it every script runs on the Nova and the Thor Max alone, and on another device only with `DEVICE_OK=1`, once the owner has agreed to that device.
+A new device check sources `device-checks/adb.sh`, whose header lists the device and Git Bash problems each helper handles. One that presses or looks at fixed places calls `nova_only` first. Through it every script runs on the Nova and the Thor Max alone, and on another device only with `DEVICE_OK=1`, once the owner has agreed to that device. None opens the App while its automatic Sync is on: that would reach the owner's real Steam Cloud (`SYNC_OK=1` once they have agreed).

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Refuses to push a commit that gives an email address away (scripts/check-author.sh): a merge commit doesn't run the pre-commit
+# hook. Only what the remote lacks is looked at: the older history stays as it is.
+set -euo pipefail
+none=$(git hash-object --stdin < /dev/null | tr '0-9a-f' '0')
+while read -r _ local_sha _ remote_sha; do
+	[[ "$local_sha" != "$none" ]] || continue # (a branch deleted there)
+	if [[ "$remote_sha" == "$none" ]]; then new=("$local_sha" --not --remotes="$1"); else new=("$remote_sha..$local_sha"); fi
+	bash "$(git rev-parse --show-toplevel)/scripts/check-author.sh" "${new[@]}"
+done

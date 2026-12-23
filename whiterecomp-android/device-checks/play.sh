@@ -10,7 +10,8 @@
 #   pad:BUTTON[,SECONDS]               the same on the controller, or L3 R3 UP DOWN LEFT RIGHT, or the kernel's number of any
 #                                      other (306 and 309 are the Nova's extra ones), held that long (0.15 s)
 #   hold:BUTTON,SECONDS                pad: that lets the next steps go on meanwhile (a shot of what holding it does)
-#   stick:DX,DY,SECONDS                the left stick held: DX right, DY down, 150 is all the way (stick:0,-150,5 runs on)
+#   stick:X,Y,SECONDS                  the left stick held, which walks: X right, Y down, in percent (stick:0,-100,5 runs on)
+#   camera:X,Y,SECONDS                 the right one, which turns the camera (camera:40,0,1)
 #   start[:KEY=VALUE,...]              the App opened and Play pressed, until the game takes input. The device's own ff13.cfg is kept aside
 #                                      first, and the game gets a copy with these lines in place of its own
 #   quit                               Quit in the Dock, and the device's own ff13.cfg back (any later check brings it back too)
@@ -26,17 +27,14 @@
 #   log:PATTERN                        the last ten lines of the game's log with that (grep -E)
 #   gpu                                the GPU's load and clock over 20 s
 #   frames                             the Runtime's last six 30 s windows
-# The saves are the owner's: take a shot before every A on a save screen, and save only into a new slot.
+# The saves are the owner's: take a shot before every A on a save screen, and save only into a new slot. In the game's lists of saves
+# Y is Delete, LEFT and RIGHT go through them, and the newest comes first.
 # Env: OUT (default ${TMPDIR:-/tmp}/whiterecomp-play.png). ANDROID_SERIAL and ADB: see adb.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . device-checks/adb.sh # (adb, host_path)
 OUT=${OUT:-${TMPDIR:-/tmp}/whiterecomp-play.png}
 
-stick() { # stick DX DY SECONDS
-	local x=$((250 + $1)) y=$((700 + $2))
-	adb shell "input motionevent DOWN 250 700; input motionevent MOVE $((250 + $1 / 2)) $((700 + $2 / 2)); input motionevent MOVE $x $y; sleep $3; input motionevent UP $x $y"
-}
 pad_code() { # pad_code BUTTON: its number to the kernel (input-event-codes.h)
 	case $1 in
 		A) echo 304 ;; B) echo 305 ;; X) echo 307 ;; Y) echo 308 ;; L1) echo 310 ;; R1) echo 311 ;; L2) echo 312 ;; R2) echo 313 ;;
@@ -108,7 +106,8 @@ main() {
 			START) touch_at 740 85 ;; SELECT) touch_at 540 85 ;;
 			pad:*) pad "${step#pad:}" ;;
 			hold:*,*) pad "${step#hold:}" & sleep 0.6 ;;
-			stick:*,*,*) IFS=, read -ra a <<<"${step#stick:}"; stick "${a[@]}" ;;
+			stick:*,*,*) IFS=, read -ra a <<<"${step#stick:}"; pad_stick LEFT "${a[@]}" ;;
+			camera:*,*,*) IFS=, read -ra a <<<"${step#camera:}"; pad_stick RIGHT "${a[@]}" ;;
 			load) load_newest_save || exit 1 ;;
 			start | start:*) IFS=, read -ra lines <<<"${step#start}"; start_game "${lines[@]#:}" || exit 1 ;;
 			quit) quit_game || exit 1 ;;

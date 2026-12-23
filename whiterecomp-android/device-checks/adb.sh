@@ -5,6 +5,8 @@
 #   - adb():          Git Bash rewrites /data/... and /sdcard/... arguments into Windows paths; adb gets them untouched
 #   - device_agreed(): every adb call goes through it: on any device but the Nova and the Thor Max it is refused until DEVICE_OK=1 says that
 #                     the owner agreed (a rule that was only written down was once overlooked: ticket 24)
+#   - no_real_sync(), app_sync(): the App isn't opened while its automatic Sync is on: the owner once switched it on in the middle of a run,
+#                     and the next start of the App by an agent would have reached their real Steam Cloud
 #   - contains():     adb's output is captured before grep reads it; under pipefail, grep -q stopping at its first match
 #                     would fail the adb it cut off and turn the match into a failure
 #   - open_app():     wakes the screen, dismisses a swipe lock and goes Home first; a sleeping or locked device shows
@@ -24,6 +26,7 @@
 #                     one app off, and the App takes no notice of Android's proxy setting (ticket 18)
 #   - pad_press(), pad_events(): Android's injected gamepad keys (input keyevent) don't reach the game; this writes to the kernel's own
 #                     device, which is the same to the game as a finger on the button
+#   - pad_stick(): the controller's sticks. A touch on the on-screen stick turned the camera after the controller had been used (ticket 26)
 #   - pad_dpad(): the D-pad, which is an axis; open_dock_options(), dock_says(): the App's options over the running game, and
 #                     what the App's log says last of the Dock; quit_from_dock(): by the controller
 #   - soon(), applog_last_says(): a check waits for the state it expects, and looks at the last line about it: a fixed wait
@@ -90,6 +93,19 @@ nova_only() { # for a check that presses or looks at fixed places, or uses the b
 	size=$(adb shell "wm size; cat /proc/bus/input/devices" | tr -d '\r')
 	[[ "$size" == *960x1280* || "$size" == *1280x960* ]] && contains "$size" 'Name="Xbox Wireless Controller"' && return 0
 	echo "this check knows only the Nova: its 1280x960 screen and its built-in controller"
+	exit 1
+}
+app_sync() { # whether the App's automatic Sync is on, by its own record (files/save-sync.txt): "on", "off", or "not known" without a clear answer
+	local said
+	said=$(adb shell "run-as $PKG sh -c 'if grep -qs ^on=1 files/save-sync.txt; then echo sync on; else echo sync off; fi' 2>&1" | tr -d '\r') || true
+	case $said in *"sync on"*) echo on ;; *"sync off"* | *"unknown package"*) echo off ;; *) echo "not known" ;; esac
+}
+no_real_sync() { # ends the script where opening the App would sync the owner's Saves with their real Steam Cloud (SYNC_OK=1: they agreed)
+	local sync
+	[[ "${SYNC_OK:-}" != 1 ]] || return 0
+	sync=$(app_sync)
+	[[ "$sync" != off ]] || return 0
+	echo "refused: the App's automatic Sync here: $sync. Opening the App reaches the owner's real Steam Cloud with it. Use the test App (-PtestApp), or ask the owner first, then set SYNC_OK=1" >&2
 	exit 1
 }
 contains() { grep -qF -- "$2" <<<"$1"; } # contains <text> <fixed string>
@@ -183,9 +199,11 @@ check_result() { # the script's last line: exits non-zero when any check failed
 
 tap_icon() { # start the App with the intent a home screen sends for its icon: the main action, the launcher category, and
 	# new task + reset task if needed (0x10200000). Android compares it with the running task's to choose between them
+	no_real_sync
 	adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n "$PKG/.LauncherActivity" > /dev/null
 }
 open_plainly() { # start the App by its component alone, as a game frontend may: to Android not the icon's intent
+	no_real_sync
 	adb shell am start -W -n "$PKG/.LauncherActivity" > /dev/null
 }
 other_screens_home() { # every screen but the first shows its own home page; what was open there stays open behind it
@@ -195,6 +213,7 @@ other_screens_home() { # every screen but the first shows its own home page; wha
 }
 open_app() { # open the App the way its icon does, from a stopped state, with a cleared log, on a woken screen
 	SCREEN=""
+	no_real_sync
 	adb shell input keyevent KEYCODE_WAKEUP
 	adb shell wm dismiss-keyguard # (a swipe lock only: a PIN or pattern lock stays, and unlocked() says so)
 	# (Home before the launch: an App opened straight over a just-woken screen gives every UI dump "null root node",
@@ -469,6 +488,11 @@ pad_dpad() { # pad_dpad UP|DOWN|LEFT|RIGHT [SECONDS held]: the Nova's D-pad is a
 	case $1 in LEFT | RIGHT) axis=16 ;; esac
 	case $1 in LEFT | UP) value=-1 ;; esac
 	on_pad "sendevent \$e 3 $axis $value; sendevent \$e 0 0 0; sleep ${2:-0.1}; sendevent \$e 3 $axis 0; sendevent \$e 0 0 0; sleep 0.1;"
+}
+pad_stick() { # pad_stick LEFT|RIGHT X Y SECONDS: a stick held, X to the right and Y down in percent of the way (-100 to 100)
+	local x=0 y=1
+	[[ "$1" != RIGHT ]] || { x=2; y=5; }
+	on_pad "sendevent \$e 3 $x $(($2 * 327)); sendevent \$e 3 $y $(($3 * 327)); sendevent \$e 0 0 0; sleep $4; sendevent \$e 3 $x 0; sendevent \$e 3 $y 0; sendevent \$e 0 0 0;"
 }
 dock_says() { # dock_says WHAT: the App's last word about the Dock is "the Dock WHAT", within 3 s
 	local last=""

@@ -30,6 +30,8 @@ bink2w32.dll
 /whiterecomp-android/local.properties
 # the handheld of this worktree (scripts/worktree.sh --device)
 /whiterecomp-android/device-checks/device.env
+# a worktree's own place for scripts and logs of the work (scripts/worktree.sh)
+/.tmp/
 # keys: the one the App's releases are signed with is kept outside the repo (ticket 21)
 *.p12
 *.pfx

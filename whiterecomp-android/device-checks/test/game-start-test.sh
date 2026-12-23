@@ -5,7 +5,7 @@
 # fake Build folder, and a fake aapt2 printing a manifest tree. So a bug in the script's own logic (the push plan,
 # the stand-ins, the library copy, the log judgement) fails here in seconds rather than minutes into a device run.
 # scripts/check.sh runs it. With no argument it runs its parts side by side; --files (1 and 2), --log (3 and 4),
-# --manifest (5), --driver (6 and 7), --copy, --replaced and --opening (8), --refused_turnip or --refused_system (9), --device (10) or --screens (11) runs one alone. It checks:
+# --manifest (5), --driver (6 and 7), --copy, --replaced and --opening (8), --refused_turnip or --refused_system (9), --device (10), --screens (11) or --sync (12) runs one alone. It checks:
 #   1. a full run passes every check: the game folder holds the plan (a movie outside WHOLE_MOVIES cut to 4 KB, the
 #      16-byte placeholder as it is, no MP4), the library copied in, ff13.cfg written, the game on Turnip because the
 #      App adds that line, started by Home's Play button, the icon going back to the running game
@@ -23,6 +23,8 @@
 #      at, which is printed; a log with none says that this may not mean there was none
 #  10. a device that is neither the Nova nor the Thor Max is refused before anything is changed on it, unless DEVICE_OK=1 says the owner agreed
 #  11. on a device with two screens the second is sent to its own home page before the App is opened; with one screen nothing is
+#  12. with the App's automatic Sync on, or when the device doesn't say, the App isn't opened, unless SYNC_OK=1 says the owner agreed; and
+#      saves-state.sh tells a changed Save from the same one
 # What it can't fake: adb's own behaviour (making folders under Android/data; --sync is faked as cp -u, a copy only
 # over an older file), Android's choice between bringing a task forward and starting an Activity (stubs/am follows its
 # rule for the two intents adb.sh sends), the Runtime's real log and the screen: the device check itself proves those, on the handheld.
@@ -30,7 +32,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.." # (whiterecomp-android/)
 # shellcheck source=SCRIPTDIR/lib.sh
 . device-checks/test/lib.sh # (expect, refuse, broken, run_parts, test_result)
-[[ $# != 0 ]] || run_parts device-checks/test/game-start-test.sh files log manifest driver copy replaced opening refused_turnip refused_system device screens
+[[ $# != 0 ]] || run_parts device-checks/test/game-start-test.sh files log manifest driver copy replaced opening refused_turnip refused_system device screens sync
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 size_is() { # size_is <file> <bytes>
@@ -283,6 +285,28 @@ refuse "$out" "PASSED|$broken"
 [[ "$(find "$FAKE_ROOT" | sort)" == "$before" ]] || { echo "FAIL  something was changed on it"; failed=1; }
 expect "$(FAKE_MODEL="Pixel 9" DEVICE_OK=1 run --no-push)" "ALL PASSED"
 expect "$(FAKE_MODEL="AYN Thor" run --no-push)" "ALL PASSED" # (the Thor Max, by the name it gives itself)
+}
+part_sync() {
+game_on_device
+echo "== 12. the automatic Sync"
+record=$FAKE_ROOT/appdata/files/save-sync.txt
+mkdir -p "${record%/*}"
+printf 'account=made-up\non=1\n' > "$record"
+out=$(run --no-push)
+expect "$out" "refused: the App's automatic Sync here: on. Opening the App reaches the owner's real Steam Cloud with it. Use the test App (-PtestApp), or ask the owner first, then set SYNC_OK=1"
+refuse "$out" "ALL PASSED|$broken"
+expect "$(SYNC_OK=1 run --no-push)" "ALL PASSED"
+printf 'account=made-up\nof.another.on=1\n' > "$record" # (another account's, which isn't signed in)
+expect "$(run --no-push)" "ALL PASSED"
+save=$FAKE_ROOT/sdcard/Android/data/io.whiterecomp.android/files/cdrive/ff13-00.dat
+mkdir -p "${save%/*}"
+echo one > "$save"
+state() { device-checks/saves-state.sh "$1" "$work/state" 2>&1 | tr -d '\r' || true; }
+expect "$(state take)" "automatic Sync: off"
+expect "$(state take)" "$work/state is there already: compare with it, or name a new one"
+expect "$(state compare)" "as it was"
+echo two > "$save"
+expect "$(state compare)" "not as it was (< before, > now)"
 }
 part_screens() {
 game_on_device
