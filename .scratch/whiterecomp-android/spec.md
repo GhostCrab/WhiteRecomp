@@ -4,6 +4,8 @@ Status: ready-for-agent
 
 Vocabulary: `GLOSSARY.md`. Decisions on record: ADR 0001 (the **Bundle** is fetched from **Upstream** on the device), ADR 0002 (Upstream stays untouched: hooks before patches, touchpoints ledger), ADR 0003 (a fork-built **Toolchain kit**), ADR 0004 (Turnip through a fork-owned asset hook). Upstream internals relied on: `docs/upstream-touchpoints.md`. Upstream's mod support: `docs/upstream-mods.md`.
 
+**Replaced in part (2026-12-23)** by `.scratch/saves-and-first-beta/spec.md` and ADR 0005. No longer true below: Steam's copy or the newer one winning a sync (story 50, CloudSync), the GitHub token and the private repo (story 65, HttpPort, UpdateCheck, "Releases, CI and repo"), the App's name and icon ("Shape"), and that the App may never be public ("Releases, CI and repo", "Out of Scope"). Contacting Upstream is still the owner's decision alone.
+
 ## Problem Statement
 
 I own FINAL FANTASY XIII on Steam and play on Android handhelds (an AYN Thor Max and a Retroid Pocket Nova). Upstream can produce an Android build, but only from a PC. Its desktop **Launcher** cross-compiles the game, writes and signs the APK, and leaves me to get about 15–60 GB of game data onto the device: either split "data APKs" installed with `adb install-multiple`, or the game folder copied over by hand. Nothing on the device helps me install, update, sync saves or change options. In the game, upstream's options menu and touch controls aren't designed for a small handheld screen, and I can't see performance metrics. I want the game to feel like a native Android app on my handheld, built and maintained entirely on the device.

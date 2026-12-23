@@ -1,6 +1,6 @@
 # The owner's decisions of 2026-12-23, and a draft for the next spec
 
-Notes from the interview after tickets 16, 17 and 19 to 23. **Nothing here is built yet.** It is written for `/to-spec` and `/to-tickets`. The earlier list of open decisions is in this file's history (`8bf9633`); its numbers are in brackets. ADR 0005 and `GLOSSARY.md` (Save, Backup, Sync, Conflict) hold what belongs there.
+Notes from the interview after tickets 16, 17 and 19 to 23. **Nothing here is built yet.** The spec made from it is `.scratch/saves-and-first-beta/spec.md`, which counts where the two differ; the draft of the tickets below is for `/to-tickets`. The earlier list of open decisions is in this file's history (`8bf9633`); its numbers are in brackets. ADR 0005 and `GLOSSARY.md` (Save, Backup, Sync, Conflict) hold what belongs there.
 
 ## Decided
 
