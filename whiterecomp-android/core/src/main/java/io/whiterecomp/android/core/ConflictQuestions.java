@@ -30,9 +30,14 @@ public final class ConflictQuestions {
         return Math.max(0, left.size() - 1);
     }
 
-    /** About {@link #next}. */
+    /** About {@link #next}. The number that one moves to is no longer free for the others. */
     public void answer(Keep keep) {
-        answers.add(new Answer(left.remove(), keep));
+        Conflict answered = left.remove();
+        answers.add(new Answer(answered, keep));
+        if (keep != Keep.BOTH) return;
+        List<Conflict> others = new ArrayList<>(left);
+        left.clear();
+        for (Conflict c : others) left.add(c.without(answered.movesTo()));
     }
 
     /** That one and all that remain wait, on both sides as they are. The answers given so far hold. */

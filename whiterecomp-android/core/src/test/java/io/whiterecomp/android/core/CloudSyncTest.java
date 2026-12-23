@@ -678,7 +678,9 @@ class CloudSyncTest {
             cloud.whileDownloading = () -> {};
             assertHere(SAVE, 2);
             assertOnSteam(SAVE, 3);
-            assertEquals(1, sync.conflicts().size());
+            // (to keep both is something that the next sync can do by itself)
+            assertEquals(keep == Keep.BOTH ? 0 : 1, sync.conflicts().size());
+            assertEquals(keep == Keep.BOTH, sync.sync().waiting() == 1);
             for (Backup b : sync.backups().list()) sync.backups().delete(b);
         }
     }
@@ -690,7 +692,7 @@ class CloudSyncTest {
     @Test
     void anAnswerCutShortAnywhereLosesNothing() throws IOException {
         int cuts = 0;
-        for (Keep keep : Keep.values()) {
+        for (Keep keep : List.of(Keep.HERE, Keep.STEAMS)) { // (both: keepingBothCutShortAnywhereIsFinishedByTheNextSync)
             for (String at : List.of("files 1", "download 1", "files 2", "upload 1", "record 0", "record 1", "record 2", "record 3", "backup")) {
                 record = "";
                 cloud.reset();
@@ -734,6 +736,328 @@ class CloudSyncTest {
             }
         }
         assertTrue(cuts >= 14, "only " + cuts + " were cut short"); // (or this proves nothing)
+    }
+
+    // ---- both are kept
+
+    @Test
+    void keepingBothMovesThisDevicesToTheLowestFreeNumberAndLeavesSteamsWhereItIs() throws IOException {
+        Conflict shown = inConflict();
+        assertEquals("ff13-01.dat", shown.movesTo());
+
+        assertCounts(1, 1, List.of(), decide(shown, Keep.BOTH));
+
+        assertHere(SAVE, 3);
+        assertOnSteam(SAVE, 3);
+        assertHere("ff13-01.dat", 2);
+        assertOnSteam("ff13-01.dat", 2);
+        assertEquals(List.of(), sync.conflicts());
+        assertTrue(sync.lastSynced() > NOON);
+    }
+
+    /** Whether it is the game's here, Steam's, or waits for the next game in the Shared save folder. */
+    @Test
+    void theNumberIsFreeHereOnSteamAndInTheSharedSaveFolder() throws IOException {
+        sync.switchOn();
+        gameWrites(SAVE, 1, NOON);
+        cloud.put(SAVE, save(2), NOON);
+        Files.write(saves.resolve("ff13-01.dat"), new byte[12]); // (not whole, but something of the game's)
+        cloud.put("ff13-02.dat", new byte[12], NOON);
+        arrivesInTheSharedFolder("ff13-03.dat", save(6), NOON);
+        gameWrites("ff13-05.dat", 7, NOON);
+
+        Conflict found = sync.sync().conflicts().get(0);
+
+        assertEquals("ff13-04.dat", found.movesTo());
+        assertEquals("ff13-06.dat", found.free().get(1));
+        assertEquals(List.of(found), open().conflicts()); // (also without asking Steam)
+        decide(found, Keep.BOTH);
+        assertHere("ff13-04.dat", 1);
+        assertOnSteam("ff13-04.dat", 1);
+        assertEquals(12, Files.size(saves.resolve("ff13-01.dat")));
+        assertEquals(12, cloud.bytes("ff13-02.dat").length);
+        assertFalse(Files.exists(shared.resolve("ff13-04.dat"))); // (that folder is the Runtime's)
+    }
+
+    /** The game knows 00 to 98. */
+    @Test
+    void withNoFreeNumberBothCanNotBeKept() throws IOException {
+        sync.switchOn();
+        for (int i = 1; i < 98; i++) gameWrites(String.format("ff13-%02d.dat", i), 1, NOON);
+        gameWrites(SAVE, 2, NOON);
+        cloud.put(SAVE, save(3), NOON);
+        Conflict last = sync.sync().conflicts().get(0);
+        assertEquals(List.of("ff13-98.dat"), last.free());
+
+        gameWrites("ff13-98.dat", 1, NOON);
+        Conflict none = sync.sync().conflicts().get(0);
+        assertEquals("", none.movesTo());
+        Result refused = decide(none, Keep.BOTH);
+        assertCounts(0, 0, List.of(SAVE), refused);
+        assertEquals("No number is free, so Save Data 01 was left as it is.", refused.problem());
+        assertHere(SAVE, 2);
+        assertOnSteam(SAVE, 3);
+        assertFalse(Files.exists(saves.resolve("ff13-99.dat")));
+    }
+
+    @Test
+    void afterBothWereKeptTheyAreOrdinarySaves() throws IOException {
+        decide(inConflict(), Keep.BOTH);
+        assertCounts(0, 0, List.of(), open().sync());
+
+        gameWrites(SAVE, 4, NOON + 3 * HOUR);
+        cloud.put("ff13-01.dat", save(5), NOON + 3 * HOUR);
+        assertCounts(1, 1, List.of(), sync.sync());
+        assertOnSteam(SAVE, 4);
+        assertHere("ff13-01.dat", 5);
+
+        gameWrites("ff13-01.dat", 6, NOON + 4 * HOUR);
+        cloud.put("ff13-01.dat", save(7), NOON + 4 * HOUR);
+        assertCounts(0, 0, List.of("ff13-01.dat"), sync.sync());
+    }
+
+    @Test
+    void theMovedOneKeepsItsDateHereAndOnSteam() throws IOException {
+        decide(inConflict(), Keep.BOTH);
+
+        assertEquals(NOON + HOUR, cloud.files.get("ff13-01.dat").changedAt());
+        assertEquals(List.of(NOON + 2 * HOUR, NOON + HOUR), sync.saves().stream().map(Save::writtenAt).collect(Collectors.toList()));
+        // (the Runtime goes by the file's own time: it must be later than anything in the Shared save folder)
+        assertTrue(Files.getLastModifiedTime(saves.resolve("ff13-01.dat")).toMillis() > NOON + 2 * HOUR);
+    }
+
+    @Test
+    void severalAtOnceEachGetANumberOfTheirOwn() throws IOException {
+        sync.switchOn();
+        for (String name : List.of(SAVE, "ff13-01.dat")) {
+            gameWrites(name, name.equals(SAVE) ? 1 : 2, NOON);
+            cloud.put(name, save(name.equals(SAVE) ? 3 : 4), NOON);
+        }
+        ConflictQuestions questions = new ConflictQuestions(sync.sync().conflicts());
+        questions.answer(Keep.BOTH);
+        questions.answer(Keep.BOTH);
+
+        assertCounts(2, 2, List.of(), sync.settle(questions.answers()));
+
+        assertHere(SAVE, 3);
+        assertHere("ff13-01.dat", 4);
+        assertOnSteam("ff13-02.dat", 1);
+        assertOnSteam("ff13-03.dat", 2);
+    }
+
+    /** The Player was told a number: it isn't quietly another one. */
+    @Test
+    void whenTheNumberIsTakenMeanwhileNothingMovesAndTheQuestionComesAgain() throws IOException {
+        Conflict shown = inConflict();
+        cloud.put("ff13-01.dat", save(9), NOON);
+
+        Result result = decide(shown, Keep.BOTH);
+
+        assertCounts(0, 0, List.of(SAVE), result);
+        assertEquals("ff13-02.dat", result.conflicts().get(0).movesTo());
+        assertEquals("Save Data 02 isn't free any more, so Save Data 01 was left as it is. Save Data 01 differs here and on Steam: it waits for your decision.", result.text());
+        assertHere(SAVE, 2);
+        assertOnSteam(SAVE, 3);
+        assertOnSteam("ff13-01.dat", 9);
+        assertEquals("ff13-02.dat", open().conflicts().get(0).movesTo());
+    }
+
+    /** Another handheld's, sent in the moment before this one's: they differ, so that is asked about. */
+    @Test
+    void aSaveThatArrivesOnSteamUnderTheNewNumberIsNotReplaced() throws IOException {
+        Conflict shown = inConflict();
+        cloud.onceDownloaded = () -> cloud.put("ff13-01.dat", save(9), NOON);
+
+        assertCounts(0, 1, List.of("ff13-01.dat"), decide(shown, Keep.BOTH));
+
+        assertHere("ff13-01.dat", 2);
+        assertOnSteam("ff13-01.dat", 9);
+        assertHere(SAVE, 3);
+    }
+
+    /** Also when it is what this number held long ago: that says nothing about the Save that has just moved there. */
+    @Test
+    void whatTheNewNumberOnceHeldDecidesNothing() throws IOException {
+        inStep();
+        gameWrites("ff13-01.dat", 9, NOON);
+        sync.sync();
+        Files.delete(saves.resolve("ff13-01.dat")); // (by the Player, here and on Steam)
+        cloud.files.remove("ff13-01.dat");
+        gameWrites(SAVE, 2, NOON + HOUR);
+        cloud.put(SAVE, save(3), NOON + 2 * HOUR);
+        Conflict shown = sync.sync().conflicts().get(0);
+        assertEquals("ff13-01.dat", shown.movesTo());
+        cloud.onceDownloaded = () -> cloud.put("ff13-01.dat", save(9), NOON);
+
+        assertCounts(0, 1, List.of("ff13-01.dat"), decide(shown, Keep.BOTH));
+
+        assertOnSteam("ff13-01.dat", 9);
+        assertHere("ff13-01.dat", 2);
+    }
+
+    /**
+     * Whatever ends it, and wherever: at every moment both Saves are whole somewhere, and the next sync does the rest or, when nothing was
+     * begun, asks again. It never ends with a second copy.
+     */
+    @Test
+    void keepingBothCutShortAnywhereIsFinishedByTheNextSync() throws IOException {
+        List<String> askedAgain = new ArrayList<>();
+        List<String> finished = new ArrayList<>();
+        for (String at : List.of("files 1", "download 1", "record 0", "looks 1", "looks 2", "record 1", "record 2", "files 2", "upload 1", "record 3", "record 4", "backup")) {
+            startAnew();
+            Conflict shown = inConflict();
+            cloud.forgetCalls();
+            if (at.startsWith("record")) writesUntilFull = Integer.parseInt(at.substring(7));
+            else if (at.startsWith("looks")) looksUntilItRuns = Integer.parseInt(at.substring(6));
+            else if (at.equals("backup")) {
+                Files.deleteIfExists(app.resolve(CloudSync.BACKUPS));
+                Files.write(app.resolve(CloudSync.BACKUPS), new byte[1]);
+            } else cloud.breaksAt = at;
+
+            Result cut = decide(shown, Keep.BOTH);
+
+            boolean ended = writesUntilFull == -1 && !at.startsWith("looks") || looksUntilItRuns == -1 && at.startsWith("looks");
+            assertTrue(ended, at + " never came"); // (or it proves nothing)
+            assertTrue(cut.state() != State.DONE, at);
+            writesUntilFull = -1;
+            looksUntilItRuns = -1;
+            cloud.breaksAt = "";
+            if (at.equals("backup")) Files.delete(app.resolve(CloudSync.BACKUPS));
+            List<Integer> somewhere = everywhere();
+            assertTrue(somewhere.contains(2) && somewhere.contains(3), at + ": " + somewhere);
+
+            sync = open();
+            boolean waits = !sync.conflicts().isEmpty();
+            Result next = sync.sync();
+            assertEquals(waits, !next.conflicts().isEmpty(), at); // (what is listed as waiting is what is asked about)
+            (waits ? askedAgain : finished).add(at);
+            if (waits) next = decide(next.conflicts().get(0), Keep.BOTH);
+            assertCounts(next.toSteam(), next.fromSteam(), List.of(), next);
+            assertBothKeptOnce(at);
+            assertCounts(0, 0, List.of(), sync.sync());
+            assertBothKeptOnce(at);
+        }
+        assertEquals(List.of("files 1", "download 1", "record 0", "backup"), askedAgain);
+        assertEquals(8, finished.size());
+    }
+
+    private void startAnew() throws IOException {
+        record = "";
+        cloud.reset();
+        sync = open();
+        for (Backup b : sync.backups().list()) sync.backups().delete(b);
+        for (Save s : Save.in(saves)) Files.delete(saves.resolve(s.name()));
+        for (Save s : Save.in(shared)) Files.delete(shared.resolve(s.name()));
+    }
+
+    /** What the Saves here, on Steam and in the Backups are. */
+    private List<Integer> everywhere() throws IOException {
+        List<Integer> found = new ArrayList<>();
+        for (Save s : Save.in(saves)) found.add((int) Files.readAllBytes(saves.resolve(s.name()))[0]);
+        for (ScriptedCloud.File f : cloud.files.values()) found.add((int) f.bytes()[0]);
+        for (Backup b : sync.backups().list()) found.add((int) sync.backups().read(b)[0]);
+        return found;
+    }
+
+    private void assertBothKeptOnce(String where) throws IOException {
+        assertEquals(List.of(SAVE, "ff13-01.dat"), sync.saves().stream().map(Save::name).collect(Collectors.toList()), where);
+        assertEquals(List.of(SAVE, "ff13-01.dat"), new ArrayList<>(cloud.files.keySet()), where);
+        assertHere(SAVE, 3);
+        assertOnSteam(SAVE, 3);
+        assertHere("ff13-01.dat", 2);
+        assertOnSteam("ff13-01.dat", 2);
+        assertEquals(List.of("APP ff13-00.dat 2"), kept(), where);
+    }
+
+    /** This device's is under its new number, and Steam's hasn't come yet. */
+    private Conflict bothKeptHalfway() throws IOException {
+        Conflict shown = inConflict();
+        looksUntilItRuns = 2;
+        Result cut = decide(shown, Keep.BOTH);
+        looksUntilItRuns = -1;
+        assertEquals(State.STOPPED, cut.state());
+        assertEquals("What you decided was cut short: the next sync goes on with it.", cut.text());
+        assertHere(SAVE, 2);
+        assertHere("ff13-01.dat", 2);
+        assertTrue(sync.due());
+        return shown;
+    }
+
+    /** The one with the new number can go at once; Steam's comes when the game is over. */
+    @Test
+    void underAGameTheRestOfKeepingBothWaits() throws IOException {
+        bothKeptHalfway();
+        gameRuns = true;
+
+        Result during = sync.sync();
+
+        assertCounts(1, 0, List.of(), during);
+        assertEquals(1, during.waiting());
+        assertHere(SAVE, 2);
+        assertOnSteam("ff13-01.dat", 2);
+        gameRuns = false;
+        assertCounts(0, 1, List.of(), sync.sync());
+        assertBothKeptOnce("after the game");
+    }
+
+    /** The decision was about another Save on Steam; but this device's has its new number already, and gets no second one. */
+    @Test
+    void whenSteamsChangesHalfwayTheQuestionComesAgainAndMovesNothingTwice() throws IOException {
+        bothKeptHalfway();
+        cloud.put(SAVE, save(4), NOON + 5 * HOUR);
+
+        Result again = sync.sync();
+        assertCounts(1, 0, List.of(SAVE), again);
+        assertHere(SAVE, 2);
+        assertEquals("ff13-01.dat", again.conflicts().get(0).movesTo());
+        assertCounts(0, 1, List.of(), decide(again.conflicts().get(0), Keep.BOTH));
+
+        assertHere(SAVE, 4);
+        assertHere("ff13-01.dat", 2);
+        assertEquals(2, sync.saves().size());
+        assertEquals(2, cloud.files.size());
+    }
+
+    @Test
+    void theSameAnswerAgainHalfwayMovesNothingTwice() throws IOException {
+        Conflict shown = bothKeptHalfway();
+        assertCounts(1, 1, List.of(), decide(shown, Keep.BOTH));
+        assertBothKeptOnce("again");
+    }
+
+    /** Played on halfway: that is no Save the Player has decided about. */
+    @Test
+    void aSaveThatWasPlayedOnHalfwayIsAskedAbout() throws IOException {
+        bothKeptHalfway();
+        gameWrites(SAVE, 5, NOON + 5 * HOUR);
+        Result again = sync.sync();
+        assertCounts(1, 0, List.of(SAVE), again);
+        assertHere(SAVE, 5);
+        assertOnSteam(SAVE, 3);
+        assertOnSteam("ff13-01.dat", 2);
+        assertEquals("ff13-02.dat", again.conflicts().get(0).movesTo());
+
+        startAnew();
+        bothKeptHalfway();
+        gameWrites("ff13-01.dat", 6, NOON + 5 * HOUR); // (the moved one)
+        again = sync.sync();
+        assertCounts(1, 0, List.of(SAVE), again);
+        assertHere(SAVE, 2);
+        assertHere("ff13-01.dat", 6);
+    }
+
+    /** Then the next game puts another Save over the moved one: Steam's doesn't replace the only other copy before that. */
+    @Test
+    void aNewerSaveInTheSharedSaveFolderUnderTheNewNumberStopsTheRest() throws IOException {
+        bothKeptHalfway();
+        arrivesInTheSharedFolder("ff13-01.dat", save(8), System.currentTimeMillis() + HOUR);
+
+        Result result = sync.sync();
+
+        assertCounts(0, 0, List.of(SAVE), result);
+        assertEquals(1, result.notTakenIn());
+        assertHere(SAVE, 2);
+        assertEquals("ff13-02.dat", result.conflicts().get(0).movesTo());
     }
 
     // ---- nothing is replaced before its Backup is whole

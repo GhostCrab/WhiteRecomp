@@ -25,6 +25,9 @@ public record Save(String name, SaveDescription description, long writtenAt) {
     /** Every Save has this size; a file of another isn't a whole one. */
     public static final int BYTES = 300_600;
 
+    /** The game knows the numbers 00 to 98 (docs/upstream-touchpoints.md). */
+    private static final int NUMBERS = 99;
+
     private static final Pattern NAME = Pattern.compile("ff13-[0-9]{2}\\.dat");
 
     /** Whether a file of that name is one of the game's Saves. */
@@ -35,6 +38,13 @@ public record Save(String name, SaveDescription description, long writtenAt) {
     /** The name of a Save whose file is called that, whichever case it is in: "FF13-02.DAT" is ff13-02.dat. */
     static String name(String file) {
         return file.toLowerCase(Locale.ROOT);
+    }
+
+    /** Every name that the game knows, by number. */
+    static List<String> names() {
+        List<String> all = new ArrayList<>();
+        for (int i = 0; i < NUMBERS; i++) all.add(String.format(Locale.ROOT, "ff13-%02d.dat", i));
+        return all;
     }
 
     /** What the game calls it: its list begins with "Save Data 01", which is ff13-00.dat. */

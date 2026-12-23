@@ -131,7 +131,7 @@ final class ConfirmDialog {
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT)); // (the card has its own edge)
         if (field != null) window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         dialog.show();
-        window.setLayout(Math.min(Ui.dp(a, no == null ? 620 : choices.size() > 3 ? 600 : choices.size() > 2 ? 480 : 420), a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 40)), ViewGroup.LayoutParams.WRAP_CONTENT);
+        window.setLayout(Math.min(Ui.dp(a, no == null ? (choices.size() > 3 ? 700 : 620) : choices.size() > 3 ? 600 : choices.size() > 2 ? 480 : 420), a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 40)), ViewGroup.LayoutParams.WRAP_CONTENT);
         if (field != null) Ui.whenDone(field, confirm::performClick);
         if (field != null) field.requestFocus();
         // (a new window takes Android's word for whether the screen was touched last, which can be yes after the controller's buttons too:
