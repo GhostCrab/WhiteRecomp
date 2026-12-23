@@ -2,6 +2,7 @@
 package io.whiterecomp.android;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.text.format.DateUtils;
 import android.widget.LinearLayout;
 import io.whiterecomp.android.core.CloudSync;
@@ -19,6 +20,12 @@ final class SavesPane implements TabbedPage.Content {
     /** A part of the page. It reads what it shows each time it is shown, and leaves itself out when it has nothing to say. */
     interface Section {
         void show(LinearLayout pane);
+
+        /**
+         * The Player picked a folder in Android's picker, which a section opens with PickedTree.ask. Android may have ended the App
+         * meanwhile, so all that is known of the asking is its {@code request}, which the section compares with its own.
+         */
+        default void picked(int request, PickedTree folder) {}
     }
 
     final Activity activity;
@@ -53,6 +60,13 @@ final class SavesPane implements TabbedPage.Content {
         said = "";
         made = Collections.emptyList();
         for (Section section : sections) section.show(pane);
+    }
+
+    /** The numbers of the Launcher's requests that are the sections': PlacePicker has 1 and 2. */
+    void onActivityResult(int request, int result, Intent data) {
+        PickedTree folder = PickedTree.from(activity, result, data);
+        if (folder == null) return;
+        for (Section section : sections) section.picked(request, folder);
     }
 
     /** Something that a section shows is another now. */

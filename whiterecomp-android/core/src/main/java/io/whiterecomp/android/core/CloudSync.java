@@ -65,6 +65,9 @@ public final class CloudSync {
         /** The Shared save folder, only to look at; null when Android doesn't let the App see into it. */
         Path sharedSaves();
 
+        /** Where Backups outlive an uninstall; null where Android has no such folder for an App. */
+        SaveBackups.Lasting lastingBackups();
+
         /** When a file there arrived, as the Runtime counts it: the later of its two times, in milliseconds since 1970. */
         long arrivedAt(Path file) throws IOException;
     }
@@ -125,7 +128,7 @@ public final class CloudSync {
 
     /** Where the Runtime has the game keep its saves, in the App's folder on shared storage. */
     public static final String SAVES = "cdrive/Users/Player/AppData/Local/SquareEnix/FinalFantasyXIII/save";
-    /** The Backups, likewise. */
+    /** The Backups, likewise, that can't lie in the lasting folder. */
     public static final String BACKUPS = "save-backups";
 
     private static final String STORAGE_FULL = "A save can't be read or written on this device: its storage may be full.";
@@ -470,7 +473,7 @@ public final class CloudSync {
     /** The same one each time, since it lets only one at a time change something. */
     private SaveBackups backups(Path app) {
         synchronized (lock) {
-            if (!app.equals(backupsOf)) backups = new SaveBackups(app.resolve(BACKUPS), app.resolve(SAVES), device::now);
+            if (!app.equals(backupsOf)) backups = new SaveBackups(app.resolve(BACKUPS), device.lastingBackups(), app.resolve(SAVES), device::now);
             backupsOf = app;
             return backups;
         }

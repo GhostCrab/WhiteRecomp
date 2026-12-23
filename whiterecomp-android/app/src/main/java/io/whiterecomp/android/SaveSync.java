@@ -10,6 +10,7 @@ import android.system.StructStat;
 import android.util.Log;
 import io.whiterecomp.android.core.CloudSync;
 import io.whiterecomp.android.core.CloudSync.Result;
+import io.whiterecomp.android.core.SaveBackups;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -107,6 +108,11 @@ final class SaveSync {
         @Override
         public Path sharedSaves() {
             return Paths.get("/storage/emulated/0/WhiteRecomp Saves");
+        }
+
+        @Override
+        public SaveBackups.Lasting lastingBackups() {
+            return BackupsFolder.of(context);
         }
 
         @Override

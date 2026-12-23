@@ -35,6 +35,8 @@ class CloudSyncTest {
     @TempDir Path app;
     /** The Shared save folder, which the App only ever looks at; null where Android doesn't let it. */
     @TempDir Path shared;
+    /** Where Backups outlive an uninstall; null for a device without such a folder. */
+    private SaveBackups.Lasting lasting;
     private Path saves;
     private String account = "account=cid\ntoken=secret-token\n";
     private String record = "";
@@ -84,6 +86,11 @@ class CloudSyncTest {
         @Override
         public Path sharedSaves() {
             return shared;
+        }
+
+        @Override
+        public SaveBackups.Lasting lastingBackups() {
+            return lasting;
         }
 
         /** (a file's second time can't be set: here the first stands for both) */
@@ -810,6 +817,21 @@ class CloudSyncTest {
         assertHere(SAVE, 1);
         assertEquals(List.of("APP ff13-00.dat 2", "PLAYER ff13-00.dat 1"), kept());
         assertEquals(NOON + HOUR, sync.backups().list().get(0).about().writtenAt());
+    }
+
+    @Test
+    void backupsThatOutliveAnUninstallAreMadeAndRestoredToo(@TempDir Path documents) throws IOException {
+        lasting = new SaveBackups.Lasting(documents.resolve("WhiteRecomp Backups"), file -> true);
+        sync = open();
+        gameWrites(SAVE, 1, NOON);
+        Backup old = sync.backups().make(SAVE);
+        gameWrites(SAVE, 2, NOON + HOUR);
+
+        assertEquals("", sync.restore(old));
+
+        assertHere(SAVE, 1);
+        assertEquals(List.of("APP ff13-00.dat 2", "PLAYER ff13-00.dat 1"), kept());
+        for (Backup b : sync.backups().list()) assertEquals(lasting.folder(), b.file().getParent());
     }
 
     @Test

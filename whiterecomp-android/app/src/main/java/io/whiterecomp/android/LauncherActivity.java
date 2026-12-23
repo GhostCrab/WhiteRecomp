@@ -61,6 +61,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private SteamPane steam;
     private DownloadPane download;
     private UpdatesPane updates;
+    private SavesPane saves;
     private BuildPane build;
     private Home home; // (what Home shows, or showed last)
     private Page page;
@@ -97,6 +98,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         download = new DownloadPane(this, storage, this::lookAnew);
         steam = new SteamPane(this, storage, download, this::lookAnew);
         updates = new UpdatesPane(this);
+        saves = new SavesPane(this, this::lookAnew);
         build = new BuildPane(this, () -> home, new PreparePane(this::lookAnew), this::lookAnew);
         metered = new Metered.Asking(this);
         if (saved == null) {
@@ -137,6 +139,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         places.onActivityResult(request, result, data);
+        saves.onActivityResult(request, result, data);
     }
 
     @Override
@@ -278,7 +281,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 new TabbedPage.Tab("Storage", new StoragePane(this, storage, places, this::lookAnew)),
                 new TabbedPage.Tab("Steam", steam),
                 // (its place in the list: LauncherPage.SAVES)
-                new TabbedPage.Tab("Saves", new SavesPane(this, this::lookAnew)),
+                new TabbedPage.Tab("Saves", saves),
                 // (its place in the list: LauncherPage.UPDATES)
                 new TabbedPage.Tab("Updates", updates),
                 new TabbedPage.Tab("Help", new HelpPane(this, storage)));

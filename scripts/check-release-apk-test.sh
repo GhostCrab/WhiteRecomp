@@ -68,6 +68,7 @@ debug=whiterecomp-android/app/build/outputs/apk/debug/app-debug.apk
 if [[ -f "$debug" ]]; then
 	says "the debug APK: debuggable" fail "FAIL  it isn't debuggable" "$debug" --unsigned
 	says "the debug APK: its stand-in for GitHub" fail "it takes a stand-in for GitHub" "$debug" --unsigned
+	says "the debug APK: its way to hide files" fail "it can hide an earlier installation's Backups" "$debug" --unsigned
 else
 	echo "WRONG no debug APK at $debug: build it first (./gradlew :app:assembleDebug)"; failed=1
 fi
