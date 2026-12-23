@@ -4,7 +4,7 @@ Status: ready-for-agent
 
 Vocabulary: `GLOSSARY.md`. Decisions on record: ADR 0001 (the **Bundle** is fetched from **Upstream** on the device), ADR 0002 (Upstream stays untouched: hooks before patches, touchpoints ledger), ADR 0003 (a fork-built **Toolchain kit**), ADR 0004 (Turnip through a fork-owned asset hook). Upstream internals relied on: `docs/upstream-touchpoints.md`. Upstream's mod support: `docs/upstream-mods.md`.
 
-**Replaced in part (2026-12-23)** by `.scratch/saves-and-first-beta/spec.md` and ADR 0005. No longer true below: Steam's copy or the newer one winning a sync (story 50, CloudSync), the GitHub token and the private repo (story 65, HttpPort, UpdateCheck, "Releases, CI and repo"), the App's name and icon ("Shape"), and that the App may never be public ("Releases, CI and repo", "Out of Scope"). Contacting Upstream is still the owner's decision alone.
+**Replaced in part (2026-12-23)** by `.scratch/saves-and-first-beta/spec.md` and ADR 0005. No longer true below: Steam's copy or the newer one winning a sync (story 50, CloudSync), the GitHub token and the private repo (story 65, HttpPort, UpdateCheck, "Releases, CI and repo"), the App's name and icon ("Shape"), and that the App may never be public ("Releases, CI and repo", "Out of Scope"). Contacting Upstream is still the owner's decision alone. Metrics over the running game are no longer out of scope: `.scratch/metrics-on-screen/spec.md`.
 
 ## Problem Statement
 

@@ -1,6 +1,6 @@
 # Metrics on screen, a second screen and mods: the owner's decisions, 2026-12-23
 
-Notes from an interview, for three specs of their own: metrics, then the second screen, then mods. **Nothing here is built.** The tickets for Saves (26 to 34 in `.scratch/saves-and-first-beta/`) stay ahead of them: the Backup before a mod is switched needs ticket 28, and trying paradigms needs a later Save (26).
+Notes from an interview, for three specs of their own: metrics, then the second screen, then mods. **Nothing here is built.** The metrics' spec is `.scratch/metrics-on-screen/spec.md`; the other two are still to be written. The tickets for Saves (26 to 34 in `.scratch/saves-and-first-beta/`) stay ahead of them: the Backup before a mod is switched needs ticket 28, and trying paradigms needs a later Save (26).
 
 ## Decided
 
