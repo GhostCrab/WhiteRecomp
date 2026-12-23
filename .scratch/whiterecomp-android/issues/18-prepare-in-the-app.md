@@ -91,3 +91,11 @@ Built beside ticket 14, on the branch `ticket-18` in a worktree of its own, with
 **Decided without asking**
 
 - No new glossary term and no ADR: "Prepare" is the name of a setup step, and each of these is easy to change later
+
+### 2026-12-22: retro
+
+- **A device without internet:** `offline_while` in `adb.sh` turns its Wi-Fi off, runs commands on the device meanwhile, and brings adb back. For tickets 16, 17 and 20. Tried on the Thor Max
+- **A script's first adb call lost what was piped into it:** the question for the device's model read it. Fixed in `adb.sh`
+- **javac's note about deprecated calls is off** (`app/build.gradle`): a filter for it once hid a failed build, and the old APK was tested
+- **Every command starts in the repo's root** by Claude Code's own setting (`.claude/settings.json`), in place of the hook that wrote parentheses: auto mode refused the commands it changed. It counts from a session's next start
+- **`home-check.sh --states`** passed on the Thor Max (28 checks, 64 s), with Prepare done before. Its way for a device where Prepare never ran is untried

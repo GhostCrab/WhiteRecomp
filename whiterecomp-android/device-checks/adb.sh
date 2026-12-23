@@ -20,6 +20,8 @@
 #   - key(), focus_is(): a controller's buttons, and which control has the focus after them
 #   - library_aside(), library_back(): the device's own game library put out of the way for a check, and back
 #   - last_game_aside(), last_game_back(): the same for what the App knows of the last game
+#   - offline_while(): the device without internet for a while, though adb reaches it by that same Wi-Fi. Android 13 has no command that cuts
+#                     one app off, and the App takes no notice of Android's proxy setting (ticket 18)
 #   - pad_press(), pad_events(): Android's injected gamepad keys (input keyevent) don't reach the game; this writes to the kernel's own
 #                     device, which is the same to the game as a finger on the button
 #   - pad_dpad(): the D-pad, which is an axis; open_dock_options(), dock_says(): the App's options over the running game, and
@@ -53,6 +55,8 @@
 #   - asset_download(): the pinned Upstream asset, fetched by the PC command, which checks its SHA-256
 #   - kit_download(), kit_matches(): the Toolchain kit from the fork's release, and its SHA-256 compared with the
 #     .sha256 beside it, for every check that runs the kit (a kit that isn't the published one isn't worth running)
+# An EXIT trap puts back what is the owner's first (library_back, last_game_back, cfg_back), and any command of it that may fail ends in
+# "|| true": under set -e the first failure ends the trap too, and once left the game library aside (ticket 18).
 # ADB overrides the adb on PATH; ANDROID_SERIAL picks the device when several are connected. Without it, device-checks/device.env
 # does, where a worktree has one (scripts/worktree.sh --device): it names the worktree's own handheld and adb server, so that two
 # sessions side by side never reach each other's.
@@ -70,7 +74,8 @@ device_agreed() { # the Nova or the Thor Max, which are free to use (CLAUDE.md),
 	local model connected
 	[[ -z "$agreed" && "${DEVICE_OK:-}" != 1 ]] || return 0
 	case $1 in connect | devices | get-state | get-serialno) return 0 ;; esac # (these change nothing, and work without a device)
-	model=$(MSYS_NO_PATHCONV=1 command "$ADB" shell getprop ro.product.model | tr -d '\r') || true
+	# (</dev/null: it would read what is piped into the script's first adb call, which then writes an empty file: ticket 18)
+	model=$(MSYS_NO_PATHCONV=1 command "$ADB" shell getprop ro.product.model < /dev/null | tr -d '\r') || true
 	if [[ "$model" == "Retroid Pocket Nova" || "$model" == "AYN Thor" ]]; then agreed=1; return 0; fi
 	if [[ -z "$model" && -z "${ANDROID_SERIAL:-}" ]]; then
 		connected=$(MSYS_NO_PATHCONV=1 command "$ADB" devices | tr -d '\r' | awk '$2 == "device" {print $1}' | paste -sd' ')
@@ -199,6 +204,23 @@ open_app() { # open the App the way its icon does, from a stopped state, with a 
 	adb shell am force-stop "$PKG"
 	clear_log
 	tap_icon
+}
+offline_while() { # offline_while SECONDS COMMANDS: the device's Wi-Fi off, COMMANDS run on the device 3 s later (key presses, a screencap into
+	# /data/local/tmp), SECONDS more, and Wi-Fi on again; then waits up to 40 s for adb. The device does it all by itself, and turns
+	# Wi-Fi on a second time a minute later, whatever became of the first. COMMANDS have no adb and none of these helpers
+	local script=/data/local/tmp/whiterecomp-offline.sh serial
+	serial=${ANDROID_SERIAL:-$(adb get-serialno | tr -d '\r')}
+	printf '%s\n' "(sleep $(($1 + 60)); svc wifi enable) &" "svc wifi disable; sleep 3" "$2" "sleep $1" "svc wifi enable" | adb shell "cat > $script"
+	adb shell "setsid nohup sh $script > /dev/null 2>&1 &"
+	SCREEN=""
+	sleep $(($1 + 5))
+	for _ in $(seq 40); do
+		[[ "$serial" != *:* ]] || adb connect "$serial" > /dev/null 2>&1 || true
+		if adb shell "rm -f $script" 2> /dev/null; then return 0; fi
+		sleep 1
+	done
+	echo "      (the device didn't come back after its Wi-Fi was off: look whether it is on)"
+	return 1
 }
 log_has() { contains "$(adb logcat -d -s 'WhiteRecomp:*')" "$1"; } # the App's own log tag
 wait_for_log() { # wait_for_log <text> [<seconds, default 10>]

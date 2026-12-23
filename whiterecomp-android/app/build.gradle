@@ -42,6 +42,12 @@ android {
     }
 }
 
+// (javac's "uses or overrides a deprecated API" says nothing to act on; hidden by a filter on Gradle's output, it once hid a failed
+// build too, and the old APK was tested: ticket 18)
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs << '-XDsuppressNotes'
+}
+
 dependencies {
     implementation project(':core')
 }
