@@ -19,6 +19,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Setup's Prepare step: what a **Build** needs, fetched and unpacked into a folder of the App's private storage. That is
@@ -92,6 +93,11 @@ public final class Prepare {
         return new Prepare(folder, UpstreamRelease.PINNED, ToolchainKitFetch.PINNED);
     }
 
+    /** The Player's yes to a metered connection, for these two releases: it goes once they are here. */
+    public MeteredYes meteredYes() {
+        return new MeteredYes(folder.resolve("metered.txt"), parts.stream().map(Prepare::line).collect(Collectors.joining("\n")));
+    }
+
     /** Both downloads together. */
     public long downloadBytes() {
         return parts.stream().mapToLong(p -> p.asset().size()).sum();
@@ -133,12 +139,13 @@ public final class Prepare {
                 Files.createDirectories(downloads());
                 keepOnly(left);
                 needRoom(left, device);
-                Download download = new Download(http, device);
                 long total = Arrays.stream(left).mapToLong(p -> p.asset().size()).sum();
                 Path[] assets = new Path[left.length];
                 long before = 0;
                 for (int i = 0; i < left.length; i++) {
                     long base = before;
+                    long after = total - base - left[i].asset().size();
+                    Download download = new Download(http, withMoreToCome(device, after));
                     assets[i] = left[i].fetch().download(download, downloads(), (done, ofThis) -> progress.at(Stage.DOWNLOADING, base + done, total));
                     before += left[i].asset().size();
                 }
@@ -148,6 +155,7 @@ public final class Prepare {
                 }
             }
             Folders.delete(downloads());
+            meteredYes().forget();
         } catch (FetchException | StoppedException e) {
             throw e;
         } catch (IOException e) {
@@ -157,6 +165,26 @@ public final class Prepare {
             }
             throw e;
         }
+    }
+
+    /** The device round one of the downloads, with {@code after} bytes of others to come: the Player is asked about all of them at once. */
+    private static Download.Device withMoreToCome(Device device, long after) {
+        return new Download.Device() {
+            @Override
+            public long freeBytes(Path folder) {
+                return device.freeBytes(folder);
+            }
+
+            @Override
+            public void pause(long millis) {
+                device.pause(millis);
+            }
+
+            @Override
+            public boolean mayDownload(long left) {
+                return device.mayDownload(left + after);
+            }
+        };
     }
 
     private void unpack(Part part, Path asset, Device device) throws IOException {

@@ -26,6 +26,12 @@ public final class Download {
 
         /** Waits before the connection is tried again. */
         void pause(long millis);
+
+        /**
+         * Whether the connection there is now may be used for the {@code left} bytes still to come (MeteredQuestion). While it may
+         * not, the download has none open, and asks again every second.
+         */
+        boolean mayDownload(long left);
     }
 
     /** Told how far a download is, many times a second. */
@@ -63,6 +69,11 @@ public final class Download {
             long had = Files.isRegularFile(part) ? Files.size(part) : 0;
             most = Math.max(most, had);
             if (had >= asset.size()) break;
+            if (!device.mayDownload(asset.size() - had)) {
+                progress.at(most, asset.size()); // (which can end the work)
+                device.pause(1000);
+                continue;
+            }
             IOException cut = append(asset, part, had, most, progress);
             if (cut == null) continue;
             failed = Files.isRegularFile(part) && Files.size(part) > most ? 1 : failed + 1;
@@ -85,7 +96,7 @@ public final class Download {
      * One connection's worth, added to {@code part}. What the network does wrong is returned, to be tried again; a storage that
      * can't be written to, a refusal and a stop are thrown.
      *
-     * @return null when the asset's size was reached
+     * @return null when the asset's size was reached, or when the connection may not be used any more
      */
     private IOException append(ReleaseAsset asset, Path part, long had, long shown, Progress progress) throws IOException {
         needRoom(asset, part, had);
@@ -105,7 +116,7 @@ public final class Download {
             try (OutputStream out = Files.newOutputStream(part, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
                     done == 0 ? StandardOpenOption.TRUNCATE_EXISTING : StandardOpenOption.APPEND)) {
                 byte[] buf = new byte[1 << 16];
-                while (done < asset.size()) {
+                while (done < asset.size() && device.mayDownload(asset.size() - done)) {
                     int n;
                     try {
                         n = in.read(buf, 0, (int) Math.min(buf.length, asset.size() - done));

@@ -5,11 +5,14 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.SystemClock;
 import android.util.Log;
+import io.whiterecomp.android.core.MeteredQuestion;
+import io.whiterecomp.android.core.MeteredYes;
 import io.whiterecomp.android.core.fetch.Download;
 import io.whiterecomp.android.core.fetch.ReleaseAsset;
 import io.whiterecomp.android.core.fetch.StoppedException;
 import io.whiterecomp.android.core.files.Folders;
 import io.whiterecomp.android.core.update.UpdateCheck;
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,7 +36,12 @@ public final class UpdateService extends WorkService {
     /** The file, whole and checked. One that is here already is checked again, and fetched anew if it isn't right any more. */
     static Path fetch(Context context, ReleaseAsset apk, Download.Progress progress) throws IOException {
         DeviceStorage storage = new DeviceStorage(context);
-        return new Download(Updates.source(context), new Download.Device() {
+        MeteredQuestion metered = Metered.begin(context, Metered.What.UPDATE, new MeteredYes(new File(context.getFilesDir(), "update-metered.txt").toPath(), apk.sha256()));
+        Download.Progress unlessDeclined = (done, total) -> {
+            if (metered.declined()) throw new StoppedException();
+            progress.at(done, total);
+        };
+        Download download = new Download(Updates.source(context), new Download.Device() {
             @Override
             public long freeBytes(Path folder) {
                 return storage.freeBytes(folder.toString());
@@ -43,7 +51,22 @@ public final class UpdateService extends WorkService {
             public void pause(long millis) {
                 SystemClock.sleep(millis);
             }
-        }).get(apk, Updates.folder(context), progress);
+
+            @Override
+            public boolean mayDownload(long left) {
+                return metered.mayDownload(left);
+            }
+        });
+        try {
+            return download.get(apk, Updates.folder(context), unlessDeclined);
+        } finally {
+            Metered.end(Metered.What.UPDATE, metered);
+        }
+    }
+
+    @Override
+    boolean asksAboutConnection() {
+        return Metered.asks(Metered.What.UPDATE);
     }
 
     public UpdateService() {
@@ -71,6 +94,7 @@ public final class UpdateService extends WorkService {
             fetch(this, apk, (done, total) -> {
                 if (stop) throw new StoppedException();
                 Updates.now(began.downloaded(done));
+                keepAwake(!asksAboutConnection()); // (a question can be left lying for hours)
                 update(percent(done, total));
             });
             Log.i(LauncherActivity.TAG, "updates: " + apk.assetName() + " is here");

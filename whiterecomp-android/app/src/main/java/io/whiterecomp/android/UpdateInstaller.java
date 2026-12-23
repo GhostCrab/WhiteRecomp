@@ -65,6 +65,10 @@ public final class UpdateInstaller extends BroadcastReceiver {
             return; // (the page says so already)
         }
         Log.w(LauncherActivity.TAG, "updates: the file can't be handed to Android", e);
+        if (e instanceof StoppedException) { // (it had to be downloaded again, and the Player said no to a metered connection)
+            Updates.now(began.at(Updates.Stage.IDLE));
+            return;
+        }
         Updates.now(began.failed(UpdateService.isHere(context, began.found().apk()) ? Updates.Stage.DOWNLOADED : Updates.Stage.IDLE,
                 e instanceof IOException ? UpdateCheck.problem((IOException) e) : "Android didn't take the update. Try again."));
     }

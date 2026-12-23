@@ -64,7 +64,7 @@ final class DownloadPane {
         if (!game.state().placed()) return;
         boolean with = cutscenes(game, there);
         if (!there || GameDownload.cutscenesLeftOut(Paths.get(game.folder()))) cutscenesRow(pane, with);
-        if (asksForNotifications()) Ui.below(pane, Ui.body(activity, "Android asks next whether WhiteRecomp may send notifications. They only show how far the download is."), 10);
+        if (asksForNotifications()) Ui.below(pane, Ui.body(activity, "Android asks next whether WhiteRecomp may send notifications. They show how far a download or a Build is, and when a Build is over."), 10);
         add(pane, Ui.control(activity, there ? 0 : R.drawable.ic_download, there ? "Check and repair" : "Download", there ? Ui.Kind.TONAL : Ui.Kind.PRIMARY, () -> {
             askForNotifications();
             DownloadService.begin(activity, with);
@@ -103,6 +103,7 @@ final class DownloadPane {
         if (!now.running()) return null;
         if (now.stage() == null || now.stage() == Stage.CONNECTING) return "Connecting to Steam\u2026";
         if (now.stage() == Stage.WAITING) return "Steam can't be reached now. The download goes on by itself when it can.";
+        if (now.stage() == Stage.METERED) return Metered.WAITS;
         if (now.stage() == Stage.GAME_RUNS) return "The game is running. The rest goes on by itself once it has ended.";
         String far = StorageChoice.size(now.done()) + " of " + StorageChoice.size(now.total());
         if (now.stage() == Stage.CHECKING) return now.total() == 0 ? "Reading Steam's list of files\u2026" : "Checking the files that are here: " + far;

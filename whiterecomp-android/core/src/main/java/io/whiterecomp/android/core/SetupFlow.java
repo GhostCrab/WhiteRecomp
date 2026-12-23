@@ -49,4 +49,12 @@ public final class SetupFlow {
         if (!r.library()) return r.prepared() ? Step.BUILD : Step.PREPARE;
         return Step.DONE;
     }
+
+    /**
+     * Whether the Build is asked for along with the Prepare step, as if the Player had pressed the button, and so follows it by
+     * itself. Only on the way to the first game library: with one there, a Build waits for a press.
+     */
+    public static boolean buildsByItself(Results r) {
+        return now(r) == Step.PREPARE;
+    }
 }

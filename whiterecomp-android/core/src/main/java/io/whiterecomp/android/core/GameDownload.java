@@ -19,7 +19,8 @@ import java.util.Set;
  * The game's download from Steam, and its repair, which is the same over files that are there: from the Player's wish until every
  * file is as Steam has it (DepotPlan, DepotDownloader). The wish is kept in a record, so that a download goes on after the App or
  * the device was closed, unless the Player paused it. A connection that is lost is waited for, and so is the end of a game that
- * runs: its files don't change under it. Only cutscenes go on meanwhile (DepotDownloader).
+ * runs: its files don't change under it. Only cutscenes go on meanwhile (DepotDownloader). Before anything is downloaded over a
+ * metered connection, the Player is asked (MeteredQuestion), once Steam has said how much it is.
  *
  * @param cutscenes they are wanted whole
  */
@@ -40,7 +41,9 @@ public record GameDownload(boolean cutscenes, State state) {
         /** Steam can't be reached now, and is tried again. */
         WAITING,
         /** What is left would change files under the game that runs: it goes on once that has ended. */
-        GAME_RUNS
+        GAME_RUNS,
+        /** The connection is metered and the Player hasn't said yes: it goes on with a yes, or over another connection. The total is what is still to come. */
+        METERED
     }
 
     /** Something done to the game's files or its options that is over in a moment. */
@@ -80,6 +83,9 @@ public record GameDownload(boolean cutscenes, State state) {
         /** The work has to end as soon as it can; it can go on later. */
         boolean stopped();
 
+        /** Whether the connection there is now may be used for the {@code left} bytes still to come (MeteredQuestion). */
+        boolean mayDownload(long left);
+
         void pause(long millis);
 
         /** Whatever was written so far is on the storage itself. */
@@ -102,7 +108,7 @@ public record GameDownload(boolean cutscenes, State state) {
     public static Optional<GameDownload> last(Records records) {
         String text = records.download();
         for (State state : State.values()) {
-            if (text.contains("state=" + state + "\n")) return Optional.of(new GameDownload(text.contains("cutscenes=yes\n"), state));
+            if (text.contains("state=" + state + "\n")) return Optional.of(new GameDownload(text.contains(WITH_CUTSCENES), state));
         }
         return Optional.empty();
     }
@@ -117,18 +123,82 @@ public record GameDownload(boolean cutscenes, State state) {
      * for those found whole by a download that isn't over, whose choice of cutscenes this changes.
      */
     public static void begin(Records records, boolean cutscenes) throws IOException {
-        if (!unfinished(records).isPresent()) records.clearChecked();
-        new GameDownload(cutscenes, State.RUNNING).keep(records);
+        Optional<GameDownload> before = last(records);
+        Optional<GameDownload> now = unfinished(records);
+        String more;
+        if (now.isPresent()) {
+            more = cutscenes && !now.get().cutscenes() ? extra(records, NOTHING_CHANGED) : extras(records); // (the yes was to less)
+        } else {
+            records.clearChecked();
+            more = NOTHING_CHANGED + (before.isPresent() ? before.get().cutscenes() ? "with\n" : "without\n" : "none\n");
+        }
+        new GameDownload(cutscenes, State.RUNNING).keep(records, more);
     }
 
     /** The Player pauses it, or goes on with it. */
     public static void pause(Records records, boolean paused) throws IOException {
         Optional<GameDownload> now = unfinished(records);
-        if (now.isPresent()) new GameDownload(now.get().cutscenes(), paused ? State.PAUSED : State.RUNNING).keep(records);
+        if (now.isPresent()) new GameDownload(now.get().cutscenes(), paused ? State.PAUSED : State.RUNNING).keep(records, extra(records, METERED_YES));
     }
 
-    private void keep(Records records) throws IOException {
-        records.download("cutscenes=" + (cutscenes ? "yes" : "no") + "\nstate=" + state + "\n");
+    /**
+     * The Player said no to a metered connection, and {@link #run} has ended: everything is as it was before the download was begun
+     * or gone on with. One that has changed something, or was paused before, is paused.
+     */
+    public static void decline(Records records) throws IOException {
+        String before = extra(records, NOTHING_CHANGED);
+        if (before.isEmpty()) {
+            pause(records, true);
+            return;
+        }
+        records.clearChecked();
+        if (before.endsWith("=none\n")) records.download("");
+        else new GameDownload(before.endsWith("=with\n"), State.DONE).keep(records, "");
+    }
+
+    /** The Player's yes to a metered connection, for the download that isn't over. */
+    public static MeteredQuestion.Kept meteredYes(Records records) {
+        return new MeteredQuestion.Kept() {
+            @Override
+            public boolean yes() {
+                return !extra(records, METERED_YES).isEmpty();
+            }
+
+            @Override
+            public void keepYes() throws IOException {
+                Optional<GameDownload> now = unfinished(records);
+                if (now.isPresent() && !yes()) now.get().keep(records, extras(records) + METERED_YES + "\n");
+            }
+        };
+    }
+
+    // ---- the record: the two choices, and up to two lines more
+
+    private static final String WITH_CUTSCENES = "cutscenes=yes\n";
+    /** Begun, and nothing changed yet: what there was before, which a no to a metered connection goes back to. */
+    private static final String NOTHING_CHANGED = "nothing changed since=";
+    private static final String METERED_YES = "metered=yes";
+
+    private void keep(Records records, String more) throws IOException {
+        records.download((cutscenes ? WITH_CUTSCENES : "cutscenes=no\n") + "state=" + state + "\n" + more);
+    }
+
+    private static String extras(Records records) {
+        return extra(records, NOTHING_CHANGED) + extra(records, METERED_YES);
+    }
+
+    /** The whole line that starts so; empty when there is none. */
+    private static String extra(Records records, String start) {
+        for (String line : records.download().split("\n")) {
+            if (line.startsWith(start)) return line + "\n";
+        }
+        return "";
+    }
+
+    /** From here on a no only pauses it. */
+    private static void changesBegin(Records records) throws IOException {
+        Optional<GameDownload> now = unfinished(records);
+        if (now.isPresent() && !extra(records, NOTHING_CHANGED).isEmpty()) now.get().keep(records, extra(records, METERED_YES));
     }
 
     /**
@@ -156,6 +226,12 @@ public record GameDownload(boolean cutscenes, State state) {
             } catch (DepotDownloader.GameRunsException e) {
                 waitForTheGamesEnd(device, progress); // (with no connection open: a game can take hours)
                 round = 0;
+            } catch (DepotDownloader.MeteredException e) { // (it asks with no connection open, like the wait for a game's end)
+                while (!device.mayDownload(e.left)) {
+                    progress.at(Stage.METERED, 0, e.left);
+                    DepotDownloader.waitFor(files(device), 1000);
+                }
+                round = 0;
             } catch (SteamException e) {
                 if (e.kind() != SteamException.Kind.NO_CONNECTION) throw e;
                 if (most[0] > before && before >= 0) round = 1;
@@ -167,7 +243,7 @@ public record GameDownload(boolean cutscenes, State state) {
         // (the game's own process writes its options while it runs)
         while (wish.cutscenes() && !device.unlessGameRuns(device::cutscenesAreThere)) waitForTheGamesEnd(device, progress);
         device.clearChecked(); // (the next repair reads everything)
-        new GameDownload(wish.cutscenes(), State.DONE).keep(device);
+        new GameDownload(wish.cutscenes(), State.DONE).keep(device, "");
     }
 
     private static void waitForTheGamesEnd(Device device, Progress progress) throws StoppedException {
@@ -212,6 +288,16 @@ public record GameDownload(boolean cutscenes, State state) {
             @Override
             public boolean stopped() {
                 return device.stopped();
+            }
+
+            @Override
+            public boolean mayDownload(long left) {
+                return device.mayDownload(left);
+            }
+
+            @Override
+            public void changesBegin() throws IOException {
+                GameDownload.changesBegin(device);
             }
 
             @Override

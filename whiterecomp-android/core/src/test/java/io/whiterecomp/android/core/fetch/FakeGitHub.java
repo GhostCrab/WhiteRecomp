@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Test fake: a server of release assets (HttpPort) and the device round a download (Download.Device). It answers a request for
-// the rest of a file as GitHub's asset host does, and can drop the connection, be out of reach, or know nothing of resuming.
+// the rest of a file as GitHub's asset host does, and can drop the connection, be out of reach, know nothing of resuming, or be metered.
 package io.whiterecomp.android.core.fetch;
 
 import java.io.ByteArrayInputStream;
@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.function.LongPredicate;
 
 public final class FakeGitHub implements HttpPort, Download.Device {
     public final Map<String, byte[]> bodies = new HashMap<>();
@@ -31,6 +32,10 @@ public final class FakeGitHub implements HttpPort, Download.Device {
     /** What is free once something was served, by another app's doing; -1: no change. */
     public long freeAfterServing = -1;
     public final List<Long> pauses = new ArrayList<>();
+    /** What the Player is asked before each piece; none: every connection may be used. */
+    public LongPredicate mayDownload = left -> true;
+    /** What happens meanwhile, whenever a download waits. */
+    public Runnable whileWaiting = () -> {};
 
     public static String sha256(byte[] b) {
         try {
@@ -92,5 +97,11 @@ public final class FakeGitHub implements HttpPort, Download.Device {
     @Override
     public void pause(long millis) {
         pauses.add(millis);
+        whileWaiting.run();
+    }
+
+    @Override
+    public boolean mayDownload(long left) {
+        return mayDownload.test(left);
     }
 }

@@ -47,6 +47,11 @@ class PrepareTest {
         }
 
         @Override
+        public boolean mayDownload(long left) {
+            return github.mayDownload(left);
+        }
+
+        @Override
         public void flush() {
             beforeFlush.run();
         }
@@ -219,6 +224,11 @@ class PrepareTest {
             public void pause(long millis) {}
 
             @Override
+            public boolean mayDownload(long left) {
+                return true;
+            }
+
+            @Override
             public void flush() throws IOException {
                 try {
                     beforeFlush.run();
@@ -269,6 +279,59 @@ class PrepareTest {
         shown = (stage, d, total) -> {};
         run();
         assertTrue(prepare().done());
+    }
+
+    /** The Player is asked about the whole step, not about each of its two files. */
+    @Test
+    void theQuestionIsAboutBothDownloadsAndAYesLastsUntilTheStepIsDone() throws Exception {
+        List<Long> askedFor = new ArrayList<>();
+        MeteredQuestion question = new MeteredQuestion(() -> true, prepare().meteredYes());
+        github.mayDownload = question::mayDownload;
+        github.whileWaiting = () -> {
+            askedFor.add(question.open().getAsLong());
+            assertEquals(List.of(), github.asked);
+            try {
+                question.yes();
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        };
+        shown = (stage, d, total) -> {
+            if (d > upstream.size()) throw new StoppedException();
+        };
+        assertThrows(StoppedException.class, this::run);
+        assertEquals(List.of(upstream.size() + kit.size()), askedFor);
+        // (the App was closed)
+        shown = (stage, d, total) -> {};
+        github.mayDownload = new MeteredQuestion(() -> true, prepare().meteredYes())::mayDownload;
+        github.whileWaiting = () -> org.junit.jupiter.api.Assertions.fail("asked again");
+        run();
+        assertTrue(prepare().done());
+        assertFalse(prepare().meteredYes().yes()); // (the next one is another download)
+    }
+
+    @Test
+    void aStepWithTheFirstFileThereAsksForTheSecondAlone() throws Exception {
+        shown = (stage, d, total) -> {
+            if (d >= upstream.size()) throw new StoppedException();
+        };
+        assertThrows(StoppedException.class, this::run);
+        List<Long> askedFor = new ArrayList<>();
+        github.mayDownload = left -> {
+            askedFor.add(left);
+            return true;
+        };
+        shown = (stage, d, total) -> {};
+        run();
+        assertEquals(kit.size(), askedFor.get(0));
+    }
+
+    @Test
+    void aYesIsNotForAnotherPinnedRelease() throws Exception {
+        prepare().meteredYes().keepYes();
+        assertTrue(prepare().meteredYes().yes());
+        kit = github.publish("kit-v2", "kit2.zip", ToolchainKitFetchTest.zip("bin/clang", "bin/ld.lld", "new.txt"));
+        assertFalse(prepare().meteredYes().yes());
     }
 
     /** What this App release really pins: the same assets that the module's own tests name. */

@@ -3,6 +3,8 @@ package io.whiterecomp.android;
 
 import android.app.ActivityManager;
 import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
@@ -16,6 +18,7 @@ import android.util.Log;
 import io.whiterecomp.android.core.BuildOptions;
 import io.whiterecomp.android.core.BuildRecord;
 import io.whiterecomp.android.core.build.BuildHistory;
+import io.whiterecomp.android.core.build.BuildNotice;
 import io.whiterecomp.android.core.build.BuildProgress;
 import io.whiterecomp.android.core.build.GameBuild;
 import io.whiterecomp.android.core.build.GameHooks;
@@ -42,6 +45,7 @@ import java.util.Map;
  *
  * <p>A Build that the Player asked for goes on until it is over: {@link #continueUnfinished} runs setup's Prepare step first when
  * something is missing for it (PrepareService), and takes up one that a crash or a restart cut short. The two never run at the same time.
+ * Setup asks for one by itself, with its Prepare step ({@link #beginInSetup}). With the App out of sight, a notification says how it ended (the core's BuildNotice).
  */
 public final class BuildService extends WorkService {
     private static final String LOADER = "/system/bin/linker64";
@@ -50,6 +54,9 @@ public final class BuildService extends WorkService {
     private static final int LOW_BATTERY = 15;
     /** How often the App takes a Build up again by itself before it leaves that to the Player: one may end the process each time. */
     private static final int TAKEN_UP = 3;
+    /** The notification that a Build is over, and its kind: one that makes itself heard, which the progress doesn't. */
+    private static final int NOTICE = 8;
+    private static final String NOTICE_CHANNEL = "build-over";
 
     // ---- for the Launcher's process
 
@@ -89,6 +96,20 @@ public final class BuildService extends WorkService {
         GameBuild.want(files(context));
         if (PrepareService.step(context).done()) start(context);
         else PrepareService.run(context);
+    }
+
+    /**
+     * Setup's Prepare step is due, and the Build follows it as after a press (the core's SetupFlow.buildsByItself): both are begun,
+     * unless something is wrong that the Player was told about.
+     */
+    static synchronized void beginInSetup(Context context) {
+        if (PrepareService.status().running() || PrepareService.toldWhyNot(context)) return;
+        try {
+            begin(context);
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "that a Build is wanted can't be kept", e);
+            PrepareService.run(context); // (the Build then waits for a press)
+        }
     }
 
     static void cancel(Context context) {
@@ -131,6 +152,11 @@ public final class BuildService extends WorkService {
         return hooks = new GameHooks(files);
     }
 
+    /** The Player is in the App again, and sees how the Build went. */
+    static void takeNoticeAway(Context context) {
+        context.getSystemService(NotificationManager.class).cancel(NOTICE);
+    }
+
     // ---- in the ":build" process
 
     private volatile GameBuild build;
@@ -151,6 +177,7 @@ public final class BuildService extends WorkService {
             return START_NOT_STICKY;
         }
         cancelled = false;
+        takeNoticeAway(this); // (the last one's)
         progress = BuildProgress.BEGINNING;
         show(0);
         perform(startId, this::build);
@@ -168,11 +195,27 @@ public final class BuildService extends WorkService {
             Log.i(LauncherActivity.TAG, "the Build begins");
             BuildHistory.Entry ended = mine.run();
             Log.i(LauncherActivity.TAG, "the Build ended: " + ended.result() + ", " + ended.compiled() + " of " + ended.units() + " files compiled, " + ended.times() + " " + ended.problem());
+            BuildNotice.of(ended, GameProcess.appInFront(this)).ifPresent(this::tell);
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "the Build's history can't be kept", e);
         } finally {
             build = null;
         }
+    }
+
+    /** Without a word where the Player doesn't allow notifications. */
+    private void tell(BuildNotice notice) {
+        Log.i(LauncherActivity.TAG, "tells that the Build is over: " + notice.title());
+        NotificationManager notifications = getSystemService(NotificationManager.class);
+        notifications.createNotificationChannel(new NotificationChannel(NOTICE_CHANNEL, "The Build is over", NotificationManager.IMPORTANCE_DEFAULT));
+        notifications.notify(NOTICE, new Notification.Builder(this, NOTICE_CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setContentTitle(notice.title())
+                .setContentText(notice.text())
+                .setStyle(new Notification.BigTextStyle().bigText(notice.text()))
+                .setContentIntent(PendingIntent.getActivity(this, NOTICE, LauncherActivity.at(this, notice.page()), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+                .setAutoCancel(true)
+                .build());
     }
 
     private void at(BuildProgress now) {

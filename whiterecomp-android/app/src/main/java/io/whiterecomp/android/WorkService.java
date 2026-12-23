@@ -73,6 +73,15 @@ abstract class WorkService extends Service {
         if (!on && awake.isHeld()) awake.release();
     }
 
+    /** Whether it waits for the Player to say something about a metered connection (Metered). */
+    boolean asksAboutConnection() {
+        return false;
+    }
+
+    private String line(int percent) {
+        return asksAboutConnection() ? "Metered connection: open WhiteRecomp to answer." : text(percent);
+    }
+
     /** Does {@code work} after what is being done already, and ends the service when nothing else was asked of it since. */
     final void perform(int startId, Runnable work) {
         worker.execute(() -> {
@@ -87,7 +96,7 @@ abstract class WorkService extends Service {
 
     /** Brings the notification up to date when that changes what it says: this is called many times a second. */
     final void update(int percent) {
-        String text = text(percent);
+        String text = line(percent);
         if (text.equals(shownText)) return;
         shownText = text;
         show(percent);
@@ -107,7 +116,7 @@ abstract class WorkService extends Service {
         if (action() != null) n.addAction(action());
         startForeground(notification, n
                 .setContentTitle(title)
-                .setContentText(text(percent))
+                .setContentText(line(percent))
                 .setProgress(100, percent, false)
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)

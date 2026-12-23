@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Seam 1: setup's step from what is on the device, for each step, for coming back, and for a step undone later.
+// Seam 1: setup's step from what is on the device, for each step, for coming back, and for a step undone later; and when the Build begins by itself.
 package io.whiterecomp.android.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.whiterecomp.android.core.SetupFlow.Step;
 import org.junit.jupiter.api.Test;
@@ -35,6 +37,29 @@ class SetupFlowTest {
         assertEquals(Step.BUILD, now());
         library = true;
         assertEquals(Step.DONE, now());
+    }
+
+    private boolean buildsByItself() {
+        return SetupFlow.buildsByItself(new SetupFlow.Results(welcomed, GameFiles.look(storage), signedIn, prepared, library));
+    }
+
+    @Test
+    void theBuildFollowsPrepareWithoutAPress() {
+        storage.folders.add(GAME_FOLDER);
+        signedIn = true;
+        assertFalse(buildsByItself()); // (the game isn't here yet)
+        storage.gameIn(GAME_FOLDER);
+        assertTrue(buildsByItself());
+        prepared = true;
+        assertFalse(buildsByItself()); // (its Build was begun: one that was cancelled or failed waits for the Player)
+    }
+
+    /** As after an update of the App that needs another release: the game plays, and Prepare isn't due. */
+    @Test
+    void withAGameLibraryABuildWaitsForAPress() {
+        storage.gameIn(GAME_FOLDER);
+        library = true;
+        assertFalse(buildsByItself());
     }
 
     @Test

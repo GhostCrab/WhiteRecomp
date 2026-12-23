@@ -43,6 +43,12 @@ final class DepotDownloader {
         /** The work has to end as soon as it can. */
         boolean stopped();
 
+        /** Whether the connection there is now may be used for the {@code left} bytes still to come (MeteredQuestion). */
+        boolean mayDownload(long left);
+
+        /** The game's folder is about to be changed. */
+        void changesBegin() throws IOException;
+
         void pause(long millis);
 
         /** Whatever was written so far is on the storage itself. */
@@ -79,7 +85,19 @@ final class DepotDownloader {
     /** The game runs, and all that can be done under it is done. */
     static final class GameRunsException extends IOException {}
 
-    /** @throws GameRunsException once only what a running game keeps from being done is left */
+    /** The connection may not be used for the rest: the Player has to be asked. */
+    static final class MeteredException extends IOException {
+        final long left;
+
+        MeteredException(long left) {
+            this.left = left;
+        }
+    }
+
+    /**
+     * @throws GameRunsException once only what a running game keeps from being done is left
+     * @throws MeteredException before anything is changed, or as soon as the connection has become one that may not be used
+     */
     void run(DepotPlan plan) throws IOException {
         total = plan.total();
         done.set(plan.total() - plan.need());
@@ -88,6 +106,8 @@ final class DepotDownloader {
         long wanted = plan.need() + StorageChoice.MARGIN_BYTES;
         if (free >= 0 && plan.need() > 0 && free < wanted) throw new GameFilesException("The rest of the download needs " + StorageChoice.sizeRoundedUp(wanted)
                 + " free in the game's place, and there are " + StorageChoice.size(free) + ". Make some room and try again.");
+        if (plan.need() > 0) checkConnection();
+        device.changesBegin();
         // (first, so that from here on the folder doesn't look like the whole game. With a game running, each file asks for it again)
         device.unlessGameRuns(() -> putProgramAside(plan));
         boolean gameRan = false;
@@ -214,6 +234,7 @@ final class DepotDownloader {
     private byte[] chunk(Chunk chunk) throws IOException {
         for (int tried = 1; ; tried++) {
             checkStopped();
+            checkConnection();
             SteamException wrong;
             try {
                 byte[] bytes = depot.chunk(chunk);
@@ -236,6 +257,11 @@ final class DepotDownloader {
 
     private void checkStopped() throws StoppedException {
         if (device.stopped()) throw new StoppedException();
+    }
+
+    private void checkConnection() throws MeteredException {
+        long left = total - done.get();
+        if (!device.mayDownload(left)) throw new MeteredException(left);
     }
 
     /** Asked before every write: another app can take the room meanwhile. */

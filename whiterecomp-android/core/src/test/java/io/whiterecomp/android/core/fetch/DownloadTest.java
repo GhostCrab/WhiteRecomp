@@ -73,6 +73,42 @@ class DownloadTest {
         }
     }
 
+    /** From byte 100,000 on the connection is a metered one, until the download has waited three times. */
+    @Test
+    void aConnectionThatMayNotBeUsedIsLeftAndWaitedFor() throws Exception {
+        List<Long> askedFor = new ArrayList<>();
+        github.mayDownload = left -> {
+            if (left > 200_000 || github.pauses.size() >= 3) return true;
+            askedFor.add(left);
+            return false;
+        };
+        assertArrayEquals(body, Files.readAllBytes(download()));
+        assertEquals(2, github.asked.size(), "a connection was opened meanwhile: " + github.asked);
+        long there = 300_000 - askedFor.get(0);
+        assertEquals("kit.zip " + there, github.asked.get(1));
+        assertTrue(there >= 100_000 && there < 170_000, "it went on up to " + there);
+    }
+
+    @Test
+    void oneThatMayNotBeUsedFromTheStartIsNeverOpenedAndTheWorkCanEndMeanwhile() throws Exception {
+        github.mayDownload = left -> {
+            assertEquals(300_000, left);
+            return false;
+        };
+        assertThrows(StoppedException.class, () -> new Download(github, github).get(asset, dir, (done, total) -> {
+            if (github.pauses.size() == 5) throw new StoppedException();
+        }));
+        assertEquals(List.of(), github.asked);
+        assertEquals(new TreeSet<>(), files());
+    }
+
+    @Test
+    void whatIsThereAlreadyNeedsNoConnection() throws Exception {
+        download();
+        github.mayDownload = left -> false;
+        download();
+    }
+
     @Test
     void aServerThatCannotResumeSendsItAllAgain() throws Exception {
         github.resumes = false;
