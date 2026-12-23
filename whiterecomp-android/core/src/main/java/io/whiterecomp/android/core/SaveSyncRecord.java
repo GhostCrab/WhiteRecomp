@@ -5,10 +5,12 @@ import io.whiterecomp.android.core.steam.CloudFile;
 import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * What CloudSync has to know from one time to the next, as {@code key=value} lines in a small text file. It belongs to one
@@ -22,12 +24,16 @@ import java.util.TreeMap;
  * last=1766491200123
  * synced.ff13-00.dat=SHA-1
  * conflict.ff13-00.dat=SHA-1 SIZE TIME, of the one on Steam
+ * both.ff13-00.dat=ff13-04.dat SHA-1 SHA-1, of the one here, which moves to that name, and of the one on Steam
+ * onsteam=ff13-00.dat ff13-07.dat
  * described.SHA-1=chapter TAB place TAB play time, of one on Steam
  * written.ff13-00.dat=SHA-1 TIME</pre>
  */
 final class SaveSyncRecord {
     private static final String CONFLICT = "conflict.";
+    private static final String BOTH = "both.";
     private static final String DESCRIBED = "described.";
+    private static final String SYNCED = "synced.";
     private static final String WRITTEN = "written.";
 
     private final CloudSync.Records file;
@@ -89,16 +95,16 @@ final class SaveSyncRecord {
 
     /** The SHA-1 that a save had here and on Steam after it was last synced; null for one that never was. */
     String synced(String save) {
-        return values.get("synced." + save);
+        return values.get(SYNCED + save);
     }
 
     void synced(String save, String sha1) {
-        values.put("synced." + save, sha1);
+        values.put(SYNCED + save, sha1);
     }
 
     /** As if it never was. */
     void notSynced(String save) {
-        values.remove("synced." + save);
+        values.remove(SYNCED + save);
     }
 
     // ---- the Conflicts that wait for the Player
@@ -122,8 +128,44 @@ final class SaveSyncRecord {
         values.put(CONFLICT + save, there.sha1() + " " + there.size() + " " + there.changedAt());
     }
 
+    /** Nor is there anything left to do of a decision about it. */
     void noConflict(String save) {
         values.remove(CONFLICT + save);
+        values.remove(BOTH + save);
+    }
+
+    /**
+     * That the Player keeps both sides of a Conflict: kept until it is done, so that a sync can do the rest of it.
+     *
+     * @param to the name that this device's moves to
+     * @param here the SHA-1 of this device's, and {@code there} of Steam's: it holds only for these two
+     */
+    record Both(String to, String here, String there) {}
+
+    /** Null when nothing was decided, or it is done. */
+    Both both(String save) {
+        String[] parts = values.getOrDefault(BOTH + save, "").split(" ");
+        return parts.length == 3 && Save.isName(parts[0]) ? new Both(parts[0], parts[1], parts[2]) : null;
+    }
+
+    void both(String save, Both decided) {
+        values.put(BOTH + save, decided.to() + " " + decided.here() + " " + decided.there());
+    }
+
+    /** The names of what Steam has, whole Saves or not, as far as is known without asking. */
+    Set<String> onSteam() {
+        Set<String> names = new TreeSet<>(Arrays.asList(values.getOrDefault("onsteam", "").split(" ")));
+        names.addAll(keys(SYNCED)); // (what was sent since its list was read)
+        return names;
+    }
+
+    /** Whether its list was the same when it was last read. */
+    boolean listed(Set<String> names) {
+        return String.join(" ", names).equals(values.get("onsteam"));
+    }
+
+    void list(Set<String> names) {
+        values.put("onsteam", String.join(" ", names));
     }
 
     // ---- what the Saves on Steam say of themselves, by their SHA-1, so that each is fetched once
