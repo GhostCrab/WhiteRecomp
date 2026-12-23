@@ -157,7 +157,7 @@ final class BackupsSection implements SavesPane.Section {
         String at = page.time(b.about().madeAt());
         switch (b.why()) {
             case PLAYER: return "Backed up by you, " + at + ".";
-            case CONFLICT: return "From a conflict: it had changed, and the other side's was taken, " + at + ".";
+            case CONFLICT: return "From a conflict: the other side's was kept, " + at + ".";
             case APP: return "Backed up by WhiteRecomp before it replaced this save, " + at + ".";
             case IMPORTED: return "Imported, " + at + ".";
             default: return "Put aside by the game itself, with the shared save folder, " + at + ".";
