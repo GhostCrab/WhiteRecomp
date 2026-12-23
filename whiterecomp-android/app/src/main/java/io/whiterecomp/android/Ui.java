@@ -144,6 +144,8 @@ final class Ui {
     /**
      * Something to press: an optional icon and a label, centered. Its label is its content description too, which is
      * what a screen reader says and what device-checks/home-check.sh finds the focus by.
+     *
+     * @param onPress null for something that is only read ({@link #fact})
      */
     static LinearLayout control(Context c, int icon, String label, Kind kind, Runnable onPress) {
         boolean big = kind == Kind.PRIMARY;
@@ -151,7 +153,7 @@ final class Ui {
         LinearLayout l = new LinearLayout(c) {
             @Override
             public CharSequence getAccessibilityClassName() {
-                return Button.class.getName();
+                return onPress == null ? super.getAccessibilityClassName() : Button.class.getName();
             }
         };
         l.setGravity(Gravity.CENTER);
@@ -188,7 +190,7 @@ final class Ui {
         l.setDefaultFocusHighlightEnabled(false); // (Android's own grey one, under the ring)
         l.setContentDescription(label);
         l.setFocusable(true);
-        l.setOnClickListener(v -> onPress.run());
+        if (onPress != null) l.setOnClickListener(v -> onPress.run());
         return l;
     }
 
@@ -212,6 +214,16 @@ final class Ui {
         at.leftMargin = dp(c, 14);
         l.addView(v, at);
         l.setContentDescription(label + ": " + value);
+        return l;
+    }
+
+    /**
+     * Something to read that looks like a {@link #row} and takes the controller's focus, so that the D-pad reaches it and scrolls
+     * there; there is nothing to press.
+     */
+    static LinearLayout fact(Context c, String label, String note) {
+        LinearLayout l = row(c, label, note, "", null);
+        l.setContentDescription(label + ": " + note);
         return l;
     }
 

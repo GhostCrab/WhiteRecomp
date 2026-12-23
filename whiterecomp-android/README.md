@@ -118,8 +118,9 @@ The Buttons page (`ButtonsPane`, opened from the Options tab) shows the core's `
 
 ### Saves
 
-Settings' Saves tab (`SavesPane`) has the switch of the sync with Steam Cloud, "Sync now", and the saves that were replaced. The sync is off until the **Player** switches it on, and until then nothing connects to Steam for it.
+Settings' Saves tab (`SavesPane`) is made of sections: the switch of the sync with Steam Cloud with "Sync now" (`SaveSyncSection`), the game's saves on this device (`SaveListSection`), and those that were replaced (`ReplacedSavesSection`). The list needs no Steam sign-in, and is read from the device each time the tab is shown or the App comes forward. The sync is off until the **Player** switches it on, and until then nothing connects to Steam for it.
 
+- **A save says itself what is in it** (the core's `SaveDescription`): chapter, place and play time, in the language the game was in, from its bytes alone, so it doesn't matter where they came from. The core's `Save` puts the number and the date to it and decides what counts as a save. One whose description can't be read is listed all the same, and a file of the wrong size isn't one.
 - **The core's `CloudSync` decides each save by itself:** the side that changed since the last sync wins; when both changed, the newer save; on the very first sync, Steam's. Nothing is ever deleted. `files/save-sync.txt` in the App's private folder keeps the switch, the account it is for, and what each save was when it was last in step.
 - **It works on the game's own save folder,** and never writes to the **Shared save folder**, which is the Runtime's. A save from Steam gets the time it came here: with an older one, the Runtime would put the shared folder's copy back over it.
 - **A newer save in the Shared save folder comes first.** The next game takes it in, so until then the sync leaves that save alone here and on Steam, and says so. The sync after that game treats it as a change made here. On the very first sync Steam's save wins over it too. Where Android doesn't let the App see into that folder, the sync can't know of it.
@@ -149,6 +150,19 @@ You need a JDK 17 (`JAVA_HOME`) and an Android SDK (`ANDROID_HOME`). Gradle down
 ```sh
 ./gradlew test lintDebug assembleDebug    # what scripts/check.sh runs; the APK lands in app/build/outputs/apk/debug/
 ```
+
+### A test App beside the real one
+
+```sh
+./gradlew assembleDebug -PtestApp         # app/build/outputs/apk/debug/test-app-debug.apk
+```
+
+With `-PtestApp` the debug APK is an App of its own: the ID `io.whiterecomp.android.test`, the name "WhiteRecomp test", and its own folders and settings. It is for pages with made-up data and for what the real App must not go through on a handheld, such as an uninstall. Without the property nothing changes.
+
+- Gradle empties the APK's folder first, so the real APK is gone from there until the next build without the property.
+- The scripts in `device-checks/` know only the real App's ID.
+- Its files go under `Android/data/io.whiterecomp.android.test/files`. `adb push` can't make folders there: push to `/data/local/tmp`, then `adb shell cp`.
+- The **Shared save folder** is the same for every App on the Runtime, so a game that runs in the test App would write its saves there too.
 
 ## Releases
 

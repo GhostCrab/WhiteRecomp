@@ -9,8 +9,6 @@ import io.whiterecomp.android.core.steam.SteamAccount;
 import io.whiterecomp.android.core.steam.SteamException;
 import io.whiterecomp.android.core.steam.SteamPort;
 import java.io.IOException;
-import java.nio.file.DirectoryIteratorException;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -22,7 +20,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.regex.Pattern;
 
 /**
  * Keeps the game's own save folder in step with Steam Cloud, both ways. It is off until the Player switches it on, and while
@@ -115,7 +112,7 @@ public final class CloudSync {
                 text.append(notTakenIn == 1 ? "1 newer save is" : notTakenIn + " newer saves are").append(" in the shared save folder: the next game takes ")
                         .append(notTakenIn == 1 ? "it in, and it is" : "them in, and they are").append(" synced after that. ");
             }
-            for (String save : bothChanged) text.append(title(save)).append(" had changed here and on Steam: the one that was replaced is below. ");
+            for (String save : bothChanged) text.append(Save.title(save)).append(" had changed here and on Steam: the one that was replaced is below. ");
             text.append(problem);
             if (text.length() == 0) text.append("Your saves are the same here and on Steam.");
             return text.toString().trim();
@@ -130,11 +127,8 @@ public final class CloudSync {
     public static final String SAVES = "cdrive/Users/Player/AppData/Local/SquareEnix/FinalFantasyXIII/save";
     /** The saves put aside, likewise. */
     public static final String BACKUPS = "save-backups";
-    /** Every save has this size; a file of another isn't a whole one, and never replaces one that is. */
-    static final int SAVE_BYTES = 300_600;
 
     private static final String STORAGE_FULL = "A save can't be read or written on this device: its storage may be full.";
-    private static final Pattern SAVE = Pattern.compile("ff13-[0-9]{2}\\.dat");
     /** Until Android lists the process of a game that is starting. */
     private static final long STARTING_MILLIS = 10_000;
 
@@ -156,14 +150,13 @@ public final class CloudSync {
         this.account = account;
     }
 
-    /** Whether a file of that name is one of the game's saves. */
-    public static boolean isSave(String name) {
-        return SAVE.matcher(name.toLowerCase(Locale.ROOT)).matches();
-    }
-
-    /** What the game calls it: its list begins with "Save Data 01", which is ff13-00.dat. */
-    public static String title(String save) {
-        return String.format(Locale.ROOT, "Save Data %02d", Integer.parseInt(save.substring(5, 7)) + 1);
+    /**
+     * The game's Saves on this device, with the sync on or off and signed in or not; null when the storage can't be reached now.
+     * Read anew each time.
+     */
+    public List<Save> saves() throws IOException {
+        Path app = device.appFolder();
+        return app == null ? null : Save.in(app.resolve(SAVES));
     }
 
     // ---- the switch, and what is known without asking Steam
@@ -329,12 +322,12 @@ public final class CloudSync {
             Map<String, CloudFile> there = new TreeMap<>();
             for (CloudFile f : cloud.files()) {
                 String name = f.name().substring(Math.max(f.name().lastIndexOf('/'), f.name().lastIndexOf('\\')) + 1);
-                if (!isSave(name)) continue;
+                if (!Save.isName(name)) continue;
                 // (the game names its saves alone. Were they in a folder now, new ones would be put beside them, for no PC to find)
                 if (name.length() != f.name().length()) throw new Refused(State.FAILED, "Steam keeps this game's saves in a way that WhiteRecomp doesn't know. Nothing was changed.");
                 there.put(name.toLowerCase(Locale.ROOT), f);
             }
-            Map<String, Path> here = Files.exists(saves) ? savesIn(saves) : new TreeMap<>();
+            Map<String, Path> here = Files.exists(saves) ? Save.files(saves) : new TreeMap<>();
             Map<String, Path> shared = shared();
             TreeSet<String> names = new TreeSet<>(there.keySet());
             names.addAll(here.keySet());
@@ -350,23 +343,11 @@ public final class CloudSync {
             }
         }
 
-        private Map<String, Path> savesIn(Path folder) throws IOException {
-            Map<String, Path> found = new TreeMap<>();
-            try (DirectoryStream<Path> all = Files.newDirectoryStream(folder)) {
-                for (Path p : all) {
-                    if (isSave(p.getFileName().toString())) found.put(p.getFileName().toString().toLowerCase(Locale.ROOT), p);
-                }
-            } catch (DirectoryIteratorException e) {
-                throw e.getCause();
-            }
-            return found;
-        }
-
         /** Those of the Shared save folder; none where Android doesn't let the App see them. */
         private Map<String, Path> shared() {
             Path folder = device.sharedSaves();
             try {
-                return folder != null && Files.isDirectory(folder) ? savesIn(folder) : Collections.emptyMap();
+                return folder != null && Files.isDirectory(folder) ? Save.files(folder) : Collections.emptyMap();
             } catch (IOException e) {
                 return Collections.emptyMap();
             }
@@ -375,8 +356,8 @@ public final class CloudSync {
         /** Whether the Runtime puts {@code shared} over the save here before the next game, by its own rule: it counts in whole seconds. */
         private boolean isTakenInNext(Path shared, byte[] mine, long changedAt) {
             try {
-                if (Files.size(shared) != SAVE_BYTES) return false;
-                if (mine == null || mine.length != SAVE_BYTES) return true;
+                if (Files.size(shared) != Save.BYTES) return false;
+                if (mine == null || mine.length != Save.BYTES) return true;
                 return device.arrivedAt(shared) / 1000 > changedAt / 1000 && !Arrays.equals(mine, Files.readAllBytes(shared));
             } catch (IOException e) {
                 return false; // (what the App isn't let read, or is gone again)
@@ -385,14 +366,14 @@ public final class CloudSync {
 
         /** @param shared the one in the Shared save folder; null when there is none */
         private void oneSave(String name, Path file, CloudFile there, Path shared, boolean first) throws IOException {
-            if (there != null && there.size() != SAVE_BYTES) {
+            if (there != null && there.size() != Save.BYTES) {
                 strange++;
                 return;
             }
             // (the time first: a save that the game writes in between then counts as older than it is, and is looked at again)
             long changedAt = Files.exists(file) ? Files.getLastModifiedTime(file).toMillis() : 0;
             byte[] mine = Files.exists(file) ? Files.readAllBytes(file) : null;
-            boolean whole = mine != null && mine.length == SAVE_BYTES;
+            boolean whole = mine != null && mine.length == Save.BYTES;
             if (!whole && there == null) return;
             String sha1 = whole ? Sha1.of(mine) : "";
             if (there != null && there.sha1().equals(sha1)) {
@@ -435,7 +416,7 @@ public final class CloudSync {
 
         private byte[] download(String name, CloudFile file) throws IOException {
             byte[] bytes = cloud.download(file);
-            if (!Sha1.of(bytes).equals(file.sha1())) throw new Refused(State.FAILED, title(name) + " didn't arrive whole from Steam. Nothing was replaced. Try again.");
+            if (!Sha1.of(bytes).equals(file.sha1())) throw new Refused(State.FAILED, Save.title(name) + " didn't arrive whole from Steam. Nothing was replaced. Try again.");
             return bytes;
         }
 

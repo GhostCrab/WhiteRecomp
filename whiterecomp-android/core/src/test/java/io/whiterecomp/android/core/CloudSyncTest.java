@@ -4,6 +4,7 @@ package io.whiterecomp.android.core;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.whiterecomp.android.core.CloudSync.Result;
@@ -811,6 +812,40 @@ class CloudSyncTest {
 
         assertEquals(List.of("GAME 5", "GAME 4", "STEAM 98"), newest);
         assertEquals(6, kept().size());
+    }
+
+    @Test
+    void eachSavePutAsideSaysWhatIsInIt() throws IOException {
+        inStep();
+        Files.write(saves.resolve(SAVE), MadeUpSave.of("Chapter 1: A\n\nHere\nPlay Time: 001:00:00", 1));
+        Files.setLastModifiedTime(saves.resolve(SAVE), FileTime.fromMillis(NOON + HOUR));
+        cloud.put(SAVE, save(98), NOON + 2 * HOUR);
+        sync.sync();
+
+        assertEquals(new SaveDescription("Chapter 1: A", "Here", "Play time 1:00:00"), sync.backups().list().get(0).description());
+    }
+
+    // ---- the list of the game's Saves
+
+    @Test
+    void theSavesAreListedWithNobodySignedInAndAnewEachTime() throws IOException {
+        account = "";
+        sync = open();
+        assertEquals(List.of(), sync.saves());
+
+        Files.write(saves.resolve(THIRD), MadeUpSave.of("Chapter 1: A\n\nHere\nPlay Time: 001:00:00", 1));
+        assertEquals("Play time 1:00:00", sync.saves().get(0).description().playTime());
+        Files.write(saves.resolve(THIRD), MadeUpSave.of("Chapter 1: A\n\nHere\nPlay Time: 001:10:00", 2));
+
+        assertEquals("Save Data 03", sync.saves().get(0).title());
+        assertEquals("Play time 1:10:00", sync.saves().get(0).description().playTime());
+        assertEquals(0, steam.opened);
+    }
+
+    @Test
+    void withoutTheStorageNothingIsKnownOfTheSaves() throws IOException {
+        app = null;
+        assertNull(sync.saves());
     }
 
     // ---- what the Player reads

@@ -39,11 +39,12 @@ class LauncherPageTest {
     }
 
     @Test
-    void broughtForwardThePagesWithPlacesLookForCardsAgain() {
-        assertTrue(new LauncherPage(Kind.SETUP, 0).showsPlaces());
-        assertTrue(LauncherPage.STORAGE.showsPlaces());
-        assertFalse(new LauncherPage(Kind.SETTINGS, 0).showsPlaces());
-        assertFalse(LauncherPage.OPENED.showsPlaces());
-        assertFalse(new LauncherPage(Kind.BUILDS, LauncherPage.STORAGE.tab()).showsPlaces());
+    void broughtForwardThePagesWithPlacesAndSavesLookAgain() {
+        assertTrue(new LauncherPage(Kind.SETUP, 0).isReadAgainInFront());
+        assertTrue(LauncherPage.SAVES.isReadAgainInFront());
+        assertTrue(LauncherPage.STORAGE.isReadAgainInFront());
+        assertFalse(new LauncherPage(Kind.SETTINGS, 0).isReadAgainInFront());
+        assertFalse(LauncherPage.OPENED.isReadAgainInFront());
+        assertFalse(new LauncherPage(Kind.BUILDS, LauncherPage.STORAGE.tab()).isReadAgainInFront());
     }
 }

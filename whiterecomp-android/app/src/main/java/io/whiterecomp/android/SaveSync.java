@@ -22,7 +22,7 @@ import java.util.function.Consumer;
 /**
  * The App's one CloudSync, in the Launcher's process, and the thread it works on. Every sync goes through {@link #run}: before a
  * game (LauncherActivity), once it has ended, when it writes a save and when the device is online again (SaveSyncService), and
- * "Sync now" (SavesPane). Whether there is any is the core's decision, which refuses all of them until the Player has switched
+ * "Sync now" (SaveSyncSection). Whether there is any is the core's decision, which refuses all of them until the Player has switched
  * the sync on.
  */
 final class SaveSync {

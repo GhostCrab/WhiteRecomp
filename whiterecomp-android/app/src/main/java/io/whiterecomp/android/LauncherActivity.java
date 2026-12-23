@@ -128,7 +128,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         Updates.checkNowAndThen(this, this::newerAppFound);
         boolean building = BuildService.continueUnfinished(this);
         lookAgain();
-        if (moving || shown.showsPlaces() || building && shown.kind() == LauncherPage.Kind.BUILDS) show(shown);
+        if (moving || shown.isReadAgainInFront() || building && shown.kind() == LauncherPage.Kind.BUILDS) show(shown);
         logNextAction(); // (each time, changed or not: the device checks wait for it)
     }
 
@@ -246,6 +246,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 // (its place in the list: LauncherPage.STORAGE)
                 new TabbedPage.Tab("Storage", new StoragePane(this, storage, places, this::lookAnew)),
                 new TabbedPage.Tab("Steam", steam),
+                // (its place in the list: LauncherPage.SAVES)
                 new TabbedPage.Tab("Saves", new SavesPane(this, this::lookAnew)),
                 // (its place in the list: LauncherPage.UPDATES)
                 new TabbedPage.Tab("Updates", updates),

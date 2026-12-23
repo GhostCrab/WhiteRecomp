@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.os.FileObserver;
 import android.util.Log;
 import io.whiterecomp.android.core.CloudSync;
+import io.whiterecomp.android.core.Save;
 import java.io.File;
 
 /**
@@ -59,7 +60,7 @@ public final class SaveSyncService extends JobService {
         FileObserver watcher = new FileObserver(saves, FileObserver.MOVED_TO | FileObserver.CLOSE_WRITE) {
             @Override
             public void onEvent(int event, String name) {
-                if (name != null && CloudSync.isSave(name)) start(context);
+                if (name != null && Save.isName(name)) start(context);
             }
         };
         watcher.startWatching();

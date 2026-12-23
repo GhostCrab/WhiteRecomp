@@ -50,7 +50,7 @@
     <application
         android:isGame="true"
         android:appCategory="game"
-        android:label="WhiteRecomp"
+        android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="false"

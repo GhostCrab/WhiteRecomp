@@ -15,6 +15,9 @@ public record LauncherPage(Kind kind, int tab) {
     /** Settings, on its Storage tab. */
     public static final LauncherPage STORAGE = new LauncherPage(Kind.SETTINGS, 1);
 
+    /** Settings, on its Saves tab. */
+    public static final LauncherPage SAVES = new LauncherPage(Kind.SETTINGS, 3);
+
     /** Settings, on its Updates tab. */
     public static final LauncherPage UPDATES = new LauncherPage(Kind.SETTINGS, 4);
 
@@ -35,8 +38,11 @@ public record LauncherPage(Kind kind, int tab) {
         return kind == Kind.HOME || kind == Kind.SETUP;
     }
 
-    /** Whether the page lists places for the game: it is drawn anew when the Launcher comes forward, since a card may have been put in. */
-    public boolean showsPlaces() {
-        return kind == Kind.SETUP || equals(STORAGE);
+    /**
+     * Whether the page is drawn anew when the Launcher comes forward: one that lists places for the game, since a card may have been put
+     * in, or the Saves, since the game may have written one.
+     */
+    public boolean isReadAgainInFront() {
+        return kind == Kind.SETUP || equals(STORAGE) || equals(SAVES);
     }
 }

@@ -42,8 +42,11 @@ public final class SaveBackups {
         GAME
     }
 
-    /** @param at when it was put aside, in milliseconds since 1970 */
-    public record Backup(Path file, String save, From from, long at) {}
+    /**
+     * @param save the name that it had, and gets back
+     * @param at when it was put aside, in milliseconds since 1970
+     */
+    public record Backup(Path file, String save, From from, long at, SaveDescription description) {}
 
     static final int IN_STEP_KEPT = 10;
 
@@ -79,10 +82,10 @@ public final class SaveBackups {
         List<Backup> found = new ArrayList<>();
         for (Path p : Folders.walk(folder)) {
             Matcher name = NAME.matcher(p.getFileName().toString());
-            if (!name.matches() || Files.size(p) != CloudSync.SAVE_BYTES) continue;
+            if (!name.matches() || Files.size(p) != Save.BYTES) continue;
             try {
                 From from = runtimes ? From.GAME : From.valueOf(name.group(2).toUpperCase(Locale.ROOT));
-                found.add(new Backup(p, name.group(1).toLowerCase(Locale.ROOT), from, stamp().parse(name.group(3)).getTime()));
+                found.add(new Backup(p, name.group(1).toLowerCase(Locale.ROOT), from, stamp().parse(name.group(3)).getTime(), Save.described(p)));
             } catch (ParseException | IllegalArgumentException e) {
                 // (a file of somebody else's)
             }
