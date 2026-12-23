@@ -95,3 +95,16 @@ The owner's answers (2026-12-22):
 - **Boosters shows what the running game has,** also where a button switched one. Only a choice on the page is saved, never what a button did
 - **An imported `XRC_PAD_MAP`** that the Buttons page replaces while playing still counts until the next start
 - **No ADR and no new glossary term:** the Dock's entry says "the App's options" now
+
+### 2026-12-22: open decisions settled
+
+**The owner decided**
+
+1. **The wording, the width and the order stay,** "While you play" at the top. Confirmed
+2. **B goes back a page, Start or Select closes the whole Dock.** Confirmed
+3. **Free camera and Cinematography stay on after the Dock closes,** until they are switched off there or the game closes. Confirmed
+4. **A speed picked in the Dock waits for its button** when one has it off. Confirmed
+
+**Decided without asking**
+
+- **No new glossary term and no ADR:** each of these is easy to change later
