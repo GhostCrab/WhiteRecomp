@@ -163,9 +163,14 @@ public record LastGame(Ending ending, List<String> log) {
         }
     }
 
-    /** The end of the Runtime's log, if this run wrote it: a game that ends early leaves the one before's. */
+    /** Whether a log last written at {@code writtenAt} is this run's: a game that ends early leaves the one before's. */
+    static boolean wroteLog(GameRun run, long writtenAt) {
+        return writtenAt + 1000 > run.startedAt(); // (a file's time can be a whole second, rounded down)
+    }
+
+    /** The end of the Runtime's log, if this run wrote it. */
     private static List<String> logOf(GameRun run, Traces traces) {
-        if (traces.logWrittenAt() + 1000 <= run.startedAt()) { // (a file's time can be a whole second, rounded down)
+        if (!wroteLog(run, traces.logWrittenAt())) {
             return Collections.emptyList();
         }
         byte[] end = traces.logEnd(LOG_BYTES);

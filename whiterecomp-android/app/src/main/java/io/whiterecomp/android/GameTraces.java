@@ -7,6 +7,7 @@ import android.content.Context;
 import android.os.Build;
 import android.util.Log;
 import io.whiterecomp.android.core.LastGame;
+import io.whiterecomp.android.core.LogReport;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -20,7 +21,7 @@ final class GameTraces implements LastGame.Traces {
     /** @param shared the App's folder on shared storage; null when Android can't give it now */
     GameTraces(Context context, File shared) {
         this.context = context;
-        log = shared == null ? null : new File(shared, "ff13.log");
+        log = shared == null ? null : new File(shared, LogReport.GAME_LOG);
     }
 
     @Override

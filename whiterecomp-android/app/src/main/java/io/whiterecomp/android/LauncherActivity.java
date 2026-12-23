@@ -31,7 +31,7 @@ import java.util.List;
  * Play starts the game (GameActivity, in the ":game" process) on top of the Launcher, which stays underneath, so a
  * game that ends comes back to Home, also after a crash (UnderGameActivity sees to that). Before that it writes the options' defaults
  * that the game doesn't have by itself into ff13.cfg (the core's OptionsTable, which Settings' Options tab shows).
- * Back on Home, the core tells how that game ended (LastGame.java). The Launcher can be in front before the game's
+ * Back on Home, the core tells how that game ended (LastGame.java); the log of one that ended badly is kept for sharing (LogShare). The Launcher can be in front before the game's
  * process is gone, and Android writes its record a moment after that: until then it looks again, twice a second.
  *
  * Opened while the game runs, it goes back to that game. The App's icon does so by itself: Android brings the App's
@@ -140,6 +140,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private void lookAgain() {
         if (!GameProcess.running(this)) looksLeft--; // (Android's record can only come once the game is gone)
         Home now = lookAtDevice();
+        LogShare.keepBadGame(this, traces(), lastGame);
         if (!now.equals(home)) {
             home = now;
             logNextAction();
@@ -164,8 +165,12 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         File shared = getExternalFilesDir(null); // (makes the folder on the first ask)
         if (shared == null) Log.w(TAG, "the App's folder on shared storage can't be reached now");
         AppFolder folder = new AppFolder(getFilesDir());
-        lastGame = LastGame.look(new GameTraces(this, shared), looksLeft > 0);
+        lastGame = LastGame.look(traces(), looksLeft > 0);
         return Home.look(storage, folder, folder.lastBuild(), lastGame);
+    }
+
+    private GameTraces traces() {
+        return new GameTraces(this, getExternalFilesDir(null));
     }
 
     // ---- pages
@@ -206,7 +211,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 new TabbedPage.Tab("Steam", steam),
                 TabbedPage.Tab.later("Saves", "Syncing your saves with Steam Cloud comes in a later version."),
                 TabbedPage.Tab.later("Updates", "Updating WhiteRecomp from here comes in a later version."),
-                TabbedPage.Tab.later("Help", "Checking your device and sharing logs come in a later version."));
+                new TabbedPage.Tab("Help", new HelpPane(this, storage)));
     }
 
     private void picked(int tab) {
@@ -240,7 +245,8 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         SetupFlow.Step step = setupStep();
         // (nobody has to know about it: it begins by itself. Only from the screen, which Android lets start such work)
         if (step == SetupFlow.Step.PREPARE && inFront) PrepareService.runUnlessToldWhyNot(this);
-        return new SetupPage(this, step, wide, new StoragePane(this, storage, places, this::lookAnew), steam, download, new PreparePane(this::lookAnew), this);
+        return new SetupPage(this, step, wide, new StoragePane(this, storage, places, this::lookAnew), steam, download, new PreparePane(this::lookAnew),
+                () -> DeviceFacts.readiness(this, storage), this);
     }
 
     private SetupFlow.Step setupStep() {
@@ -290,6 +296,8 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         }
         if (!running || leaving) { // (never under a running game, whose Dock writes ff13.cfg too)
             prepareOptions();
+            // (its ending may have become known only now: pressed right after a crash)
+            LogShare.keepBadGame(this, traces(), LastGame.look(traces(), false));
             marks.delete();
         }
         // (a game already in the task is brought forward by this too, and what was above it goes: singleTask)

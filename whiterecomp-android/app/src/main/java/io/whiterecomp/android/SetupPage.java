@@ -8,8 +8,10 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import io.whiterecomp.android.core.Readiness;
 import io.whiterecomp.android.core.SetupFlow;
 import io.whiterecomp.android.core.SetupFlow.Step;
+import java.util.function.Supplier;
 
 /**
  * The guided setup, at the step the core says is due (SetupFlow.java): the steps in a list at the left on a wide screen, or one
@@ -29,8 +31,10 @@ final class SetupPage implements Page {
     private View firstFocus;
     private final SteamPane steam; // (null but at its step)
 
-    /** @param storage the Storage step's content; {@code steam}, {@code download} and {@code prepare} are those of their steps */
-    SetupPage(Activity a, Step now, boolean wide, StoragePane storage, SteamPane steam, DownloadPane download, PreparePane prepare, Actions actions) {
+    /** @param storage the Storage step's content; {@code steam}, {@code download} and {@code prepare} are those of their steps; {@code readiness} is
+     *     asked for at the Welcome step */
+    SetupPage(Activity a, Step now, boolean wide, StoragePane storage, SteamPane steam, DownloadPane download, PreparePane prepare,
+            Supplier<Readiness> readiness, Actions actions) {
         this.steam = now == Step.STEAM ? steam : null;
         LinearLayout column = Ui.column(a);
         LinearLayout header = Ui.below(column, Ui.headerWithBack(a, "Set up", actions::goHome), 0);
@@ -48,7 +52,7 @@ final class SetupPage implements Page {
             Ui.below(column, card, 8);
         }
         switch (now) {
-            case WELCOME: welcome(card, actions); break;
+            case WELCOME: welcome(card, readiness.get(), actions); break;
             case STORAGE:
                 storage.show(card);
                 if (storage.first() != null) firstFocus = storage.first();
@@ -81,16 +85,21 @@ final class SetupPage implements Page {
         view = Ui.page(a, column);
     }
 
-    private void welcome(LinearLayout card, Actions actions) {
+    private void welcome(LinearLayout card, Readiness device, Actions actions) {
         Context c = card.getContext();
         Ui.below(card, Ui.heading(c, "Welcome to WhiteRecomp"), 0);
         Ui.below(card, Ui.body(c, "It downloads your own copy of FINAL FANTASY XIII from Steam and Builds it for this device. You can stop at any time and go on later."), 6);
-        Ui.below(card, Ui.section(c, "Space"), 14);
+        Ui.below(card, Ui.section(c, "This device"), 14);
+        Ui.below(card, HelpPane.verdict(c, device), 2);
+        for (Readiness.Check check : device.checks()) {
+            if (!check.problem().isEmpty()) Ui.below(card, Ui.body(c, check.problem()), 2);
+        }
+        Ui.below(card, Ui.section(c, "Space"), 12);
         Ui.below(card, Ui.body(c, "About 19 GB for the game, and 43 GB more with its cutscenes. The Build needs 1.2 GB of the device's own storage as well."), 2);
         Ui.below(card, Ui.section(c, "Time"), 12);
         Ui.below(card, Ui.body(c, "About 25 minutes to download at 100 Mbit/s, or an hour and a half with the cutscenes. "
                 + "The Build takes about 6 minutes on a Snapdragon 8 Gen 2."), 2);
-        primary(card, "Start", actions::welcomed);
+        primary(card, device.level() == Readiness.Level.UNABLE ? "Set up anyway" : "Start", actions::welcomed);
     }
 
     private void later(LinearLayout card, Step step, String text, Actions actions) {

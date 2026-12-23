@@ -83,6 +83,13 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- (the shared logs: no app gets in but the one the Player shares them with, and that one only reads this one file) -->
+        <provider
+            android:name=".SharedLog"
+            android:authorities="${applicationId}.shared-log"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <!-- (between the Launcher and the game, so that a crash of the game doesn't close the Launcher: its class says why) -->
         <activity
             android:name=".UnderGameActivity"

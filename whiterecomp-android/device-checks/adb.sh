@@ -326,15 +326,17 @@ library_back() { # puts it back, over whatever a check left there; does nothing 
 	adb shell "run-as $PKG sh -c 'test ! -e files/game.aside || { rm -rf files/game && mv files/game.aside files/game; }'"
 }
 # What the App knows of the last game: its marks (the core's GameRun) and the Runtime's log. After one that ended badly Home
-# shows both; a check's own games write over both
+# shows both; a check's own games write over both, and over the log kept of the last game that ended badly (the core's BadGame)
 APPLOG=/sdcard/Android/data/$PKG/files/ff13.log
 last_game_aside() { # both out of the way, until last_game_back; where there is none, an empty file is put aside, so that
 	# last_game_back takes away what a check's games left. Kept if a run cut short had put them aside already
-	adb shell "run-as $PKG sh -c 'test -e files/last-game.aside || { touch files/last-game.txt && mv files/last-game.txt files/last-game.aside; }; rm -f files/last-game.txt'"
+	adb shell "run-as $PKG sh -c 'test -e files/last-game.aside || { touch files/last-game.txt && mv files/last-game.txt files/last-game.aside; }; rm -f files/last-game.txt;
+		test -e files/last-bad-game.aside || { touch files/last-bad-game.txt && mv files/last-bad-game.txt files/last-bad-game.aside; }; rm -f files/last-bad-game.txt'"
 	adb shell "test -e $APPLOG.aside || { touch $APPLOG && mv $APPLOG $APPLOG.aside; }; rm -f $APPLOG"
 }
 last_game_back() { # puts them back, over those of the check's own games; does nothing when none were put aside
-	adb shell "run-as $PKG sh -c 'test ! -e files/last-game.aside || mv files/last-game.aside files/last-game.txt'"
+	adb shell "run-as $PKG sh -c 'test ! -e files/last-game.aside || mv files/last-game.aside files/last-game.txt;
+		test ! -e files/last-bad-game.aside || mv files/last-bad-game.aside files/last-bad-game.txt; test -s files/last-bad-game.txt || rm -f files/last-bad-game.txt'"
 	adb shell "test ! -e $APPLOG.aside || mv $APPLOG.aside $APPLOG"
 }
 CFG=/sdcard/Android/data/$PKG/files/ff13.cfg

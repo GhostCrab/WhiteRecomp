@@ -67,6 +67,15 @@ The Storage step and Settings' Storage tab are the same pane (`StoragePane`), a 
 - **The choice is kept in `game_dir.txt`** in the App's folder, which the Runtime reads. There is none for App storage. Home goes by the same file (`GameFiles`), and never by another place where the Runtime might find a game.
 - **Changing the place** offers to move the files. The core's `GameMove` copies them all, switches the game over, and only then deletes the old ones, so a move cut short at any moment leaves a whole game; on one volume it renames the folder. `MoveService` runs it as a foreground service, and an App opened with an unfinished move (`files/game-move.txt`) goes on with it by itself.
 
+### Help: this device, and the logs
+
+Settings' Help tab (`HelpPane`) says whether this device can run the game, and shares the logs.
+
+- **The core's `Readiness`** answers "supported" (Snapdragon 8 Gen 2 or newer), "best effort", or "can't run the game" (no Vulkan 1.1) from what `DeviceFacts` reads: the processor's model, the Vulkan version its maker declares, the graphics driver, the memory and the free space. Setup's Welcome step says the same before anything is downloaded. Too little free space is named, and leaves the answer as it is.
+- **One text file is shared** (`LogShare`; the core's `LogReport`): the App's version, that answer, the newest Build's log (`files/builds/<when it began>.log`), the log of the last game that ended badly, and `ff13.log`. `SharedLog` hands it to the app that the Player picks in Android's share sheet, and hands out nothing else.
+- **A game that ends badly has its log kept** in `files/last-bad-game.txt` (the core's `BadGame`) before the next game starts `ff13.log` over. It stays until another game ends badly.
+- **Nothing private goes in.** Saves and the Steam account's file are never put in it. The core's `LogText` takes the account's name and token out of the finished text, and anything that looks like an email address, a sign-in token or a SteamID.
+
 ### Options
 
 Settings' Options tab (`OptionsPane`) shows the core's `OptionsTable`: boosters, graphics, language, sound and the rest, the less common ones behind Advanced. Their only place is the Runtime's `ff13.cfg`, which the game reads as it starts. The Dock shows the same page over the running game:
@@ -133,7 +142,7 @@ Each script's header is its manual: what it checks, its options and environment 
 | `run.sh` | Nothing by itself: it runs several of these in a row, closes the game between them, and sums up | 13 minutes for its own set |
 | `home-check.sh` | The **Launcher**'s pages, by controller and by touch, and Home's states | 1 minute per half |
 | `loader-check.sh` | The stub loader, and what Home says after each way a game can end, with a stand-in game library | half a minute per half |
-| `game-end-check.sh` | The same for the real game's crash and quit | 45 seconds |
+| `game-end-check.sh` | The same for the real game's crash and quit, and the shared logs after them | 1 minute |
 | `game-start-check.sh` | The real game starts in the App: files, options, graphics driver, and one copy only | 40 seconds; the first push of 19.7 GB about 20 minutes |
 | `options-check.sh` | The Options tab and `ff13.cfg` say the same, options set in the App take effect in the game, and one changed in the Dock does at once and shows in the App | 1 minute per part |
 | `buttons-check.sh` | The buttons' hook alone, the Buttons page by touch and by controller, and in the real game that a button does what it was given | seconds for the hook, half a minute to a minute for each other part |

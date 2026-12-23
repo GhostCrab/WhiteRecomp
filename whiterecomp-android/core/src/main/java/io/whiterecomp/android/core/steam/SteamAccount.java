@@ -36,6 +36,11 @@ public final class SteamAccount {
         return field("account");
     }
 
+    /** The sign-in token, for taking it out of what is shared (LogReport.java); empty when signed out. */
+    public synchronized String token() {
+        return field("token");
+    }
+
     /** Steam ended the last sign-in, and nobody has signed in or out since. */
     public synchronized boolean endedBySteam() {
         return !signedIn() && !name().isEmpty();

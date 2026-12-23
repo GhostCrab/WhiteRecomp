@@ -109,10 +109,20 @@ public final class StorageChoice {
 
     private static Place place(Device device, Kind kind, String name, String folder) {
         long free = device.freeBytes(folder);
-        // (the Build works in the App's private folder, which shares its space with the device's own shared storage)
-        long needed = GAME_BYTES + MARGIN_BYTES + (folder.startsWith(device.sharedStorage() + "/") ? buildBytes(device) : 0);
+        long needed = needed(device, folder);
         Room room = free < 0 ? Room.UNKNOWN : free < needed ? Room.TOO_LITTLE : free < needed + CUTSCENE_BYTES ? Room.WITHOUT_CUTSCENES : Room.WITH_CUTSCENES;
         return new Place(kind, name, folder, free, room, GameFiles.needsAccess(device, folder), GameFiles.gameIn(device, folder));
+    }
+
+    private static long needed(Device device, String folder) {
+        // (the Build works in the App's private folder, which shares its space with the device's own shared storage)
+        return GAME_BYTES + MARGIN_BYTES + (folder.startsWith(device.sharedStorage() + "/") ? buildBytes(device) : 0);
+    }
+
+    /** Whether the game without its cutscenes still fits into {@code folder}, where {@code there} bytes of it are already. */
+    static boolean roomForTheRest(Device device, String folder, long there) {
+        long free = device.freeBytes(folder);
+        return free < 0 || free + there >= needed(device, folder);
     }
 
     /** How much of the game fits into {@code folder}, with nothing of it there yet. */
