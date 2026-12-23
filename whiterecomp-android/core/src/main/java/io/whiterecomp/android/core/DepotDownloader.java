@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Carries out a DepotPlan: one file after the other, eight of its chunks at a time. Each chunk is checked by its SHA-1 before it
+ * Carries out a DepotPlan: the stand-ins first, then one file after the other, always eight chunks at a time. Each chunk is checked by its SHA-1 before it
  * is written, and each file by its own once it is whole on the storage; only then it gets its name. Whatever ends it, the next
  * plan finds every chunk that was written.
  */
@@ -84,10 +84,13 @@ final class DepotDownloader {
         }
         ExecutorService workers = Executors.newFixedThreadPool(WORKERS);
         try {
+            // (a chunk for each stand-in, of which it keeps 4 KB: one after the other, 36 of them took over half a minute)
+            together(workers, plan.items(), item -> {
+                if (item.standIn()) standIn(item);
+            });
             for (Item item : plan.items()) {
                 checkStopped();
-                if (item.standIn()) standIn(item);
-                else fetch(item, workers);
+                if (!item.standIn()) fetch(item, workers);
             }
         } finally {
             workers.shutdown();
@@ -117,24 +120,13 @@ final class DepotDownloader {
         Files.createDirectories(there.getParent());
         if (item.aside()) putAside(item);
         try (FileChannel out = FileChannel.open(part, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
-            AtomicReference<IOException> failed = new AtomicReference<>();
-            List<Future<?>> jobs = new ArrayList<>();
-            for (Chunk chunk : item.missing()) {
-                jobs.add(workers.submit(() -> {
-                    if (failed.get() != null) return;
-                    try {
-                        byte[] bytes = chunk(chunk);
-                        needRoom();
-                        ByteBuffer buf = ByteBuffer.wrap(bytes);
-                        while (buf.hasRemaining()) out.write(buf, chunk.offset() + buf.position());
-                        progress.at(done.addAndGet(bytes.length), total);
-                    } catch (IOException e) {
-                        failed.compareAndSet(null, e);
-                    }
-                }));
-            }
-            for (Future<?> job : jobs) await(job);
-            if (failed.get() != null) throw failed.get();
+            together(workers, item.missing(), chunk -> {
+                byte[] bytes = chunk(chunk);
+                needRoom();
+                ByteBuffer buf = ByteBuffer.wrap(bytes);
+                while (buf.hasRemaining()) out.write(buf, chunk.offset() + buf.position());
+                progress.at(done.addAndGet(bytes.length), total);
+            });
             out.truncate(file.size()); // (a damaged file can be longer than the whole one)
             out.force(true);
         }
@@ -145,6 +137,28 @@ final class DepotDownloader {
         if (file.name().equalsIgnoreCase(GameFiles.PROGRAM)) device.flush(); // (it says that all the others are there)
         Files.move(part, there, StandardCopyOption.REPLACE_EXISTING);
         checked.add(file, there);
+    }
+
+    private interface Job<T> {
+        void run(T what) throws IOException;
+    }
+
+    /** The first failure ends it, once what is under way is done: nobody writes any more when this returns. */
+    private static <T> void together(ExecutorService workers, List<T> all, Job<T> job) throws IOException {
+        AtomicReference<IOException> failed = new AtomicReference<>();
+        List<Future<?>> jobs = new ArrayList<>();
+        for (T one : all) {
+            jobs.add(workers.submit(() -> {
+                if (failed.get() != null) return;
+                try {
+                    job.run(one);
+                } catch (IOException e) {
+                    failed.compareAndSet(null, e);
+                }
+            }));
+        }
+        for (Future<?> f : jobs) await(f);
+        if (failed.get() != null) throw failed.get();
     }
 
     private static void await(Future<?> job) throws IOException {

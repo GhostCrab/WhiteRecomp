@@ -7,7 +7,7 @@ import java.util.Deque;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
-/** A Steam that answers as a test scripts it: one step for each QR sign-in, one way for a password, and one depot. */
+/** A Steam that answers as a test scripts it: one step for each QR sign-in, one way for a password, one depot and one cloud. */
 public final class ScriptedSteam implements SteamPort {
     interface Qr {
         SteamToken answer(Consumer<String> codes, Session session) throws SteamException;
@@ -25,9 +25,10 @@ public final class ScriptedSteam implements SteamPort {
     public Kind logOnFails;
     /** What there is to download; null for an account without it. */
     public Depot depot;
+    public Cloud cloud;
     Ownership ownership = Ownership.OWNED;
-    int opened;
-    int closed;
+    public int opened;
+    public int closed;
     SteamToken loggedOn;
     String asked = "";
 
@@ -79,6 +80,12 @@ public final class ScriptedSteam implements SteamPort {
             asked = app + "/" + id;
             if (depot == null) throw new SteamException(Kind.NO_GAME, "scripted");
             return depot;
+        }
+
+        @Override
+        public Cloud cloud(int app, long device) {
+            asked = app + "/" + device;
+            return cloud;
         }
 
         @Override

@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android.core;
+
+import io.whiterecomp.android.core.files.Sha1;
+import io.whiterecomp.android.core.steam.CloudFile;
+import io.whiterecomp.android.core.steam.SteamException;
+import io.whiterecomp.android.core.steam.SteamException.Kind;
+import io.whiterecomp.android.core.steam.SteamPort;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/** A Steam Cloud in memory, which can lose the connection at the call a test names. */
+final class ScriptedCloud implements SteamPort.Cloud {
+    record File(byte[] bytes, long changedAt) {}
+
+    final Map<String, File> files = new TreeMap<>();
+    /** The connection goes at this call of a kind ("files", "download", "upload"), counted from 1. */
+    String breaksAt = "";
+    /** What happens elsewhere while a save is on its way here. */
+    Runnable whileDownloading = () -> {};
+    /** What a download gives instead of what is there. */
+    byte[] garbled;
+    private final Map<String, Integer> calls = new TreeMap<>();
+
+    void put(String name, byte[] bytes, long changedAt) {
+        files.put(name, new File(bytes, changedAt));
+    }
+
+    byte[] bytes(String name) {
+        return files.get(name).bytes();
+    }
+
+    int calls(String kind) {
+        return calls.getOrDefault(kind, 0);
+    }
+
+    private void called(String kind) throws SteamException {
+        int n = calls.merge(kind, 1, Integer::sum);
+        if (!breaksAt.equals(kind + " " + n)) return;
+        breaksAt = "";
+        throw new SteamException(Kind.NO_CONNECTION, "scripted");
+    }
+
+    @Override
+    public List<CloudFile> files() throws SteamException {
+        called("files");
+        List<CloudFile> list = new ArrayList<>();
+        files.forEach((name, f) -> list.add(new CloudFile(name, f.bytes().length, Sha1.of(f.bytes()), f.changedAt())));
+        return list;
+    }
+
+    @Override
+    public byte[] download(CloudFile file) throws SteamException {
+        called("download");
+        whileDownloading.run();
+        return garbled != null ? garbled : bytes(file.name()).clone();
+    }
+
+    @Override
+    public void upload(String name, byte[] bytes, long changedAt) throws SteamException {
+        called("upload");
+        put(name, bytes.clone(), changedAt);
+    }
+}

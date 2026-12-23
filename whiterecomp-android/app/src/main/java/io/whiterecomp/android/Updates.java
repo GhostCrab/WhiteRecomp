@@ -164,9 +164,10 @@ final class Updates {
         return UpdateCheck.whyNotInstall(GameProcess.running(context), works(context));
     }
 
-    /** Whether any work of the App's runs that goes on without a page: each is a service, in whichever process. */
+    /** Whether any work of the App's runs that goes on without a page: a service, in whichever process, or a sync of the saves. */
     @SuppressWarnings("deprecation") // (it is for other apps' services that Android took the answer away: an app's own it still gives)
     private static boolean works(Context context) {
+        if (SaveSync.running()) return true;
         for (ActivityManager.RunningServiceInfo service : context.getSystemService(ActivityManager.class).getRunningServices(100)) {
             if (service.service.getPackageName().equals(context.getPackageName())
                     && !service.service.getClassName().equals(UpdateService.class.getName())) return true;

@@ -96,6 +96,17 @@ The Buttons page (`ButtonsPane`, opened from the Options tab) shows the core's `
 - A button has one operation. Giving one that is in use swaps the two, and Accept always keeps one.
 - The on-screen buttons keep their own meaning, and so do the buttons in the Dock.
 
+### Saves
+
+Settings' Saves tab (`SavesPane`) has the switch of the sync with Steam Cloud, "Sync now", and the saves that were replaced. The sync is off until the **Player** switches it on, and until then nothing connects to Steam for it.
+
+- **The core's `CloudSync` decides each save by itself:** the side that changed since the last sync wins; when both changed, the newer save; on the very first sync, Steam's. Nothing is ever deleted. `files/save-sync.txt` in the App's private folder keeps the switch, the account it is for, and what each save was when it was last in step.
+- **It works on the game's own save folder,** never on the **Shared save folder**, which is the Runtime's. A save from Steam gets the time it came here: with an older one, the Runtime would put the shared folder's copy back over it.
+- **Every save it replaces is put aside first,** in `save-backups` in the App's folder on shared storage (`SaveBackups`). The tab lists them, with those that the Runtime put aside, and can put each back.
+- **When** (`SaveSync`, in the Launcher's process): Play waits for a sync, 20 seconds at most, and "Play now" doesn't wait. `SaveSyncService` does those that nobody waits for: after a game, when the game writes a save (its process watches the folder), and once the device is online again.
+- **While the game runs, saves only go to Steam.** One that is newer there comes after the game has ended.
+- `JavaSteamCloud` asks Steam's Cloud service itself, since JavaSteam's own handler leaves out Steam's result: a list that Steam refused would look like an empty cloud.
+
 ### The Dock
 
 The Dock (`DockDrawer`) opens over the running game at the right: with Start + Select, with the on-screen options button, or with a swipe from the screen's right edge. It shows the game's FPS and frame time, then the device's numbers, and has three actions: Pause, Options (the App's own, "Options" above, in the same drawer) and Quit game. The Runtime's own menu can't be opened any more, by a keyboard's F1 either. The core's `Dock` decides what each button and touch does, and `DeviceMetrics` makes the lines out of what `DeviceReadings` reads, leaving out what the device doesn't give.

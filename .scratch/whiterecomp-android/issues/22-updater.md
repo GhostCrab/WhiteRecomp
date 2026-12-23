@@ -71,7 +71,7 @@ There is no release yet, so everything was tried against a stand-in for GitHub o
 2. **Two presses, Download and Install,** and nothing is downloaded by itself. Other choice: one press for both. To change it: `UpdatesPane.newer`
 3. **The Update button on Home,** in the header beside Builds. Other choices: a line under the game's card, or only in Settings. To change it: `HomePage`
 4. **No "skip this version":** the button stays until the update is installed
-5. **An install also waits for a download, a move of the game or Prepare,** not only for the game and a Build. These would survive it; waiting is the safer choice. To change it: `Updates.works`
+5. **An install also waits for a download, a move of the game, Prepare or a sync of the saves,** not only for the game and a Build. These would survive it; waiting is the safer choice. To change it: `Updates.works`
 6. **The wording** of the tab and the token's page
 7. **Released Apps look at the public fork's repo.** After a move to a private one they need the token, and an App from before the move still asks the old repo (ticket 21, decision 1)
 

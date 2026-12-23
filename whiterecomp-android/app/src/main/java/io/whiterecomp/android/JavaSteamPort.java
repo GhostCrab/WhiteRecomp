@@ -220,6 +220,11 @@ final class JavaSteamPort implements SteamPort {
         }
 
         @Override
+        public Cloud cloud(int app, long device) {
+            return new JavaSteamCloud(client, cell, app, device);
+        }
+
+        @Override
         public void close() {
             if (!open) return;
             lose();

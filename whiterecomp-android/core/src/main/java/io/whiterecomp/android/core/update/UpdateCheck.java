@@ -104,11 +104,11 @@ public final class UpdateCheck {
     /**
      * Why an update can't be installed now: Android ends the App for it, with all that runs in it. Empty when it can.
      *
-     * @param working a Build, a download or a move of the game's files runs
+     * @param working a Build, a download, a move of the game's files or a sync of the saves runs
      */
     public static String whyNotInstall(boolean gameRuns, boolean working) {
         if (gameRuns) return "The game is running. Quit it first, then install the update.";
-        if (working) return "WhiteRecomp is still at work: a Build, a download or a move of the game's files. Install the update when that is over.";
+        if (working) return "WhiteRecomp is still at work: a Build, a download, a move of the game's files or a sync of your saves. Install the update when that is over.";
         return "";
     }
 }

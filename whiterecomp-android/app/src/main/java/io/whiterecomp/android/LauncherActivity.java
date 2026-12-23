@@ -2,6 +2,7 @@
 package io.whiterecomp.android;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
@@ -31,6 +32,7 @@ import java.util.List;
  * Play starts the game (GameActivity, in the ":game" process) on top of the Launcher, which stays underneath, so a
  * game that ends comes back to Home, also after a crash (UnderGameActivity sees to that). Before that it writes the options' defaults
  * that the game doesn't have by itself into ff13.cfg (the core's OptionsTable, which Settings' Options tab shows).
+ * With the saves' sync switched on, Play first waits for it, and the game that has ended is followed by another (SaveSync).
  * Back on Home, the core tells how that game ended (LastGame.java). The Launcher can be in front before the game's
  * process is gone, and Android writes its record a moment after that: until then it looks again, twice a second.
  *
@@ -69,6 +71,10 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private LastGame lastGame;
     private boolean inFront; // (between onResume and onPause)
     private int waitsLeft; // (for a game that is still leaving, before the next may start)
+    private Dialog syncing; // (the question while Play waits for the saves; null when it doesn't)
+    private boolean savesLookedAt; // (since the Launcher came forward)
+    /** How long Play waits for the saves before the game starts without them. */
+    private static final long SYNC_MILLIS = 20_000;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -114,6 +120,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         super.onResume();
         inFront = true;
         looksLeft = LOOKS;
+        savesLookedAt = false;
         boolean moving = MoveService.continueUnfinished(this);
         DownloadService.continueUnfinished(this);
         Updates.checkNowAndThen(this, this::newerAppFound);
@@ -131,6 +138,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         super.onPause();
         inFront = false;
         handler.removeCallbacksAndMessages(null);
+        stopWaitingForSaves(); // (gone to another app: nothing starts by itself later)
     }
 
     @Override
@@ -142,7 +150,10 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     }
 
     private void lookAgain() {
-        if (!GameProcess.running(this)) looksLeft--; // (Android's record can only come once the game is gone)
+        if (!GameProcess.running(this)) {
+            looksLeft--; // (Android's record can only come once the game is gone)
+            syncAfterGame();
+        }
         Home now = lookAtDevice();
         if (!now.equals(home)) {
             home = now;
@@ -211,7 +222,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 // (its place in the list: LauncherPage.STORAGE)
                 new TabbedPage.Tab("Storage", new StoragePane(this, storage, places, this::lookAnew)),
                 new TabbedPage.Tab("Steam", steam),
-                TabbedPage.Tab.later("Saves", "Syncing your saves with Steam Cloud comes in a later version."),
+                new TabbedPage.Tab("Saves", new SavesPane(this, this::lookAnew)),
                 // (its place in the list: LauncherPage.UPDATES)
                 new TabbedPage.Tab("Updates", updates),
                 TabbedPage.Tab.later("Help", "Checking your device and sharing logs come in a later version."));
@@ -288,7 +299,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             show(LauncherPage.Kind.HOME);
         } else if (action == Home.Action.PLAY) {
             waitsLeft = 50; // (5 s: a process that hangs as it ends doesn't make the button do nothing for good)
-            play();
+            play(false);
         } else {
             show(LauncherPage.Kind.SETUP);
         }
@@ -296,22 +307,67 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     // ---- the game
 
-    private void play() {
+    /** @param synced the saves have had their turn */
+    private void play(boolean synced) {
         GameRunFile marks = new GameRunFile(getFilesDir());
         boolean running = GameProcess.running(this);
         boolean leaving = running && GameRun.parse(marks.read()).leaving();
         // (a game started into a process that is ending would end with it, and one whose folder gets another name now loses it)
         if ((leaving || MoveService.renames(this)) && waitsLeft-- > 0) {
-            handler.postDelayed(this::play, 100);
+            handler.postDelayed(() -> play(synced), 100);
             return;
         }
         if (!running || leaving) { // (never under a running game, whose Dock writes ff13.cfg too)
+            if (!synced && syncBeforePlay()) return;
             prepareOptions();
+            tellSyncOfPlay();
             marks.delete();
         }
         // (a game already in the task is brought forward by this too, and what was above it goes: singleTask)
         UpdateInstaller.takeBack(this); // (Android would end the game for it)
         startActivities(new Intent[] {new Intent(this, UnderGameActivity.class), new Intent(this, GameActivity.class)});
+    }
+
+    // ---- the saves (SaveSync), which nothing here asks Steam for until the Player has switched the sync on
+
+    /** Whether the game has to wait. It starts when the sync is over, however that ended, or when the Player doesn't want to wait. */
+    private boolean syncBeforePlay() {
+        if (!SaveSync.of(this).on() || !SaveSync.online(this)) return false;
+        Runnable start = () -> {
+            stopWaitingForSaves();
+            play(true);
+        };
+        Dialog waiting = ConfirmDialog.show(this, "Syncing your saves", "The game starts by itself once your saves are the same here and on Steam.", "Play now", start);
+        waiting.setOnCancelListener(d -> stopWaitingForSaves()); // (no game then; the sync goes on)
+        syncing = waiting;
+        Runnable goOn = () -> {
+            if (syncing == waiting) start.run();
+        };
+        SaveSync.run(this, result -> handler.post(goOn));
+        handler.postDelayed(goOn, SYNC_MILLIS);
+        return true;
+    }
+
+    private void stopWaitingForSaves() {
+        Dialog waiting = syncing;
+        syncing = null;
+        if (waiting != null) waiting.dismiss();
+    }
+
+    /** From here on no save is replaced, also not by a sync that Play didn't wait for. */
+    private void tellSyncOfPlay() {
+        try {
+            SaveSync.of(this).gameStarts();
+        } catch (IOException e) {
+            Log.w(TAG, "that the saves have to be synced can't be kept", e);
+        }
+    }
+
+    /** Once each time the Launcher comes forward: after a game, or a sync that found no connection. */
+    private void syncAfterGame() {
+        if (savesLookedAt) return;
+        savesLookedAt = true;
+        if (SaveSync.of(this).due()) SaveSyncService.start(this);
     }
 
     /** The App was closed and is opened again: Home is clean, unless the Player hasn't seen yet how the last game ended. */
