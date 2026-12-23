@@ -25,6 +25,9 @@ public final class StorageChoice {
         /** The SD cards and USB drives that are in. */
         List<Card> cards();
 
+        /** How much of the Build's room its own files have taken already: what setup's Prepare step left (Prepare.java). */
+        long preparedBytes();
+
         /** The free bytes where {@code path} is or would be; -1 when Android doesn't say. */
         long freeBytes(String path);
     }
@@ -107,7 +110,7 @@ public final class StorageChoice {
     private static Place place(Device device, Kind kind, String name, String folder) {
         long free = device.freeBytes(folder);
         // (the Build works in the App's private folder, which shares its space with the device's own shared storage)
-        long needed = GAME_BYTES + MARGIN_BYTES + (folder.startsWith(device.sharedStorage() + "/") ? BUILD_BYTES : 0);
+        long needed = GAME_BYTES + MARGIN_BYTES + (folder.startsWith(device.sharedStorage() + "/") ? buildBytes(device) : 0);
         Room room = free < 0 ? Room.UNKNOWN : free < needed ? Room.TOO_LITTLE : free < needed + CUTSCENE_BYTES ? Room.WITHOUT_CUTSCENES : Room.WITH_CUTSCENES;
         return new Place(kind, name, folder, free, room, GameFiles.needsAccess(device, folder), GameFiles.gameIn(device, folder));
     }
@@ -133,10 +136,15 @@ public final class StorageChoice {
         return folder.equals(storage.appFolder() + "/" + GameFiles.FOLDER) ? "" : folder + "\n";
     }
 
+    /** What a Build still needs of the device's own storage. */
+    public static long buildBytes(Device device) {
+        return Math.max(0, BUILD_BYTES - device.preparedBytes());
+    }
+
     /** Whether the device's own storage has room for the Build, which goes there even with the game on a card. */
     public static boolean roomForBuild(Device device) {
         long free = device.freeBytes(device.sharedStorage());
-        return free < 0 || free >= BUILD_BYTES + MARGIN_BYTES;
+        return free < 0 || free >= buildBytes(device) + MARGIN_BYTES;
     }
 
     /**
@@ -166,5 +174,10 @@ public final class StorageChoice {
     public static String size(long bytes) {
         long tenths = bytes / 100_000_000L;
         return tenths >= 100 ? tenths / 10 + " GB" : String.format(Locale.ROOT, "%d.%d GB", tenths / 10, tenths % 10);
+    }
+
+    /** The same for what is needed, which must not look like less than it is. */
+    public static String sizeRoundedUp(long bytes) {
+        return size(bytes + 99_999_999L);
     }
 }

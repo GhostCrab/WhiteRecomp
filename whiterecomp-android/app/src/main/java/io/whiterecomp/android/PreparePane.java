@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android;
+
+import android.content.Context;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import io.whiterecomp.android.core.Prepare;
+import io.whiterecomp.android.core.StorageChoice;
+
+/** Setup's Prepare step: how far it is, which nobody has to press anything for, or what went wrong and a way to try again. */
+final class PreparePane {
+    private final Runnable changed;
+
+    /** @param changed called when the step ended or was begun again, for the page to be drawn anew */
+    PreparePane(Runnable changed) {
+        this.changed = changed;
+    }
+
+    /** Fills {@code card}. Gives the control for the controller's focus; null while there is none. */
+    View show(LinearLayout card) {
+        Context c = card.getContext();
+        PrepareService.Status now = PrepareService.status();
+        Ui.below(card, Ui.heading(c, "Getting what the Build needs"), 0);
+        if (!now.running() && !now.problem().isEmpty()) {
+            Ui.below(card, Ui.warning(c, now.problem()), 6);
+            return Ui.below(card, Ui.control(c, 0, "Try again", Ui.Kind.PRIMARY, () -> {
+                PrepareService.run(c);
+                changed.run();
+            }), 18);
+        }
+        Prepare step = PrepareService.step(c);
+        Ui.below(card, Ui.body(c, "WhiteRecomp downloads " + step.downloadBytes() / 1_000_000 + " MB and unpacks it on this device's own storage, where it takes about "
+                + StorageChoice.sizeRoundedUp(step.unpackedBytes()) + ". "
+                + "You can use other apps meanwhile."), 6);
+        TextView progress = Ui.below(card, Ui.text(c, "", 15, R.color.text, 600), 14);
+        if (now.running()) Ui.keepUpToDate(progress, PreparePane::line, changed);
+        else progress.setText("It goes on when WhiteRecomp is open."); // (Android ended it with the App out of sight: the page starts it again in front)
+        return null;
+    }
+
+    /** How far it is; null once it has ended. */
+    private static String line() {
+        PrepareService.Status now = PrepareService.status();
+        if (!now.running()) return null;
+        if (now.stage() == null) return "Getting ready\u2026";
+        if (now.stage() == Prepare.Stage.UNPACKING) return "Unpacking\u2026 This takes a few seconds.";
+        return "Downloading: " + now.done() / 1_000_000 + " of " + now.total() / 1_000_000 + " MB";
+    }
+}

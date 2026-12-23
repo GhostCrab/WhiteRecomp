@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Seam 1 (the core behind its ports): UpstreamFetch driven through a fake HttpPort serving synthetic release assets.
+// Seam 1 (the core behind its ports): UpstreamFetch with synthetic release assets: which of their files are unpacked, and what of an older Bundle goes (DownloadTest has the download).
 package io.whiterecomp.android.core.upstream;
 
 import static io.whiterecomp.android.core.upstream.SyntheticBundle.file;
@@ -9,41 +9,20 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.InputStream;
+import io.whiterecomp.android.core.fetch.Download;
+import io.whiterecomp.android.core.fetch.FakeGitHub;
+import io.whiterecomp.android.core.files.Folders;
+import io.whiterecomp.android.core.fetch.ReleaseAsset;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
+import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class UpstreamFetchTest {
     @TempDir
     Path tmp;
-
-    /** Serves one asset's bytes at any URL, and records the URLs asked for. */
-    static final class FakeHttp implements UpstreamFetch.HttpPort {
-        final byte[] body;
-        final List<String> asked = new ArrayList<>();
-
-        FakeHttp(byte[] body) {
-            this.body = body;
-        }
-
-        @Override
-        public InputStream open(String url) {
-            asked.add(url);
-            return new ByteArrayInputStream(body);
-        }
-    }
-
-    static String sha256(byte[] b) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b));
-    }
 
     static final String ASSET = "WhiteRecompLauncher_linux_arm64";
 
@@ -59,76 +38,44 @@ class UpstreamFetchTest {
                 .bytes());
     }
 
+    private int unpack(byte[] asset, Path out) throws Exception {
+        return UpstreamFetch.unpackBuildParts(Files.write(tmp.resolve(ASSET), asset), tmp.resolve("work"), out);
+    }
+
     @Test
-    void theAssetIsDownloadedFromItsReleaseAndKeptWhenItsSha256IsThePinnedOne() throws Exception {
+    void theReleasesAssetIsDownloaded() throws Exception {
+        FakeGitHub github = new FakeGitHub();
         byte[] asset = launcher();
-        FakeHttp http = new FakeHttp(asset);
-        UpstreamFetch fetch = new UpstreamFetch(new UpstreamRelease("v0.0.43", ASSET, sha256(asset)), http);
+        ReleaseAsset release = github.publish("v0.0.43", ASSET, asset);
 
-        Path got = fetch.download(tmp);
+        Path got = new UpstreamFetch(release, new Download(github, github)).download(tmp, (done, total) -> {});
 
-        assertEquals(List.of("https://github.com/ps4star/WhiteRecomp/releases/download/v0.0.43/" + ASSET), http.asked);
-        assertEquals(tmp.resolve(ASSET), got);
         assertArrayEquals(asset, Files.readAllBytes(got));
     }
 
+    /** The Bundle of launcher() in a later release: one translated page gone, one turned into a folder, one new. */
     @Test
-    void anAssetWhoseSha256DiffersIsRefusedAndNothingIsKept() throws Exception {
-        byte[] asset = launcher();
-        byte[] tampered = asset.clone();
-        tampered[100] ^= 1;
-        UpstreamFetch fetch = new UpstreamFetch(new UpstreamRelease("v0.0.43", ASSET, sha256(asset)), new FakeHttp(tampered));
+    void filesOfAnOlderBundleThatTheNewOneLacksAreDeleted() throws Exception {
+        Path out = tmp.resolve("bundle");
+        unpack(launcher(), out);
+        Files.createDirectories(out.resolve("obj"));
+        Files.writeString(out.resolve("obj/page_0001.o"), "not the Bundle's");
 
-        UpstreamException e = assertThrows(UpstreamException.class, () -> fetch.download(tmp));
+        unpack(SyntheticBundle.launcher(new SyntheticBundle()
+                .block(file("gen/xrc_table.c", "int table2;\n"), file("gen/src/page_0002.c", "int page2;\n"))
+                .block(file("runtime/xrc_android.c/part.c", "int android;\n"), file("include/xrc.h", "#pragma once\n"))
+                .block(file("vulkan/include/vulkan/vulkan.h", "/* vk */\n"), file("pgo/ff13.profdata", "prof"))
+                .block(file("cross/android_arm64/apk/AndroidManifest.xml", "manifest"))
+                .bytes()), out);
 
-        assertEquals(UpstreamException.Reason.CHECKSUM_MISMATCH, e.reason());
-        try (var left = Files.list(tmp)) {
-            assertEquals(0, left.count());
+        TreeSet<String> left = new TreeSet<>();
+        for (Path p : Folders.walk(out)) {
+            if (Files.isRegularFile(p) || Files.list(p).findAny().isEmpty()) left.add(out.relativize(p).toString().replace('\\', '/'));
         }
-    }
-
-    @Test
-    void aDownloadCutOffPartWayLeavesNoAssetBehind() throws Exception {
-        byte[] asset = launcher();
-        UpstreamFetch.HttpPort dropping = url -> new InputStream() {
-            int sent;
-
-            @Override
-            public int read() throws IOException {
-                if (sent == 1000) {
-                    throw new IOException("connection reset");
-                }
-                return asset[sent++] & 0xff;
-            }
-        };
-        UpstreamFetch fetch = new UpstreamFetch(new UpstreamRelease("v0.0.43", ASSET, sha256(asset)), dropping);
-
-        assertThrows(IOException.class, () -> fetch.download(tmp));
-        try (var left = Files.list(tmp)) {
-            assertEquals(0, left.count());
-        }
-    }
-
-    @Test
-    void anIntactEarlierDownloadIsKeptWithoutDownloadingAgain() throws Exception {
-        byte[] asset = launcher();
-        Files.write(tmp.resolve(ASSET), asset);
-        FakeHttp http = new FakeHttp(asset);
-        UpstreamFetch fetch = new UpstreamFetch(new UpstreamRelease("v0.0.43", ASSET, sha256(asset)), http);
-
-        assertEquals(tmp.resolve(ASSET), fetch.download(tmp));
-        assertEquals(List.of(), http.asked);
-    }
-
-    @Test
-    void aDamagedEarlierDownloadIsReplaced() throws Exception {
-        byte[] asset = launcher();
-        Files.write(tmp.resolve(ASSET), new byte[] {1, 2, 3});
-        FakeHttp http = new FakeHttp(asset);
-        UpstreamFetch fetch = new UpstreamFetch(new UpstreamRelease("v0.0.43", ASSET, sha256(asset)), http);
-
-        assertArrayEquals(asset, Files.readAllBytes(fetch.download(tmp)));
-        assertEquals(1, http.asked.size());
+        assertEquals(new TreeSet<>(List.of("cross/android_arm64/apk/AndroidManifest.xml", "gen/src/page_0002.c", "gen/xrc_table.c",
+                "include/xrc.h", "obj/page_0001.o", "pgo/ff13.profdata", "runtime/xrc_android.c/part.c",
+                "vulkan/include/vulkan/vulkan.h")), left);
+        assertEquals("int table2;\n", Files.readString(out.resolve("gen/xrc_table.c")));
     }
 
     @Test

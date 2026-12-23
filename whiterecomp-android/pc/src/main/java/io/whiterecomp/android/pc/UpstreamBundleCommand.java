@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.pc;
 
+import io.whiterecomp.android.core.fetch.Download;
+import io.whiterecomp.android.core.fetch.FetchException;
+import io.whiterecomp.android.core.fetch.ReleaseAsset;
+import io.whiterecomp.android.core.fetch.UrlHttp;
 import io.whiterecomp.android.core.upstream.Bundle;
 import io.whiterecomp.android.core.upstream.UpstreamException;
 import io.whiterecomp.android.core.upstream.UpstreamFetch;
 import io.whiterecomp.android.core.upstream.UpstreamRelease;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -22,10 +23,11 @@ import java.util.Locale;
  * upgrade (docs/upstream-touchpoints.md). Run from whiterecomp-android/ with {@code ./gradlew -q :pc:run --args="<command> ..."}:
  *
  * <pre>
- *   fetch DIR [TAG ASSET SHA256]   download the asset (default: the pinned one) into DIR, refused unless its SHA-256 matches
- *   list ASSET                     every file of the asset's Bundle: size, x for a program, path
- *   report ASSET...                per asset: its size, its Bundle's, and whether it carries every part the Build needs
- *   unpack ASSET DIR               unpack the Build's parts of the asset's Bundle into DIR
+ *   fetch DIR [TAG ASSET SIZE SHA256]   download the asset (default: the pinned one) into DIR, refused unless its SHA-256 matches;
+ *                                       one cut short goes on where it stopped
+ *   list ASSET                          every file of the asset's Bundle: size, x for a program, path
+ *   report ASSET...                     per asset: its size, its Bundle's, and whether it carries every part the Build needs
+ *   unpack ASSET DIR                    unpack the Build's parts of the asset's Bundle into DIR, and delete whatever else is in their folders there
  * </pre>
  *
  * An ASSET is a file on the PC: a launcher, or a .tar.gz or .zip holding one. Nothing it unpacks may be committed
@@ -44,7 +46,10 @@ public final class UpstreamBundleCommand {
         } catch (UpstreamException e) {
             System.err.println("refused (" + e.reason() + "): " + e.getMessage());
             System.exit(1);
-        } catch (IllegalArgumentException e) { // (a TAG, ASSET or SHA256 that UpstreamRelease refuses)
+        } catch (FetchException e) {
+            System.err.println("refused (" + e.reason() + "): " + e.getMessage());
+            System.exit(1);
+        } catch (IllegalArgumentException e) { // (a TAG, ASSET, SIZE or SHA256 that ReleaseAsset refuses)
             System.err.println(e.getMessage());
             System.exit(2);
         }
@@ -54,12 +59,13 @@ public final class UpstreamBundleCommand {
         String cmd = args.length == 0 ? "" : args[0];
         switch (cmd) {
             case "fetch" -> {
-                if (args.length != 2 && args.length != 5) {
+                if (args.length != 2 && args.length != 6) {
                     usage();
                 }
-                UpstreamRelease r = args.length == 5 ? new UpstreamRelease(args[2], args[3], args[4]) : UpstreamRelease.PINNED;
+                ReleaseAsset r = args.length == 6 ? new ReleaseAsset(UpstreamRelease.REPO, args[2], args[3], Long.parseLong(args[4]), args[5])
+                        : UpstreamRelease.PINNED;
                 System.out.println("fetching " + r.url());
-                Path got = new UpstreamFetch(r, UpstreamBundleCommand::httpGet).download(Paths.get(args[1]));
+                Path got = new UpstreamFetch(r, new Download(new UrlHttp("whiterecomp-android-pc"), PC)).download(Paths.get(args[1]), (done, total) -> {});
                 System.out.println("ok, SHA-256 " + r.sha256() + ": " + got.toAbsolutePath());
             }
             case "list" -> {
@@ -130,26 +136,29 @@ public final class UpstreamBundleCommand {
         return Paths.get(System.getProperty("java.io.tmpdir"), "whiterecomp-upstream-bundle");
     }
 
-    /** UpstreamFetch's HttpPort on the PC: a plain GET that follows GitHub's redirect to its asset host. */
-    private static InputStream httpGet(String url) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) URI.create(url).toURL().openConnection();
-        c.setInstanceFollowRedirects(true);
-        c.setRequestProperty("User-Agent", "whiterecomp-android-pc");
-        int status = c.getResponseCode();
-        if (status != 200) {
-            c.disconnect();
-            throw new IOException("GET " + url + ": HTTP " + status);
+    private static final Download.Device PC = new Download.Device() {
+        @Override
+        public long freeBytes(Path folder) {
+            return folder.toFile().getUsableSpace();
         }
-        return c.getInputStream();
-    }
+
+        @Override
+        public void pause(long millis) {
+            try {
+                Thread.sleep(millis);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    };
 
     private static void usage() {
         System.err.println("""
                 usage (from whiterecomp-android/: ./gradlew -q :pc:run --args="..."):
-                  fetch DIR [TAG ASSET SHA256]   download the asset (default: the pinned one), refused unless its SHA-256 matches
-                  list ASSET                     every file of the asset's Bundle
-                  report ASSET...                per asset: its size, its Bundle's, and whether it has every part the Build needs
-                  unpack ASSET DIR               unpack the Build's parts of the asset's Bundle into DIR""");
+                  fetch DIR [TAG ASSET SIZE SHA256]   download the asset (default: the pinned one), refused unless its SHA-256 matches
+                  list ASSET                          every file of the asset's Bundle
+                  report ASSET...                     per asset: its size, its Bundle's, and whether it has every part the Build needs
+                  unpack ASSET DIR                    unpack the Build's parts of the asset's Bundle into DIR""");
         System.exit(2);
     }
 }

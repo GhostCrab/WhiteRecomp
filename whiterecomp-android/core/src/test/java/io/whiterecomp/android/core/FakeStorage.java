@@ -23,6 +23,8 @@ final class FakeStorage implements StorageChoice.Device {
     final List<StorageChoice.Card> cards = new ArrayList<>();
     final Map<String, Long> free = new HashMap<>(); // (by the start of a path)
 
+    long preparedBytes;
+
     /** A folder that holds the game. */
     void gameIn(String folder) {
         folders.add(folder);
@@ -68,6 +70,11 @@ final class FakeStorage implements StorageChoice.Device {
     @Override
     public List<StorageChoice.Card> cards() {
         return cards;
+    }
+
+    @Override
+    public long preparedBytes() {
+        return preparedBytes;
     }
 
     @Override

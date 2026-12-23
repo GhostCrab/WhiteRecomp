@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core;
 
+import io.whiterecomp.android.core.files.Folders;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -160,7 +161,7 @@ public record GameMove(String from, String to, long files, long bytes, How how) 
         if (!move.switched(device.chosen())) {
             if (move.renames() && Files.exists(source)) {
                 if (!untilNoGameRuns(device)) return Outcome.STOPPED;
-                if (Files.exists(target) && list(target).isEmpty()) deleteEmptyFolders(target);
+                if (Files.exists(target) && list(target).isEmpty()) Folders.deleteEmpty(target);
                 if (!device.rename(source, target)) {
                     move = move.by(How.COPY);
                     device.record(move.text());
@@ -209,7 +210,7 @@ public record GameMove(String from, String to, long files, long bytes, How how) 
                     Files.deleteIfExists(target.resolve(file));
                     Files.deleteIfExists(target.resolve(file + PART));
                 }
-                deleteEmptyFolders(target);
+                Folders.deleteEmpty(target);
             }
         }
         device.record("");
@@ -257,7 +258,7 @@ public record GameMove(String from, String to, long files, long bytes, How how) 
         long needed = total - done[0] + StorageChoice.MARGIN_BYTES;
         long free = device.freeBytes(target);
         if (free >= 0 && free < needed) {
-            throw new IOException("Not enough room there: " + StorageChoice.size(needed + 99_999_999L) + " needed, " + StorageChoice.size(free) + " free.");
+            throw new IOException("Not enough room there: " + StorageChoice.sizeRoundedUp(needed) + " needed, " + StorageChoice.size(free) + " free.");
         }
         progress.copied(done[0], total);
         Collections.reverse(left); // (the list has the program first)
@@ -297,7 +298,7 @@ public record GameMove(String from, String to, long files, long bytes, How how) 
         for (Map.Entry<String, Long> file : list(source).entrySet()) {
             if (size(target.resolve(file.getKey())) == file.getValue()) Files.delete(source.resolve(file.getKey()));
         }
-        deleteEmptyFolders(source);
+        Folders.deleteEmpty(source);
     }
 
     private static long size(Path file) throws IOException {
@@ -321,22 +322,5 @@ public record GameMove(String from, String to, long files, long bytes, How how) 
             throw e.getCause();
         }
         return files;
-    }
-
-    /** {@code folder} and those in it, as far as nothing is in them. */
-    private static void deleteEmptyFolders(Path folder) throws IOException {
-        List<Path> folders = new ArrayList<>();
-        try (Stream<Path> all = Files.walk(folder)) {
-            all.filter(Files::isDirectory).forEach(folders::add);
-        } catch (UncheckedIOException e) {
-            throw e.getCause();
-        }
-        Collections.reverse(folders); // (a folder comes before those in it)
-        for (Path p : folders) {
-            try (Stream<Path> in = Files.list(p)) {
-                if (in.findAny().isPresent()) continue;
-            }
-            Files.delete(p);
-        }
     }
 }

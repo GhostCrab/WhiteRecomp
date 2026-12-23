@@ -10,13 +10,13 @@ import android.content.pm.ServiceInfo;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.util.Log;
+import io.whiterecomp.android.core.files.Folders;
+import io.whiterecomp.android.core.files.Streams;
+import io.whiterecomp.android.core.fetch.ToolchainKitFetch;
 import io.whiterecomp.android.core.upstream.UpstreamFetch;
 import io.whiterecomp.android.core.upstream.UpstreamRelease;
-import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -29,8 +29,6 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 /**
  * The proof that the App itself can run the **Toolchain kit** (ticket 06), in the debug APK only, driven by
@@ -156,10 +154,10 @@ public final class KitCheckService extends Service {
                 new File(getCacheDir(), "kit-check").toPath(), root.toPath().resolve("bundle"));
         log.println("@bundle " + files + " files in " + seconds(t));
         t = System.nanoTime();
-        unzip(new File(inbox, "kit.zip").toPath(), root.toPath().resolve("kit"));
+        ToolchainKitFetch.unpack(new File(inbox, "kit.zip").toPath(), root.toPath().resolve("kit"));
         log.println("@kit unpacked in " + seconds(t));
         copyInto(new File(inbox, "game_build.sh"), root.toPath());
-        deleteTree(root.toPath().resolve("hooks"));
+        Folders.delete(root.toPath().resolve("hooks"));
         File hooks = Files.createDirectories(root.toPath().resolve("hooks")).toFile();
         for (File hook : inbox.listFiles((dir, file) -> file.endsWith(".c"))) {
             copyInto(hook, hooks.toPath());
@@ -177,15 +175,15 @@ public final class KitCheckService extends Service {
     }
 
     private int build(File root, String env, PrintStream log) throws IOException, InterruptedException {
-        deleteTree(root.toPath().resolve("obj"));
+        Folders.delete(root.toPath().resolve("obj"));
         Process build = start(root, env, "/system/bin/sh", root + "/game_build.sh", root.getPath());
-        copy(build.getInputStream(), log);
+        Streams.copyAll(build.getInputStream(), log);
         return build.waitFor();
     }
 
     private int clean(File root) throws IOException {
-        deleteTree(root.toPath());
-        deleteTree(new File(getCacheDir(), "kit-check").toPath());
+        Folders.delete(root.toPath());
+        Folders.delete(new File(getCacheDir(), "kit-check").toPath());
         return 0;
     }
 
@@ -203,49 +201,8 @@ public final class KitCheckService extends Service {
         return b.start();
     }
 
-    /** The kit's zip into {@code dir}. A zip read this way carries no file modes, so its programs are marked here. */
-    private static void unzip(Path zip, Path dir) throws IOException {
-        deleteTree(dir);
-        try (ZipInputStream in = new ZipInputStream(Files.newInputStream(zip))) {
-            for (ZipEntry e; (e = in.getNextEntry()) != null; ) {
-                Path file = dir.resolve(e.getName()).normalize();
-                if (!file.startsWith(dir)) {
-                    throw new IOException("the kit's zip names a file outside it: " + e.getName());
-                }
-                if (e.isDirectory()) {
-                    continue;
-                }
-                Files.createDirectories(file.getParent());
-                try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(file))) {
-                    copy(in, out);
-                }
-                if (file.getParent().equals(dir.resolve("bin")) && !file.toFile().setExecutable(true)) {
-                    throw new IOException("can't mark " + file + " as a program");
-                }
-            }
-        }
-    }
-
     private static void copyInto(File file, Path dir) throws IOException {
         Files.copy(file.toPath(), dir.resolve(file.getName()), StandardCopyOption.REPLACE_EXISTING);
-    }
-
-    private static void copy(InputStream in, OutputStream out) throws IOException {
-        byte[] buf = new byte[1 << 16];
-        for (int n; (n = in.read(buf)) >= 0; ) {
-            out.write(buf, 0, n);
-        }
-    }
-
-    private static void deleteTree(Path dir) throws IOException {
-        if (!Files.exists(dir)) {
-            return;
-        }
-        try (Stream<Path> files = Files.walk(dir)) {
-            for (Path p : (Iterable<Path>) files.sorted((a, b) -> b.compareTo(a))::iterator) {
-                Files.delete(p);
-            }
-        }
     }
 
     private static String seconds(long since) {

@@ -28,8 +28,8 @@ final class SetupPage implements Page {
     private final View view;
     private View firstFocus;
 
-    /** @param storage the Storage step's content */
-    SetupPage(Activity a, Step now, boolean wide, StoragePane storage, Actions actions) {
+    /** @param storage the Storage step's content; {@code prepare} is the Prepare step's */
+    SetupPage(Activity a, Step now, boolean wide, StoragePane storage, PreparePane prepare, Actions actions) {
         LinearLayout column = Ui.column(a);
         LinearLayout header = Ui.below(column, Ui.headerWithBack(a, "Set up", actions::goHome), 0);
         firstFocus = header.getChildAt(0);
@@ -53,7 +53,11 @@ final class SetupPage implements Page {
                 break;
             case STEAM: later(card, now, "Signing in to Steam comes in a later version of WhiteRecomp.", actions); break;
             case DOWNLOAD: later(card, now, "Downloading the game from Steam comes in a later version of WhiteRecomp.", actions); break;
-            case PREPARE: later(card, now, "Fetching what the Build needs comes in a later version of WhiteRecomp.", actions); break;
+            case PREPARE: {
+                View first = prepare.show(card);
+                if (first != null) firstFocus = first;
+                break;
+            }
             case BUILD: later(card, now, "Building the game on this device comes in a later version of WhiteRecomp.", actions); break;
             case DONE:
                 Ui.below(card, Ui.heading(a, "Ready to play"), 0);

@@ -38,7 +38,13 @@ Everything else the game uses is in the App's folder on shared storage, `Android
 
 ### Setup and storage
 
-Setup (`SetupPage`) goes through Welcome, Storage, Steam sign-in, Download, Prepare, Build and Done. The core's `SetupFlow` works the step out from what is on the device, each time, so setup goes on where it was left, passes over what is there already, and goes back when files were deleted. Only Welcome leaves a mark of its own, `files/setup-welcomed.txt`. The steps from Steam to Build say that they come later, until tickets 16 to 19.
+Setup (`SetupPage`) goes through Welcome, Storage, Steam sign-in, Download, Prepare, Build and Done. The core's `SetupFlow` works the step out from what is on the device, each time, so setup goes on where it was left, passes over what is there already, and goes back when files were deleted. Only Welcome leaves a mark of its own, `files/setup-welcomed.txt`. Steam sign-in, Download and Build say that they come later, until tickets 16, 17 and 19.
+
+Prepare gets what a **Build** needs, with nothing to press (`PrepareService`, the core's `Prepare`):
+
+- It downloads two pinned release assets, 111 MB together: Upstream's, which the **Bundle** is in (`UpstreamRelease.PINNED`), and the **Toolchain kit** (`ToolchainKitFetch.PINNED`). A new pin also means new unpacked sizes in `Prepare`. A download cut short goes on where it stopped, and one whose SHA-256 isn't the pinned one is deleted.
+- It unpacks them into `files/build/bundle` and `files/build/kit` in the App's private folder, 0.85 GB, and deletes the downloads (`files/build/download`).
+- `files/build/prepared.txt` names the SHA-256 that each was unpacked from. A folder with its line there is passed over. An App that pins another release does only that one again, and files that an older Bundle left are deleted.
 
 The Storage step and Settings' Storage tab are the same pane (`StoragePane`), a list of the core's `StorageChoice`:
 
@@ -93,11 +99,11 @@ You need a JDK 17 (`JAVA_HOME`) and an Android SDK (`ANDROID_HOME`). Gradle down
 `pc/` holds `UpstreamBundleCommand`, which drives the core's UpstreamFetch (`core/src/main/java/io/whiterecomp/android/core/upstream/`) against **Upstream**'s real release assets. Run it from this folder:
 
 ```sh
-./gradlew -q :pc:run --args="fetch DIR"                    # download the pinned asset into DIR; refused unless its SHA-256 matches
-./gradlew -q :pc:run --args="fetch DIR TAG ASSET SHA256"   # the same for any release asset
-./gradlew -q :pc:run --args="list ASSET"                   # every file of the asset's Bundle
-./gradlew -q :pc:run --args="report ASSET..."              # per asset: its size, its Bundle's, and any Build part it lacks
-./gradlew -q :pc:run --args="unpack ASSET DIR"             # the Build's parts of the asset's Bundle, into DIR
+./gradlew -q :pc:run --args="fetch DIR"                         # download the pinned asset into DIR; refused unless its SHA-256 matches
+./gradlew -q :pc:run --args="fetch DIR TAG ASSET SIZE SHA256"   # the same for any release asset
+./gradlew -q :pc:run --args="list ASSET"                        # every file of the asset's Bundle
+./gradlew -q :pc:run --args="report ASSET..."                   # per asset: its size, its Bundle's, and any Build part it lacks
+./gradlew -q :pc:run --args="unpack ASSET DIR"                  # the Build's parts of the asset's Bundle, into DIR; deletes whatever else is in their folders there (gen/, runtime/, include/, ...)
 ```
 
 An ASSET is a file on the PC: a launcher, or a `.tar.gz` or `.zip` holding one. Put DIR outside the repo: nothing unpacked from the Bundle may be committed (ADR 0001).

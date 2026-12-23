@@ -11,7 +11,9 @@
 #      (Download), none (Set up). The game folder is renamed and the library moved within its own storage, never copied
 #      or deleted, and both come back at the end, also when the run is cut short. After a run whose device went away,
 #      the next run puts them back first. What the App knows of the last game is moved aside the same way, and so is game_dir.txt
-#      where the game is on an SD card or in another folder
+#      where the game is on an SD card or in another folder. Where setup's Prepare step was never done, it downloads and unpacks what
+#      a Build needs first (111 MB, internet needed), and that is deleted again at the end
+#      (a run cut short leaves it: the App's next use of the step takes it up)
 #   5. a screen narrower than 600dp (the display density raised for a moment): Settings has its tabs in a row. Android
 #      makes the Launcher again for that, here on a setup whose last step is done by then: it says so
 #   6. A on Play starts the game, which is then stopped
@@ -29,6 +31,7 @@ cd "$(dirname "$0")/.."
 CACHE=${CACHE:-${TMPDIR:-/tmp}/whiterecomp-home}
 APPDIR=/sdcard/Android/data/$PKG/files
 GAMEDIR="$APPDIR/FINAL FANTASY XIII" # (or the place chosen in the App: main asks the device)
+was_prepared="" # (done, begun or never: setup's Prepare step on this device before this check)
 case ${1:-} in
 	"" | --pages | --states) half=${1:-} ;;
 	*) echo "usage: device-checks/home-check.sh [--pages | --states]"; exit 2 ;;
@@ -71,6 +74,7 @@ put_back() {
 	adb shell am force-stop "$PKG" || true
 	adb shell wm density reset || true
 	adb shell "run-as $PKG sh -c 'if grep -qx home-check files/setup-welcomed.txt 2> /dev/null; then rm files/setup-welcomed.txt; fi'" || true
+	[[ "$was_prepared" != never ]] || adb shell "run-as $PKG rm -rf files/build" || true # (this check's own)
 	game_folder_back && place_back && library_back && last_game_back || echo "NOT PUT BACK: the game's files, library or last game's marks are still aside; run this script again with the device connected"
 }
 state() { # state <action> <line> <text> <screenshot>: opened afresh, Home shows the first two, and the button leads to setup at the
@@ -148,7 +152,12 @@ pages() {
 states() {
 	echo "== Home's other states"
 	library_aside
-	state Build "The game's files are here. Next comes the Build for this device." "Fetching what the Build needs comes in a later version of WhiteRecomp." home-build
+	was_prepared=$(adb shell "run-as $PKG sh -c 'if [ ! -e files/build ]; then echo never; elif [ -e files/build/download ] || [ \$(grep -c = files/build/prepared.txt) != 2 ]; then echo begun; else echo done; fi'" | tr -d '\r')
+	open_app
+	check "Build can be pressed" press "Build"
+	# (setup's Prepare step runs by itself the first time: 111 MB from GitHub, 12 s on the Thor Max. Then the page goes on to Build)
+	[[ "$was_prepared" == "done" ]] || check "setup prepares the Build by itself" wait_for_log "Prepare is done" 180
+	state Build "The game's files are here. Next comes the Build for this device." "Building the game on this device comes in a later version of WhiteRecomp." home-build
 	key BUTTON_B
 	check "B goes back to Home" screen_has "The game's files are here. Next comes the Build for this device."
 	key DPAD_DOWN BUTTON_A

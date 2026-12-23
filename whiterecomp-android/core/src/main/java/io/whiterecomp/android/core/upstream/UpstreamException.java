@@ -3,11 +3,9 @@ package io.whiterecomp.android.core.upstream;
 
 import java.io.IOException;
 
-/** Why an **Upstream** release asset or its **Bundle** was refused (UpstreamFetch.java, Bundle.java). */
+/** Why an **Upstream** release asset or its **Bundle** was refused (UpstreamFetch.java, Bundle.java); the download has its own reasons (FetchException.java). */
 public final class UpstreamException extends IOException {
     public enum Reason {
-        /** The downloaded asset's SHA-256 isn't the pinned one: a broken or tampered download. */
-        CHECKSUM_MISMATCH,
         /** The asset has no Bundle in it at all. */
         NO_BUNDLE,
         /** A Bundle is there but damaged: its index doesn't hold together, or a block doesn't unpack. */

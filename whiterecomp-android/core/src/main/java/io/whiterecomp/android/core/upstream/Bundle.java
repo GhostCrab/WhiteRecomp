@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core.upstream;
 
+import io.whiterecomp.android.core.files.Folders;
+import io.whiterecomp.android.core.files.Streams;
 import java.io.BufferedInputStream;
 import java.io.EOFException;
 import java.io.IOException;
@@ -12,6 +14,7 @@ import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -20,8 +23,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipInputStream;
@@ -231,6 +236,29 @@ public final class Bundle implements AutoCloseable {
     }
 
     /**
+     * Deletes the files under {@code prefixes} in {@code dir} that this Bundle doesn't have, and the folders that leaves empty.
+     *
+     * @return how many files were deleted
+     */
+    public int prune(Collection<String> prefixes, Path dir) throws IOException {
+        Set<Path> have = new HashSet<>();
+        for (Item i : items) {
+            have.add(dir.resolve(i.entry().path()));
+        }
+        int deleted = 0;
+        for (String prefix : prefixes) {
+            for (Path p : Folders.walk(dir.resolve(prefix))) {
+                if (!Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS) && !have.contains(p)) {
+                    Files.delete(p);
+                    deleted++;
+                }
+            }
+            Folders.deleteEmpty(dir.resolve(prefix));
+        }
+        return deleted;
+    }
+
+    /**
      * Copies the file's bytes from its block's stream to {@code dst}, unless {@code dst} already holds them.
      *
      * @return whether the file was written
@@ -308,7 +336,7 @@ public final class Bundle implements AutoCloseable {
      * bytes already decoded, so a dictionary as big as the block always suffices, and the decoder gets that instead.
      *
      * <p>LZMA carries no checksum: a damaged stream is caught only when it fails to decode or ends early. The asset's
-     * SHA-256 (UpstreamFetch.java) is what proves the bytes are Upstream's.
+     * SHA-256 (Download.java) is what proves the bytes are Upstream's.
      */
     private InputStream openBlock(int index) throws IOException {
         Block b = blocks.get(index);

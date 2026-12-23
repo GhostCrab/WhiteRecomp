@@ -91,6 +91,11 @@ final class DeviceStorage implements StorageChoice.Device {
     }
 
     @Override
+    public long preparedBytes() {
+        return PrepareService.step(context).bytesThere();
+    }
+
+    @Override
     public long freeBytes(String path) {
         File there = new File(path);
         while (there != null && !there.exists()) there = there.getParentFile();
@@ -98,6 +103,16 @@ final class DeviceStorage implements StorageChoice.Device {
             return there == null ? -1 : new StatFs(there.getPath()).getAvailableBytes();
         } catch (IllegalArgumentException e) { // (the card went out meanwhile)
             return -1;
+        }
+    }
+
+    /** Android's own sync, over every storage: Java can only do it for one open file at a time, and not for a rename. */
+    static void flush() throws IOException {
+        try {
+            if (new ProcessBuilder("/system/bin/sync").start().waitFor() != 0) throw new IOException("sync failed");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("sync was interrupted", e);
         }
     }
 

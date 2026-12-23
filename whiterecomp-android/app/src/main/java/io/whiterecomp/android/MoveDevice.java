@@ -54,15 +54,9 @@ final class MoveDevice implements GameMove.Device {
         return storage.freeBytes(folder.toString());
     }
 
-    /** Android's own sync, over every storage: Java can only do it for one open file at a time, and not for a rename. */
     @Override
     public void flush() throws IOException {
-        try {
-            if (new ProcessBuilder("/system/bin/sync").start().waitFor() != 0) throw new IOException("sync failed");
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("sync was interrupted", e);
-        }
+        DeviceStorage.flush();
     }
 
     @Override

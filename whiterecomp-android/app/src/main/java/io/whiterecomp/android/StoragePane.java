@@ -3,8 +3,6 @@ package io.whiterecomp.android;
 
 import android.app.Activity;
 import android.content.Context;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -66,7 +64,7 @@ final class StoragePane implements TabbedPage.Content {
             add(pane, Ui.control(c, 0, "Allow access", Ui.Kind.TONAL, () -> picker.askForAccess(game.folder(), "the game's folder")), 10);
         }
         if (!StorageChoice.roomForBuild(storage)) {
-            Ui.below(pane, Ui.warning(c, "The Build needs 1.2 GB of the device's own storage, wherever the game goes. There is less than that free now."), 6);
+            Ui.below(pane, Ui.warning(c, "The Build needs " + StorageChoice.sizeRoundedUp(StorageChoice.buildBytes(storage)) + " of the device's own storage, wherever the game goes. There is less than that free now."), 6);
         }
         if (game.state().placed()) {
             Ui.below(pane, Ui.section(c, game.state() == GameFiles.State.THERE ? "Move it to" : "Or choose another place"), 18);
@@ -124,37 +122,15 @@ final class StoragePane implements TabbedPage.Content {
         }), 12);
     }
 
-    /** Keeps {@code text} up to date while it is on the screen, and has the page drawn anew once the move ended or can't be taken back. */
+    /** Keeps {@code text} up to date, and has the page drawn anew once the move ended or can't be taken back. */
     private void follow(TextView text, GameMove move) {
         boolean switched = move.switched(GameFiles.look(storage).folder());
-        Handler handler = new Handler(Looper.getMainLooper());
-        Runnable look = new Runnable() {
-            @Override
-            public void run() {
-                MoveService.Status now = MoveService.status();
-                if (!now.running() || switched != move.switched(GameFiles.look(storage).folder())) {
-                    changed.run();
-                    return;
-                }
-                String line = switched || now.total() > 0 && now.done() == now.total() ? "Finishing\u2026 If the game is running, this waits until it is closed."
-                        : now.total() == 0 ? "Getting ready\u2026"
-                        : now.percent() + " %: " + StorageChoice.size(now.done()) + " of " + StorageChoice.size(now.total());
-                // (only a new text: Android takes the same one for a change of the screen too, and what reads screens waits for a still one)
-                if (!line.contentEquals(text.getText())) text.setText(line);
-                handler.postDelayed(this, 500);
-            }
-        };
-        text.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override
-            public void onViewAttachedToWindow(View v) {
-                handler.post(look);
-            }
-
-            @Override
-            public void onViewDetachedFromWindow(View v) {
-                handler.removeCallbacksAndMessages(null);
-            }
-        });
-        if (text.isAttachedToWindow()) handler.post(look); // (a tab picked on a page that is on the screen already)
+        Ui.keepUpToDate(text, () -> {
+            MoveService.Status now = MoveService.status();
+            if (!now.running() || switched != move.switched(GameFiles.look(storage).folder())) return null;
+            return switched || now.total() > 0 && now.done() == now.total() ? "Finishing\u2026 If the game is running, this waits until it is closed."
+                    : now.total() == 0 ? "Getting ready\u2026"
+                    : now.percent() + " %: " + StorageChoice.size(now.done()) + " of " + StorageChoice.size(now.total());
+        }, changed);
     }
 }

@@ -25,7 +25,8 @@ import java.util.List;
  * The Launcher: the App's icon opens this, in the main process. It shows one page at a time: Home (HomePage), Settings
  * and Builds (TabbedPage), or the guided setup (SetupPage). Which page that is, Home's state and setup's step are the core's
  * decisions (LauncherPage.java, Home.java, SetupFlow.java), looked up again whenever the Launcher comes forward. Files that
- * are being moved to another place go on moving then too, if something had cut that short (MoveService).
+ * are being moved to another place go on moving then too, if something had cut that short (MoveService). Setup's Prepare step
+ * starts its work when the page shows it (PrepareService).
  *
  * Play starts the game (GameActivity, in the ":game" process) on top of the Launcher, which stays underneath, so a
  * game that ends comes back to Home, also after a crash (UnderGameActivity sees to that). Before that it writes the options' defaults
@@ -63,6 +64,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int looksLeft;
     private LastGame lastGame;
+    private boolean inFront; // (between onResume and onPause)
     private int waitsLeft; // (for a game that is still leaving, before the next may start)
 
     @Override
@@ -104,6 +106,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     @Override
     protected void onResume() {
         super.onResume();
+        inFront = true;
         looksLeft = LOOKS;
         boolean moving = MoveService.continueUnfinished(this);
         lookAgain();
@@ -118,6 +121,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     @Override
     protected void onPause() {
         super.onPause();
+        inFront = false;
         handler.removeCallbacksAndMessages(null);
     }
 
@@ -143,7 +147,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         if (!endingKnown && looksLeft > 0) handler.postDelayed(this::lookAgain, 500);
     }
 
-    /** The game's place is another, or a move of its files began or ended: the page is drawn anew, whichever it is. */
+    /** The game's place is another, or a move of its files or setup's Prepare step began or ended: the page is drawn anew, whichever it is. */
     private void lookAnew() {
         home = lookAtDevice();
         show(shown);
@@ -176,7 +180,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 page = homePage;
                 break;
             }
-            case SETUP: page = new SetupPage(this, setupStep(), wide, new StoragePane(this, storage, places, this::lookAnew), this); break;
+            case SETUP: page = setupPage(wide); break;
             case SETTINGS: page = new TabbedPage(this, "Settings", settings(), wide, next.tab(), this::picked, this::goHome); break;
             case BUILDS: page = new TabbedPage(this, "Builds", BUILDS, false, next.tab(), this::picked, this::goHome); break;
         }
@@ -224,10 +228,17 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     // ---- setup
 
-    /** Signing in and Prepare come with their tickets (16, 18): nothing on the device can have passed them yet. */
+    private SetupPage setupPage(boolean wide) {
+        SetupFlow.Step step = setupStep();
+        // (nobody has to know about it: it begins by itself. Only from the screen, which Android lets start such work)
+        if (step == SetupFlow.Step.PREPARE && inFront) PrepareService.runUnlessToldWhyNot(this);
+        return new SetupPage(this, step, wide, new StoragePane(this, storage, places, this::lookAnew), new PreparePane(this::lookAnew), this);
+    }
+
+    /** Signing in comes with its ticket (16): nothing on the device can have passed it yet. */
     private SetupFlow.Step setupStep() {
         boolean library = GameLibrary.find(new AppFolder(getFilesDir())).isPresent();
-        return SetupFlow.now(new SetupFlow.Results(welcomedMark().exists(), GameFiles.look(storage), false, false, library));
+        return SetupFlow.now(new SetupFlow.Results(welcomedMark().exists(), GameFiles.look(storage), false, PrepareService.step(this).done(), library));
     }
 
     private File welcomedMark() {

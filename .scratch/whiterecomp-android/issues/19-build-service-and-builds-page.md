@@ -9,6 +9,8 @@
 **Status:** ready-for-agent
 
 - [ ] BuildPlanner gives the same units, flags and link as `game_build.sh`, and the check of Upstream's flags covers it too. Units, parallel jobs, staleness and the battery pause have JVM tests
+- [ ] Builds in `files/build` (the core's `Prepare.FOLDER`), where ticket 18 unpacks the Bundle and the kit. Whatever it deletes of them after a Build, it clears from `prepared.txt` first, so that the next Build fetches it again; the Bundle's Turnip folder stays (ADR 0004)
+- [ ] A rebuild for a newer pinned release runs Prepare first (`PrepareService`), and never while a Build runs
 - [ ] Progress, time left and the log, on the page and in the notification; cancel; resume after a cancel, a crash and a reboot. A wake lock is held while it runs
 - [ ] Pauses when the battery is low with no charger plugged in, and goes on by itself. Heat never pauses it
 - [ ] A failed unit's compiler output is shown and can be shared

@@ -86,6 +86,9 @@ class StorageChoiceTest {
         assertTrue(StorageChoice.roomForBuild(device));
         device.free.put("/storage/emulated/0", GB);
         assertFalse(StorageChoice.roomForBuild(device));
+        device.preparedBytes = 848_000_000L; // (these are there already, and don't have to fit again)
+        assertTrue(StorageChoice.roomForBuild(device));
+        assertEquals("0.4 GB", StorageChoice.sizeRoundedUp(StorageChoice.buildBytes(device)));
     }
 
     // ---- what is said

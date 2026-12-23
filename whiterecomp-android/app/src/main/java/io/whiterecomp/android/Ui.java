@@ -13,6 +13,8 @@ import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -22,6 +24,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.util.function.Supplier;
 
 /**
  * The Launcher's building blocks, plain Views made in code, so that every page looks the same. Sizes, shapes and
@@ -254,6 +257,40 @@ final class Ui {
         box.setScrollbarFadingEnabled(false);
         box.post(() -> box.scrollTo(0, t.getHeight()));
         return box;
+    }
+
+    /**
+     * Keeps {@code text} up to date while it is on the screen, twice a second.
+     *
+     * @param line what it says now; null when there is nothing more to follow, and {@code ended} is called
+     */
+    static void keepUpToDate(TextView text, Supplier<String> line, Runnable ended) {
+        Handler handler = new Handler(Looper.getMainLooper());
+        Runnable look = new Runnable() {
+            @Override
+            public void run() {
+                String now = line.get();
+                if (now == null) {
+                    ended.run();
+                    return;
+                }
+                // (only a new text: Android takes the same one for a change of the screen too, and what reads screens waits for a still one)
+                if (!now.contentEquals(text.getText())) text.setText(now);
+                handler.postDelayed(this, 500);
+            }
+        };
+        text.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                handler.post(look);
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                handler.removeCallbacksAndMessages(null);
+            }
+        });
+        if (text.isAttachedToWindow()) handler.post(look); // (a tab picked on a page that is on the screen already)
     }
 
     // ---- layout

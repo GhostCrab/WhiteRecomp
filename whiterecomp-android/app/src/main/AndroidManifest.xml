@@ -18,12 +18,15 @@
          Android grants it without asking (docs/android-constraints.md). -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- The downloads: what a Build needs (PrepareService). Android grants it without asking. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- "All files" access, for a game on an SD card or in a folder of the Player's. It is off until the Player switches it on in Android's
          settings, and the App sends them there only when they choose such a place (PlacePicker). Neither App storage nor the
          Shared save folder needs it (ticket 05). -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
-    <!-- Moving the game's files to another place takes up to an hour or more: a foreground service goes on with the App out of
+    <!-- Moving the game's files to another place takes up to an hour or more, and the downloads take a while: a foreground service goes on with the App out of
          sight, and the wake lock with the screen off. Android grants all three without asking. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -61,6 +64,12 @@
         <!-- (in the Launcher's process, which shows how far the move is) -->
         <service
             android:name=".MoveService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- (there too, for the same reason: setup's Prepare step) -->
+        <service
+            android:name=".PrepareService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 

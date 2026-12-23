@@ -19,19 +19,19 @@ import java.util.zip.ZipOutputStream;
 import org.tukaani.xz.LZMA2Options;
 import org.tukaani.xz.LZMAOutputStream;
 
-final class SyntheticBundle {
-    record File(String path, byte[] data, boolean executable) {}
+public final class SyntheticBundle {
+    public record File(String path, byte[] data, boolean executable) {}
 
     /** A solid block: its files packed back to back, compressed as one .lzma stream, as Upstream's packer does. */
     private final List<List<File>> blocks = new ArrayList<>();
 
     /** Starts a new block holding these files. */
-    SyntheticBundle block(File... files) {
+    public SyntheticBundle block(File... files) {
         blocks.add(List.of(files));
         return this;
     }
 
-    static File file(String path, String text) {
+    public static File file(String path, String text) {
         return new File(path, text.getBytes(StandardCharsets.UTF_8), false);
     }
 
@@ -51,7 +51,7 @@ final class SyntheticBundle {
     }
 
     /** The Bundle's bytes: header, block table, file index, then the packed blocks. */
-    byte[] bytes() throws IOException {
+    public byte[] bytes() throws IOException {
         List<byte[]> raw = new ArrayList<>();
         List<byte[]> packed = new ArrayList<>();
         for (List<File> b : blocks) {
@@ -110,7 +110,7 @@ final class SyntheticBundle {
     }
 
     /** A launcher executable: some code before and after the embedded Bundle, as Odin's #load leaves it. */
-    static byte[] launcher(byte[] bundle) throws IOException {
+    public static byte[] launcher(byte[] bundle) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.write(filler(5000, 1));
         out.write(bundle);
