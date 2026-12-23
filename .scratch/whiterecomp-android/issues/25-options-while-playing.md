@@ -108,3 +108,10 @@ The owner's answers (2026-12-22):
 **Decided without asking**
 
 - **No new glossary term and no ADR:** each of these is easy to change later
+
+### 2026-12-23: retro
+
+- **`play.sh` has steps for this kind of work:** `start:KEY=VALUE` with the device's own `ff13.cfg` kept aside, `quit` that puts it back, `options`, `advanced`, `down:N` and `log:PATTERN`. Finding an option by its name took two seconds a look, counted presses take a third of a second
+- **`scripts/check.sh --staged` runs once a ticket,** by the commit after the review's fixes, and skips the App's Gradle build when it passed on the same files
+- **The rule that keeps checks at fixed places on the Nova** finds adb.sh's helpers by itself: a typed list had gone stale
+- **The Dock's first page can hardly be read by a UI dump:** three of four failed on the Nova, after 12 s each. A row in `docs/android-constraints.md`, and `read_screen` says so

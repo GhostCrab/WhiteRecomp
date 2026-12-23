@@ -1,20 +1,29 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Plays the game running on the Nova with nobody at it: each argument is a step, done in order. It presses the Runtime's
-# on-screen buttons, or with pad: the Nova's own controller, and it knows only the Nova's 1280x960 screen. Start the game first: device-checks/game-start-check.sh --no-push.
+# on-screen buttons, or with pad: the Nova's own controller, and it knows only the Nova's 1280x960 screen. The step start starts the game.
 #
 #   device-checks/play.sh START wait:4 A wait:5 shot      (from whiterecomp-android/)
+#   device-checks/play.sh start:XRC_BOOST=0 load dock options advanced down:12 pad:A shot log:'whiterecomp: options' quit
 # Steps:
 #   A B X Y L1 R1 L2 R2 START SELECT   a button (SELECT skips a paused cutscene: START wait:2 SELECT)
 #   pad:BUTTON[,SECONDS]               the same on the controller, or L3 R3 UP DOWN LEFT RIGHT, or the kernel's number of any
 #                                      other (306 and 309 are the Nova's extra ones), held that long (0.15 s)
 #   hold:BUTTON,SECONDS                pad: that lets the next steps go on meanwhile (a shot of what holding it does)
 #   stick:DX,DY,SECONDS                the left stick held: DX right, DY down, 150 is all the way (stick:0,-150,5 runs on)
+#   start[:KEY=VALUE,...]              the App opened and Play pressed, until the game takes input. The device's own ff13.cfg is kept aside
+#                                      first, and the game gets a copy with these lines in place of its own
+#   quit                               Quit in the Dock, and the device's own ff13.cfg back (any later check brings it back too)
 #   load                               from the game's start to the field, with the newest save, which is the owner's: loaded, not written
 #   dock                               Start + Select, which opens the Dock
+#   options                            from the game: the Dock, and Options in it. The first row has the focus
+#   advanced                           from there: its Advanced page, the first row again
+#   down:ROWS up:ROWS                  that many quick presses of the D-pad. A row of the options by counting takes a third of a second,
+#                                      by its name (adb.sh's scroll_to) two seconds a look. After a touch, the first only shows the focus
 #   wait:SECONDS
 #   shot                               a screenshot; all of a run's are joined in OUT, three to a row (half size;
 #                                      needs Python with Pillow)
+#   log:PATTERN                        the last ten lines of the game's log with that (grep -E)
 #   gpu                                the GPU's load and clock over 20 s
 #   frames                             the Runtime's last six 30 s windows
 # The saves are the owner's: take a shot before every A on a save screen, and save only into a new slot.
@@ -24,7 +33,6 @@ cd "$(dirname "$0")/.."
 . device-checks/adb.sh # (adb, host_path)
 OUT=${OUT:-${TMPDIR:-/tmp}/whiterecomp-play.png}
 
-press() { adb shell input swipe "$1" "$2" "$1" "$2" 150; } # (held 150 ms: a tap can fall between two of the game's looks)
 stick() { # stick DX DY SECONDS
 	local x=$((250 + $1)) y=$((700 + $2))
 	adb shell "input motionevent DOWN 250 700; input motionevent MOVE $((250 + $1 / 2)) $((700 + $2 / 2)); input motionevent MOVE $x $y; sleep $3; input motionevent UP $x $y"
@@ -37,6 +45,18 @@ pad_code() { # pad_code BUTTON: its number to the kernel (input-event-codes.h)
 		*) echo "no button $1 (they are in this script's header)" >&2; return 1 ;;
 	esac
 }
+start_game() { # start_game KEY=VALUE...
+	local line
+	no_game_running || { echo "a game is running already"; return 1; }
+	cfg_back # (what a cut-off run left aside)
+	[[ "$(on_device "$CFG")" == there ]] || { echo "no ff13.cfg on the device: run device-checks/game-start-check.sh first"; return 1; }
+	adb shell "cp '$CFG' '$CFG.aside' && rm -f '$APPLOG'"
+	for line in "$@"; do adb shell "sed -i '/^${line%%=*}=/d' '$CFG' && echo '$line' >> '$CFG'"; done
+	open_app
+	wait_for_log "Home's next action: Play" && press Play && applog_says "xrc: gamepads: " 30 || { echo "the game doesn't start"; return 1; }
+}
+quit_game() { quit_from_dock && no_game_process && cfg_back; }
+rows() { for _ in $(seq "$2"); do pad_dpad "$1" 0.06; done; } # rows UP|DOWN COUNT
 pad() { # pad BUTTON[,SECONDS]
 	local code seconds=0.15
 	case ${1%%,*} in UP | DOWN | LEFT | RIGHT) pad_dpad "${1%%,*}" "$([[ "$1" != *,* ]] || echo "${1#*,}")"; return ;; esac
@@ -71,22 +91,29 @@ PY
 # (the run is one function, read whole before it starts, and the call ends the file with exit on its line: an
 # edit to this file during a run can't change what the running copy does next)
 main() {
-	local step a shots=()
+	local step a lines shots=()
 	[[ $# -gt 0 ]] || { sed -n '/^# Steps:/,/^set /p' device-checks/play.sh; exit 2; }
 	nova_only
-	adb shell pidof "$PKG:game" > /dev/null || { echo "the game isn't running"; exit 1; }
+	[[ "$1" == start* ]] || game_process_up || { echo "the game isn't running (the step start starts it)"; exit 1; }
 	work=$(mktemp -d)
 	trap 'rm -rf "$work"' EXIT
 	for step in "$@"; do
 		case $step in
-			A) press 1087 850 ;; B) press 1207 730 ;; X) press 967 730 ;; Y) press 1087 610 ;;
-			L1) press 66 95 ;; R1) press 1213 95 ;; L2) press 66 235 ;; R2) press 1213 235 ;;
-			START) press 740 85 ;; SELECT) press 540 85 ;;
+			A) touch_at 1087 850 ;; B) touch_at 1207 730 ;; X) touch_at 967 730 ;; Y) touch_at 1087 610 ;;
+			L1) touch_at 66 95 ;; R1) touch_at 1213 95 ;; L2) touch_at 66 235 ;; R2) touch_at 1213 235 ;;
+			START) touch_at 740 85 ;; SELECT) touch_at 540 85 ;;
 			pad:*) pad "${step#pad:}" ;;
 			hold:*,*) pad "${step#hold:}" & sleep 0.6 ;;
 			stick:*,*,*) IFS=, read -ra a <<<"${step#stick:}"; stick "${a[@]}" ;;
 			load) load_newest_save || exit 1 ;;
+			start | start:*) IFS=, read -ra lines <<<"${step#start}"; start_game "${lines[@]#:}" || exit 1 ;;
+			quit) quit_game || exit 1 ;;
 			dock) start_and_select ;;
+			options) start_and_select; dock_says "is open" || exit 1; pad_dpad DOWN; pad_press 304; soon log_has "the Dock shows the options" || exit 1 ;;
+			advanced) pad_dpad DOWN 2.5; pad_press 304; sleep 0.3 ;;
+			down:*) rows DOWN "${step#down:}" ;;
+			up:*) rows UP "${step#up:}" ;;
+			log:*) adb shell "grep -aE '${step#log:}' '$APPLOG' | tail" | cut -c1-200 ;;
 			wait:*) sleep "${step#wait:}" ;;
 			shot) adb exec-out screencap -p > "$work/${#shots[@]}.png"; shots+=("$(host_path "$work/${#shots[@]}.png")") ;;
 			gpu) gpu ;;

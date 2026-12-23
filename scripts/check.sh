@@ -7,8 +7,8 @@
 #                               touch a workflow or a shell script, the fake-device tests only when they touch
 #                               device-checks/, game-hooks/ or launcher_src/, the Odin checks only when they touch launcher_src/,
 #                               the App's Gradle build only when they touch what Gradle builds (whiterecomp-android/,
-#                               but not its device-checks/ or Markdown). Fake-device tests that already passed on the
-#                               very same files are not run again (the last pass is kept in .git). It ends with a warning when the last
+#                               but not its device-checks/ or Markdown). Fake-device tests and a Gradle build that already passed
+#                               on the very same files are not run again (the last pass is kept in .git). It ends with a warning when the last
 #                               finished CI run on main failed (gh, when it is there and online)
 #
 # Steps:
@@ -178,9 +178,25 @@ fi
 step "device checks at fixed places run on the Nova alone"
 # (they would press beside the buttons of another screen, and FAIL for nothing: the Thor Max is free to use since ticket 13)
 anywhere=""
+# (adb.sh's helpers that need its screen or its controller: those with a place of their own in them, and those that call
+# them. A typed list of names went stale as two were renamed: ticket 25)
+novas_helpers=$(awk '
+	/^[a-z_0-9]+\(\) \{/ { name = $1; sub(/\(.*/, "", name); names[++n] = name; body[name] = "" }
+	name != "" { line = $0; sub(/(^|[ \t;])# .*/, "", line); body[name] = body[name] "\n" line }
+	/^\}/ || /^[a-z_0-9]+\(\) \{.*\}( #.*)?$/ { name = "" }
+	END {
+		for (i = 1; i <= n; i++) if (body[names[i]] ~ /input (swipe|tap) [0-9]|Xbox Wireless Controller|1280/ || names[i] == "touch_at") nova[names[i]] = 1
+		do {
+			more = 0
+			for (i = 1; i <= n; i++) for (h in nova)
+				if (!(names[i] in nova) && body[names[i]] ~ ("(^|[^a-z_0-9])" h "([^a-z_0-9]|$)")) { nova[names[i]] = 1; more = 1; break }
+		} while (more)
+		for (h in nova) print h
+	}' whiterecomp-android/device-checks/adb.sh | sort | paste -sd'|')
+if [[ "$novas_helpers" != *pad_press* || "$novas_helpers" != *touch_at* ]]; then echo "adb.sh's helpers can't be told apart any more: $novas_helpers"; flunk; fi
 for f in whiterecomp-android/device-checks/*.sh; do
 	[[ "${f##*/}" != adb.sh ]] || continue
-	grep -qE '^[[:space:]]*([^#[:space:]].*)?\b(red_at|touch_at|pad_press|pad_events|pad_dpad|page_down|page_up|press_below|scroll_to|open_dock|open_dock_options|start_and_select|title_menu|on_the_field)\b' "$f" || continue
+	grep -qE '^[[:space:]]*([^#[:space:]].*)?\b('"$novas_helpers"')\b' "$f" || continue
 	grep -qE '^[[:space:]]*nova_only$' "$f" || anywhere+="$f"$'\n'
 done
 if [[ -n "$anywhere" ]]; then
@@ -276,10 +292,18 @@ fi
 # (what Gradle builds: the App's folder, less the adb scripts and the Markdown, which no Gradle task reads; captured
 # first, so no grep -q cuts a pipe short)
 gradle_files=$(grep -E '^whiterecomp-android/' <<<"$staged_files" | grep -vE '^whiterecomp-android/device-checks/|\.md$' || true)
+# (what the step reads: Gradle's files, the hooks, and the scripts that compile those)
+app_passed=$(git rev-parse --git-path app-build-passed)
+app_key=$(git ls-files -z --cached --others --exclude-standard -- whiterecomp-android ':!whiterecomp-android/**/*.md' ':!whiterecomp-android/device-checks/test' scripts/check.sh \
+	| xargs -0 sha1sum 2> /dev/null | sha1sum | cut -d' ' -f1)
 if [[ $staged == 1 && -z "$gradle_files" ]]; then
 	printf '\n== the App (Gradle): skipped (no staged change Gradle builds)\n'
+elif [[ $staged == 1 && "$(cat "$app_passed" 2> /dev/null)" == "$app_key" ]]; then
+	printf '\n== the App (Gradle): skipped (it passed on these same files)\n'
 else
 	step "the App: core tests, lint and debug APK (Gradle)"
+	failed_before=$fail
+	rm -f "$app_passed"
 	if ! java_ok; then
 		flunk
 	else
@@ -290,6 +314,7 @@ else
 			bash whiterecomp-android/device-checks/turnip-hook-check.sh --compile-only || flunk
 			bash whiterecomp-android/device-checks/buttons-check.sh --compile-only || flunk
 			bash whiterecomp-android/device-checks/dock-check.sh --compile-only || flunk
+			[[ $fail != "$failed_before" ]] || echo "$app_key" > "$app_passed"
 		else
 			flunk
 		fi

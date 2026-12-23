@@ -207,6 +207,10 @@ read_screen() { # fills SCREEN unless it still holds; up to 5 tries. Call it in 
 	for _ in 1 2 3 4 5; do
 		xml=$(adb shell "uiautomator dump /sdcard/whiterecomp-ui.xml > /dev/null 2>&1 && cat /sdcard/whiterecomp-ui.xml; rm -f /sdcard/whiterecomp-ui.xml" 2> /dev/null || true)
 		if contains "$xml" "<node"; then SCREEN=$(sed "s/<node/\n<node/g; s/&apos;/'/g" <<<"$xml"); return 0; fi
+		if [[ "$(adb logcat -d -s 'WhiteRecomp:*' | grep -oE 'the Dock (is|shows the).*' | tail -1 | tr -d '\r')" == "the Dock is open" ]]; then
+			echo "      (the screen can hardly be read while the Dock's numbers are on it: they change twice a second. Use the controller there)"
+			return 1
+		fi
 		sleep 1
 	done
 	echo "      (the screen can't be read)"
@@ -475,7 +479,7 @@ on_the_field() { # the minimap's inside, at three places: a dark blue green with
 }
 quit_from_dock() { # the Dock opened, down to Quit game, and down to Quit in its question
 	start_and_select
-	dock_says "is open" || return 1
+	dock_says "is open" > /dev/null || { start_and_select; dock_says "is open" || return 1; } # (it was open: the first closed it)
 	pad_dpad DOWN; pad_dpad DOWN; pad_press 304; pad_dpad DOWN; pad_press 304
 }
 start_and_select() { pad_events 315:1 314:1 0.15 314:0 315:0; } # which opens the Dock
@@ -495,7 +499,7 @@ sound_goes_on_whole() { # a sound within the last 2 s, and one silence before it
 	sound_history | awk 'NR == 1 { now = $1; next } { last = $1 } now - $1 < 4 && $2 == "new" { gaps++ } END { exit !(NR > 1 && now - last < 2 && gaps <= 1) }' \
 		|| { echo "      (silent, or it broke off:)"; sound_history | tail -5 | indent; return 1; }
 }
-touch_at() { adb shell input swipe "$1" "$2" "$1" "$2" 150; } # (held 150 ms, as in play.sh)
+touch_at() { adb shell input swipe "$1" "$2" "$1" "$2" 150; } # (held 150 ms: a tap can fall between two of the game's looks)
 game_process_up() { [[ "$(app_pid :game)" == [0-9]* ]]; }
 no_game_running() { # in the device's own words: a dropped connection is no answer
 	[[ "$(adb shell "pidof $PKG:game || echo none" | tr -d '\r')" == none ]]
