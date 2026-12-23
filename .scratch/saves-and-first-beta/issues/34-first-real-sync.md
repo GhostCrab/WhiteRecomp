@@ -13,9 +13,9 @@
 - [ ] Before anything else, the agent copies the owner's Saves anew from Steam and from both handhelds to the owner's PC, outside the repo, and checks the copies by SHA-1
 - [ ] The Saves page on the Thor Max lists Steam's four Saves and its own as they are, with the Conflict at 00
 - [ ] The owner answers the Conflicts. Both sides then have what they chose, and what lost is among the Backups
-- [ ] A Save from the PC is loaded on the handheld and played on from
-- [ ] A Save made on the handheld is seen in the PC game afterwards
-- [ ] A Save written during play is on Steam within a minute
+- [x] A Save from the PC is loaded on the handheld and played on from
+- [ ] A Save made on the handheld is seen in the PC game afterwards (it is in Steam's folder on the PC, byte for byte; not yet looked at in the game)
+- [x] A Save written during play is on Steam within a minute
 - [ ] Played with Wi-Fi off, nothing is said, and the Sync happens once Wi-Fi is back
 - [ ] The Nova then does the same with its three
 - [x] What Steam names the Saves and where it keeps them is noted in the touchpoints ledger, whose row has never been seen (seen with the owner's own first Sync, below)
@@ -45,3 +45,19 @@ At 11:48 the owner switched the automatic Sync on in the real App, a build with 
 
 - Whether Steam's list still names the old Save right after an upload. The App waits for up to an hour then (ticket 31's Comments); the log line of the Sync says so
 - Not fixed: when another device uploads the same Save in the moment between the App's last look at the list and its own upload, the App replaces that one without a Backup of it
+
+### 2026-12-23: the first upload, by the owner on the Thor Max
+
+With the finished build of this spec (`f54b737`), the automatic Sync on. The owner: "I was able to make a new save on the thor and it sync'd to the pc automatically."
+
+**Settled by it**
+
+- **A Save written during play was on Steam 6 seconds later:** written at 14:38:43 into a new number, `ff13-04.dat`; the App's log said "1 save went to Steam" at 14:38:49. Steam's list had it by 14:39:16 at the latest
+- **It reached the PC by itself:** Steam's folder there has the five Saves, each with the SHA-1 it has on the Thor Max
+- **A Save from the PC was loaded and played on from:** the new one is in chapter 8 at 12:17:42 of play time, half a minute after Steam's `ff13-02.dat`
+- The record that the older build had left was taken over: nothing was asked, and the four from before stayed as they were
+- The Backup of the Thor's own first Save moved to `Documents/WhiteRecomp Backups`, unchanged
+
+**Seen on the way:** the sync before Play ended with "The last sync was cut short. The next one does the rest", and the next one did. Why it was cut short wasn't looked into.
+
+**Still open:** the new Save in the PC game's own list; an upload over a Save that Steam has already (this one replaced nothing, so it says nothing about a late list); a Conflict's question with the real Steam; Wi-Fi off; the Nova; the owner's decision about new Players.

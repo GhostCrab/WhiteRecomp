@@ -14,7 +14,7 @@
 - [x] Android ending the game (low memory) is told apart from a crash where Android says so (`ApplicationExitInfo`, Android 11 and newer; without it, Android 10 gets the general message)
 - [x] The core decides which message fits which ending, with JVM tests
 - [ ] The game starts and plays with the Nova's Wi-Fi off. (Wireless adb drops with it, so the owner tries this by hand) Moved to ticket 09
-- [ ] An achievement's in-game pop-up is seen, or the Runtime's log line for one is recorded, with where it keeps them. Moved to ticket 09
+- [x] An achievement's in-game pop-up is seen, or the Runtime's log line for one is recorded, with where it keeps them. Moved to ticket 09, and seen there
 - [x] The crash checks put the Nova's own game library back afterwards
 
 ## Comments
