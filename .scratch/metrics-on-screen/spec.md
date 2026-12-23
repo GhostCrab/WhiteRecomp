@@ -179,6 +179,8 @@ PILL Full     ( 60 FPS ▂▂▅▂  1% low 52   68 °C   81 %  7.4 W   9.8 GB )
 
 ## Further Notes
 
+**Read before building:** `peanuts-native-metrics-and-screens.md` in `%LOCALAPPDATA%\whiterecomp\research-2026-12-23` on the owner's PC, outside the repo: every level, where each number comes from, and how it is drawn, with file and line.
+
 **Settled while writing this, for the owner to look over:**
 
 1. The options page has the choices, in the Launcher and in the Dock; the Dock's first page gets no new line or button

@@ -168,6 +168,8 @@ The App makes the pack from my own game files on my device. It doesn't download 
 
 ## Further Notes
 
+**Read before building:** `shaders` in `%LOCALAPPDATA%\whiterecomp\research-2026-12-23` on the owner's PC, outside the repo: the four lists of the handhelds, and the scripts that found the shaders in the game's files by the Runtime's hashes (`scan.py`, `zones.py`), tested guesses for the settings (`predict.py`) and looked at a model's blocks (`peek.py`). They run in seconds and only read.
+
 **What the first measurement decides.** By the ratio of the known ones, the whole game may need some 40,000 combinations and 600 MB for each driver, a projection from chapter 1 alone. The Runtime reads the whole cache into memory at its start, and the Nova has about 4 GB free. If that is too much, these are the ways on, and the owner gets the numbers before one is taken: the pack in parts by chapter, with the game's start taking those around the present one; or the list alone for the whole game, compiled while an area loads, with the driver's cache for what was met. Both keep the promise as far as an area's loading time allows it.
 
 **If the settings can't be read from the files,** preparing the likely ones covers about half of what is needed by today's simplest rule, and better rules may do more. Then the recorded lists carry the rest, "every shader" isn't reached, and the owner decides whether that is enough.

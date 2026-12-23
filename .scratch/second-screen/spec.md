@@ -195,6 +195,8 @@ It changes to the battle page by itself when a battle begins and back when it en
 
 ## Further Notes
 
+**Read before building:** in `%LOCALAPPDATA%\whiterecomp\research-2026-12-23` on the owner's PC, outside the repo: `ffxiii-memory-and-paradigm-shift.md` (each address and function for the deck, the shift, the party and the units, with file and line in the unpacked Bundle), `ff9-second-screen.md` and `peanuts-native-metrics-and-screens.md` (how both use a second screen, and the Thor's quirks). Read in the code, not tried.
+
 **Settled while writing this, for the owner to look over:**
 
 1. If the Launcher was opened on the lower screen, Play starts the game on the upper one while the Companion is on. The Thor's own lower screen can't show it otherwise, since Android allows this kind of window on the second display alone
