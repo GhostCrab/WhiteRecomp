@@ -97,8 +97,8 @@ Each script's header is its manual: what it checks, its options and environment 
 | `toolchain-kit-check.sh` | A **Toolchain kit** runs on the device | not recorded |
 | `in-app-build.sh` | The App itself can run the kit; with `--full`, it Builds the whole game | 6 minutes for the `--full` Build |
 | `on-device-build.sh` | The whole Build through `adb shell`, against Upstream's flags | 19 to 20 minutes for the Build |
-| `play.sh` | Nothing by itself: it presses the running game's on-screen buttons and takes screenshots | |
+| `play.sh` | Nothing by itself: it presses the running game's on-screen buttons or the Nova's controller, and takes screenshots | |
 
 `scripts/check.sh` runs what needs no device: the manifest, the flags, the hooks' compile, and three of the scripts end to end against a fake device (`device-checks/test/`), which catches a script's own bugs in seconds.
 
-A new device check sources `device-checks/adb.sh`, whose header lists the device and Git Bash problems each helper handles.
+A new device check sources `device-checks/adb.sh`, whose header lists the device and Git Bash problems each helper handles. Through it every script runs on the Nova alone, and on another device only with `DEVICE_OK=1`, once the owner has agreed to that device.

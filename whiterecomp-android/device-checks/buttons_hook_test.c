@@ -18,6 +18,7 @@ extern struct Side { // (what the stand-ins give, and what reached them)
 	short axis[6], touch_axis[6]; // the controllers', and the on-screen buttons'
 	unsigned char btn[15], touch_btn[15];
 	int menu_open, boosters, speed_picked, releases;
+	long long ms;                 // the time on the clock
 } side;
 extern int xrc_boost_speed;
 extern unsigned xrc_boost_press, xrc_osd_hot;
@@ -31,6 +32,12 @@ int xrc_boost_speed = 100;
 unsigned xrc_boost_press, xrc_osd_hot;
 const char *xrc_getenv_str(const char *name) {
 	return strcmp(name, "WHITERECOMP_BUTTONS") == 0 ? side.line : strcmp(name, "XRC_BOOST_SPEED") == 0 ? side.speed_line : NULL;
+}
+int clock_gettime(clockid_t clock, struct timespec *t) { // (in place of the C library's: the test turns the clock itself, so a busy device can't change what it counts)
+	(void)clock;
+	t->tv_sec = side.ms / 1000;
+	t->tv_nsec = side.ms % 1000 * 1000000;
+	return 0;
 }
 int xrc_menu_is_open(void) { return side.menu_open; }
 int xrc_boost_on(void) { return side.boosters; }
@@ -78,6 +85,7 @@ int main(int argc, char **argv) {
 	side.axis[0] = 12345;
 	side.speed_picked = 100;
 	side.boosters = 1;
+	side.ms = 5000;
 
 	if (strcmp(name, "none") == 0) { // without a line, nothing changes: the on-screen buttons stay among the controllers'
 		side.touch_btn[0] = 1;
@@ -128,22 +136,16 @@ int main(int argc, char **argv) {
 	} else if (strcmp(name, "turbo") == 0) { // 10 presses a second while it is held, and none after
 		side.line = "turbo_a=k98";
 		key(C, 306, DOWN);
-		struct timespec start, now, pause = {0, 4000000};
-		long long ms = 0;
 		int presses = 0, was = 0;
-		clock_gettime(CLOCK_MONOTONIC, &start);
 		look();
 		EXPECT(btn[0]); // (at once)
-		while (ms < 1980) {
+		for (int i = 0; i < 120; i++, side.ms += i % 3 ? 17 : 16) { // (2 s of the game's 60 looks a second)
 			look();
 			presses += btn[0] && !was;
 			was = btn[0];
-			nanosleep(&pause, NULL);
-			clock_gettime(CLOCK_MONOTONIC, &now);
-			ms = (now.tv_sec - start.tv_sec) * 1000 + (now.tv_nsec - start.tv_nsec) / 1000000;
 		}
 		EXPECT(presses == 20);
-		if (presses != 20) printf("%d presses in %lld ms\n", presses, ms);
+		if (presses != 20) printf("%d presses\n", presses);
 		key(C, 306, UP);
 		look();
 		EXPECT(!btn[0]);

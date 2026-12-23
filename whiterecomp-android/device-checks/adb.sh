@@ -3,6 +3,8 @@
 # Shared helpers for the App's device checks (seam 2): source this from a check script, after `set -euo pipefail`.
 # Each helper holds a fix a device check once failed without:
 #   - adb():          Git Bash rewrites /data/... and /sdcard/... arguments into Windows paths; adb gets them untouched
+#   - device_agreed(): every adb call goes through it: on any device but the Nova it is refused until DEVICE_OK=1 says that
+#                     the owner agreed (a rule that was only written down was once overlooked: ticket 24)
 #   - contains():     adb's output is captured before grep reads it; under pipefail, grep -q stopping at its first match
 #                     would fail the adb it cut off and turn the match into a failure
 #   - open_app():     wakes the screen, dismisses a swipe lock and goes Home first; a sleeping or locked device shows
@@ -16,6 +18,9 @@
 #   - last_game_aside(), last_game_back(): the same for what the App knows of the last game
 #   - pad_press(), pad_events(): Android's injected gamepad keys (input keyevent) don't reach the game; this writes to the kernel's own
 #                     device, which is the same to the game as a finger on the button
+#   - soon(), applog_last_says(): a check waits for the state it expects, and looks at the last line about it: a fixed wait
+#                     once ended while a screen still faded in, and an old line passed for a new one (ticket 24)
+#   - hook_test_build(), hook_test_push(), hook_test_passes(): a C hook of game-hooks/ alone on the device, without a Build
 #   - cfg_back(), applog_says(), touch_at(), quit_from_menu(): the device's own ff13.cfg put back, the Runtime's log waited
 #                     for, and touches the running game takes
 #   - own_state_aside(), own_state_back(): what a check with an ff13.cfg of its own (write_cfg, cfg_is, cfg_has) does first and last
@@ -43,7 +48,18 @@ ADB=${ADB:-adb}
 failed=0
 
 # (`command` so an ADB of plain "adb" runs the program, not this function)
-adb() { MSYS_NO_PATHCONV=1 command "$ADB" "$@"; }
+adb() { device_agreed "$1" && MSYS_NO_PATHCONV=1 command "$ADB" "$@"; }
+agreed="" # (set once the device has been looked at)
+device_agreed() { # the Nova, which is free to use, or DEVICE_OK=1: the owner agreed to this device in this session (CLAUDE.md)
+	local model
+	[[ -z "$agreed" && "${DEVICE_OK:-}" != 1 ]] || return 0
+	case $1 in connect | devices | get-state | get-serialno) return 0 ;; esac # (these change nothing, and work without a device)
+	model=$(MSYS_NO_PATHCONV=1 command "$ADB" shell getprop ro.product.model | tr -d '\r') || true
+	if [[ "$model" == "Retroid Pocket Nova" ]]; then agreed=1; return 0; fi
+	[[ -n "$model" ]] || model="a device that doesn't say its model"
+	echo "adb $1 refused: $model isn't the Nova. Ask the owner first, then set DEVICE_OK=1" >&2
+	return 1
+}
 contains() { grep -qF -- "$2" <<<"$1"; } # contains <text> <fixed string>
 host_path() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 ndk_prebuilt() { # the pinned NDK's prebuilt toolchain folder (run from whiterecomp-android/)
@@ -297,6 +313,47 @@ applog_says() { # applog_says <text> <seconds>: the Runtime's log comes to hold 
 		sleep 0.5
 	done
 	return 1
+}
+soon() { # soon COMMAND...: it holds within about 5 s; when it doesn't, its last try says why
+	for _ in 1 2 3 4 5; do sleep 0.7; "$@" > /dev/null && return 0; SCREEN=""; done
+	"$@"
+}
+applog_last_says() { # applog_last_says START REST: the last line of the Runtime's log that begins with START goes on with REST,
+	# within 3 s. For what the log says again and again: applog_says would find the line before
+	local last=""
+	for _ in 1 2 3 4 5 6; do
+		last=$(adb shell "grep -a '^$1' $APPLOG | tail -1" | tr -d '\r')
+		[[ "$last" != "$1$2"* ]] || return 0
+		sleep 0.5
+	done
+	echo "      (it says: ${last:-nothing})"
+	return 1
+}
+hook_test_build() { # hook_test_build OUTPUT HOOK TEST WRAPPED FLAGS PART...: game-hooks/HOOK with device-checks/TEST, every
+	# warning an error, linked with the --wrap flags the Build passes for WRAPPED (a word of them). The test file is compiled
+	# once for each PART, with -DPART: --wrap redirects a call only when the function is in another object (run from
+	# whiterecomp-android/)
+	local clang wrap part objects=() out=$1 hook=$2 test=$3 wrapped=$4 options=()
+	read -ra options <<<"$5"
+	shift 5
+	clang=$(ndk_clang) || return 1
+	wrap=$(sh device-checks/game_build.sh --print-flags | grep -oE -- "-Wl,--wrap=${wrapped}[^ ]*")
+	[[ -n "$wrap" ]] || { echo "      (game_build.sh doesn't wrap $wrapped)"; return 1; }
+	options+=(--target=aarch64-linux-android29 -O2 -Wall -Wextra -Werror)
+	MSYS_NO_PATHCONV=1 "$clang" "${options[@]}" -c "game-hooks/$hook" -o "$out.hook.o" || return 1
+	for part in "$@"; do
+		MSYS_NO_PATHCONV=1 "$clang" "${options[@]}" "-D$part" -c "device-checks/$test" -o "$out.$part.o" || return 1
+		objects+=("$out.$part.o")
+	done
+	"$clang" "${options[@]}" "$wrap" "$out.hook.o" "${objects[@]}" -o "$out"
+}
+hook_test_push() { # hook_test_push PROGRAM FOLDER: into that scratch folder on the device, made afresh
+	adb shell "rm -rf $2 && mkdir -p $2" && adb push "$(host_path "$1")" "$2/" > /dev/null && adb shell chmod 755 "$2/${1##*/}"
+}
+hook_test_passes() { # hook_test_passes FOLDER/PROGRAM [CASE]: it ends in "ok"; if not, what it said, less the hooks' own reports
+	local out
+	out=$(adb shell "cd ${1%/*} && ./${1##*/} ${2:-} 2>&1" | tr -d '\r' || true)
+	[[ "$(tail -1 <<<"$out")" == ok ]] || { grep -v '^whiterecomp: ' <<<"$out" | indent; return 1; }
 }
 pad_events() { # pad_events CODE:DOWN|SECONDS...: buttons of the Nova's built-in controller put down (1) and let go (0), by their
 	# numbers in Linux's input-event-codes.h (310 is LB), and waits between them

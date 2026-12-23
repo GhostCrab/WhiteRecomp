@@ -13,10 +13,9 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import io.whiterecomp.android.core.ButtonMap;
+import io.whiterecomp.android.core.ButtonPress;
 import io.whiterecomp.android.core.OptionsTable;
 import java.io.IOException;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * The Buttons page, opened from the Options tab (OptionsPane) into the same pane, over the core's ButtonMap: every
@@ -27,8 +26,7 @@ import java.util.Set;
  * In the list, X on an operation that has a button clears it, and so does a long press on the screen, once the Player has
  * said yes (ConfirmDialog). B goes back, as on every page.
  *
- * A button counts once it is let go, and whatever else is still held then is kept from the page until it is let go too:
- * no release presses something on the page that comes next.
+ * Which press counts, and what becomes of buttons still held, is the core's ButtonPress.
  */
 final class ButtonsPane {
     /** How long it waits for a button. */
@@ -40,10 +38,8 @@ final class ButtonsPane {
     private final LinearLayout pane;
     private final PaneScroll scroll;
     private ButtonMap.Row asking; // (the operation waiting for a button; null: the list is shown)
-    private ButtonMap.Button held; // (what was pressed while it asks, not let go yet)
-    private boolean heldAxis; // (pressed as an axis: a trigger or the D-pad)
-    private final Set<Integer> keysDown = new HashSet<>(); // (scan codes: pressed while it asked, not let go yet)
-    private boolean axisDown; // (the same for the triggers and the D-pad)
+    private final ButtonPress press = new ButtonPress();
+    private boolean clearPressed; // (X went down on the list: a release alone, of one held under a question, clears nothing)
     private int listScroll; // (how far down the list was when an operation was pressed)
     private Dialog question; // (the last one asked over the page)
     private String problem = ""; // (why the last change wasn't made: shown over its operation)
@@ -137,7 +133,12 @@ final class ButtonsPane {
     private boolean clears(KeyEvent e) {
         View focused = pane.findFocus();
         if (e.getKeyCode() != KeyEvent.KEYCODE_BUTTON_X || focused == null || !(focused.getTag() instanceof ButtonMap.Row)) return false;
-        if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) clear((ButtonMap.Row) focused.getTag());
+        if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            clearPressed = true;
+        } else if (clearPressed) {
+            clearPressed = false;
+            if (!e.isCanceled()) clear((ButtonMap.Row) focused.getTag());
+        }
         return true;
     }
 
@@ -147,7 +148,7 @@ final class ButtonsPane {
         problem = "";
         listScroll = scroll.now();
         asking = row;
-        held = null;
+        press.start();
         pane.removeAllViews();
         Ui.below(pane, Ui.heading(activity, row.operation().label()), 0);
         LinearLayout box = Ui.column(activity);
@@ -185,65 +186,30 @@ final class ButtonsPane {
     private void stopAsking(String why) {
         ButtonMap.Operation from = asking.operation();
         asking = null;
-        held = null;
+        press.stop();
         problem = why;
         showList(from);
         scroll.to(listScroll);
     }
 
-    /** The keys that stay Android's own: the volume, the power, and the ways out of the App. */
-    private static boolean isAndroids(KeyEvent e) {
-        switch (e.getKeyCode()) {
-            case KeyEvent.KEYCODE_VOLUME_UP: case KeyEvent.KEYCODE_VOLUME_DOWN: case KeyEvent.KEYCODE_VOLUME_MUTE:
-            case KeyEvent.KEYCODE_POWER: case KeyEvent.KEYCODE_SLEEP: case KeyEvent.KEYCODE_WAKEUP:
-            case KeyEvent.KEYCODE_HOME: case KeyEvent.KEYCODE_APP_SWITCH:
-                return true;
-            case KeyEvent.KEYCODE_BACK: case KeyEvent.KEYCODE_MENU: // (some controllers' Select and Start: ButtonMap knows them)
-                return !e.isFromSource(InputDevice.SOURCE_GAMEPAD) && !e.isFromSource(InputDevice.SOURCE_JOYSTICK);
-            default:
-                return false;
-        }
-    }
-
-    /** Every key but Android's own while it asks. In the list, only the X that clears, and what is still held from the asking. */
+    /** While it asks, every key but Android's own, and after it what is still held (ButtonPress). In the list, the X that clears. */
     boolean takesKey(KeyEvent e) {
-        int key = e.getScanCode() != 0 ? e.getScanCode() : -e.getKeyCode(); // (a key that adb injects has no scan code)
-        if (asking == null) {
-            if (!keysDown.contains(key)) return clears(e);
-            if (e.getAction() == KeyEvent.ACTION_UP) keysDown.remove(key);
-            return true;
-        }
-        if (isAndroids(e)) return false;
-        if (e.getAction() == KeyEvent.ACTION_DOWN) keysDown.add(key);
-        else keysDown.remove(key);
-        ButtonMap.Button button = ButtonMap.Button.ofKey(e.getKeyCode(), e.getScanCode());
-        if (button == null) return true;
-        if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0 && held == null) {
-            held = button;
-            heldAxis = false;
-        } else if (e.getAction() == KeyEvent.ACTION_UP && button.equals(held)) {
-            if (e.isCanceled()) held = null;
-            else give(button);
-        }
-        return true;
+        ButtonPress.Result result = press.key(new ButtonPress.Key(e.getKeyCode(), e.getScanCode(),
+                e.isFromSource(InputDevice.SOURCE_GAMEPAD) || e.isFromSource(InputDevice.SOURCE_JOYSTICK),
+                e.getAction() == KeyEvent.ACTION_DOWN, e.getRepeatCount() > 0, e.isCanceled()));
+        if (result.chosen() != null) give(result.chosen());
+        return result.taken() || asking == null && clears(e);
     }
 
     /** The triggers and the D-pad of a controller that reports them as axes; the sticks are nobody's button. */
     boolean takesMotion(MotionEvent e) {
-        if (!e.isFromSource(InputDevice.SOURCE_JOYSTICK) || asking == null && !axisDown) return false;
+        if (!e.isFromSource(InputDevice.SOURCE_JOYSTICK)) return false;
         // (the triggers as the Runtime reads them: some controllers have them as BRAKE and GAS)
-        ButtonMap.Button button = ButtonMap.Button.ofAxes(e.getAxisValue(MotionEvent.AXIS_HAT_X), e.getAxisValue(MotionEvent.AXIS_HAT_Y),
+        ButtonPress.Result result = press.axes(e.getAxisValue(MotionEvent.AXIS_HAT_X), e.getAxisValue(MotionEvent.AXIS_HAT_Y),
                 Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE)),
                 Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS)));
-        axisDown = button != null;
-        if (asking == null) return true;
-        if (held == null && button != null) {
-            held = button;
-            heldAxis = true;
-        } else if (held != null && heldAxis && button == null) { // (all of them let go: a thumb can roll from up to left)
-            give(held);
-        }
-        return true;
+        if (result.chosen() != null) give(result.chosen());
+        return result.taken();
     }
 
     private void give(ButtonMap.Button button) {

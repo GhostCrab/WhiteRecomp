@@ -108,3 +108,11 @@ The owner's answers (2026-12-22):
 
 - **X on a line without a button opened "Press a button":** Android makes a press of an X that nobody takes. Fixed, with a row in `docs/android-constraints.md`
 - **The in-game check took a frame of the opening movie for the title,** and pressed while the title still faded in. It looks at more points now, and waits for each screen
+
+### 2026-12-22: retro
+
+- **Which press counts while the page asks is the core's `ButtonPress`,** with JVM tests (11). The Launcher's B, and X on the Buttons page, no longer act on a release alone
+- **The device scripts run on the Nova alone,** on another device only with `DEVICE_OK=1` (`adb.sh`, and a case in `game-start-test.sh`)
+- **Two rules in `CODING_STANDARDS.md`:** a screen that takes buttons accounts for held ones (an item in ticket 13 too), and a device check waits for a state, never a time (`soon`, `applog_last_says`)
+- **One way to build and run a hook's own test:** `hook_test_build` in `adb.sh`
+- **`play.sh` presses the Nova's own controller** (`pad:`, `hold:`) and lays its screenshots three to a row

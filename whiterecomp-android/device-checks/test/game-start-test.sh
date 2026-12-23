@@ -5,7 +5,7 @@
 # fake Build folder, and a fake aapt2 printing a manifest tree. So a bug in the script's own logic (the push plan,
 # the stand-ins, the library copy, the log judgement) fails here in seconds rather than minutes into a device run.
 # scripts/check.sh runs it. With no argument it runs its parts side by side; --files (1 and 2), --log (3 and 4),
-# --manifest (5), --driver (6 and 7), --copy, --replaced and --opening (8), --refused_turnip or --refused_system (9) runs one alone. It checks:
+# --manifest (5), --driver (6 and 7), --copy, --replaced and --opening (8), --refused_turnip or --refused_system (9), --device (10) runs one alone. It checks:
 #   1. a full run passes every check: the game folder holds the plan (a movie outside WHOLE_MOVIES cut to 4 KB, the
 #      16-byte placeholder as it is, no MP4), the library copied in, ff13.cfg written, the game on Turnip because the
 #      App adds that line, started by Home's Play button, the icon going back to the running game
@@ -21,6 +21,7 @@
 #      App that starts the game by itself when it opens
 #   9. a refusal of the game's in Android's log fails its check, but not a read of a setting its graphics driver looks
 #      at, which is printed; a log with none says that this may not mean there was none
+#  10. a device that isn't the Nova is refused before anything is changed on it, unless DEVICE_OK=1 says the owner agreed
 # What it can't fake: adb's own behaviour (making folders under Android/data; --sync is faked as cp -u, a copy only
 # over an older file), Android's choice between bringing a task forward and starting an Activity (stubs/am follows its
 # rule for the two intents adb.sh sends), the Runtime's real log and the screen: the device check itself proves those, on the handheld.
@@ -28,7 +29,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.." # (whiterecomp-android/)
 # shellcheck source=SCRIPTDIR/lib.sh
 . device-checks/test/lib.sh # (expect, refuse, broken, run_parts, test_result)
-[[ $# != 0 ]] || run_parts device-checks/test/game-start-test.sh files log manifest driver copy replaced opening refused_turnip refused_system
+[[ $# != 0 ]] || run_parts device-checks/test/game-start-test.sh files log manifest driver copy replaced opening refused_turnip refused_system device
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 size_is() { # size_is <file> <bytes>
@@ -270,6 +271,16 @@ export DRIVER=system FAKE_LOG=$work/log-system.txt
 expect "$(FAKE_REFUSED=adbd_prop run --no-push)" "ALL PASSED"
 expect "$(FAKE_REFUSED=adbd_prop FAKE_REFUSED_TO=write run --no-push)" "FAIL  $refused_check"
 expect "$(FAKE_REFUSED=app_data_file run --no-push)" "FAIL  $refused_check"
+}
+part_device() {
+game_on_device
+echo "== 10. a device that isn't the Nova"
+before=$(find "$FAKE_ROOT" | sort)
+out=$(FAKE_MODEL="AYN Thor Max" run --no-push)
+expect "$out" "adb install refused: AYN Thor Max isn't the Nova. Ask the owner first, then set DEVICE_OK=1"
+refuse "$out" "PASSED|$broken"
+[[ "$(find "$FAKE_ROOT" | sort)" == "$before" ]] || { echo "FAIL  something was changed on it"; failed=1; }
+expect "$(FAKE_MODEL="AYN Thor Max" DEVICE_OK=1 run --no-push)" "ALL PASSED"
 }
 
 "part_${1#--}"

@@ -29,22 +29,9 @@ BTN_A=304 BTN_B=305 BTN_C=306 BTN_X=307 BTN_Z=309 BTN_START=315 KEY_F24=194 # (t
 part=${1:-}
 
 build_test() { # build_test OUTPUT: the test program, from the hook and each part of buttons_hook_test.c
-	local clang wrap side
-	clang=$(ndk_clang) || return 1
-	wrap=$(sh device-checks/game_build.sh --print-flags | grep -oE -- '-Wl,--wrap=xrc_android_player[^ ]*')
-	[[ -n "$wrap" ]] || { echo "      (game_build.sh doesn't wrap xrc_android_player)"; return 1; }
-	set -- "$1" --target=aarch64-linux-android29 -O2 -Wall -Wextra -Werror
-	"$clang" "${@:2}" -c game-hooks/buttons.c -o "$1.hook.o" || return 1
-	for side in CASES STAND_IN STAND_IN_TOUCH STAND_IN_PLAYER; do
-		"$clang" "${@:2}" "-D$side" -c device-checks/buttons_hook_test.c -o "$1.$side.o" || return 1
-	done
-	"$clang" "${@:2}" "$wrap" "$1.hook.o" "$1.CASES.o" "$1.STAND_IN.o" "$1.STAND_IN_TOUCH.o" "$1.STAND_IN_PLAYER.o" -o "$1"
+	hook_test_build "$1" buttons.c buttons_hook_test.c xrc_android_player "" CASES STAND_IN STAND_IN_TOUCH STAND_IN_PLAYER
 }
-case_passes() { # case_passes NAME: one case of buttons_hook_test.c, on the device
-	local out
-	out=$(adb shell "cd $SCRATCH && ./buttons_test $1 2>&1" | tr -d '\r' || true)
-	[[ "$(tail -1 <<<"$out")" == ok ]] || { indent <<<"$out"; return 1; }
-}
+case_passes() { hook_test_passes "$SCRATCH/buttons_test" "$1"; } # case_passes NAME: one case of buttons_hook_test.c, on the device
 clean_up() { # what the hook's test left, here and on the device
 	rm -rf "$work"
 	[[ $part == --compile-only ]] || adb shell rm -rf "$SCRATCH"
@@ -57,9 +44,7 @@ compiled() {
 hook() {
 	echo "== the hook alone"
 	compiled
-	adb shell "rm -rf $SCRATCH && mkdir -p $SCRATCH"
-	adb push "$(host_path "$work/buttons_test")" "$SCRATCH/" > /dev/null
-	adb shell chmod 755 "$SCRATCH/buttons_test"
+	hook_test_push "$work/buttons_test" "$SCRATCH"
 	check "without a line in ff13.cfg, the game gets the controller as it is" case_passes none
 	check "operations get the buttons they are given, triggers and buttons outside the 16 too" case_passes swap
 	check "the on-screen buttons keep their own meaning" case_passes touch
@@ -189,20 +174,7 @@ game() {
 	soon saves_shown > /dev/null || touch_at 1087 850
 	check "the on-screen A still accepts" soon saves_shown
 }
-soon() { # soon COMMAND: it holds within about 5 s (the game fades from one screen to the next), and says why when it doesn't
-	for _ in 1 2 3 4 5; do sleep 0.7; "$@" > /dev/null && return 0; done
-	"$@"
-}
-speed_is() { # speed_is N.NNx: what the game last said about its speed, within 3 s (it says it at the start and at each change)
-	local last=""
-	for _ in 1 2 3 4 5 6; do
-		last=$(adb shell "grep -a 'xrc: boosters: speed ' $APPLOG | tail -1" | tr -d '\r')
-		[[ "$last" != "xrc: boosters: speed $1,"* ]] || return 0
-		sleep 0.5
-	done
-	echo "      (it says: ${last:-nothing})"
-	return 1
-}
+speed_is() { applog_last_says "xrc: boosters: speed " "$1,"; } # speed_is N.NNx (the game says it at the start and at each change)
 title_menu() { # the title with its menu: white in three places far apart (one was, in a frame of the opening movie), and a letter
 	# of the copyright line, which comes with the menu
 	local white=() letter place

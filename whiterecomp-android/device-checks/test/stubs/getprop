@@ -1,4 +1,4 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # getprop, faked
-case $1 in ro.product.model) echo "Fake Handheld" ;; ro.build.version.release) echo 13 ;; dalvik.vm.heapgrowthlimit) echo 256m ;; esac
+case $1 in ro.product.model) echo "${FAKE_MODEL:-Retroid Pocket Nova}" ;; ro.build.version.release) echo 13 ;; dalvik.vm.heapgrowthlimit) echo 256m ;; esac

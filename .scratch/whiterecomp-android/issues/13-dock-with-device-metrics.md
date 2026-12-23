@@ -14,7 +14,7 @@
 - [ ] Options menu: opens the Runtime's own (`xrc_menu_show` in `xrc_menu.c`, not static, so a fork-owned C file can call it)
 - [ ] Quit asks once more before it ends the game, since the game doesn't save by itself (the Runtime's own QUIT GAME row also asks twice), and Home comes back
 - [ ] Pause: the Runtime has none, and its menu doesn't stop the game. A hook that holds the game (a wrap of `xrc_android_frame` is the first thing to try) is proved on the Nova: picture and sound stop and go on cleanly. If neither works, the owner decides what the action does
-- [ ] Fits 1280x960 and is usable with the controller alone. While it is open, the game gets no button presses
+- [ ] Fits 1280x960 and is usable with the controller alone. While it is open, the game gets no button presses, and a button held as it opens or closes presses nothing in the game or the Dock when it is let go (ticket 24 had both bugs: the core's `ButtonPress` and `game-hooks/buttons.c` show how, the hook's wrap of `xrc_input_release_all` too)
 - [ ] The core turns raw readings into the lines shown, with JVM tests (units, missing readings)
 - [ ] Each hook has its row in `docs/upstream-touchpoints.md`
 - [ ] The owner picks the chord. It must not be one the Runtime uses: Start + Select opens its menu, or LB + RB with `XRC_MENU_COMBO`, unless the next item frees it

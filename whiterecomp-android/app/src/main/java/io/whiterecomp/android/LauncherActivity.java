@@ -265,6 +265,8 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     // ---- controllers
 
+    private boolean backPressed; // (B went down here, and isn't let go yet)
+
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent e) {
         return page.takesMotion(e) || super.dispatchGenericMotionEvent(e);
@@ -285,7 +287,12 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                         KeyEvent.KEYCODE_DPAD_CENTER, e.getRepeatCount(), e.getMetaState(), e.getDeviceId(), e.getScanCode(),
                         e.getFlags(), e.getSource()));
             case KeyEvent.KEYCODE_BUTTON_B:
-                if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) onBackPressed();
+                if (pressed) backPressed = true;
+                // (a release alone is of a B that was held under a question over the page: ConfirmDialog)
+                if (e.getAction() == KeyEvent.ACTION_UP && backPressed) {
+                    backPressed = false;
+                    if (!e.isCanceled()) onBackPressed();
+                }
                 return true;
             case KeyEvent.KEYCODE_BUTTON_L1:
                 if (pressed) page.stepTab(-1);

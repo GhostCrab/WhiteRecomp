@@ -14,7 +14,7 @@
 # Needs ANDROID_HOME with the NDK that app/build.gradle names. ANDROID_SERIAL and ADB: see adb.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-. device-checks/adb.sh # (adb, check, check_result, host_path, ndk_clang: the shared helpers)
+. device-checks/adb.sh # (adb, check, check_result, host_path, ndk_clang, hook_test_build, ...: the shared helpers)
 compile_only=0
 case ${1:-} in
 	"") ;;
@@ -31,14 +31,7 @@ build_hooks() { # build_hooks FOLDER: each C file of game-hooks/
 	done
 }
 build_test() { # build_test OUTPUT: the test program, from the hook and both halves of turnip_hook_test.c
-	local wrap
-	wrap=$(sh device-checks/game_build.sh --print-flags | grep -oE -- '-Wl,--wrap=AAsset[^ ]*')
-	[[ -n "$wrap" ]] || { echo "      (game_build.sh wraps no AssetManager call)"; return 1; }
-	set -- "$1" --target=aarch64-linux-android29 -O2 -Wall -Wextra -Werror
-	MSYS_NO_PATHCONV=1 "$clang" "${@:2}" "-DWHITERECOMP_TURNIP_DIR=\"$DIR/turnip\"" -c game-hooks/turnip_assets.c -o "$1.hook.o" &&
-		"$clang" "${@:2}" -DTURNIP_FILE_SIZE=$SIZE -c device-checks/turnip_hook_test.c -o "$1.test.o" &&
-		"$clang" "${@:2}" -DANDROID_STAND_IN -c device-checks/turnip_hook_test.c -o "$1.android.o" &&
-		"$clang" "${@:2}" "$wrap" "$1.hook.o" "$1.test.o" "$1.android.o" -o "$1"
+	hook_test_build "$1" turnip_assets.c turnip_hook_test.c AAsset "-DWHITERECOMP_TURNIP_DIR=\"$DIR/turnip\" -DTURNIP_FILE_SIZE=$SIZE" CASES ANDROID_STAND_IN
 }
 pattern_file() { # pattern_file FILE: SIZE bytes, each the low byte of its offset times 7 (256 of them, then doubled)
 	local turn="" i
@@ -46,13 +39,6 @@ pattern_file() { # pattern_file FILE: SIZE bytes, each the low byte of its offse
 	printf '%b' "$turn" > "$1"
 	while (( $(stat -c %s "$1") < SIZE )); do cat "$1" "$1" > "$1.twice" && mv "$1.twice" "$1"; done
 	truncate -s "$SIZE" "$1"
-}
-test_passes() {
-	local out
-	out=$(adb shell "cd $DIR && chmod 755 hook_test && ./hook_test 2>&1" | tr -d '\r' || true)
-	[[ "$(tail -1 <<<"$out")" == ok ]] && return 0
-	grep -v ' served from the Bundle ' <<<"$out" | sed 's/^/      /' # (over a hundred of those: they bury the reason)
-	return 1
 }
 
 # (the run is one function, read whole before it starts, and the call ends the file with exit on its line: an
@@ -68,11 +54,11 @@ main() {
 	mkdir "$work/turnip"
 	pattern_file "$work/turnip/turnip_file"
 	: > "$work/turnip/empty_file"
-	adb shell "rm -rf $DIR && mkdir -p $DIR/turnip"
-	adb push "$(host_path "$work/hook_test")" "$DIR/" > /dev/null
+	trap 'rm -rf "$work"; adb shell rm -rf "$DIR"' EXIT
+	hook_test_push "$work/hook_test" "$DIR"
+	adb shell mkdir "$DIR/turnip"
 	adb push "$(host_path "$work/turnip/turnip_file")" "$(host_path "$work/turnip/empty_file")" "$DIR/turnip/" > /dev/null
-	check "turnip/ files come from the Bundle's folder, everything else from Android" test_passes
-	adb shell rm -rf "$DIR"
+	check "turnip/ files come from the Bundle's folder, everything else from Android" hook_test_passes "$DIR/hook_test"
 	check_result
 }
 main "$@"; exit

@@ -8,7 +8,7 @@
 
 **Status:** ready-for-human
 
-The Thor Max (an agent runs it, once the owner has connected it by USB and accepted "Allow USB debugging" on its screen, and has agreed to the debug App being installed and Building there):
+The Thor Max (an agent runs it, once the owner has connected it by USB and accepted "Allow USB debugging" on its screen, and has agreed to the debug App being installed and Building there). The scripts refuse any device but the Nova until `DEVICE_OK=1` says that the owner agreed:
 
 - [ ] `whiterecomp-android/device-checks/in-app-build.sh` passes. It shows whether the Thor Max enforces Android's rules ("SELinux enforcing" or "permissive"). If it is permissive too, the proof is still missing, and the owner is told
 - [ ] `whiterecomp-android/device-checks/loader-check.sh` passes: an enforcing device loads a game library from the App's storage
