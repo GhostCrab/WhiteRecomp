@@ -38,12 +38,21 @@ Everything else the game uses is in the App's folder on shared storage, `Android
 
 ### Setup and storage
 
-Setup (`SetupPage`) goes through Welcome, Storage, Steam sign-in, Download, Prepare, Build and Done. The core's `SetupFlow` works the step out from what is on the device, each time, so setup goes on where it was left, passes over what is there already, and goes back when files were deleted. Only Welcome leaves a mark of its own, `files/setup-welcomed.txt`. Download and Build say that they come later, until tickets 17 and 19.
+Setup (`SetupPage`) goes through Welcome, Storage, Steam sign-in, Download, Prepare, Build and Done. The core's `SetupFlow` works the step out from what is on the device, each time, so setup goes on where it was left, passes over what is there already, and goes back when files were deleted. Only Welcome leaves a mark of its own, `files/setup-welcomed.txt`. Build says that it comes later, until ticket 19.
 
 Steam sign-in (`SteamPane`, also Settings' Steam tab) shows a QR code for the Steam app, or takes a password and Steam Guard's approval or code. The core's `SteamSignIn` decides each step over a `SteamPort`, whose adapter is `JavaSteamPort`:
 
 - Only an account that has the game's North America / Europe edition is kept: Steam gives it the key of depot 292122.
 - `files/steam-account.txt` in the App's private folder holds the account's name and a sign-in token, never the password. Neither goes into the log. When Steam no longer takes the token, the core's `SteamAccount` forgets it and setup asks again.
+- Steam closes a connection that nobody is signed in on after about a minute. The adapter connects anew and goes on with the same sign-in.
+
+Download (`DownloadPane`, and the repair on Settings' Steam tab) fetches depot 292122 from Steam. The core's `GameDownload` runs it over a `DepotPlan` and a `DepotDownloader`, in `DownloadService`:
+
+- A file is downloaded into a `.part` beside it, in Steam's chunks of up to 1 MB. Each chunk's SHA-1 is checked as it comes, and again in the `.part` when a download goes on, so nothing is fetched twice. A file gets its name once its own SHA-1 is right.
+- The game's program comes last, and is put aside while other files are missing: Home and setup take a folder for the game by it.
+- Cutscenes left out become their first 4 KB, Upstream's stand-in. A whole one that is there stays.
+- `files/game-download.txt` keeps the choice of cutscenes and whether the download runs, is paused or is done; `files/game-download-checked.txt` lists the files found whole until it is over. A download that was cut short goes on when the App is opened, unless the Player paused it.
+- It never runs at the same time as a move of the files, or over a running game.
 
 Prepare gets what a **Build** needs, with nothing to press (`PrepareService`, the core's `Prepare`):
 

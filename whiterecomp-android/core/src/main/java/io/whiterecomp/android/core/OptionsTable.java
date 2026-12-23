@@ -258,6 +258,17 @@ public final class OptionsTable {
         writeIfChanged(file, before, config);
     }
 
+    /**
+     * Whole cutscenes are on the device: the game plays them itself (docs/upstream-touchpoints.md, "Cutscene playback"). Without
+     * this line the Runtime goes by what else is in their folder.
+     */
+    public static void playWholeCutscenes(ConfigFile file) throws IOException {
+        RuntimeConfig config = new RuntimeConfig(file.read());
+        String before = config.text();
+        config.set("XRC_MOVIES", "bink");
+        writeIfChanged(file, before, config);
+    }
+
     private static void writeIfMissing(RuntimeConfig config, Option option) {
         if (option.line().read(config) == null) option.line().write(config, option.standard().id());
     }

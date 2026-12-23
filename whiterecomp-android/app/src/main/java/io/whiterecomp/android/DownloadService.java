@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android;
+
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.os.SystemClock;
+import android.util.Log;
+import io.whiterecomp.android.core.GameDownload;
+import io.whiterecomp.android.core.GameDownload.Stage;
+import io.whiterecomp.android.core.GameFiles;
+import io.whiterecomp.android.core.GameMove;
+import io.whiterecomp.android.core.OptionsTable;
+import io.whiterecomp.android.core.fetch.StoppedException;
+import io.whiterecomp.android.core.steam.SteamException;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.io.File;
+
+/**
+ * Downloads the game from Steam, or repairs it (the core's GameDownload), with the App out of sight and the screen off
+ * (WorkService). The pages read how far it is from {@link #status}. Whatever ends it, the download's record stays, and the
+ * Launcher goes on with it the next time it is in front, unless the Player paused it or was told of a problem.
+ *
+ * <p>It and a move of the game's files (MoveService) never run at the same time.
+ */
+public final class DownloadService extends WorkService {
+    private static final String PAUSE = "pause";
+    private static final int PAUSED_BY_ANDROID = 5;
+
+    /**
+     * @param stage null until there is something to say
+     * @param problem why the last run ended too early; empty when nothing is wrong
+     */
+    record Status(boolean running, Stage stage, long done, long total, String problem, boolean signedOut) {
+        static Status ended(String problem, boolean signedOut) {
+            return new Status(false, null, 0, 0, problem, signedOut);
+        }
+    }
+
+    private static final Status IDLE = Status.ended("", false);
+    private static volatile Status status = IDLE;
+
+    static Status status() {
+        return status;
+    }
+
+    static GameDownload.Records records(Context context) {
+        return new Records(context.getFilesDir());
+    }
+
+    /** The Player wants the game with or without its cutscenes, or wants it repaired. */
+    static void begin(Context context, boolean cutscenes) {
+        act(context, () -> GameDownload.begin(records(context), cutscenes));
+    }
+
+    /** The Player goes on with it, or tries again. */
+    static void goOn(Context context) {
+        act(context, () -> GameDownload.pause(records(context), false));
+    }
+
+    private interface Change {
+        void make() throws IOException;
+    }
+
+    private static void act(Context context, Change change) {
+        if (status.running()) return;
+        try {
+            if (GameMove.unfinished(new MoveRecord(context)).isPresent()) {
+                status = Status.ended("The game's files are being moved to another place. Try again when that is over.", false);
+                return;
+            }
+            change.make();
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "the download can't be begun", e);
+            status = Status.ended("The download can't be begun: this device's own storage may be full.", false);
+            return;
+        }
+        run(context);
+    }
+
+    static void pause(Context context) {
+        if (status.running()) context.startService(new Intent(context, DownloadService.class).setAction(PAUSE));
+    }
+
+    private static void run(Context context) {
+        status = new Status(true, null, 0, 0, "", false);
+        context.getSystemService(NotificationManager.class).cancel(PAUSED_BY_ANDROID);
+        context.startForegroundService(new Intent(context, DownloadService.class));
+    }
+
+    /** Goes on with a download that was cut short. Not with one that the Player paused, or was told of a problem with. */
+    static void continueUnfinished(Context context) {
+        if (status.running() || !Steam.account(context).signedIn()) return;
+        if (!status.problem().isEmpty() && !status.signedOut()) return; // (whoever is signed in again wants it to go on)
+        try {
+            if (GameMove.unfinished(new MoveRecord(context)).isPresent()) return;
+        } catch (IOException e) {
+            return;
+        }
+        if (GameDownload.unfinished(records(context)).filter(d -> d.state() == GameDownload.State.RUNNING).isPresent()) run(context);
+    }
+
+    private volatile boolean paused;
+
+    public DownloadService() {
+        super("download", "Downloading the game", 4, "Downloading FINAL FANTASY XIII");
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && PAUSE.equals(intent.getAction())) {
+            paused = true;
+            stop = true;
+            perform(startId, () -> {}); // (the run before it in the queue ends first)
+            return START_NOT_STICKY;
+        }
+        show(0);
+        perform(startId, () -> {
+            Status ended = download();
+            Log.i(LauncherActivity.TAG, "the game's download ended: " + (ended.problem().isEmpty() ? "nothing is wrong" : ended.problem()));
+            status = ended;
+        });
+        return START_NOT_STICKY;
+    }
+
+    @Override
+    Notification.Action action() {
+        PendingIntent pause = PendingIntent.getService(this, 0, new Intent(this, DownloadService.class).setAction(PAUSE), PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Action.Builder(null, "Pause", pause).build();
+    }
+
+    /** Android 15 and newer: the owner's decision (ticket 07) is that the Player is told, and that opening the App goes on. */
+    @Override
+    void timedOut() {
+        getSystemService(NotificationManager.class).notify(PAUSED_BY_ANDROID, plain()
+                .setContentTitle("Download paused by Android")
+                .setContentText("Open WhiteRecomp to continue.")
+                .setAutoCancel(true)
+                .build());
+    }
+
+    private Status download() {
+        long began = SystemClock.elapsedRealtime();
+        Device device = new Device();
+        try {
+            if (!paused) GameDownload.run(device, Steam.PORT, Steam.account(this), this::at);
+            Log.i(LauncherActivity.TAG, "the game is whole, after " + (SystemClock.elapsedRealtime() - began) / 1000 + " s");
+            return IDLE;
+        } catch (StoppedException e) {
+            if (!paused) return IDLE; // (Android's doing: it goes on by itself)
+            try {
+                GameDownload.pause(device, true);
+            } catch (IOException wrong) {
+                Log.w(LauncherActivity.TAG, "the pause can't be kept", wrong);
+            }
+            return IDLE;
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "the game's download ended", e);
+            boolean signedOut = e instanceof SteamException && ((SteamException) e).kind() == SteamException.Kind.SIGNED_OUT;
+            return Status.ended(GameDownload.problem(e), signedOut);
+        } catch (RuntimeException e) { // (a defect must not leave the page saying that it runs)
+            Log.e(LauncherActivity.TAG, "the game's download failed", e);
+            return Status.ended("Something went wrong in the download. Try again.", false);
+        }
+    }
+
+    private synchronized void at(Stage stage, long done, long total) {
+        if (stage != status.stage()) Log.i(LauncherActivity.TAG, "the game's download: " + stage + ", " + done + " of " + total);
+        status = new Status(true, stage, done, total, "", false);
+        if (!stop && stage == Stage.DOWNLOADING) update(percent(done, total));
+    }
+
+    /** {@code files/game-download.txt} and, while one isn't over, the list of files found whole. */
+    private static class Records implements GameDownload.Records {
+        private final File record;
+        private final File checked;
+
+        Records(File folder) {
+            record = new File(folder, "game-download.txt");
+            checked = new File(folder, "game-download-checked.txt");
+        }
+
+        @Override
+        public String download() {
+            return DeviceStorage.text(record);
+        }
+
+        @Override
+        public void download(String text) throws IOException {
+            DeviceStorage.write(record, text);
+        }
+
+        @Override
+        public String checked() {
+            return DeviceStorage.text(checked);
+        }
+
+        @Override
+        public void addChecked(String line) throws IOException {
+            Files.write(checked.toPath(), (line + "\n").getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        }
+
+        @Override
+        public void clearChecked() throws IOException {
+            Files.deleteIfExists(checked.toPath());
+        }
+    }
+
+    private final class Device extends Records implements GameDownload.Device {
+        private final DeviceStorage storage = new DeviceStorage(DownloadService.this);
+
+        Device() {
+            super(getFilesDir());
+        }
+
+        @Override
+        public GameFiles.Storage storage() {
+            return storage;
+        }
+
+        @Override
+        public long freeBytes(Path folder) {
+            return storage.freeBytes(folder.toString());
+        }
+
+        @Override
+        public boolean gameRuns() {
+            return GameProcess.running(DownloadService.this);
+        }
+
+        @Override
+        public boolean stopped() {
+            return stop;
+        }
+
+        @Override
+        public void pause(long millis) {
+            SystemClock.sleep(millis);
+        }
+
+        @Override
+        public void flush() throws IOException {
+            DeviceStorage.flush();
+        }
+
+        @Override
+        public void cutscenesAreThere() throws IOException {
+            OptionsTable.playWholeCutscenes(new RuntimeConfigFile(getExternalFilesDir(null), () -> false));
+        }
+    }
+}

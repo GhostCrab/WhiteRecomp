@@ -60,6 +60,7 @@ final class PlacePicker {
     }
 
     void pick(StorageChoice.Place place) {
+        if (downloads()) return;
         problem = "";
         if (place.needsAccess()) {
             askForAccess(place.folder(), "\u201c" + place.name() + "\u201d");
@@ -69,8 +70,16 @@ final class PlacePicker {
     }
 
     void pickFolder() {
+        if (downloads()) return;
         problem = "";
         open(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), FOLDER, "This device has no folder picker.");
+    }
+
+    /** The files can't go anywhere while they are being written: the Player is told so. */
+    private boolean downloads() {
+        if (!DownloadService.status().running()) return false;
+        tell("The game is being downloaded or repaired now. Pause that on the Steam page first.");
+        return true;
     }
 
     /** (what waits for the access is the folder as it was picked: only then does the App see whether it is the game's own) */

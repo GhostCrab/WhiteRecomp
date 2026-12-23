@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android;
 
+import android.os.SystemClock;
 import android.util.Log;
 import in.dragonbra.javasteam.enums.EResult;
 import in.dragonbra.javasteam.networking.steam3.ProtocolTypes;
@@ -11,7 +12,6 @@ import in.dragonbra.javasteam.steam.authentication.AuthSession;
 import in.dragonbra.javasteam.steam.authentication.AuthSessionDetails;
 import in.dragonbra.javasteam.steam.authentication.AuthenticationException;
 import in.dragonbra.javasteam.steam.authentication.CredentialsAuthSession;
-import in.dragonbra.javasteam.steam.authentication.IAuthenticator;
 import in.dragonbra.javasteam.steam.authentication.QrAuthSession;
 import in.dragonbra.javasteam.steam.authentication.SteamAuthentication;
 import in.dragonbra.javasteam.steam.handlers.steamapps.SteamApps;
@@ -23,10 +23,12 @@ import in.dragonbra.javasteam.steam.steamclient.callbackmgr.CallbackManager;
 import in.dragonbra.javasteam.steam.steamclient.callbacks.ConnectedCallback;
 import in.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback;
 import in.dragonbra.javasteam.steam.steamclient.configuration.SteamConfiguration;
+import in.dragonbra.javasteam.steam.steamclient.AsyncJobFailedException;
 import io.whiterecomp.android.core.steam.SteamException;
 import io.whiterecomp.android.core.steam.SteamException.Kind;
 import io.whiterecomp.android.core.steam.SteamPort;
 import io.whiterecomp.android.core.steam.SteamToken;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
@@ -42,12 +44,14 @@ final class JavaSteamPort implements SteamPort {
     /** Tells this session from the account's others: Steam ends the older of two with the same number. */
     private static final int LOGIN_ID = 0x0F13A;
     private static final int ANSWER_SECONDS = 30;
+    /** How often in a row a sign-in may lose its connection before anything was heard from Steam. */
+    private static final int LOST_IN_A_ROW = 5;
 
     @Override
     public Connection connect() throws SteamException {
         Session session = new Session();
         try {
-            answer(session.connected);
+            session.reconnect();
             return session;
         } catch (SteamException e) {
             session.close();
@@ -59,19 +63,17 @@ final class JavaSteamPort implements SteamPort {
         // (WebSocket only: JavaSteam's own TCP way needs a cryptography library that the APK doesn't carry)
         private final SteamClient client = new SteamClient(SteamConfiguration.create(b -> b.withProtocolTypes(ProtocolTypes.WEB_SOCKET)));
         private final SteamUser user = client.getHandler(SteamUser.class);
-        final CompletableFuture<Boolean> connected = new CompletableFuture<>();
-        private final CompletableFuture<LoggedOnCallback> loggedOn = new CompletableFuture<>();
-        /** Never completed but by an error: the connection is gone. */
-        private final CompletableFuture<Object> lost = new CompletableFuture<>();
+        private volatile CompletableFuture<Boolean> connected = new CompletableFuture<>();
+        private volatile CompletableFuture<LoggedOnCallback> loggedOn = new CompletableFuture<>();
         private volatile boolean open = true;
+        private volatile int cell;
 
         Session() {
             CallbackManager callbacks = new CallbackManager(client);
             callbacks.subscribe(ConnectedCallback.class, c -> connected.complete(true));
             callbacks.subscribe(DisconnectedCallback.class, c -> lose());
-            callbacks.subscribe(LoggedOnCallback.class, loggedOn::complete);
+            callbacks.subscribe(LoggedOnCallback.class, c -> loggedOn.complete(c));
             Thread pump = new Thread(() -> {
-                client.connect();
                 while (open) callbacks.runWaitCallbacks(250L);
             }, "steam");
             pump.setDaemon(true);
@@ -82,7 +84,15 @@ final class JavaSteamPort implements SteamPort {
             SteamException gone = new SteamException(Kind.NO_CONNECTION, "disconnected");
             connected.completeExceptionally(gone);
             loggedOn.completeExceptionally(gone);
-            lost.completeExceptionally(gone);
+        }
+
+        /** Steam closes a connection after about a minute without anybody signed in on it. A sign-in that has begun outlives that. */
+        void reconnect() throws SteamException {
+            if (!open) throw new SteamException(Kind.NO_CONNECTION, "closed");
+            connected = new CompletableFuture<>();
+            loggedOn = new CompletableFuture<>();
+            client.connect();
+            answer(connected);
         }
 
         @Override
@@ -95,45 +105,44 @@ final class JavaSteamPort implements SteamPort {
 
         @Override
         public SteamToken signInByPassword(String account, String password, Guard guard) throws SteamException {
-            CompletableFuture<CredentialsAuthSession> begun = new CompletableFuture<>();
             AuthSessionDetails details = details();
             details.username = account;
             details.password = password;
-            details.authenticator = new IAuthenticator() {
-                @Override
-                public CompletableFuture<Boolean> acceptDeviceConfirmation() {
-                    CredentialsAuthSession session = begun.join(); // (complete: Steam Guard is asked about after that)
-                    guard.approveInApp(takesDeviceCode(session) ? code -> answer(calling(() ->
-                            session.sendSteamGuardCode(code, EAuthSessionGuardType.k_EAuthSessionGuardType_DeviceCode))) : null);
-                    return CompletableFuture.completedFuture(true);
-                }
-
-                @Override
-                public CompletableFuture<String> getDeviceCode(boolean again) {
-                    return typed(guard, "", again);
-                }
-
-                @Override
-                public CompletableFuture<String> getEmailCode(String email, boolean again) {
-                    return typed(guard, email == null || email.isEmpty() ? "your e-mail address" : email, again);
-                }
-            };
-            begun.complete(answer(calling(() -> new SteamAuthentication(client).beginAuthSessionViaCredentials(details))));
-            return approved(begun.join());
+            CredentialsAuthSession session = answer(calling(() -> new SteamAuthentication(client).beginAuthSessionViaCredentials(details)));
+            // (JavaSteam's own way through Steam Guard ends with the connection, long before a Player has found the phone. The first
+            // is the one Steam would rather have)
+            CAuthentication_AllowedConfirmation way = session.getAllowedConfirmations().get(0);
+            EAuthSessionGuardType type = way.getConfirmationType();
+            Log.i(LauncherActivity.TAG, "Steam Guard: " + type);
+            switch (type) {
+                case k_EAuthSessionGuardType_None: break;
+                case k_EAuthSessionGuardType_DeviceCode: typed(session, type, guard, ""); break;
+                case k_EAuthSessionGuardType_EmailCode:
+                    typed(session, type, guard, way.getAssociatedMessage().isEmpty() ? "your e-mail address" : way.getAssociatedMessage());
+                    break;
+                case k_EAuthSessionGuardType_DeviceConfirmation:
+                    guard.approveInApp(takesDeviceCode(session) ? code -> send(session, EAuthSessionGuardType.k_EAuthSessionGuardType_DeviceCode, code) : null);
+                    break;
+                default: throw new SteamException(Kind.OTHER, "Steam Guard: " + type);
+            }
+            return approved(session);
         }
 
-        private static CompletableFuture<String> typed(Guard guard, String email, boolean again) {
-            CompletableFuture<String> code = new CompletableFuture<>();
-            Thread wait = new Thread(() -> { // (JavaSteam's few threads aren't for waiting on a person)
+        private void typed(CredentialsAuthSession session, EAuthSessionGuardType type, Guard guard, String email) throws SteamException {
+            for (boolean again = false; ; again = true) {
+                String code = guard.code(email, again);
                 try {
-                    code.complete(guard.code(email, again));
+                    send(session, type, code);
+                    return;
                 } catch (SteamException e) {
-                    code.completeExceptionally(e);
+                    if (e.kind() != Kind.WRONG_CODE) throw e;
                 }
-            }, "steam-guard");
-            wait.setDaemon(true);
-            wait.start();
-            return code;
+            }
+        }
+
+        private void send(CredentialsAuthSession session, EAuthSessionGuardType type, String code) throws SteamException {
+            if (!client.isConnected()) reconnect();
+            answer(calling(() -> session.sendSteamGuardCode(code, type)));
         }
 
         private static boolean takesDeviceCode(CredentialsAuthSession session) {
@@ -150,16 +159,21 @@ final class JavaSteamPort implements SteamPort {
             return details;
         }
 
-        /** Waits as long as Steam lets the sign-in stand, or until the connection is gone. */
+        /** Asks until Steam has the Player's approval, or says that the sign-in ran out; over as many connections as that takes. */
         private SteamToken approved(AuthSession session) throws SteamException {
-            CompletableFuture<AuthPollResult> poll = calling(session::pollingWaitForResult);
-            try {
-                CompletableFuture.anyOf(poll, lost).get();
-                AuthPollResult result = poll.join();
-                return new SteamToken(result.getAccountName(), result.getRefreshToken());
-            } catch (InterruptedException | ExecutionException e) {
-                poll.cancel(true);
-                throw failure(e);
+            for (int lost = 0; ; ) {
+                try {
+                    if (!client.isConnected()) reconnect();
+                    AuthPollResult result = answer(calling(session::pollAuthSessionStatus));
+                    if (result != null) return new SteamToken(result.getAccountName(), result.getRefreshToken());
+                    lost = 0;
+                } catch (SteamException e) {
+                    if (!open || e.kind() != Kind.NO_CONNECTION && client.isConnected() || ++lost == LOST_IN_A_ROW) throw e;
+                    Log.i(LauncherActivity.TAG, "Steam's connection was lost during the sign-in: " + e.getMessage());
+                }
+                long until = System.nanoTime() + (long) (Math.max(1, session.getPollingInterval()) * 1e9);
+                while (open && System.nanoTime() < until) SystemClock.sleep(100);
+                if (!open) throw new SteamException(Kind.NO_CONNECTION, "closed");
             }
         }
 
@@ -170,8 +184,11 @@ final class JavaSteamPort implements SteamPort {
             details.setAccessToken(token.secret());
             details.setLoginID(LOGIN_ID);
             details.setShouldRememberPassword(true);
+            if (!client.isConnected()) reconnect();
             user.logOn(details);
-            EResult result = answer(loggedOn).getResult();
+            LoggedOnCallback answer = answer(loggedOn);
+            cell = answer.getCellID();
+            EResult result = answer.getResult();
             switch (result) {
                 case OK: return;
                 case AccessDenied:
@@ -197,8 +214,9 @@ final class JavaSteamPort implements SteamPort {
             return Ownership.OWNED;
         }
 
-        private static boolean denied(EResult result) {
-            return result == EResult.AccessDenied || result == EResult.Blocked;
+        @Override
+        public Depot depot(int app, int depot) throws SteamException {
+            return new JavaSteamDepot(client, cell, app, depot);
         }
 
         @Override
@@ -221,11 +239,15 @@ final class JavaSteamPort implements SteamPort {
 
     // ---- JavaSteam's answers and errors
 
-    private interface Call<T> {
+    interface Call<T> {
         CompletableFuture<T> make() throws Exception;
     }
 
-    private static <T> CompletableFuture<T> calling(Call<T> call) throws SteamException {
+    static boolean denied(EResult result) {
+        return result == EResult.AccessDenied || result == EResult.Blocked;
+    }
+
+    static <T> CompletableFuture<T> calling(Call<T> call) throws SteamException {
         try {
             return call.make();
         } catch (Exception e) {
@@ -233,9 +255,11 @@ final class JavaSteamPort implements SteamPort {
         }
     }
 
-    private static <T> T answer(Future<T> pending) throws SteamException {
+    static <T> T answer(Future<T> pending) throws SteamException {
         try {
             return pending.get(ANSWER_SECONDS, TimeUnit.SECONDS);
+        } catch (CancellationException e) { // (what waited for an answer when the connection went)
+            throw new SteamException(Kind.NO_CONNECTION, "no answer any more");
         } catch (InterruptedException | ExecutionException | TimeoutException e) {
             throw failure(e);
         }
@@ -248,14 +272,14 @@ final class JavaSteamPort implements SteamPort {
                 EResult result = ((AuthenticationException) t).getResult();
                 return new SteamException(kind(result), "sign-in: " + result);
             }
-            if (t instanceof TimeoutException) return new SteamException(Kind.NO_CONNECTION, "no answer");
+            if (t instanceof TimeoutException || t instanceof CancellationException || t instanceof AsyncJobFailedException) return new SteamException(Kind.NO_CONNECTION, "no answer");
         }
         while (e.getCause() != null) e = e.getCause();
         // (its class alone: what a library writes into a message isn't known to be free of secrets)
         return new SteamException(e instanceof java.io.IOException ? Kind.NO_CONNECTION : Kind.OTHER, e.getClass().getName());
     }
 
-    private static Kind kind(EResult result) {
+    static Kind kind(EResult result) {
         switch (result) {
             case InvalidPassword:
             case AccountNotFound: return Kind.WRONG_PASSWORD;

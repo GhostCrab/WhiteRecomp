@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core.steam;
 
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -29,7 +30,28 @@ public interface SteamPort {
         /** Whether the account signed in here may download that depot of that game. */
         Ownership ownership(int app, int depot) throws SteamException;
 
+        /**
+         * The newest public version of a depot, to download from. It goes on working when this connection is lost.
+         *
+         * @throws SteamException of the kind NO_GAME when the account signed in here doesn't have it
+         */
+        Depot depot(int app, int depot) throws SteamException;
+
         /** From any thread, at any time: a call that is waiting ends with a SteamException. */
+        @Override
+        void close();
+    }
+
+    interface Depot extends AutoCloseable {
+        /** Every file; no folders. */
+        List<DepotFile> files();
+
+        /**
+         * One try to get a part of a file, from the next of Steam's servers: so several tries ask several. Called by many threads
+         * at a time.
+         */
+        byte[] chunk(DepotFile.Chunk chunk) throws SteamException;
+
         @Override
         void close();
     }

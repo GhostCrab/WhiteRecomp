@@ -55,6 +55,10 @@ dependencies {
     implementation 'in.dragonbra:javasteam:1.8.0'
     implementation 'com.google.protobuf:protobuf-java:4.31.1'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2'
+    // the game's download (JavaSteamDepot.java): JavaSteam decrypts its chunks with Bouncy Castle (MIT), and unpacks those
+    // that Steam packed with Zstandard by zstd-jni (BSD-2), a native library; for the others the core brings xz-java
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.77'
+    implementation 'com.github.luben:zstd-jni:1.5.7-4@aar'
     // draws the sign-in's QR code (SteamPane.java): ZXing (Apache-2.0)
     implementation 'com.google.zxing:core:3.5.3'
 }

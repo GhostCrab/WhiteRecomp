@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android.core;
+
+import io.whiterecomp.android.core.files.Sha1;
+import io.whiterecomp.android.core.steam.DepotFile;
+import io.whiterecomp.android.core.steam.DepotFile.Chunk;
+import io.whiterecomp.android.core.steam.SteamException;
+import io.whiterecomp.android.core.steam.SteamPort;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+/** Steam's copy of a small game, in chunks of up to 1 MB as Steam makes them, which counts what is fetched of it. */
+final class FakeDepot implements SteamPort.Depot {
+    static final int CHUNK = 1 << 20;
+    static final String PROGRAM = GameFiles.PROGRAM;
+    static final String ZONE = "white_data/zone/white_z000u_img.win32.bin";
+    static final String MOVIE = "white_data/movie/z000_us.win32.wmp";
+
+    interface Fault {
+        /** What comes in place of the chunk; the chunk itself for no fault. */
+        byte[] of(Chunk chunk, byte[] whole) throws SteamException;
+    }
+
+    final Map<String, byte[]> contents = new LinkedHashMap<>();
+    final List<String> fetched = Collections.synchronizedList(new ArrayList<>());
+    volatile Fault fault = (chunk, whole) -> whole;
+    private final Map<String, byte[]> chunks = new HashMap<>();
+    private final List<DepotFile> files = new ArrayList<>();
+
+    /** The program comes first in Steam's list, as it may. */
+    FakeDepot() {
+        add(PROGRAM, 300_000, 1);
+        add(ZONE, 3 * CHUNK + 1234, 2);
+        add(MOVIE, 2 * CHUNK + 99, 3);
+        add("white_data/movie/z000_1_us.win32.wmp", 16, 4); // (the game's own placeholder)
+        add("steam_appid.txt", 6, 5);
+        add("empty.txt", 0, 6);
+    }
+
+    private void add(String name, int size, int seed) {
+        byte[] bytes = new byte[size];
+        new Random(seed).nextBytes(bytes);
+        contents.put(name, bytes);
+        List<Chunk> parts = new ArrayList<>();
+        for (int at = 0; at < size; at += CHUNK) {
+            byte[] part = Arrays.copyOfRange(bytes, at, Math.min(size, at + CHUNK));
+            chunks.put(Sha1.of(part), part);
+            parts.add(new Chunk(Sha1.of(part), at, part.length));
+        }
+        files.add(new DepotFile(name, size, size == 0 ? "" : Sha1.of(bytes), parts));
+    }
+
+    @Override
+    public List<DepotFile> files() {
+        return files;
+    }
+
+    /** Where a chunk of that file is, for a fault of its own. */
+    boolean in(String name, Chunk chunk) {
+        return files.stream().filter(f -> f.name().equals(name)).anyMatch(f -> f.chunks().contains(chunk));
+    }
+
+    @Override
+    public byte[] chunk(Chunk chunk) throws SteamException {
+        byte[] bytes = fault.of(chunk, chunks.get(chunk.sha1()));
+        fetched.add(chunk.sha1());
+        return bytes;
+    }
+
+    @Override
+    public void close() {}
+}

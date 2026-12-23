@@ -11,6 +11,7 @@ import android.text.InputFilter;
 import android.text.InputType;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -23,13 +24,14 @@ import com.google.zxing.BarcodeFormat;
 import com.google.zxing.WriterException;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
+import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.steam.SteamAccount;
 import io.whiterecomp.android.core.steam.SteamSignIn;
 import io.whiterecomp.android.core.steam.SteamSignIn.Stage;
 import java.io.IOException;
 
 /**
- * Signing in to Steam: setup's Steam step and Settings' Steam tab. It draws the core's SteamSignIn and draws itself anew, in
+ * Signing in to Steam: setup's Steam step and Settings' Steam tab, which has the game's repair too (DownloadPane). It draws the core's SteamSignIn and draws itself anew, in
  * place, as that goes on. The Launcher keeps one of these, so that what was typed stays while the Player looks something up in
  * another app; the password is forgotten as soon as it is handed on.
  */
@@ -38,6 +40,8 @@ final class SteamPane implements TabbedPage.Content {
     private final SteamAccount account;
     private final SteamSignIn signIn;
     private final Runnable changed;
+    private final DeviceStorage storage;
+    private final DownloadPane download;
     private LinearLayout pane;
     private View first;
     private boolean typing; // (the form for the password is shown)
@@ -45,8 +49,10 @@ final class SteamPane implements TabbedPage.Content {
     private String password = "";
 
     /** @param changed called when the App was signed in or out, for the page to be drawn anew */
-    SteamPane(Activity activity, Runnable changed) {
+    SteamPane(Activity activity, DeviceStorage storage, DownloadPane download, Runnable changed) {
         this.activity = activity;
+        this.storage = storage;
+        this.download = download;
         this.changed = changed;
         account = Steam.account(activity);
         signIn = Steam.signIn(activity);
@@ -87,7 +93,15 @@ final class SteamPane implements TabbedPage.Content {
         if (!now.problem().isEmpty()) Ui.below(words, Ui.warning(activity, now.problem()), 10);
         switch (now.stage()) {
             case IDLE:
-                if (signedIn) add(words, Ui.control(activity, 0, "Sign out", Ui.Kind.TONAL, this::signOut), 14);
+                if (signedIn) {
+                    // (a download needs the sign-in as it is)
+                    if (!DownloadService.status().running()) add(words, Ui.control(activity, 0, "Sign out", Ui.Kind.TONAL, this::signOut), 14);
+                    if (GameFiles.look(storage).state().placed()) {
+                        LinearLayout below = Ui.below(words, Ui.column(activity), 26);
+                        View control = download.show(below);
+                        if (first == null) first = control;
+                    }
+                }
                 else if (typing) passwordForm(words);
                 else ways(words);
                 break;
@@ -282,7 +296,8 @@ final class SteamPane implements TabbedPage.Content {
 
     private static void whenDone(EditText field, Runnable go) {
         field.setOnEditorActionListener((v, action, e) -> {
-            if (action != EditorInfo.IME_ACTION_DONE) return false;
+            boolean enter = e != null && e.getAction() == KeyEvent.ACTION_DOWN; // (a keyboard with keys)
+            if (action != EditorInfo.IME_ACTION_DONE && !enter) return false;
             go.run();
             return true;
         });

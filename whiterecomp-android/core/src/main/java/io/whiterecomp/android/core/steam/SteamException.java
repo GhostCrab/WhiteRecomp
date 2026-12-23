@@ -14,7 +14,8 @@ public final class SteamException extends IOException {
         /** Nobody approved a sign-in in time. */
         EXPIRED("The sign-in wasn't approved in time. Try again."),
         NO_CONNECTION("Steam can't be reached. Check the internet connection and try again."),
-        OTHER("Steam didn't sign you in. Try again.");
+        NO_GAME("This Steam account doesn't have the North America / Europe edition of FINAL FANTASY XIII."),
+        OTHER("Steam answered with an error. Try again.");
 
         /** What the Player is told. */
         final String text;

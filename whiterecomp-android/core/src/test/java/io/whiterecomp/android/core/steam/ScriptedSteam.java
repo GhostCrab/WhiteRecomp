@@ -7,8 +7,8 @@ import java.util.Deque;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
-/** A Steam that answers as a test scripts it: one step for each QR sign-in, and one way for a password. */
-final class ScriptedSteam implements SteamPort {
+/** A Steam that answers as a test scripts it: one step for each QR sign-in, one way for a password, and one depot. */
+public final class ScriptedSteam implements SteamPort {
     interface Qr {
         SteamToken answer(Consumer<String> codes, Session session) throws SteamException;
     }
@@ -17,12 +17,14 @@ final class ScriptedSteam implements SteamPort {
         SteamToken answer(Guard guard, Session session) throws SteamException;
     }
 
-    static final SteamToken TOKEN = new SteamToken("cid", "secret-token");
+    public static final SteamToken TOKEN = new SteamToken("cid", "secret-token");
 
     final Deque<Qr> qr = new ArrayDeque<>();
     Password password;
-    Kind connectFails;
-    Kind logOnFails;
+    public Kind connectFails;
+    public Kind logOnFails;
+    /** What there is to download; null for an account without it. */
+    public Depot depot;
     Ownership ownership = Ownership.OWNED;
     int opened;
     int closed;
@@ -70,6 +72,13 @@ final class ScriptedSteam implements SteamPort {
         public Ownership ownership(int app, int depot) {
             asked = app + "/" + depot;
             return ownership;
+        }
+
+        @Override
+        public Depot depot(int app, int id) throws SteamException {
+            asked = app + "/" + id;
+            if (depot == null) throw new SteamException(Kind.NO_GAME, "scripted");
+            return depot;
         }
 
         @Override

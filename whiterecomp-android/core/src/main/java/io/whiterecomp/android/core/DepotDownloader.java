@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android.core;
+
+import io.whiterecomp.android.core.DepotPlan.Item;
+import io.whiterecomp.android.core.fetch.StoppedException;
+import io.whiterecomp.android.core.files.Sha1;
+import io.whiterecomp.android.core.steam.DepotFile;
+import io.whiterecomp.android.core.steam.DepotFile.Chunk;
+import io.whiterecomp.android.core.steam.SteamException;
+import io.whiterecomp.android.core.steam.SteamPort;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Carries out a DepotPlan: one file after the other, eight of its chunks at a time. Each chunk is checked by its SHA-1 before it
+ * is written, and each file by its own once it is whole on the storage; only then it gets its name. Whatever ends it, the next
+ * plan finds every chunk that was written.
+ */
+final class DepotDownloader {
+    interface Device {
+        /** -1 when it isn't known. */
+        long freeBytes(Path folder);
+
+        /** The work has to end as soon as it can. */
+        boolean stopped();
+
+        void pause(long millis);
+
+        /** Whatever was written so far is on the storage itself. */
+        void flush() throws IOException;
+    }
+
+    /** Told how much of the game is there, by many threads. */
+    interface Progress {
+        void at(long done, long total);
+    }
+
+    static final int WORKERS = 8;
+    /** How often one chunk is asked for, with pauses of 1, 2, 4 ... and at most 30 s between: about 3 minutes in all. */
+    static final int TRIES = 10;
+    /** What stays free on the storage whatever happens; the plan asks for StorageChoice's margin. */
+    private static final long LEAST_FREE = 64_000_000L;
+
+    private final SteamPort.Depot depot;
+    private final Path folder;
+    private final Device device;
+    private final DepotPlan.Checked checked;
+    private final Progress progress;
+    private final AtomicLong done = new AtomicLong();
+    private long total;
+
+    DepotDownloader(SteamPort.Depot depot, Path folder, Device device, DepotPlan.Checked checked, Progress progress) {
+        this.depot = depot;
+        this.folder = folder;
+        this.device = device;
+        this.checked = checked;
+        this.progress = progress;
+    }
+
+    void run(DepotPlan plan) throws IOException {
+        total = plan.total();
+        done.set(plan.total() - plan.need());
+        progress.at(done.get(), total);
+        long free = device.freeBytes(folder);
+        long wanted = plan.need() + StorageChoice.MARGIN_BYTES;
+        if (free >= 0 && plan.need() > 0 && free < wanted) throw new NoRoomException("The rest of the download needs " + StorageChoice.sizeRoundedUp(wanted)
+                + " free in the game's place, and there are " + StorageChoice.size(free) + ". Make some room and try again.");
+        // (first, so that from here on the folder doesn't look like the whole game)
+        for (Item item : plan.items()) {
+            if (item.aside() && item.file().name().equalsIgnoreCase(GameFiles.PROGRAM)) putAside(item);
+        }
+        ExecutorService workers = Executors.newFixedThreadPool(WORKERS);
+        try {
+            for (Item item : plan.items()) {
+                checkStopped();
+                if (item.standIn()) standIn(item);
+                else fetch(item, workers);
+            }
+        } finally {
+            workers.shutdown();
+        }
+    }
+
+    private void putAside(Item item) throws IOException {
+        Path there = DepotPlan.path(folder, item.file());
+        if (Files.exists(there)) Files.move(there, DepotPlan.part(there), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private void standIn(Item item) throws IOException {
+        Path there = DepotPlan.path(folder, item.file());
+        Path part = DepotPlan.part(there);
+        byte[] start = chunk(item.missing().get(0));
+        Files.createDirectories(there.getParent());
+        needRoom();
+        Files.write(part, java.util.Arrays.copyOf(start, DepotPlan.STAND_IN_BYTES)); // (over what was there of the whole one)
+        Files.move(part, there, StandardCopyOption.REPLACE_EXISTING);
+        progress.at(done.addAndGet(item.need()), total);
+    }
+
+    private void fetch(Item item, ExecutorService workers) throws IOException {
+        DepotFile file = item.file();
+        Path there = DepotPlan.path(folder, file);
+        Path part = DepotPlan.part(there);
+        Files.createDirectories(there.getParent());
+        if (item.aside()) putAside(item);
+        try (FileChannel out = FileChannel.open(part, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+            AtomicReference<IOException> failed = new AtomicReference<>();
+            List<Future<?>> jobs = new ArrayList<>();
+            for (Chunk chunk : item.missing()) {
+                jobs.add(workers.submit(() -> {
+                    if (failed.get() != null) return;
+                    try {
+                        byte[] bytes = chunk(chunk);
+                        needRoom();
+                        ByteBuffer buf = ByteBuffer.wrap(bytes);
+                        while (buf.hasRemaining()) out.write(buf, chunk.offset() + buf.position());
+                        progress.at(done.addAndGet(bytes.length), total);
+                    } catch (IOException e) {
+                        failed.compareAndSet(null, e);
+                    }
+                }));
+            }
+            for (Future<?> job : jobs) await(job);
+            if (failed.get() != null) throw failed.get();
+            out.truncate(file.size()); // (a damaged file can be longer than the whole one)
+            out.force(true);
+        }
+        if (file.size() > 0 && !Sha1.of(part, n -> checkStopped()).equals(file.sha1())) {
+            Files.delete(part);
+            throw new IOException("A file isn't as Steam has it, though every part of it was: " + file.name() + ". The storage may be failing. Try again.");
+        }
+        if (file.name().equalsIgnoreCase(GameFiles.PROGRAM)) device.flush(); // (it says that all the others are there)
+        Files.move(part, there, StandardCopyOption.REPLACE_EXISTING);
+        checked.add(file, there);
+    }
+
+    private static void await(Future<?> job) throws IOException {
+        try {
+            job.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new StoppedException();
+        } catch (ExecutionException e) {
+            throw new IOException("a defect in the download", e.getCause());
+        }
+    }
+
+    /** From one of Steam's servers after the other, until one gives it whole. */
+    private byte[] chunk(Chunk chunk) throws IOException {
+        for (int tried = 1; ; tried++) {
+            checkStopped();
+            SteamException wrong;
+            try {
+                byte[] bytes = depot.chunk(chunk);
+                if (bytes.length == chunk.size() && Sha1.of(bytes).equals(chunk.sha1())) return bytes;
+                wrong = new SteamException(SteamException.Kind.NO_CONNECTION, "a chunk came damaged");
+            } catch (SteamException e) {
+                wrong = e;
+            }
+            if (tried == TRIES) throw wrong;
+            waitFor(device, Math.min(30_000L, 1000L << (tried - 1)));
+        }
+    }
+
+    static void waitFor(Device device, long millis) throws StoppedException {
+        for (long left = millis; left > 0; left -= 250) {
+            if (device.stopped()) throw new StoppedException();
+            device.pause(Math.min(left, 250));
+        }
+    }
+
+    private void checkStopped() throws StoppedException {
+        if (device.stopped()) throw new StoppedException();
+    }
+
+    /** Asked before every write: another app can take the room meanwhile. */
+    private void needRoom() throws NoRoomException {
+        long free = device.freeBytes(folder);
+        if (free >= 0 && free < LEAST_FREE) throw new NoRoomException("The game's place has no room left for the rest of the download. Make some room and try again.");
+    }
+
+    static final class NoRoomException extends IOException {
+        NoRoomException(String text) {
+            super(text);
+        }
+    }
+}

@@ -29,8 +29,8 @@ final class SetupPage implements Page {
     private View firstFocus;
     private final SteamPane steam; // (null but at its step)
 
-    /** @param storage the Storage step's content; {@code steam} and {@code prepare} are those of their steps */
-    SetupPage(Activity a, Step now, boolean wide, StoragePane storage, SteamPane steam, PreparePane prepare, Actions actions) {
+    /** @param storage the Storage step's content; {@code steam}, {@code download} and {@code prepare} are those of their steps */
+    SetupPage(Activity a, Step now, boolean wide, StoragePane storage, SteamPane steam, DownloadPane download, PreparePane prepare, Actions actions) {
         this.steam = now == Step.STEAM ? steam : null;
         LinearLayout column = Ui.column(a);
         LinearLayout header = Ui.below(column, Ui.headerWithBack(a, "Set up", actions::goHome), 0);
@@ -60,7 +60,12 @@ final class SetupPage implements Page {
                 firstFocus = steam.first();
                 break;
             }
-            case DOWNLOAD: later(card, now, "Downloading the game from Steam comes in a later version of WhiteRecomp.", actions); break;
+            case DOWNLOAD: {
+                View first = download.show(card);
+                if (!DownloadService.status().running()) changePlace(card, actions);
+                if (first != null) firstFocus = first;
+                break;
+            }
             case PREPARE: {
                 View first = prepare.show(card);
                 if (first != null) firstFocus = first;
@@ -94,7 +99,6 @@ final class SetupPage implements Page {
         Ui.below(card, Ui.warning(c, "Not in this version yet"), 6);
         Ui.below(card, Ui.body(c, text), 4);
         primary(card, "OK", actions::goHome);
-        if (step == Step.DOWNLOAD) changePlace(card, actions);
     }
 
     private static void changePlace(LinearLayout card, Actions actions) {

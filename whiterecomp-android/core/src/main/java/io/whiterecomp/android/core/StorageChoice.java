@@ -115,6 +115,11 @@ public final class StorageChoice {
         return new Place(kind, name, folder, free, room, GameFiles.needsAccess(device, folder), GameFiles.gameIn(device, folder));
     }
 
+    /** How much of the game fits into {@code folder}, with nothing of it there yet. */
+    public static Room room(Device device, String folder) {
+        return place(device, Kind.FOLDER, "", folder).room();
+    }
+
     /** What has to be asked before the game's place changes. */
     public enum Question {
         /** Nothing: there are no files to think of. */

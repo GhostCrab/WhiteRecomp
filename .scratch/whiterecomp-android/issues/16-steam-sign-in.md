@@ -29,14 +29,18 @@
 **Tests and their seams**
 
 - **Seam 1:** `SteamSignInTest` (20), with a scripted `SteamPort`
-- **Seam 2, by hand on the Thor Max:** Steam's QR code is shown in Settings' Steam tab
+- **Seam 2, by hand on the Thor Max:** Steam's QR code is shown in Settings' Steam tab. An account that doesn't exist, typed into the password form, was answered "Steam didn't accept that account name or password"
 
 **Not proved**
 
 - **A whole sign-in, by either way,** and Steam's real answers to the ownership check: they need the owner's account
 - **The answer for another regional edition** (a refused depot key) is inferred from how Steam keeps the editions apart: no account with one is at hand
-- **The password form** hasn't been tried on a device
-- **Approving in the Steam app on the same device:** Android may freeze the App while it is out of sight. A QR code is made anew then; a password sign-in has to begin again
+- **Steam Guard** by any way: approving, or a typed code
+- **Approving in the Steam app on the same device:** Android may freeze the App while it is out of sight. The sign-in goes on afterwards over a new connection, which hasn't been tried
+
+**Found on the Thor Max, and fixed**
+
+- Steam closes a connection that nobody is signed in on after about a minute. The code was made anew each time and given up after 7 minutes with "Steam can't be reached", and a password sign-in would have ended while the Player looked for the phone. The sign-in now goes on over a new connection
 
 **Skipped, as the owner asked** ("no checks, skip ci stuff"): the commit hook, CI, the code review and the device check scripts. `scripts/check-no-sources.sh` was run and passed
 

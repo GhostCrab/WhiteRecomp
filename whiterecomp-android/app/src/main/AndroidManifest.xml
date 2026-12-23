@@ -21,6 +21,10 @@
     <!-- The downloads: what a Build needs (PrepareService). Android grants it without asking. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- How far the download is, with the App out of sight. Android 13 and newer ask the Player, once, with the first download; refused,
+         it runs all the same (DownloadPane). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- "All files" access, for a game on an SD card or in a folder of the Player's. It is off until the Player switches it on in Android's
          settings, and the App sends them there only when they choose such a place (PlacePicker). Neither App storage nor the
          Shared save folder needs it (ticket 05). -->
@@ -70,6 +74,12 @@
         <!-- (there too, for the same reason: setup's Prepare step) -->
         <service
             android:name=".PrepareService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- (and there: the game's download and repair) -->
+        <service
+            android:name=".DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 

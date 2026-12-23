@@ -78,24 +78,40 @@ abstract class WorkService extends Service {
 
     /**
      * The notification of a foreground service, put up and brought up to date by the same call. From Android 13 on it stays out
-     * of sight until the Player allows notifications, which the App first asks for with the download (ticket 17).
+     * of sight until the Player allows notifications, which the App asks for once, with the first download (DownloadPane).
      */
     final void show(int percent) {
-        startForeground(notification, new Notification.Builder(this, channel)
-                .setSmallIcon(android.R.drawable.stat_notify_sync)
+        Notification.Builder n = plain();
+        if (action() != null) n.addAction(action());
+        startForeground(notification, n
                 .setContentTitle(title)
                 .setContentText(percent + " %")
                 .setProgress(100, percent, false)
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
-                .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, LauncherActivity.class), PendingIntent.FLAG_IMMUTABLE))
                 .build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
     }
+
+    /** A notification of this kind, with nothing in it yet, that opens the App. */
+    final Notification.Builder plain() {
+        return new Notification.Builder(this, channel)
+                .setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, LauncherActivity.class), PendingIntent.FLAG_IMMUTABLE));
+    }
+
+    /** A button on the notification; null for none. */
+    Notification.Action action() {
+        return null;
+    }
+
+    /** Android ended the work for its 6 hours, and it isn't over. */
+    void timedOut() {}
 
     /** Android 15 and newer: the 6 hours such a service has are over. */
     @Override
     public final void onTimeout(int startId, int type) {
         stop = true;
+        timedOut();
         stopSelf();
     }
 

@@ -25,7 +25,7 @@ import java.util.List;
  * The Launcher: the App's icon opens this, in the main process. It shows one page at a time: Home (HomePage), Settings
  * and Builds (TabbedPage), or the guided setup (SetupPage). Which page that is, Home's state and setup's step are the core's
  * decisions (LauncherPage.java, Home.java, SetupFlow.java), looked up again whenever the Launcher comes forward. Files that
- * are being moved to another place go on moving then too, if something had cut that short (MoveService). Setup's Prepare step
+ * are being moved to another place, or downloaded, go on then too, if something had cut that short (MoveService, DownloadService). Setup's Prepare step
  * starts its work when the page shows it (PrepareService).
  *
  * Play starts the game (GameActivity, in the ":game" process) on top of the Launcher, which stays underneath, so a
@@ -57,6 +57,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private DeviceStorage storage;
     private PlacePicker places;
     private SteamPane steam;
+    private DownloadPane download;
     private Home home; // (what Home shows, or showed last)
     private Page page;
 
@@ -73,7 +74,8 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         super.onCreate(saved);
         storage = new DeviceStorage(this);
         places = new PlacePicker(this, storage, saved, this::lookAnew);
-        steam = new SteamPane(this, this::lookAnew);
+        download = new DownloadPane(this, storage, this::lookAnew);
+        steam = new SteamPane(this, storage, download, this::lookAnew);
         if (saved == null) {
             goBackToRunningGame();
             if (isTaskRoot()) forgetSeenEnding(); // (opened afresh, not over a Launcher that is still there)
@@ -111,6 +113,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         inFront = true;
         looksLeft = LOOKS;
         boolean moving = MoveService.continueUnfinished(this);
+        DownloadService.continueUnfinished(this);
         lookAgain();
         if (moving || shown.showsPlaces()) show(shown);
         logNextAction(); // (each time, changed or not: the device checks wait for it)
@@ -152,6 +155,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     /** The game's place is another, or a move of its files or setup's Prepare step began or ended: the page is drawn anew, whichever it is. */
     private void lookAnew() {
+        if (inFront) DownloadService.continueUnfinished(this); // (signed in again, or the move is over)
         home = lookAtDevice();
         show(shown);
     }
@@ -236,7 +240,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         SetupFlow.Step step = setupStep();
         // (nobody has to know about it: it begins by itself. Only from the screen, which Android lets start such work)
         if (step == SetupFlow.Step.PREPARE && inFront) PrepareService.runUnlessToldWhyNot(this);
-        return new SetupPage(this, step, wide, new StoragePane(this, storage, places, this::lookAnew), steam, new PreparePane(this::lookAnew), this);
+        return new SetupPage(this, step, wide, new StoragePane(this, storage, places, this::lookAnew), steam, download, new PreparePane(this::lookAnew), this);
     }
 
     private SetupFlow.Step setupStep() {

@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android.core;
+
+import io.whiterecomp.android.core.fetch.StoppedException;
+import io.whiterecomp.android.core.steam.DepotFile;
+import io.whiterecomp.android.core.steam.SteamAccount;
+import io.whiterecomp.android.core.steam.SteamException;
+import io.whiterecomp.android.core.steam.SteamPort;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * The game's download from Steam, and its repair, which is the same over files that are there: from the Player's wish until every
+ * file is as Steam has it (DepotPlan, DepotDownloader). The wish is kept in a record, so that a download goes on after the App or
+ * the device was closed, unless the Player paused it. A connection that is lost is waited for.
+ *
+ * @param cutscenes they are wanted whole
+ */
+public record GameDownload(boolean cutscenes, State state) {
+    public enum State {
+        /** To be gone on with by itself. */
+        RUNNING,
+        /** To be gone on with when the Player says so. */
+        PAUSED,
+        DONE
+    }
+
+    public enum Stage {
+        CONNECTING,
+        /** The files that are there are read. */
+        CHECKING,
+        DOWNLOADING,
+        /** Steam can't be reached now, and is tried again. */
+        WAITING
+    }
+
+    /** Where the wish is kept, and which files were found whole since it was made. */
+    public interface Records {
+        /** As last written; empty when there is none. */
+        String download();
+
+        /** Written in one step, whole or not at all. */
+        void download(String text) throws IOException;
+
+        String checked();
+
+        /** Adds a line. */
+        void addChecked(String line) throws IOException;
+
+        void clearChecked() throws IOException;
+    }
+
+    /** The device round the files. */
+    public interface Device extends Records {
+        GameFiles.Storage storage();
+
+        /** -1 when it isn't known. */
+        long freeBytes(Path folder);
+
+        boolean gameRuns();
+
+        /** The work has to end as soon as it can; it can go on later. */
+        boolean stopped();
+
+        void pause(long millis);
+
+        /** Whatever was written so far is on the storage itself. */
+        void flush() throws IOException;
+
+        /** Whole cutscenes are there: the game is told to play them (OptionsTable.playWholeCutscenes). */
+        void cutscenesAreThere() throws IOException;
+    }
+
+    /** Told how far it is, by many threads: bytes read while CHECKING, bytes of the game that are there while DOWNLOADING. */
+    public interface Progress {
+        void at(Stage stage, long done, long total);
+    }
+
+    private static final long RETRY_MILLIS = 30_000;
+    /** How often in a row it is tried again without a single new byte. */
+    static final int ROUNDS = 40;
+
+    /** The download as it was last left; empty when none was ever begun. */
+    public static Optional<GameDownload> last(Records records) {
+        String text = records.download();
+        for (State state : State.values()) {
+            if (text.contains("state=" + state + "\n")) return Optional.of(new GameDownload(text.contains("cutscenes=yes\n"), state));
+        }
+        return Optional.empty();
+    }
+
+    /** One that isn't over. */
+    public static Optional<GameDownload> unfinished(Records records) {
+        return last(records).filter(d -> d.state() != State.DONE);
+    }
+
+    /**
+     * The Player wants the game, or wants it repaired, and {@link #run} then does it. Every file that is there is read anew, but
+     * for those found whole by a download that isn't over, whose choice of cutscenes this changes.
+     */
+    public static void begin(Records records, boolean cutscenes) throws IOException {
+        if (!unfinished(records).isPresent()) records.clearChecked();
+        new GameDownload(cutscenes, State.RUNNING).keep(records);
+    }
+
+    /** The Player pauses it, or goes on with it. */
+    public static void pause(Records records, boolean paused) throws IOException {
+        Optional<GameDownload> now = unfinished(records);
+        if (now.isPresent()) new GameDownload(now.get().cutscenes(), paused ? State.PAUSED : State.RUNNING).keep(records);
+    }
+
+    private void keep(Records records) throws IOException {
+        records.download("cutscenes=" + (cutscenes ? "yes" : "no") + "\nstate=" + state + "\n");
+    }
+
+    /**
+     * Does what is left of the download that was begun.
+     *
+     * @throws StoppedException when the device said so
+     * @throws SteamException when Steam refuses, or can't be reached for a long time
+     * @throws IOException for the storage, with a sentence for the Player where there is one ({@link #problem})
+     */
+    public static void run(Device device, SteamPort steam, SteamAccount account, Progress progress) throws IOException {
+        GameDownload wish = unfinished(device).orElseThrow(StoppedException::new);
+        long[] most = {-1};
+        for (int round = 1; ; round++) {
+            long before = most[0];
+            try {
+                wish.once(device, steam, account, (stage, done, total) -> {
+                    if (stage == Stage.DOWNLOADING) {
+                        synchronized (most) {
+                            most[0] = Math.max(most[0], done);
+                        }
+                    }
+                    progress.at(stage, done, total);
+                });
+                break;
+            } catch (SteamException e) {
+                if (e.kind() != SteamException.Kind.NO_CONNECTION) throw e;
+                if (most[0] > before && before >= 0) round = 1;
+                if (round == ROUNDS) throw e;
+                progress.at(Stage.WAITING, 0, 0);
+                DepotDownloader.waitFor(files(device), RETRY_MILLIS);
+            }
+        }
+        if (wish.cutscenes()) device.cutscenesAreThere();
+        device.clearChecked(); // (the next repair reads everything)
+        new GameDownload(wish.cutscenes(), State.DONE).keep(device);
+    }
+
+    private void once(Device device, SteamPort steam, SteamAccount account, Progress progress) throws IOException {
+        if (device.stopped()) throw new StoppedException();
+        GameFiles game = GameFiles.look(device.storage());
+        if (!game.state().placed()) throw new IOException("The game's place can't be reached now. Look at Storage in Settings.");
+        if (device.gameRuns()) throw new IOException("Close the game first: its files can't be changed while it runs.");
+        progress.at(Stage.CONNECTING, 0, 0);
+        Path folder = Paths.get(game.folder());
+        try (SteamPort.Connection connection = account.open(steam);
+                SteamPort.Depot depot = connection.depot(SteamAccount.APP, SteamAccount.DEPOT)) {
+            List<DepotFile> files = depot.files();
+            Checked checked = new Checked(device);
+            long toRead = DepotPlan.toRead(files, folder, checked);
+            long[] read = {0};
+            progress.at(Stage.CHECKING, 0, toRead);
+            DepotPlan plan = DepotPlan.make(files, folder, cutscenes, checked, n -> {
+                if (device.stopped()) throw new StoppedException();
+                read[0] += n;
+                progress.at(Stage.CHECKING, Math.min(read[0], toRead), toRead);
+            });
+            new DepotDownloader(depot, folder, files(device), checked, (done, total) -> progress.at(Stage.DOWNLOADING, done, total)).run(plan);
+        }
+    }
+
+    private static DepotDownloader.Device files(Device device) {
+        return new DepotDownloader.Device() {
+            @Override
+            public long freeBytes(Path folder) {
+                return device.freeBytes(folder);
+            }
+
+            @Override
+            public boolean stopped() {
+                return device.stopped();
+            }
+
+            @Override
+            public void pause(long millis) {
+                device.pause(millis);
+            }
+
+            @Override
+            public void flush() throws IOException {
+                device.flush();
+            }
+        };
+    }
+
+    /** What the Player is told of a run that ended early. */
+    public static String problem(IOException e) {
+        if (e instanceof SteamException) return ((SteamException) e).text();
+        String text = String.valueOf(e.getMessage());
+        // (this core's own sentences as they are; what Android says about a file only makes sense with a word about it)
+        return text.endsWith(".") && text.contains(" ") ? text : "A file of the game couldn't be written: " + text;
+    }
+
+    /** Whether something of the game's cutscenes was left out in {@code folder}: there is a stand-in for one. */
+    public static boolean cutscenesLeftOut(Path folder) {
+        try (java.util.stream.Stream<Path> all = Files.list(folder.resolve(DepotPlan.CUTSCENES))) {
+            return all.anyMatch(p -> p.toString().toLowerCase(java.util.Locale.ROOT).endsWith(".wmp") && p.toFile().length() == DepotPlan.STAND_IN_BYTES);
+        } catch (IOException | java.io.UncheckedIOException e) {
+            return false;
+        }
+    }
+
+    /** By path, size and time of the last change, so that a file changed since is read again. */
+    private static final class Checked implements DepotPlan.Checked {
+        private final Records records;
+        private final Set<String> lines = new HashSet<>();
+
+        Checked(Records records) {
+            this.records = records;
+            for (String line : records.checked().split("\n")) lines.add(line);
+        }
+
+        private static String line(DepotFile file, Path there) throws IOException {
+            return file.sha1() + " " + file.size() + " " + Files.getLastModifiedTime(there).toMillis() / 1000 + " " + there;
+        }
+
+        @Override
+        public boolean has(DepotFile file, Path there) throws IOException {
+            return lines.contains(line(file, there));
+        }
+
+        @Override
+        public void add(DepotFile file, Path there) throws IOException {
+            String line = line(file, there);
+            if (lines.add(line)) records.addChecked(line);
+        }
+    }
+}
