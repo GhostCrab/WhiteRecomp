@@ -1,6 +1,6 @@
 # Shaders before they are needed: findings of 2026-12-23
 
-The owner sees things pop in and asked whether shaders can be compiled ahead, as other apps do in a "build shaders" step. **Nothing is built.** Written for `/to-spec` and `/to-tickets`; ticket numbers go on from 68.
+The owner sees things pop in and asked whether shaders can be compiled ahead, as other apps do in a "build shaders" step. **Nothing is built.** The spec made from it is `.scratch/shaders/spec.md`, which counts where the two differ.
 
 ## Found out
 
