@@ -133,7 +133,13 @@ final class ConfirmDialog {
         dialog.show();
         window.setLayout(Math.min(Ui.dp(a, no == null ? 620 : choices.size() > 3 ? 600 : choices.size() > 2 ? 480 : 420), a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 40)), ViewGroup.LayoutParams.WRAP_CONTENT);
         if (field != null) Ui.whenDone(field, confirm::performClick);
-        (field == null ? first : field).requestFocus();
+        if (field != null) field.requestFocus();
+        // (a new window takes Android's word for whether the screen was touched last, which can be yes after the controller's buttons too:
+        // docs/android-constraints.md. Nothing would show what A presses then. The page knows better; before the window is there, it's ignored)
+        else first.post(() -> {
+            if (a.getWindow().getDecorView().isInTouchMode()) first.requestFocus();
+            else first.requestFocusFromTouch();
+        });
         return dialog;
     }
 
