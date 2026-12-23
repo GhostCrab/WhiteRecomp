@@ -10,6 +10,7 @@
 
 **Status:** ready-for-agent
 
+- [ ] (Ticket 70 of the shaders needs the same reading. If it was built first, that is used and only the writing is added)
 - [ ] The core reads the game's lists of files and single entries out of the archives, within the small memory an App has, and writes a changed set as the Runtime takes it. The game's files are only read
 - [ ] For the Airship option on, the set has the Seventh Ark's map pieces and texts, for both voice languages when both are there. With it off, there is no set
 - [ ] The set is made in the background after a change, looked at again at Play, and made anew only when what it was made from has changed: the choices, the archives' sizes and dates. A repair or a move of the game is such a change

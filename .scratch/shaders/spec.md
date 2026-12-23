@@ -183,4 +183,4 @@ The App makes the pack from my own game files on my device. It doesn't download 
 
 **Found out for this, on 2026-12-23:** the models' files have named blocks, counted in the first 64 KB of each of 1,010 files: 1,452 each for vertex shaders, pixel shaders and parameters, and 981 of another kind that may hold the settings. There are more further on in the files. This goes by the blocks' names alone; what is in them isn't known yet.
 
-**Order.** The owner wants it after the other features. It depends on none of them, and its first tickets are small, so it can be moved forward. Reading the game's archives is shared with ticket 61 of the Mods. Ticket numbers go on from 68.
+**Order.** The tickets are 68 to 74, in `issues/` beside this file. The owner moved the first, the starter list, ahead of the metrics' and the second screen's (after the Saves'); the others come after the other features. Reading the game's archives is shared with ticket 61 of the Mods: whichever comes first builds it for both.
