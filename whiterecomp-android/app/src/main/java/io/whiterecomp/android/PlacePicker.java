@@ -18,8 +18,8 @@ import java.io.IOException;
 import java.util.Optional;
 
 /**
- * Choosing where the game goes, from a press on a place to the place being in use: Android's folder picker for a folder of the
- * Player's, "All files" access where the place needs it (asked for only then), what to do with files the game already has, and
+ * Choosing where the game goes, from a press on a place to the place being in use: "All files" access where the place needs it
+ * (asked for only then), Android's folder picker for a folder of the Player's, what to do with files the game already has, and
  * the change itself. Setup and Settings' Storage tab both choose through it (StoragePane).
  *
  * <p>Both of Android's screens open over the Launcher, which Android may end meanwhile: what was being chosen is kept in the
@@ -28,11 +28,13 @@ import java.util.Optional;
 final class PlacePicker {
     private static final int FOLDER = 1;
     private static final int ACCESS = 2;
+    /** In {@link #waiting}: no folder yet, the folder picker is next. */
+    private static final String PICKER = "";
 
     private final Activity activity;
     private final DeviceStorage storage;
     private final Runnable changed;
-    /** The folder that waits for the access: the game's on a card, or the picked one; null for none. */
+    /** The folder that waits for the access: the game's on a card, or the picked one; PICKER before one is picked; null for none. */
     private String waiting;
     private String problem = "";
     private Dialog open; // (the last question; null: none yet)
@@ -72,6 +74,12 @@ final class PlacePicker {
     void pickFolder() {
         if (downloads()) return;
         problem = "";
+        // (every folder worth picking needs it, and asked for afterwards it would come as a surprise)
+        if (storage.allFilesAccess()) openPicker();
+        else askForAccess(PICKER, "a folder of yours", "then come back to pick the folder");
+    }
+
+    private void openPicker() {
         open(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), FOLDER, "This device has no folder picker.");
     }
 
@@ -82,7 +90,10 @@ final class PlacePicker {
         return true;
     }
 
-    /** (what waits for the access is the folder as it was picked: only then does the App see whether it is the game's own) */
+    /**
+     * The access is there by now, unless it was taken away with the picker open. What waits for it then is the folder as it was
+     * picked: only with the access does the App see whether it is the game's own.
+     */
     private void picked(String path) {
         StorageChoice.Place place = StorageChoice.folder(storage, path);
         if (place.needsAccess()) askForAccess(path, "\u201c" + place.name() + "\u201d");
@@ -91,8 +102,13 @@ final class PlacePicker {
 
     /** For the place the game is in already, after the access was taken away. */
     void askForAccess(String folder, String name) {
+        askForAccess(folder, name, "then come back");
+    }
+
+    /** @param next what the Player does once it is switched on */
+    private void askForAccess(String folder, String name, String next) {
         open = ConfirmDialog.show(activity, "Allow \u201cAll files\u201d access?",
-                "WhiteRecomp can use " + name + " only with this access. Switch it on in Android's settings, which open next, then come back. App storage works without it.",
+                "WhiteRecomp can use " + name + " only with this access. Switch it on in Android's settings, which open next, " + next + ". App storage works without it.",
                 "Open settings", () -> {
                     waiting = folder;
                     Uri app = Uri.parse("package:" + activity.getPackageName());
@@ -124,8 +140,9 @@ final class PlacePicker {
         if (request == ACCESS && waiting != null) {
             String folder = waiting;
             waiting = null;
-            if (storage.allFilesAccess()) use(place(folder));
-            else tell("Android didn't give the access, so nothing was changed.");
+            if (!storage.allFilesAccess()) tell("Android didn't give the access, so nothing was changed.");
+            else if (folder.equals(PICKER)) openPicker();
+            else use(place(folder));
         }
     }
 
