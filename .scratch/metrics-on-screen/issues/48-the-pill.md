@@ -10,13 +10,13 @@
 
 **Status:** ready-for-agent
 
-- [ ] The options page has Style: table or pill. The table stays the default
+- [x] The options page has Style: table or pill. The table stays the default
 - [x] Minimal is the frame rate; Normal and the temperature; Full and the graph, 1% low, battery, power and the device's memory, in the order of the spec's sketch
 - [x] When temperature, battery or memory reaches a warning, it appears in the line at every level, in its color, and goes again once it is over. It doesn't flicker at the limit
 - [x] Power is left out while a charger is in
 - [ ] The line never gets wider than three quarters of the screen, on the Nova's either; its width only grows while a game runs, a warning's coming and going aside
 - [x] JVM tests: each level's items, each warning at a level that leaves it out, coming and going
-- [ ] The owner gets a screenshot of each level
+- [x] The owner gets a screenshot of each level
 
 ## Comments
 
@@ -51,3 +51,19 @@ The four ticks are by the JVM tests alone (`MetricsDisplayTest`, seam 1; each ne
 - In a line too wide, items give way from its end, warnings last (above).
 - In the pill, each item's width only grows while it is fine; a warning takes the width it needs and leaves none behind.
 
+### 2026-12-23: the look (with ticket 49's)
+
+Seen on the Thor Max: each level over a sky, a dark battle and plain white in the preview, with and without warnings; Full in the real game (title, save list, field), begun from the file and changed to the table in the Dock.
+
+**Chosen**
+- The frame rate is a little larger (16 dp) than the rest (13).
+- The chip's temperature has a thermometer before it and the battery a battery, each 7 dp wide; the memory has the word "RAM". The battery's own temperature stands behind its sign, so two temperatures can't be mixed up. A W needs nothing.
+- A number that isn't fine stands in a box: tinted amber for a warning, full red with dark text for a bad one. It is seen without reading, and not by its color alone. It replaces the mark in the pill; the table keeps the mark.
+
+**The width:** Full is 443 dp in the preview, 499 with all three warnings (measured on the Thor Max, with the preview's made-up numbers). The Nova has 480 at most, so with all three of them the power gives way there, by the rule there is. From 125 % on, some of Full gives way on the Nova; at 200 % on the Thor Max the battery, power and memory do.
+
+**Unseen:** the Nova; a warning coming and going in play.
+
+**Open decisions (owner)**
+- "RAM" and the two signs in the pill, which the spec's sketch doesn't have.
+- At 125 % and more a pill at Full leaves numbers out without saying so; the sample on the options page shows it.

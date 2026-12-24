@@ -215,8 +215,8 @@ public final class MetricsDisplay {
     /**
      * One row of an item as it is shown.
      *
-     * @param label empty for the graph, as is its value; the driver's is its name, which says what it is, with no value; empty in
-     *     the pill where the value says what it is
+     * @param label empty for the graph, as is its value, and in the pill where the value needs no word: the shell has a sign for
+     *     the temperature and the battery
      * @param unit what follows the value: the pill's frame rate has one, empty for every other
      * @param bars the graph's, the oldest first; empty for every other item
      */
@@ -228,6 +228,8 @@ public final class MetricsDisplay {
     private static final long GAP = 1_000_000;
     /** The 1% low is of this many frames at least: with fewer it is the worst one. */
     private static final int ENOUGH = 100;
+    /** A frame is late past this many times the middle one's time. */
+    private static final double LATE = 1.15;
     // Degrees. The processor's are its hottest sensor's, which this game holds between 86 and 96 °C in the field (the Thor Max,
     // ticket 46): a warning is past that, and bad where the maker begins to hold the CPU's cores back (108 °C there)
     private static final int CHIP_WARM = 100, CHIP_HOT = 108, BATTERY_WARM = 42, BATTERY_HOT = 45;
@@ -319,7 +321,7 @@ public final class MetricsDisplay {
                     addMemory(of, readings.memory(), pill, held);
                     break;
                 case DRIVER:
-                    if (readings.driver() != null) of.add(new Entry(item, readings.driver(), "", "", State.FINE, Collections.emptyList()));
+                    if (readings.driver() != null) add(of, item, "Driver", readings.driver(), State.FINE);
                     break;
                 default:
                     throw new AssertionError(item);
@@ -427,7 +429,7 @@ public final class MetricsDisplay {
         double full = MEMORY_FULL - (held == State.FINE ? 0 : MEMORY_CLEAR);
         State state = device.low() ? State.BAD : used >= full * device.total() ? State.WARNING : State.FINE;
         String inUse = DeviceMetrics.number(used / DeviceMetrics.GB);
-        add(entries, Item.MEMORY, pill ? "" : "Memory", pill ? inUse + " GB" : inUse + " / " + DeviceMetrics.number(device.total() / DeviceMetrics.GB) + " GB", state);
+        add(entries, Item.MEMORY, pill ? "RAM" : "Memory", pill ? inUse + " GB" : inUse + " / " + DeviceMetrics.number(device.total() / DeviceMetrics.GB) + " GB", state);
     }
 
     /** The frame rate at the frame time that 99 of 100 frames stay under. */
@@ -453,7 +455,7 @@ public final class MetricsDisplay {
         double middle = middle(kept);
         List<Bar> bars = new ArrayList<>(count);
         for (long time : kept) {
-            State state = time >= 2 * middle && middle > 0 ? State.BAD : time > 1.15 * middle ? State.WARNING : State.FINE;
+            State state = time >= 2 * middle && middle > 0 ? State.BAD : time > LATE * middle ? State.WARNING : State.FINE;
             bars.add(new Bar(middle > 0 ? (float) Math.min(1, time / (2 * middle)) : 0, state));
         }
         return Collections.unmodifiableList(bars);
@@ -539,21 +541,38 @@ public final class MetricsDisplay {
     }
 
     /**
-     * The bars for a graph that has room for {@code count} only: neighbours share one, which is as high and as bad as the worst
-     * of them, so that a single hitch still shows.
+     * The bars for a graph that has room for {@code count} only: neighbours share one. It is bad, and as high as the worst of
+     * them, when one of them is, so that a single hitch still shows. It is a warning when one of them is late for good
+     * ({@link #madeUp}), and else fine and as high as they are on average: a game held to 60 frames a second has a late frame
+     * among nearly any five, with a short one beside it, and nobody sees that.
      */
     public static List<Bar> columns(List<Bar> bars, int count) {
         if (bars.size() <= count || count <= 0) return bars;
         List<Bar> columns = new ArrayList<>(count);
         for (int column = 0; column < count; column++) {
-            float height = 0;
+            int from = column * bars.size() / count, to = (column + 1) * bars.size() / count;
+            float sum = 0, worst = 0;
             State state = State.FINE;
-            for (Bar bar : bars.subList(column * bars.size() / count, (column + 1) * bars.size() / count)) {
-                height = Math.max(height, bar.height());
+            for (int i = from; i < to; i++) {
+                Bar bar = bars.get(i);
+                sum += bar.height();
+                if (bar.state() == State.FINE || bar.state() == State.WARNING && madeUp(bars, i)) continue;
+                worst = Math.max(worst, bar.height());
                 if (bar.state().compareTo(state) > 0) state = bar.state();
             }
-            columns.add(new Bar(height, state));
+            columns.add(new Bar(state == State.FINE ? sum / (to - from) : worst, state));
         }
         return columns;
+    }
+
+    /** Whether that late frame and the one before or after it are in time together: what one took longer, the other took less. */
+    private static boolean madeUp(List<Bar> bars, int at) {
+        float height = bars.get(at).height();
+        return at > 0 && inTime(height + bars.get(at - 1).height()) || at + 1 < bars.size() && inTime(height + bars.get(at + 1).height());
+    }
+
+    /** @param two the heights of two frames (one that takes the middle time is half as high as the graph) */
+    private static boolean inTime(float two) {
+        return two <= LATE;
     }
 }

@@ -11,6 +11,7 @@ import io.whiterecomp.android.core.DeviceMetrics;
 import io.whiterecomp.android.core.MetricsDisplay;
 import java.io.File;
 import java.util.Arrays;
+import java.util.Random;
 import java.util.Set;
 
 /**
@@ -86,7 +87,10 @@ public final class MetricsPreviewActivity extends Activity {
         getWindow().getDecorView().post(() -> metrics.show(choice)); // (the window is there then)
     }
 
-    /** Sixty frames a second, with a slow frame and a very slow one now and then, so that all three colors show. */
+    /**
+     * Sixty frames a second as a game held to them has them, each up to a quarter late and made up by the next; and among them two
+     * hitches and a slow stretch, so that all three colors show.
+     */
     private final class MadeUp implements MetricsDisplay.Feed.Source {
         @Override
         public DeviceMetrics.Readings read(Set<DeviceMetrics.Reading> wanted) {
@@ -100,7 +104,13 @@ public final class MetricsPreviewActivity extends Activity {
         @Override
         public long[] intervals() {
             long[] intervals = new long[512];
-            for (int i = 0; i < intervals.length; i++) intervals[i] = i % 61 == 30 ? 36_000 : i % 23 == 7 ? 22_000 : 16_400 + i % 7 * 100;
+            Random random = new Random(45);
+            long before = 0;
+            for (int i = 0; i < intervals.length; i++) {
+                long late = random.nextInt(4_000);
+                intervals[i] = i == 90 || i == 410 ? 45_000 : (i > 250 && i < 290 ? 22_000 : 16_667) + late - before;
+                before = late;
+            }
             return intervals;
         }
     }

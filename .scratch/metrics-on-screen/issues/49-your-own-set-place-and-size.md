@@ -8,13 +8,13 @@
 
 **Status:** ready-for-agent
 
-- [ ] Custom has a switch for each of the eleven items, shown only with Custom. It begins with the items of the level shown before, and is kept when another level is picked meanwhile
+- [x] Custom has a switch for each of the eleven items, shown only with Custom. It begins with the items of the level shown before, and is kept when another level is picked meanwhile
 - [ ] Custom works for the table and the pill. An item that the pill has no short form for isn't offered there
-- [ ] Six places: top or bottom, left, middle or right. The top right stays the default
+- [x] Six places: top or bottom, left, middle or right. The top right stays the default
 - [ ] Sizes of 75, 100, 125, 150 and 200 %. At the largest on the Nova, the table still fits the screen or leaves out what doesn't fit from the bottom up
-- [ ] The options page shows a sample with made-up numbers, drawn by the same View as the display, that follows every choice at once: in the Launcher, and in the Dock, which covers the default place
-- [ ] Everything takes effect at once in a running game and is kept. An unknown value in the file counts as the default
-- [ ] The page can be used by controller and by touch, and stays readable in the Dock's narrow form
+- [x] The options page shows a sample with made-up numbers, drawn by the same View as the display, that follows every choice at once: in the Launcher, and in the Dock, which covers the default place
+- [x] Everything takes effect at once in a running game and is kept. An unknown value in the file counts as the default
+- [x] The page can be used by controller and by touch, and stays readable in the Dock's narrow form
 - [x] JVM tests: Custom's beginning and keeping, each choice written and read back
 - [ ] Looked at in all six places, at the smallest and largest size, on both handhelds. The owner gets screenshots of the page in the Launcher and in the Dock
 
@@ -53,3 +53,25 @@ The tick is by the JVM tests (seam 1: `MetricsDisplayTest`, `OptionsTableTest`, 
 - A line of items with no name the App knows counts as not there (Minimal's items).
 - A display in the middle of an edge keeps clear of that edge's cutout only, not of the corners.
 
+### 2026-12-23: the look
+
+**The sample** is in two parts now, because the screen drawn small couldn't be read in the Dock and "Show" was all that stood under it:
+- The display itself, as large as over the game where there is room, and smaller where there isn't: Normal and less as they are, Full as a table at 0.64, Full as a pill in the Dock at 0.58 (about 7.5 dp, the smallest text there is).
+- The screen in small, with a block where the display will stand and as much of it as it will take. So place and size are true at every size, also where the sample itself can grow no more.
+- It stays at the top while the group's rows scroll under it, and goes away with the group's last row. Its height goes by the style alone, so a switch doesn't move the rows.
+- A row that gets the controller's focus comes to stand below it (`PaneScroll.pin`). A touch on it does nothing, also not to a row under it.
+
+**Seen on the Thor Max**
+- The Launcher's page in the test App: by D-pad down and up through all of Custom, a switch pressed; by touch Show and Custom. With files of several choices: both styles, 75 and 200 %, four of the places.
+- The Dock's page in the real game: by controller Style, Show to Custom (beginning with Full's eleven items), a switch, down to "Buttons" and up again; by touch Place and Size. Each took effect at once, from the top to the bottom too.
+- The preview: a table and a pill in all six places, Full at 75 and 200 %. At 200 % the table fits with all its rows.
+
+**Unseen:** the Nova; Custom with the pill (by the tests alone); the on-screen buttons under a display at the bottom; `buttons-check.sh --page` (the rows are the same, so its counting should hold).
+
+**Decided without asking**
+- The wording stays: read on the page in both forms, it says what is needed.
+- No sample while the display is off: a picture of something that isn't there would say the wrong thing, and the first choice brings it.
+- In the Launcher, rows that scroll away can be seen in the strip under Android's own bar above the sample, as everywhere on these pages.
+
+**Open decisions (owner)**
+- The sample as it is now, by the screenshots `05-49-look-options-*.png`.

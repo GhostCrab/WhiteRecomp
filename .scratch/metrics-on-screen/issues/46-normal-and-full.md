@@ -88,3 +88,10 @@ The real App and game, a save of the owner's loaded (chapter 8, Nautilus Station
 - Temperature warns from 100 °C and is bad from 108 °C (the spec had 70 and 80).
 - Settled so for now: the width begins anew when another level is picked, and only grows within one.
 - Full at the top right lies over the game's minimap (Minimal partly too). Places come with ticket 49.
+
+### 2026-12-23: the look (with ticket 49's)
+
+Normal and Full stay as they are but for the last row: it is "Driver" with the name as its value. A lone word at the bottom left looked like a label whose number is missing, and says nothing to a Player who doesn't know what Turnip is. Seen in the game on the Thor Max.
+
+**Open decisions (owner)**
+- The driver's row says "Driver", unlike the spec's sketch, which has the name alone.

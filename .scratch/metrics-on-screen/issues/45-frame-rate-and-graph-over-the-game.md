@@ -110,3 +110,14 @@ Difference +0.00 fps, where the runs without it differ by 0.20; -74 slow frames,
 
 **With the look, afterwards:** the merged App was installed on the Nova and Built by the App (Builds, "Build again"), so library and record are current and Home says "Ready to play.". One screenshot in the field (`45-look-nova-in-game.png` in the run's folder). There, at a steady 60 fps, more than half of the graph's bars are the warning color: a bar stands for about five frames and takes the worst of them. Quit from the Dock left the Launcher with no display window and no game process, which settles the last of "never over another app or the Launcher".
 
+### 2026-12-23: the look, again: the graph (with ticket 49's look)
+
+In the game on the Nova more than half of the graph was the warning color at a steady 60 fps: with the cap a frame comes late and the next makes it up, and a shared bar took the worst of about five.
+
+**Now** (`MetricsDisplay.columns`): a shared bar is bad, and full, when one of its frames is bad. It is a warning when one of them is late *for good*: also taken together with the frame before it and with the one after it, it is past 1.15 times the middle. Else it is fine, and as high as its frames on average. Each frame's own state is as it was, and the 1% low isn't touched.
+
+This and not the average of the whole bar: a frame of 25 ms at 60 fps is a lost picture, and in an average of five it disappears (1.1 times). Jitter of up to a quarter that evens out can't pass the pair's limit (at most 1.125).
+
+**Tests** (each seen to fail first): a capped game at 60 and at 45 fps with jitter up to 25 %, no bar a warning at four widths; one hitch of 40 ms and one frame of 25 ms in it, one bar each; a stretch of 45 fps in a game at 60, warnings there and nowhere else.
+
+**Seen on the Thor Max, in the real game:** at a steady 60 fps (title, save list, a loading screen) no bar was a warning. In the field at 47 to 52 fps the graph is calm with a few warnings. Not seen: the Nova, where the fault was.

@@ -101,14 +101,14 @@ class MetricsDisplayTest {
     @Test
     void fullAddsTheGraphicsChipCpuClocksMemoryAndDriver() {
         assertEquals(List.of("FPS 60", "graph", "1% low 60", "Frame 16.7 ms", "GPU 87% 680 MHz", "CPU 3.0 · 2.4 GHz", "Temp 68 °C",
-                "Power 7.4 W", "Battery 81%", "Game 4.3 GB", "Memory 10.0 / 15.0 GB", "Turnip"), said(FULL, new Device().readings(), steady(200, 16_700)));
+                "Power 7.4 W", "Battery 81%", "Game 4.3 GB", "Memory 10.0 / 15.0 GB", "Driver Turnip"), said(FULL, new Device().readings(), steady(200, 16_700)));
     }
 
     @Test
-    void theDriversNameIsALabelWithNoValueSoThatItStandsWithTheOthers() {
+    void theDriversNameIsARowLikeTheOthers() {
         Entry driver = entry(Item.DRIVER, new Device().readings());
-        assertEquals("Turnip", driver.label());
-        assertEquals("", driver.value());
+        assertEquals("Driver", driver.label());
+        assertEquals("Turnip", driver.value());
     }
 
     @Test
@@ -358,7 +358,7 @@ class MetricsDisplayTest {
         assertEquals(List.of("60 FPS"), words(MetricsDisplay.entries(PILL_MINIMAL, readings, intervals)));
         assertEquals(List.of("60 FPS", "68 °C"), words(MetricsDisplay.entries(PILL_NORMAL, readings, intervals)));
         // (the memory is the device's alone)
-        assertEquals(List.of("60 FPS", "graph", "1% low 60", "68 °C", "81%", "7.4 W", "10.0 GB"), words(MetricsDisplay.entries(PILL_FULL, readings, intervals)));
+        assertEquals(List.of("60 FPS", "graph", "1% low 60", "68 °C", "81%", "7.4 W", "RAM 10.0 GB"), words(MetricsDisplay.entries(PILL_FULL, readings, intervals)));
         assertEquals(List.of(), MetricsDisplay.entries(new Choice(Style.PILL, Level.OFF), readings, intervals));
     }
 
@@ -430,7 +430,7 @@ class MetricsDisplayTest {
     void thePillLeavesPowerOutWithAChargerIn() {
         Device device = new Device();
         device.battery = new Battery(81, 300, 4000, 1_850_000, true);
-        assertEquals(List.of("60 FPS", "68 °C", "81%", "10.0 GB"), words(MetricsDisplay.entries(PILL_FULL, device.readings(), null)));
+        assertEquals(List.of("60 FPS", "68 °C", "81%", "RAM 10.0 GB"), words(MetricsDisplay.entries(PILL_FULL, device.readings(), null)));
     }
 
     @Test
@@ -457,7 +457,7 @@ class MetricsDisplayTest {
         Asked source = new Asked();
         source.device.sensors = List.of(100_000);
         MetricsDisplay.Feed feed = new MetricsDisplay.Feed(PILL_FULL, source);
-        List<String> line = List.of("60 FPS", "graph", "1% low 60", "100 °C", "81%", "7.4 W", "10.0 GB");
+        List<String> line = List.of("60 FPS", "graph", "1% low 60", "100 °C", "81%", "7.4 W", "RAM 10.0 GB");
         assertEquals(line, words(feed.next()));
         assertEquals(line, words(feed.next()));
         source.device.sensors = List.of(99_000);
@@ -590,6 +590,62 @@ class MetricsDisplayTest {
         assertEquals(1, MetricsDisplay.columns(bars, 4).stream().filter(b -> b.state() == State.BAD).count());
     }
 
+    /** A game held to a frame rate: each frame comes up to a quarter of one late, and the next makes it up. */
+    private static long[] capped(int count, long each) {
+        java.util.Random random = new java.util.Random(45);
+        long[] intervals = new long[count];
+        long before = 0;
+        for (int i = 0; i < count; i++) {
+            long late = Math.round(random.nextDouble() * 0.25 * each);
+            intervals[i] = each + late - before;
+            before = late;
+        }
+        return intervals;
+    }
+
+    private static long count(State state, List<Bar> bars) {
+        return bars.stream().filter(b -> b.state() == state).count();
+    }
+
+    private static float highest(State state, List<Bar> bars) {
+        return (float) bars.stream().filter(b -> b.state() == state).mapToDouble(Bar::height).max().orElse(0);
+    }
+
+    @Test
+    void aSharedBarTakesNoWarningFromALateFrameThatTheNextOneMakesUp() {
+        for (long each : new long[] {16_667, 22_222}) { // (60 frames a second, and 45)
+            List<Bar> bars = graph(capped(512, each));
+            assertTrue(count(State.WARNING, bars) > 20, "late frames there: " + count(State.WARNING, bars));
+            for (int width : new int[] {64, 102, 140, 256}) {
+                List<Bar> columns = MetricsDisplay.columns(bars, width);
+                assertEquals(width, count(State.FINE, columns), each + " at " + width);
+                assertTrue(columns.stream().allMatch(b -> b.height() < 0.575f), "a fine bar is lower than any warning");
+            }
+        }
+    }
+
+    @Test
+    void aHitchShowsInASharedBarAndSoDoesALateFrameThatIsNotMadeUp() {
+        long[] intervals = capped(512, 16_667);
+        intervals[100] = 40_000;
+        for (int i = 299; i < 304; i++) intervals[i] = 16_667;
+        intervals[301] = 25_000;
+        List<Bar> columns = MetricsDisplay.columns(graph(intervals), 102);
+        assertEquals(1, count(State.BAD, columns));
+        assertEquals(1f, highest(State.BAD, columns));
+        assertEquals(1, count(State.WARNING, columns));
+        assertEquals(0.75f, highest(State.WARNING, columns), 0.02f);
+    }
+
+    @Test
+    void aGameThatFallsFrom60To45FramesASecondForAWhileShowsItAsAWarning() {
+        long[] intervals = capped(512, 16_667);
+        System.arraycopy(capped(100, 22_222), 0, intervals, 200, 100);
+        List<Bar> columns = MetricsDisplay.columns(graph(intervals), 102);
+        long warnings = count(State.WARNING, columns);
+        assertTrue(warnings >= 18 && warnings <= 21, warnings + " of the 20 bars there");
+    }
+
     @Test
     void theSameFramesGiveTheSameEntries() {
         assertEquals(minimal(SMOOTH, 16_700, 20_000), minimal(SMOOTH, 16_700, 20_000));
@@ -612,7 +668,7 @@ class MetricsDisplayTest {
 
     @Test
     void customShowsItsOwnItemsInTheSameOrderAsTheLevels() {
-        assertEquals(List.of("Frame 16.7 ms", "Temp 68 °C", "Turnip"),
+        assertEquals(List.of("Frame 16.7 ms", "Temp 68 °C", "Driver Turnip"),
                 said(own(Style.TABLE, Item.DRIVER, Item.TEMPERATURE, Item.FRAME_TIME), new Device().readings()));
         assertEquals(List.of(), said(own(Style.TABLE), new Device().readings()));
         // (nothing to show: no window over the game. A pill still has its warnings to say)
@@ -682,7 +738,7 @@ class MetricsDisplayTest {
     void theSampleShowsTheChoiceWithMadeUpNumbers() {
         List<Entry> full = MetricsDisplay.sample(FULL);
         assertEquals(List.of("FPS 60", "graph", "1% low 52", "Frame 16.7 ms", "GPU 87% 680 MHz", "CPU 3.0 · 2.4 GHz", "Temp 68 °C",
-                "Power 7.4 W", "Battery 81%", "Game 4.3 GB", "Memory 9.8 / 14.7 GB", "Turnip"),
+                "Power 7.4 W", "Battery 81%", "Game 4.3 GB", "Memory 9.8 / 14.7 GB", "Driver Turnip"),
                 full.stream().map(e -> e.item() == Item.GRAPH ? "graph" : (e.label() + " " + e.value()).trim()).collect(Collectors.toList()));
         assertEquals(List.of("60 FPS", "68 °C"), words(MetricsDisplay.sample(PILL_NORMAL)));
         assertEquals(List.of(Item.TEMPERATURE), items(MetricsDisplay.sample(own(Style.TABLE, Item.TEMPERATURE))));

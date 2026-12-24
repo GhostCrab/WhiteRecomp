@@ -22,7 +22,9 @@ import java.util.Map;
  *
  * <p>The look: the frame rate is large, every other row small, its label quiet and its value bright. What is fine stays calm, the
  * graph too, in a deep blue; only what isn't takes a strong color. Color is never the only sign: a late frame's bar is higher, and a
- * number that isn't fine has a mark before its label, half as high as the text for a warning, as high for a bad one.
+ * number that isn't fine has a mark before its label, half as high as the text for a warning, as high for a bad one. In the pill,
+ * where it may come by itself, it stands in a box: a tinted one for a warning, a full one for a bad number. What has no word
+ * there has a sign: a thermometer (the chip's temperature), a battery.
  *
  * <p>Its width only grows while the Player's choice stays, so that a changing number doesn't make it jitter; in the pill each
  * item's does, one that warns aside, so that the line is as narrow again once the warning is over. Another choice
@@ -48,7 +50,11 @@ final class MetricsView extends View {
     private static final float PILL_HIGH = 26;
     private static final float PILL_SIDE = 12;
     private static final float PILL_BETWEEN = 12; // (two items)
-    private static final float PILL_WORD = 4; // (an item's number and the word before or after it)
+    private static final float PILL_WORD = 4; // (an item's number and the word or sign before it, or the word after it)
+    private static final float PILL_HEAD_TEXT = 16; // (the frame rate's)
+    private static final float SIGN = 7; // (wide; as high as the text)
+    private static final float BOX_HIGH = 20;
+    private static final float BOX_AIR = 5; // (between its number and its ends)
     private static final float PILL_GRAPH = 64; // (wide)
     private static final float PILL_GRAPH_HIGH = 16;
 
@@ -57,6 +63,7 @@ final class MetricsView extends View {
     private static final int GROUND_ALPHA = 0xCC;
     private static final int WARNING = 0xFFFFC107;
     private static final int BAD = 0xFFFF6B5E;
+    private static final int TINT_ALPHA = 0x3C; // (a warning's box)
 
     private static final float CAPITAL = 0.71f; // (a capital's and a digit's height in Android's font, of the text size)
     private static final int GRAPH_FRAMES = 512; // (a frame's share of the graph's width, however many there are yet)
@@ -67,7 +74,7 @@ final class MetricsView extends View {
     private int percent = 100;
     private int tallest = Integer.MAX_VALUE; // (how high a table may be)
     private List<MetricsDisplay.Entry> rows = Collections.emptyList(); // (what of the table's there is room for)
-    private final int ground, bright, calm; // (a value's color and a bar's, while they are fine)
+    private final int ground, bright, calm, quiet, dark; // (a value's color and a bar's while they are fine; a label's; that on a bad number's box)
     private final Paint shape = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint lines = new Paint(); // (no smoothing: the bars stand on whole pixels)
     private final Paint label, value;
@@ -87,6 +94,8 @@ final class MetricsView extends View {
         ground = GROUND_ALPHA << 24 | context.getColor(R.color.background) & 0x00FFFFFF;
         bright = context.getColor(R.color.text);
         calm = context.getColor(R.color.ice_deep);
+        quiet = context.getColor(R.color.text_quiet);
+        dark = context.getColor(R.color.background);
         label = text(context, R.color.text_quiet, 500, Paint.Align.LEFT);
         value = text(context, R.color.text, 700, Paint.Align.RIGHT);
         measures();
@@ -97,7 +106,7 @@ final class MetricsView extends View {
         side = Math.round(SIDE * unit);
         bar = Math.max(1, Math.round(BAR * unit));
         label.setTextSize(TEXT * unit);
-        lines.setStrokeWidth(bar);
+        lines.setStrokeWidth(bar + 0.5f); // (over the game that is no pixel more; drawn smaller, as in the sample, no gaps open between them)
         width = Math.round(NARROWEST * unit);
         widths.clear();
     }
@@ -166,7 +175,6 @@ final class MetricsView extends View {
     }
 
     private void layOutPill() {
-        value.setTextSize(TEXT * unit);
         int end = Math.round(PILL_SIDE * unit), between = Math.round(PILL_BETWEEN * unit);
         int room = (int) (MetricsDisplay.PILL_WIDEST * getResources().getDisplayMetrics().widthPixels) - 2 * end;
         line = MetricsDisplay.fitting(entries, this::wideInThePill, between, room);
@@ -184,7 +192,9 @@ final class MetricsView extends View {
 
     private int wideInThePill(MetricsDisplay.Entry entry) {
         if (entry.item() == MetricsDisplay.Item.GRAPH) return Math.round(PILL_GRAPH * unit);
+        value.setTextSize(pillTextSize(entry));
         float words = value.measureText(entry.value());
+        if (signed(entry)) words += (SIGN + PILL_WORD) * unit;
         if (!entry.label().isEmpty()) words += label.measureText(entry.label()) + PILL_WORD * unit;
         if (!entry.unit().isEmpty()) words += PILL_WORD * unit + label.measureText(entry.unit());
         int wide = (int) Math.ceil(words);
@@ -208,6 +218,14 @@ final class MetricsView extends View {
 
     private float textSize(MetricsDisplay.Entry entry) {
         return (head(entry) ? HEAD_TEXT : TEXT) * unit;
+    }
+
+    private float pillTextSize(MetricsDisplay.Entry entry) {
+        return (head(entry) ? PILL_HEAD_TEXT : TEXT) * unit;
+    }
+
+    private static boolean signed(MetricsDisplay.Entry entry) {
+        return entry.item() == MetricsDisplay.Item.TEMPERATURE || entry.item() == MetricsDisplay.Item.BATTERY;
     }
 
     private float height(MetricsDisplay.Entry entry) {
@@ -278,8 +296,7 @@ final class MetricsView extends View {
     }
 
     private void drawPill(Canvas canvas) {
-        float baseline = Math.round((getHeight() + CAPITAL * TEXT * unit) / 2);
-        value.setTextSize(TEXT * unit);
+        float baseline = Math.round((getHeight() + CAPITAL * (TEXT + PILL_HEAD_TEXT) / 2 * unit) / 2);
         for (int i = 0; i < line.size(); i++) {
             MetricsDisplay.Entry entry = line.get(i);
             float x = lefts[i];
@@ -287,16 +304,46 @@ final class MetricsView extends View {
                 drawGraph(canvas, Math.round((getHeight() - PILL_GRAPH_HIGH * unit) / 2));
                 continue;
             }
-            drawMark(canvas, entry.state(), x - (PILL_BETWEEN + MARK) * unit / 2, baseline);
+            boolean fine = entry.state() == MetricsDisplay.State.FINE, bad = entry.state() == MetricsDisplay.State.BAD;
+            int ink = bad ? dark : color(entry.state(), bright);
+            if (!fine) drawBox(canvas, x, entry.state(), wideInThePill(entry));
+            value.setTextSize(pillTextSize(entry));
+            value.setColor(ink);
+            label.setColor(fine ? quiet : ink);
+            if (signed(entry)) {
+                shape.setColor(label.getColor());
+                if (entry.item() == MetricsDisplay.Item.BATTERY) drawBattery(canvas, x, baseline);
+                else drawThermometer(canvas, x, baseline);
+                x += (SIGN + PILL_WORD) * unit;
+            }
             if (!entry.label().isEmpty()) {
                 canvas.drawText(entry.label(), x, baseline, label);
                 x += label.measureText(entry.label()) + PILL_WORD * unit;
             }
             x += value.measureText(entry.value()); // (a value is drawn leftwards from its end)
-            value.setColor(color(entry.state(), bright));
             canvas.drawText(entry.value(), x, baseline, value);
             if (!entry.unit().isEmpty()) canvas.drawText(entry.unit(), x + PILL_WORD * unit, baseline, label);
         }
+        label.setColor(quiet);
+    }
+
+    /** Behind a number that isn't fine. */
+    private void drawBox(Canvas canvas, float x, MetricsDisplay.State state, int wide) {
+        float top = (getHeight() - BOX_HIGH * unit) / 2, round = BOX_HIGH * unit / 2;
+        shape.setColor(state == MetricsDisplay.State.BAD ? BAD : TINT_ALPHA << 24 | WARNING & 0x00FFFFFF);
+        canvas.drawRoundRect(x - BOX_AIR * unit, top, x + wide + BOX_AIR * unit, top + BOX_HIGH * unit, round, round, shape);
+    }
+
+    private void drawBattery(Canvas canvas, float x, float baseline) {
+        float high = CAPITAL * TEXT * unit, wide = SIGN * unit;
+        canvas.drawRect(x + wide * 0.3f, baseline - high, x + wide * 0.7f, baseline - high * 0.8f, shape);
+        canvas.drawRoundRect(x + wide * 0.05f, baseline - high * 0.86f, x + wide * 0.95f, baseline, unit, unit, shape);
+    }
+
+    private void drawThermometer(Canvas canvas, float x, float baseline) {
+        float high = CAPITAL * TEXT * unit, middle = x + SIGN * unit / 2, bulb = high * 0.29f, stem = high * 0.15f;
+        canvas.drawRoundRect(middle - stem, baseline - high, middle + stem, baseline - bulb, stem, stem, shape);
+        canvas.drawCircle(middle, baseline - bulb, bulb, shape);
     }
 
     /** The mark of a number that isn't fine, half as high as the text for a warning, as high for a bad one. */
