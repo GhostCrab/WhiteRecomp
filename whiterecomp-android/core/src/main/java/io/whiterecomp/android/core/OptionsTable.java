@@ -24,7 +24,8 @@ import java.util.stream.Collectors;
  *
  * <p>Two of Upstream's sources give the keys and values: cfg_game_lines (launcher_src/build_game.odin) and the menu's rows
  * for Android (the Runtime's xrc_menu.c). docs/upstream-touchpoints.md has what to compare on an upgrade, and scripts/check.sh fails on a key of
- * cfg_game_lines that neither this file nor OptionLines.java or RuntimeConfig.java names. Left out:
+ * cfg_game_lines that neither this file nor OptionLines.java or RuntimeConfig.java names. From neither, but the Runtime's vk_d3d9.c alone, are the
+ * wait for a shader that isn't ready, and the starter list, which is no option and is written at Play. Left out:
  *
  * <ul>
  *   <li>TAA, FSR, DLSS: Upstream never writes them for Android ("TAA / FSR never on Android"), and its menu there stops
@@ -67,6 +68,8 @@ public final class OptionsTable {
     }
 
     static final String BOOST = "XRC_BOOST";
+    /** The Runtime's second, read-only list of shader combinations (ShaderList.java). */
+    private static final String STARTER_LIST = "XRC_VK_PLIST_SEED";
 
     private static final List<Value> OFF_ON = Arrays.asList(new Value("0", "Off"), new Value("1", "On"));
     private static final List<Value> OFF_IS_ONE = Arrays.asList(new Value("1", "Off"), new Value("0", "On"));
@@ -103,6 +106,7 @@ public final class OptionsTable {
                         OptionLines::numeral, "0", Arrays.asList(new Value("0", "Full"), new Value("1", "Half"), new Value("2", "Quarter"))),
                 off(Group.GRAPHICS, "Interlaced 3D", "Faster, a little softer. Not with MSAA.", "XRC_INTERLACE"),
                 ANISOTROPIC,
+                shaderWait(),
                 percent(Group.GRAPHICS, "Field of view", "Higher shows more, lower zooms in.", "XRC_FOV", 80, 150),
                 percent(Group.GRAPHICS, "Brightness", "The game's picture, not the cutscenes'.", "XRC_GAME_BRIGHTNESS", 50, 150),
                 percent(Group.GRAPHICS, "Contrast", "The game's picture, not the cutscenes'.", "XRC_GAME_CONTRAST", 50, 150),
@@ -242,7 +246,7 @@ public final class OptionsTable {
 
     /**
      * Called when the Player presses Play, before the game starts (app/.../LauncherActivity.java): writes the defaults
-     * that aren't the game's own while the file doesn't name them, and makes the two halves of anti-aliasing agree, which
+     * that aren't the game's own while the file doesn't name them, the starter list's name among them, and makes the two halves of anti-aliasing agree, which
      * the game's menu leaves apart. Every other option's default is what the game does by itself.
      */
     public void prepareForPlay(ConfigFile file) throws IOException {
@@ -255,6 +259,8 @@ public final class OptionsTable {
         writeIfMissing(config, resolution);
         ANTI_ALIASING.line().write(config, ANTI_ALIASING.in(config).id());
         writeIfMissing(config, ANISOTROPIC);
+        // (by its name alone: the game runs in the folder it is in. An empty value leaves it out, for a check)
+        if (!config.has(STARTER_LIST)) config.set(STARTER_LIST, ShaderList.STARTER);
         writeIfChanged(file, before, config);
     }
 
@@ -382,6 +388,13 @@ public final class OptionsTable {
                 new Value("165", "165"), new Value("240", "240"), new Value("vsync", "The screen's rate (VSync)"));
         return keyed(Group.GRAPHICS, false, "Frame rate", "Above 60 needs a screen that fast.", "XRC_FPS",
                 text -> text.equals("max") ? "vsync" : OptionLines.numeral(text), "60", values);
+    }
+
+    /** The Runtime reads it once in a game, so a change waits for the next. */
+    private static Option shaderWait() {
+        List<Value> values = Arrays.asList(new Value("0", "Appears when it is"), new Value("100", "The game waits"));
+        return new Option(Group.GRAPHICS, true, "Something that isn't ready", "New things pop in, or the picture waits for them.", values,
+                Collections.emptyList(), values.get(0), false, OptionLines.shaderWait(values), Takes.AT_THE_NEXT_START, null);
     }
 
     /** 1024 is the game's own size, which it takes without being told. A running game keeps its size, and turns them off and on. */

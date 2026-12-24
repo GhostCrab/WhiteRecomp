@@ -91,3 +91,11 @@ _Avoid_: patch, booster (a switch of the **Runtime**'s that makes the game easie
 **Shader pack**:
 The game's shaders compiled ahead for one graphics driver on one device, so that nothing is missing from the picture while it is compiled. The **App** makes it from the **Player**'s own game files, and it can be thrown away and made again.
 _Avoid_: shader cache (the driver's file inside it), pipelines, shader build (a **Build** makes the game)
+
+**Combination**:
+What the graphics driver compiles: a vertex and a pixel shader together with the settings they draw with. The **Runtime** knows one by hashes, without any code.
+_Avoid_: pipeline (Vulkan's word, in the Runtime's code), shader (half of one)
+
+**Starter list**:
+The **combinations** known so far, which the **App** brings along so that the **Runtime** compiles them as the game loads their shaders. It belongs to no graphics driver, and isn't a **Shader pack**: nothing in it is compiled.
+_Avoid_: seed list (the Runtime's word), shader list (alone: the device has one of its own)

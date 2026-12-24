@@ -40,7 +40,7 @@ class LogReportTest {
     private String report() throws IOException {
         storage.free.put("/storage/emulated/0", 100_000_000_000L);
         Readiness readiness = Readiness.look(new Readiness.Device("QCS8550", 0x403000, "Adreno (TM) 740", "V@0676.53", 7_540_269_056L), storage, 0);
-        return new LogReport("0.1.0-dev", "Retroid Pocket Nova, Android 13", readiness, buildLog, badGame, gameLog).text(steam(), updates, NOW, ZoneId.of("America/Los_Angeles"));
+        return new LogReport("0.1.0-dev", "Retroid Pocket Nova, Android 13", readiness, buildLog, badGame, "Shader combinations: 5.", gameLog).text(steam(), updates, NOW, ZoneId.of("America/Los_Angeles"));
     }
 
     private SteamAccount steam() {
@@ -84,6 +84,9 @@ class LogReportTest {
                 "==== The last game that ended badly: The game crashed. (started 2026-12-22 13:00)",
                 "signal 11",
                 "",
+                "==== Shaders",
+                "Shader combinations: 5.",
+                "",
                 "==== The last game's log, ff13.log (2026-12-22 20:00)",
                 "all well",
                 ""), report());
@@ -111,7 +114,7 @@ class LogReportTest {
     void aProblemOfTheDeviceIsInIt() throws IOException {
         storage.gameIn(FakeStorage.APP + "/FINAL FANTASY XIII");
         Readiness old = Readiness.look(new Readiness.Device("SM8550", 0x400000, "Adreno (TM) 740", "", 12_000_000_000L), storage, 0);
-        String text = new LogReport("1", "x", old, buildLog, badGame, gameLog).text(new SteamAccount(none()), updates, NOW, ZoneId.of("UTC"));
+        String text = new LogReport("1", "x", old, buildLog, badGame, "Shader combinations: 5.", gameLog).text(new SteamAccount(none()), updates, NOW, ZoneId.of("UTC"));
         assertTrue(text.contains("\nThis device can't run the game.\n"), text);
         assertTrue(text.contains("\nVulkan: 1.0. The game needs Vulkan 1.1 or newer.\n"), text);
     }
@@ -164,7 +167,7 @@ class LogReportTest {
                 throw new IOException("gone");
             }
         };
-        String text = new LogReport("1", "x", Readiness.look(new Readiness.Device("", 0, "", "", 0), storage, 0), broken, badGame, gameLog)
+        String text = new LogReport("1", "x", Readiness.look(new Readiness.Device("", 0, "", "", 0), storage, 0), broken, badGame, "Shader combinations: 5.", gameLog)
                 .text(new SteamAccount(none()), updates, NOW, ZoneId.of("UTC"));
         assertTrue(text.contains("(can't be read: gone)\n"), text);
         assertTrue(text.contains("all well\n"), text);

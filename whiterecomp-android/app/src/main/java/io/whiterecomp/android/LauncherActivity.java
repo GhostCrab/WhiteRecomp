@@ -412,6 +412,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 return;
             }
             prepareOptions();
+            Shaders.prepareForPlay(this);
             // (its ending may have become known only now: pressed right after a crash)
             LogShare.keepBadGame(this, traces(), LastGame.look(traces(), false));
             tellSyncOfPlay();

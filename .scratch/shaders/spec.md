@@ -90,6 +90,8 @@ The App makes the pack from my own game files on my device. It doesn't download 
 - It takes a **second list, read only.** Upstream meant it for one recorded over a whole game, and ships none.
 - It keeps the **driver's cache** with what was compiled, good for one driver version and chip only. With another driver it overwrites the file.
 - All three files can be named in the game's settings file.
+- It logs none of this in a Player's Build, which is made without its tools (found in ticket 68). What a log has to say about the lists, the App counts.
+- **A listed combination can still come late** (measured in ticket 68): the game loads an area's shaders in the moment it draws them first, so with an empty driver's cache an area's first picture has as long a gap with a full list as without one. Only compiling before play closes it.
 
 ### Every shader, and how they are used
 

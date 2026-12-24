@@ -41,7 +41,7 @@ class OptionsTableTest {
     }
 
     /** What the App writes at Play into a file without a word about graphics. */
-    private static final String AT_PLAY = "XRC_VK_DRIVER=turnip\nXRC_RESOLUTION=1280x960\nXRC_FXAA=4\nXRC_GAME_ARGS=-MSAA=0\nXRC_VK_ANISO=16\n";
+    private static final String AT_PLAY = "XRC_VK_DRIVER=turnip\nXRC_RESOLUTION=1280x960\nXRC_FXAA=4\nXRC_GAME_ARGS=-MSAA=0\nXRC_VK_ANISO=16\nXRC_VK_PLIST_SEED=starter-list.bin\n";
 
     private final OptionsTable table = new OptionsTable(1280, 960); // (the Nova's screen)
 
@@ -232,6 +232,22 @@ class OptionsTableTest {
         assertEquals("XRC_DLSS=0\nXRC_TAA=0\nXRC_FXAA=2\nXRC_GAME_ARGS=-MSAA=0\n", after("XRC_DLSS=1\nXRC_TAA=1\n", "Anti-aliasing", "FXAA 2x"));
     }
 
+    // ---- what isn't compiled yet when it is to be drawn
+
+    @Test
+    void theGameWaitsUpToATenthOfASecondForEachFrame() throws IOException {
+        // (the second line: without it the Runtime waits that long once, and lets the rest of a new area pop in)
+        String waits = after("", "Something that isn't ready", "The game waits");
+        assertEquals("XRC_VK_PIPE_WAIT_MS=100\nXRC_VK_PIPE_BURST_MS=0\n", waits);
+        assertEquals("XRC_VK_PIPE_WAIT_MS=0\nXRC_VK_PIPE_BURST_MS=0\n", after(waits, "Something that isn't ready", "Appears when it is"));
+    }
+
+    @Test
+    void aWaitSetByHandIsShownAsOne() throws IOException {
+        assertEquals("The game waits", shown("Something that isn't ready", "XRC_VK_PIPE_WAIT_MS=20\n"));
+        assertEquals("Appears when it is", shown("Something that isn't ready", "XRC_VK_PIPE_WAIT_MS=-1\n"));
+    }
+
     // ---- boosters
 
     @Test
@@ -316,9 +332,9 @@ class OptionsTableTest {
 
     @Test
     void playKeepsWhatIsChosen() throws IOException {
-        FakeConfig config = new FakeConfig("XRC_VK_DRIVER=system\r\nXRC_FXAA=\r\nXRC_GAME_ARGS=-MSAA=8\r\nXRC_VK_ANISO=0\r\nXRC_RESOLUTION=1280x720\r\n");
+        FakeConfig config = new FakeConfig("XRC_VK_DRIVER=system\r\nXRC_FXAA=\r\nXRC_GAME_ARGS=-MSAA=8\r\nXRC_VK_ANISO=0\r\nXRC_RESOLUTION=1280x720\r\nXRC_VK_PLIST_SEED=\r\n");
         table.prepareForPlay(config);
-        assertEquals("XRC_VK_DRIVER=system\r\nXRC_FXAA=\r\nXRC_GAME_ARGS=-MSAA=8\r\nXRC_VK_ANISO=0\r\nXRC_RESOLUTION=1280x720\r\n", config.text);
+        assertEquals("XRC_VK_DRIVER=system\r\nXRC_FXAA=\r\nXRC_GAME_ARGS=-MSAA=8\r\nXRC_VK_ANISO=0\r\nXRC_RESOLUTION=1280x720\r\nXRC_VK_PLIST_SEED=\r\n", config.text);
         assertEquals(0, config.writes);
     }
 
@@ -331,10 +347,10 @@ class OptionsTableTest {
     @Test
     void msaaGoesOnceTheGamesMenuPickedAnother() throws IOException {
         // (its menu changes XRC_FXAA alone, and the game would go on doing the MSAA of its arguments under that)
-        assertEquals("XRC_VK_DRIVER=turnip\nXRC_VK_ANISO=16\nXRC_RESOLUTION=960x720\nXRC_GAME_ARGS=-MSAA=0\nXRC_FXAA=2\n",
+        assertEquals("XRC_VK_DRIVER=turnip\nXRC_VK_ANISO=16\nXRC_RESOLUTION=960x720\nXRC_GAME_ARGS=-MSAA=0\nXRC_FXAA=2\nXRC_VK_PLIST_SEED=starter-list.bin\n",
                 atPlay("XRC_VK_DRIVER=turnip\nXRC_VK_ANISO=16\nXRC_RESOLUTION=960x720\nXRC_GAME_ARGS=-MSAA=4\nXRC_FXAA=2\n"));
         // (with no -MSAA there the game does 4x by itself)
-        assertEquals("XRC_VK_DRIVER=turnip\nXRC_VK_ANISO=16\nXRC_RESOLUTION=960x720\nXRC_FXAA=1\nXRC_GAME_ARGS=-MSAA=0\n",
+        assertEquals("XRC_VK_DRIVER=turnip\nXRC_VK_ANISO=16\nXRC_RESOLUTION=960x720\nXRC_FXAA=1\nXRC_GAME_ARGS=-MSAA=0\nXRC_VK_PLIST_SEED=starter-list.bin\n",
                 atPlay("XRC_VK_DRIVER=turnip\nXRC_VK_ANISO=16\nXRC_RESOLUTION=960x720\nXRC_FXAA=1\n"));
     }
 }

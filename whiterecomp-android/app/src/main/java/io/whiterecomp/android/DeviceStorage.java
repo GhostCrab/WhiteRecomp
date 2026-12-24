@@ -149,8 +149,12 @@ final class DeviceStorage implements StorageChoice.Device {
             Files.deleteIfExists(file.toPath());
             return;
         }
+        write(file, text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static void write(File file, byte[] bytes) throws IOException {
         File whole = new File(file.getPath() + ".new");
-        Files.write(whole.toPath(), text.getBytes(StandardCharsets.UTF_8));
+        Files.write(whole.toPath(), bytes);
         Files.move(whole.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE);
     }
 }

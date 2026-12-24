@@ -4,6 +4,7 @@
 // device-checks/on-device-build.sh converts this module to Android bytecode and runs it there with app_process,
 // so it calls only Android 10's Java library (the Animal Sniffer signature below).
 // ./gradlew :pc:appRelease --args="..." runs AppReleaseCommand, for the App's own releases.
+// ./gradlew :pc:starterList --args="..." runs StarterListCommand, for the shader combinations the App brings.
 plugins {
     id 'application'
     id 'ru.vyarus.animalsniffer'
@@ -54,5 +55,13 @@ tasks.register('appRelease', JavaExec) {
     description = "The App's own releases: a tag's version code, and a release's notes (AppReleaseCommand)"
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'io.whiterecomp.android.pc.AppReleaseCommand'
+    workingDir = rootProject.projectDir
+}
+
+tasks.register('starterList', JavaExec) {
+    group = 'application'
+    description = "Puts shader lists from handhelds into the starter list that the App brings (StarterListCommand)"
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.whiterecomp.android.pc.StarterListCommand'
     workingDir = rootProject.projectDir
 }

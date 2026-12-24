@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 /**
  * The ways an option stands in {@code ff13.cfg}. Each reads a value the way the game's own menu does (choice_of,
  * num_value and aa_mode in the Runtime's xrc_menu.c), odd ones included, so the App's screen never says something else
- * than that menu.
+ * than that menu. Only the wait for a shader has no row there: it is read as the Runtime itself does.
  */
 final class OptionLines {
     private OptionLines() {}
@@ -159,6 +159,27 @@ final class OptionLines {
     static boolean startsWithMsaa(RuntimeConfig started) {
         String msaa = started.argument("-MSAA=");
         return msaa == null || number(msaa) > 1;
+    }
+
+    /**
+     * What the game does about a shader that isn't compiled yet: nothing, or wait up to a tenth of a second in each frame. The second key goes
+     * along with the wait: by itself it is as long as the first, and then the Runtime waits that once for all of a new area
+     * (pj_await in its vk_d3d9.c).
+     */
+    static Line shaderWait(List<Value> values) {
+        Line wait = key("XRC_VK_PIPE_WAIT_MS", values, text -> number(text) > 0 ? "100" : "0");
+        return new Line() {
+            @Override
+            public Value read(RuntimeConfig config) {
+                return wait.read(config);
+            }
+
+            @Override
+            public void write(RuntimeConfig config, String id) {
+                wait.write(config, id);
+                if (!id.equals("0")) config.set("XRC_VK_PIPE_BURST_MS", "0");
+            }
+        };
     }
 
     /** The voices' language: a key, or else the game's own argument for Japanese. */

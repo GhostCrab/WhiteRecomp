@@ -95,7 +95,7 @@ Settings' Updates tab (`UpdatesPane`) shows a newer version, downloads it and in
 Settings' Help tab (`HelpPane`) says whether this device can run the game, and shares the logs.
 
 - **The core's `Readiness`** answers "supported" (Snapdragon 8 Gen 2 or newer), "best effort", or "can't run the game" (no Vulkan 1.1) from what `DeviceFacts` reads: the processor's model, the Vulkan version its maker declares, the graphics driver, the memory and the free space. Setup's Welcome step says the same before anything is downloaded. Too little free space is named, and leaves the answer as it is.
-- **One text file is shared** (`LogShare`; the core's `LogReport`): the App's version, that answer, the newest Build's log (`files/builds/<when it began>.log`), the log of the last game that ended badly, and `ff13.log`. `SharedLog` hands it to the app that the Player picks in Android's share sheet, and hands out nothing else. The Builds page shares one Build's log the same way.
+- **One text file is shared** (`LogShare`; the core's `LogReport`): the App's version, that answer, the newest Build's log (`files/builds/<when it began>.log`), the log of the last game that ended badly, how many shader combinations the last game knew and how many came new ("Shaders" below), and `ff13.log`. `SharedLog` hands it to the app that the Player picks in Android's share sheet, and hands out nothing else. The Builds page shares one Build's log the same way.
 - **A game that ends badly has its log kept** in `files/last-bad-game.txt` (the core's `BadGame`) before the next game starts `ff13.log` over. It stays until another game ends badly.
 - **Nothing private goes in.** Only the logs are read for it: no save, nothing of the saves' sync, and neither the Steam account's file nor the Updates tab's. The core's `LogText` takes the account's name and token and the GitHub token out of every text that is shared, and anything that looks like an email address, such a token or a SteamID.
 
@@ -109,6 +109,24 @@ Settings' Options tab (`OptionsPane`) shows the core's `OptionsTable`: boosters,
 - Only in the Dock, under "While you play", and never saved: the free camera, Cinematography, and Return to Orphan's Cradle where the game allows it.
 - One process writes the file at a time: the Launcher's while no game runs, the game's while one does.
 - A new option is one entry in `OptionsTable`. Its header says what Upstream's launcher has that isn't there, and why.
+
+### Shaders
+
+What the graphics driver compiles is a **combination**: a vertex and a pixel shader with the settings they draw with. The Runtime makes each when the game first draws with it and leaves that thing out until it is ready, so things pop in. It compiles the ones it knows as soon as the game loads their two shaders. The core's `ShaderList` reads and writes its lists:
+
+- **The device's own list** (`vk_pipelist.bin` in the App's folder) is the Runtime's: every combination the game has needed there.
+- **The starter list** (`app/src/main/assets/starter-list.bin`) comes with the App. At Play `Shaders` puts it into the App's folder, and `ff13.cfg` names it (`XRC_VK_PLIST_SEED`). The Runtime only reads it. It holds hashes and drawing settings, no code.
+- **What a list can't do:** the game loads an area's shaders right before it draws them, so on a new driver many are known and still come late (ticket 68's Comments have the numbers). The option "Something that isn't ready" makes the game wait for them instead.
+- **The shared log** says how many combinations were known when the last game started, and how many came new. A Player's Build has none of the Runtime's own lines about it.
+
+**To bring more with the next version of the App,** copy the lists of handhelds that have been played on, and put them in:
+
+```sh
+adb pull /sdcard/Android/data/io.whiterecomp.android/files/vk_pipelist.bin nova.bin   # the App's; com.whiterecomp.ff13 is Upstream's own app
+./gradlew -q :pc:starterList --args="nova.bin thor.bin"                               # says how many of each were new
+```
+
+Then commit `starter-list.bin`. A list of another version of the Runtime's format is refused. When a new Upstream release changes the format, the starter list begins again from lists of that release (`docs/upstream-touchpoints.md`, "Shader lists").
 
 ### Buttons
 
@@ -199,7 +217,7 @@ The same build without a key, for a look at it (Android doesn't install an unsig
 
 ## PC commands
 
-`pc/` holds two commands. `UpstreamBundleCommand` drives the core's UpstreamFetch (`core/src/main/java/io/whiterecomp/android/core/upstream/`) against **Upstream**'s real release assets. Run it from this folder:
+`pc/` holds three commands. `UpstreamBundleCommand` drives the core's UpstreamFetch (`core/src/main/java/io/whiterecomp/android/core/upstream/`) against **Upstream**'s real release assets. Run it from this folder:
 
 ```sh
 ./gradlew -q :pc:run --args="fetch DIR"                         # download the pinned asset into DIR; refused unless its SHA-256 matches
@@ -209,7 +227,7 @@ The same build without a key, for a look at it (Android doesn't install an unsig
 ./gradlew -q :pc:run --args="unpack ASSET DIR"                  # the Build's parts of the asset's Bundle, into DIR; deletes whatever else is in their folders there (gen/, runtime/, include/, ...)
 ```
 
-`AppReleaseCommand` is what the release workflow asks for a tag's version and a release's notes: `./gradlew -q :pc:appRelease --args="..."`, with its commands in its header.
+`AppReleaseCommand` is what the release workflow asks for a tag's version and a release's notes: `./gradlew -q :pc:appRelease --args="..."`, with its commands in its header. `StarterListCommand` puts more into the starter list ("Shaders" above).
 
 An ASSET is a file on the PC: a launcher, or a `.tar.gz` or `.zip` holding one. Put DIR outside the repo: nothing unpacked from the Bundle may be committed (ADR 0001).
 

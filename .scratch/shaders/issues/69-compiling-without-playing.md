@@ -10,6 +10,8 @@
 
 **Status:** ready-for-agent
 
+**From ticket 68, as a first figure:** on the Nova with Turnip and an empty cache, the four small cores made about 80 combinations a second as an area loaded beside the running game (205 in 2.6 s). At that rate the starter list's 1,725 take some 22 seconds, and 40,000 some 8 minutes. A copy of the Runtime's `vk_d3d9.c` with one counting line, compiled on the PC with the NDK and linked on the device, gave the numbers in seconds; how is in that ticket's Comments.
+
 - [ ] The game's library starts in a mode of ours as far as its graphics, a hook gives it shaders from the Player's files, and its own list and builders compile the combinations. Or what stands in the way, and what else there is
 - [ ] Nothing of the game is heard or seen, its own start isn't reached, and no Save and no option is read or written
 - [ ] Whether it works with no picture on the screen, so that it could run in the background

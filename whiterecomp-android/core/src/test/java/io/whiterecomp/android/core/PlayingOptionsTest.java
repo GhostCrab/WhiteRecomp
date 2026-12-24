@@ -87,7 +87,7 @@ class PlayingOptionsTest {
     void theseWaitForTheNextStartAndAreSavedAllTheSame() throws IOException {
         playing.read();
         List<String> waiting = playing.options().stream().filter(playing::alwaysWaits).map(Option::label).collect(Collectors.toList());
-        assertEquals(List.of("Resolution", "Graphics driver", "Voices", "Text"), waiting);
+        assertEquals(List.of("Resolution", "Graphics driver", "Something that isn't ready", "Voices", "Text"), waiting);
         assertEquals(List.of(), pick("Resolution", "640 x 480"));
         assertEquals(List.of(), pick("Text", "French"));
         assertEquals(STARTED + "XRC_RESOLUTION=640x480\nXRC_LANGUAGE=french\n", file.text);

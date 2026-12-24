@@ -76,7 +76,7 @@ final class LogShare {
         String device = Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE;
         File lastBuild = BuildService.history(c).newestLog().map(Path::toFile).orElse(new File(c.getFilesDir(), "no Build yet"));
         return new LogReport(Updates.installedName(c), device, DeviceFacts.readiness(c, new DeviceStorage(c)), new LogFile(lastBuild),
-                BadGame.kept(new BadGameFile(c)), gameLog(c)).text(Steam.account(c), Updates.settings(c), Instant.now(), ZoneId.systemDefault());
+                BadGame.kept(new BadGameFile(c)), Shaders.sentence(c), gameLog(c)).text(Steam.account(c), Updates.settings(c), Instant.now(), ZoneId.systemDefault());
     }
 
     /** Before the marks of the last game go, and before the next one writes its log over that one's. A failure never stops a game. */
