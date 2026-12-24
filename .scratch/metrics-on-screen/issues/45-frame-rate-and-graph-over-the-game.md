@@ -149,3 +149,7 @@ The owner's answers:
 - The Metrics display's options are behind "Metrics" on the Dock's first page (commit d3a547a). New work, done.
 
 **2026-12-23:** the owner saw the graph's bars flicker as it moved, on the Thor Max's metrics page; fixed in the code the display shares with it (ticket 57's Comments), not yet seen on a device.
+
+### 2026-12-24: the graph with the second screen's code (the Nova)
+
+The App and a Build of c2b4c4b, at Full in the field: four screenshots in a row, 60 FPS, the graph the same height and without gaps in each. Stills don't show how it moves.
