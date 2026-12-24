@@ -8,14 +8,19 @@ import android.content.Intent;
 import android.os.SystemClock;
 import android.util.Log;
 import io.whiterecomp.android.core.GameFiles;
+import io.whiterecomp.android.core.GameShaders;
 import io.whiterecomp.android.core.GameSource;
 import io.whiterecomp.android.core.LastGame;
 import io.whiterecomp.android.core.OptionsTable;
+import io.whiterecomp.android.core.ShaderList;
+import io.whiterecomp.android.core.ShaderNeeds;
 import io.whiterecomp.android.core.ShaderPack;
 import io.whiterecomp.android.core.ShaderPreparation;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Paths;
+import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Prepares the game's shaders (the core's ShaderPreparation) with the App out of sight and the screen off (WorkService). The Shaders page
@@ -150,11 +155,36 @@ public final class ShaderService extends WorkService {
         OptionsTable.ShaderSettings settings = ShaderFiles.settings(this);
         ShaderPack pack = ShaderFiles.pack(this, driver);
         ShaderPreparation preparation = new ShaderPreparation(new Device(), new GameSource(Paths.get(game.folder())), new ShaderProcess(this, driver, pack),
-                pack, ShaderFiles.needed(this, settings.antiAliasing()), settings.antiAliasing(), this::at);
+                pack, needed(driver, settings.antiAliasing()), settings.antiAliasing(), this::at);
         long began = SystemClock.elapsedRealtime();
         ShaderPreparation.Result result = preparation.run();
         Log.i(LauncherActivity.TAG, "shaders: preparing ended: " + result.kind() + " " + result.problem() + ", after " + (SystemClock.elapsedRealtime() - began) + " ms");
         return result;
+    }
+
+    /** What is to be made for that driver, the list from the game's files made first where it is wanted. */
+    private ShaderPreparation.Needed needed(String driver, String antiAliasing) {
+        return new ShaderPreparation.Needed() {
+            @Override
+            public boolean unread() throws IOException {
+                return ShaderFiles.listWanted(ShaderService.this);
+            }
+
+            @Override
+            public boolean read(Consumer<GameShaders.Shader> sink, GameShaders.Progress progress) throws IOException {
+                long began = SystemClock.elapsedRealtime();
+                boolean whole = ShaderFiles.combinations(ShaderService.this).orElseThrow(() -> new IOException("the game's files are gone")).make(sink, progress);
+                Log.i(LauncherActivity.TAG, "shaders: the list from the game's files took " + (SystemClock.elapsedRealtime() - began) + " ms");
+                return whole;
+            }
+
+            @Override
+            public List<ShaderList.Combination> combinations() throws IOException {
+                List<ShaderList.Combination> needed = ShaderNeeds.forDriver(driver, ShaderFiles.needed(ShaderService.this, antiAliasing));
+                Log.i(LauncherActivity.TAG, "shaders: " + needed.size() + " combinations needed");
+                return needed;
+            }
+        };
     }
 
     private ShaderPreparation.Stage logged;

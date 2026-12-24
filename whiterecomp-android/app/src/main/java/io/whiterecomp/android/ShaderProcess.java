@@ -20,9 +20,12 @@ import io.whiterecomp.android.core.PrepareStatus;
 import io.whiterecomp.android.core.ShaderList;
 import io.whiterecomp.android.core.ShaderPack;
 import io.whiterecomp.android.core.ShaderPreparation;
+import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
@@ -90,7 +93,9 @@ final class ShaderProcess implements ShaderPreparation.Compiler {
         File list = new File(folder, "todo.bin");
         File status = new File(folder, "status.txt");
         File pipe = new File(folder, "stream");
-        Files.write(list.toPath(), todo.bytes());
+        try (OutputStream out = new BufferedOutputStream(new FileOutputStream(list), 1 << 16)) {
+            todo.write(out);
+        }
         Files.deleteIfExists(status.toPath());
         Files.deleteIfExists(pipe.toPath());
         Map<String, String> lines = pack.preparing(); // (where this pack is compiled into)

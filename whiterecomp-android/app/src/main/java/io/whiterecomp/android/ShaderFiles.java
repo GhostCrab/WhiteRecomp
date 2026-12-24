@@ -7,6 +7,7 @@ import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
 import io.whiterecomp.android.core.DeviceMetrics;
+import io.whiterecomp.android.core.GameCombinations;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.KeptLog;
@@ -20,8 +21,10 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.zip.CRC32;
 
 /**
@@ -36,7 +39,7 @@ final class ShaderFiles {
     private static boolean lookedCan;
     private static String turnipFile = ""; // (the Turnip driver last read: path, size and time)
     private static String turnipIs;
-    private static String lists; // (what the App's lists are, said once in a process: an update of the App starts a new one)
+    private static String starter; // (the starter list's length, said once in a process: an update of the App starts a new one)
 
     private ShaderFiles() {}
 
@@ -165,10 +168,29 @@ final class ShaderFiles {
         }, "shader-sweep").start();
     }
 
-    /** What the options need of what is known so far. */
+    /**
+     * What the options need of what is known so far: the starter list, what the device has learned, and the list from the game's files once
+     * that is made. Reads the lists alone, no archive of the game's.
+     */
     static List<ShaderList.Combination> needed(Context c, String antiAliasing) throws IOException {
         Shaders.placeStarter(c);
-        return ShaderNeeds.of(antiAliasing, Shaders.list(c, ShaderList.STARTER), Shaders.list(c, ShaderList.OWN));
+        return ShaderNeeds.of(antiAliasing, Shaders.list(c, ShaderList.STARTER), Shaders.list(c, ShaderList.OWN), fromFiles(c, antiAliasing));
+    }
+
+    /** The list from the game's files; empty while the game isn't there. No Mod brings models yet. */
+    static Optional<GameCombinations> combinations(Context c) {
+        GameFiles game = GameFiles.look(new DeviceStorage(c));
+        if (game.state() != GameFiles.State.THERE) return Optional.empty();
+        return Optional.of(new GameCombinations(folder(c).toPath(), Paths.get(game.folder()), ""));
+    }
+
+    /**
+     * Whether the game's files have yet to be read for their list, or read again, as they have changed: a preparing does that first, so there
+     * is something to prepare even when all that is known is ready. Asks the files' lists and sizes alone; a few milliseconds.
+     */
+    static boolean listWanted(Context c) throws IOException {
+        Optional<GameCombinations> game = combinations(c);
+        return game.isPresent() && !game.get().current();
     }
 
     // ---- whether shaders are to be prepared first (the core's ShaderTurn)
@@ -182,13 +204,24 @@ final class ShaderFiles {
                 settings.interlaced(), lists(c), path + " " + library.length() + " " + library.lastModified()));
     }
 
-    /** The lists that the App brings, which get longer with an update of it (ticket 74's, made from the game's files, goes in here too). */
+    /**
+     * What changes with the lists that the App brings or makes: the starter list gets longer with an update of the App, the list from the
+     * game's files is made again with the files.
+     */
     private static synchronized String lists(Context c) throws IOException {
-        if (lists == null) {
+        if (starter == null) {
             Shaders.placeStarter(c);
-            lists = "starter=" + Shaders.list(c, ShaderList.STARTER).size();
+            starter = "starter=" + Shaders.list(c, ShaderList.STARTER).size();
         }
-        return lists;
+        Optional<GameCombinations> game = combinations(c);
+        // (in one line, as ShaderTurn keeps it)
+        return starter + (game.isPresent() ? " " + game.get().stamp() : "");
+    }
+
+    /** The list from the game's files with the variants that the options need; empty while it isn't made. */
+    private static ShaderList fromFiles(Context c, String antiAliasing) throws IOException {
+        Optional<GameCombinations> game = combinations(c);
+        return game.isPresent() ? game.get().list(ShaderNeeds.samples(antiAliasing), settings(c).interlaced()) : new ShaderList();
     }
 
     /**
@@ -209,13 +242,19 @@ final class ShaderFiles {
                     }
 
                     @Override
+                    public boolean listWanted() throws IOException {
+                        return ShaderFiles.listWanted(c);
+                    }
+
+                    @Override
                     public List<ShaderList.Combination> brought() throws IOException {
-                        return ShaderNeeds.of(settings.antiAliasing(), Shaders.list(c, ShaderList.STARTER));
+                        List<ShaderList.Combination> brought = ShaderNeeds.of(settings.antiAliasing(), Shaders.list(c, ShaderList.STARTER), fromFiles(c, settings.antiAliasing()));
+                        return ShaderNeeds.forDriver(settings.driver(), brought);
                     }
 
                     @Override
                     public List<ShaderList.Combination> all() throws IOException {
-                        return needed(c, settings.antiAliasing());
+                        return ShaderNeeds.forDriver(settings.driver(), needed(c, settings.antiAliasing()));
                     }
                 });
             }

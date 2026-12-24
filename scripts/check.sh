@@ -249,9 +249,10 @@ odin_proc() { awk -v start="$1 :: proc" 'index($0, start) == 1 {on = 1} on {prin
 cfg_source=$(odin_proc cfg_game_lines)
 for f in $(grep -oE '[a-z0-9_]*cfg[a-z0-9_]*\(' <<<"$cfg_source" | tr -d '(' | sort -u); do cfg_source+=$'\n'$(odin_proc "$f"); done
 cfg_keys=$(grep -oE 'XRC_[A-Z0-9_]+=' <<<"$cfg_source" | tr -d = | sort -u)
-options_core=$(cat whiterecomp-android/core/src/main/java/io/whiterecomp/android/core/{OptionsTable,OptionLines,RuntimeConfig,ButtonMap}.java)
+# (their keys alone, not the files whole: Git Bash stands still for good at a here-string just over 64 KB, which the four together reached)
+core_keys=$(grep -ohwE 'XRC_[A-Z0-9_]+' whiterecomp-android/core/src/main/java/io/whiterecomp/android/core/{OptionsTable,OptionLines,RuntimeConfig,ButtonMap}.java | sort -u)
 unknown=""
-for k in $cfg_keys; do grep -qw "$k" <<<"$options_core" || unknown+="$k "; done
+for k in $cfg_keys; do grep -qxF "$k" <<<"$core_keys" || unknown+="$k "; done
 if [[ $(wc -w <<<"$cfg_keys") -lt 40 ]]; then
 	echo "only $(wc -w <<<"$cfg_keys") keys found: cfg_game_lines moved or changed its form (launcher_src/build_game.odin)"; flunk
 elif [[ -n "$unknown" ]]; then
