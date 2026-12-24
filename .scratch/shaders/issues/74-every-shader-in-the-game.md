@@ -21,4 +21,10 @@
 - [ ] JVM tests: the list made on the device from made-up files, made again and not made again
 - [ ] The owner plays on into a chapter nobody has been to, and says whether anything popped in. The shared log has the number that came new
 
+**From the owner (2026-12-24, during the run):**
+
+- The App compiles everything it can identify from the game itself, on a fresh install, as if nothing had been played. So the list from the files has to stand by itself: what it covers is said without the starter list and without what the device has learned, and those two are only added
+- Nothing is put first or split by chapter: the whole list is one
+- No collecting during play beyond what the Runtime does (ticket 78, not wanted)
+
 **Care:** The rules for test Saves: copies, under numbers nobody uses, the automatic Sync off.
