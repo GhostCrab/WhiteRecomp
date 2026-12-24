@@ -35,6 +35,9 @@ public final class Companion {
 
         /** Between normal and the speed picked, 2x if none was, as the button for it does. */
         void switchSpeed();
+
+        /** Whether the metrics page is on the second screen and lit: the Metrics display is hidden then (MetricsPage). */
+        default void metricsPage(boolean upAndLit) {}
     }
 
     /** A display as Android names it: {@code type} is its own hidden kind (Display.getType), 0 where that can't be read. */
@@ -70,6 +73,7 @@ public final class Companion {
     private boolean pressing; // (what the game was last told)
     private final Set<Page> pages = EnumSet.noneOf(Page.class);
     private Page picked; // (by its tab; null: none yet)
+    private boolean metricsUp; // (what the game was last told)
 
     public Companion(Game game, boolean optionOn) {
         this.game = game;
@@ -132,6 +136,7 @@ public final class Companion {
     public void pages(Collection<Page> there) {
         pages.clear();
         pages.addAll(there);
+        settle();
     }
 
     /** A tab. */
@@ -182,8 +187,16 @@ public final class Companion {
         return new Bar(true, turbo, OptionLines.speed(Math.round(speed / 25f)) + "x", speed > 100);
     }
 
-    /** After every change: off with whatever takes the switch out of sight, and the game told when it presses differently. */
+    /**
+     * After every change: the game told when the metrics page comes or goes; turbo off with whatever takes its switch out of
+     * sight, and the game told when it presses differently.
+     */
     private void settle() {
+        boolean metrics = shows(Page.METRICS); // (a dimmed one counts as not there, once the Companion dims)
+        if (metrics != metricsUp) {
+            metricsUp = metrics;
+            game.metricsPage(metrics);
+        }
         if (!up()) turbo = false;
         boolean press = turbo && !dockOpen;
         if (press == pressing) return;

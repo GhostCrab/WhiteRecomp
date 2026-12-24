@@ -13,6 +13,7 @@ import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.GameRun;
 import io.whiterecomp.android.core.MetricsDisplay;
 import io.whiterecomp.android.core.MetricsFeed;
+import io.whiterecomp.android.core.MetricsPage;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.PlayingOptions;
 import java.io.IOException;
@@ -30,7 +31,7 @@ import java.util.Set;
  *
  * <p>The Metrics display (MetricsOverlay) is over it too, while the option is on, with the frames' numbers frames.c gives and
  * what this process reads of the device (DeviceReadings). A button given to it steps through its levels: the buttons' hook tells
- * {@link #stepMetrics}.
+ * {@link #stepMetrics}. While the Companion's metrics page is up, the display is hidden (the core's MetricsPage).
  *
  * <p>On a device with a second screen the Companion is there (CompanionScreen), while the option is on: what it shows and does is
  * the core's Companion, and its switches end in the Build's own hook (game-hooks/companion.c), by the native methods here.
@@ -51,6 +52,8 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     private boolean countsFrames = true; // (until the game library says otherwise, as the next)
     private boolean keepsFrames = true;
     private MetricsOverlay metrics; // (null: not started)
+    // (between the choice and the display: hidden while the Companion's metrics page is up)
+    private final MetricsPage metricsPage = new MetricsPage(this::showOnTheGame);
     private boolean inFront;
     private boolean hasSwitches = true; // (until the game library says otherwise)
     private Companion companion; // (null: nobody asked for a game, as the next)
@@ -197,6 +200,20 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
 
     @Override
     public void showMetrics(MetricsDisplay.Choice choice) {
+        metricsPage.picked(choice);
+    }
+
+    MetricsPage metricsRule() {
+        return metricsPage;
+    }
+
+    @Override
+    public void metricsPage(boolean upAndLit) {
+        metricsPage.upAndLit(upAndLit);
+    }
+
+    /** The display over the game: what was picked, or nothing while the metrics page is up. */
+    private void showOnTheGame(MetricsDisplay.Choice choice) {
         if (metrics == null) {
             metrics = new MetricsOverlay(this, this::metricsFeed);
             metrics.shown(inFront);
@@ -208,8 +225,8 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
         }
     }
 
-    /** Made and asked on the display's thread. */
-    private MetricsFeed metricsFeed(MetricsDisplay.Choice choice) {
+    /** Made and asked on the reading thread of the display, or of the Companion's metrics page. */
+    MetricsFeed metricsFeed(MetricsDisplay.Choice choice) {
         DeviceReadings device = new DeviceReadings(this);
         return new MetricsFeed(choice, new MetricsFeed.Source() {
             @Override

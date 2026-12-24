@@ -13,7 +13,7 @@
     <color name="text_quiet">#FFA3B1C2</color>
     <color name="on_white">#FF0B0F15</color>
 
-    <!-- A number that isn't fine: the Metrics display's (MetricsView.java) and the Companion's (CompanionStyle.java) -->
+    <!-- A number that isn't fine: the Companion's (CompanionStyle.java), the same as the Metrics display's (MetricsView.java) -->
     <color name="warning">#FFFFC107</color>
     <color name="bad">#FFFF6B5E</color>
     <!-- The ground behind such a one, and behind what is picked, on the Companion -->

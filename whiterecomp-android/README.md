@@ -109,6 +109,7 @@ Settings' Options tab (`OptionsPane`) shows the core's `OptionsTable`: boosters,
 - Only in the Dock, under "While you play", and never saved: the free camera, Cinematography, and Return to Orphan's Cradle where the game allows it.
 - One process writes the file at a time: the Launcher's while no game runs, the game's while one does.
 - The group "Metrics on screen" is the App's own (the core's `MetricsDisplay`): level or Custom with a switch for each item, style, place and size, with a sample of it drawn by the display's own View (`MetricsSample`).
+- The Companion's metrics page (`CompanionMetricsPage`) shows Full's items in large from the same core module, and the display over the game is hidden while the page is up and lit (the core's `MetricsPage`).
 - A new option is one entry in `OptionsTable`. Its header says what Upstream's launcher has that isn't there, and why.
 
 ### Shaders

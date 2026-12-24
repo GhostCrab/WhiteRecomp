@@ -5,9 +5,6 @@ import android.app.Activity;
 import android.graphics.PixelFormat;
 import android.graphics.Point;
 import android.os.Build;
-import android.os.Handler;
-import android.os.HandlerThread;
-import android.os.Looper;
 import android.util.Log;
 import android.view.DisplayCutout;
 import android.view.Gravity;
@@ -17,14 +14,13 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import io.whiterecomp.android.core.MetricsDisplay;
 import io.whiterecomp.android.core.MetricsFeed;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 
 /**
- * The Metrics display over the running game: a window of its own in the place picked, with a MetricsView in it, and a thread that asks
+ * The Metrics display over the running game: a window of its own in the place picked, with a MetricsView in it, and a thread (MetricsReader) that asks
  * the core's feed (MetricsFeed) for what it is to show, twelve times a second with the graph. It takes no touch and no focus, so the game,
  * its on-screen buttons and the swipe that opens the Dock work under it. It is a panel of the game's window, which Android puts
  * over that and under every window the Activity adds by itself, the Dock's among them (DockDrawer). Being the Activity's, it
@@ -41,11 +37,10 @@ final class MetricsOverlay {
 
     private final Activity activity;
     private final Function<MetricsDisplay.Choice, MetricsFeed> feeds;
-    private final Handler main = new Handler(Looper.getMainLooper());
 
     private MetricsDisplay.Choice choice = new MetricsDisplay.Choice(MetricsDisplay.Style.TABLE, MetricsDisplay.Level.OFF);
     private MetricsView view; // (null: off)
-    private HandlerThread reader; // (null: nothing is read)
+    private MetricsReader reader; // (null: nothing is read)
     private boolean inFront = true;
     // (the rows of this showing that the App's log has: each is said there when it first comes, for the device checks)
     private final Set<String> logged = new HashSet<>();
@@ -160,48 +155,17 @@ final class MetricsOverlay {
 
     private void read() {
         if (reader != null || view == null || !inFront) return;
-        reader = new HandlerThread("metrics");
-        reader.start();
-        HandlerThread thread = reader;
-        Handler handler = new Handler(thread.getLooper());
         MetricsDisplay.Choice shows = choice;
-        handler.post(new Runnable() {
-            private MetricsFeed feed;
-            private List<MetricsDisplay.Entry> last;
-            private boolean said; // (a failure: once is enough for the log)
-
-            @Override
-            public void run() {
-                List<MetricsDisplay.Entry> entries;
-                try {
-                    if (feed == null) feed = feeds.apply(shows);
-                    entries = feed.next();
-                } catch (RuntimeException e) { // (the display is an extra: the game goes on without it)
-                    if (!said) Log.w(LauncherActivity.TAG, "the Metrics display can't be filled", e);
-                    said = true;
-                    if (feed == null || feed.givenUp()) {
-                        main.post(() -> giveUp(thread));
-                        return;
-                    }
-                    entries = Collections.emptyList(); // (nothing, rather than old numbers that look current)
-                }
-                if (!entries.equals(last)) {
-                    last = entries;
-                    List<MetricsDisplay.Entry> now = entries;
-                    main.post(() -> fill(thread, now));
-                }
-                handler.postDelayed(this, feed.waitMs());
-            }
-        });
+        reader = new MetricsReader(() -> feeds.apply(shows), this::fill, this::giveUp, "the Metrics display");
     }
 
-    private void fill(HandlerThread thread, List<MetricsDisplay.Entry> entries) {
-        if (reader != thread || view == null) return; // (stopped meanwhile)
+    private void fill(List<MetricsDisplay.Entry> entries) {
+        if (view == null) return;
         try {
             view.show(choice.style(), entries);
         } catch (RuntimeException e) {
             Log.w(LauncherActivity.TAG, "the Metrics display can't be drawn", e);
-            giveUp(thread);
+            giveUp();
             return;
         }
         if (entries.stream().map(MetricsOverlay::row).allMatch(logged::contains)) return;
@@ -213,8 +177,7 @@ final class MetricsOverlay {
         Log.i(LauncherActivity.TAG, said.toString());
     }
 
-    private void giveUp(HandlerThread thread) {
-        if (reader != thread) return; // (another choice is shown by now)
+    private void giveUp() {
         stopReading();
         remove();
     }
@@ -224,7 +187,7 @@ final class MetricsOverlay {
     }
 
     private void stopReading() {
-        if (reader != null) reader.quit();
+        if (reader != null) reader.stop();
         reader = null;
     }
 }

@@ -86,7 +86,7 @@ Judged on made-up pictures from the Nova (1240x1080, the preview); no eye or thu
 - **The measures** are for a screen of 620 by 540, whatever density Android gives it (`CompanionStyle.on`), so the unproven density no longer matters. Made at 320 and at 420 dpi the picture is the same to the pixel; in the real window on a simulated 1240x1080 display at 420 dpi it was laid out right, turbo and a tab took their taps, and the focus stayed on the first display.
 - **One is two pixels there, 0.12 mm:** what is tapped on a page is 60 high at least (7 mm), and the smallest type is 16, which looks like 12 on a phone.
 - **The tabs** are words, the page that is up on a soft ground in ice blue, like the Launcher's. The pin (55) stands at the right end, 88 wide: "Pin" with an edge, "Pinned" while it holds.
-- **`CompanionStyle`** has the measures, type and colors for all pages, **`CompanionParts`** the shared Views: `look(View, Look)` for every ground, `heading`, `body`, `label`, `number`, `role`, `empty`, `card`, `button` with `pick`, `usable`, `row`, `ends`, `SwitchRow`, `tab`, `pin`, `Bar` for HP, `dim`. Yellow and red are the Metrics display's, now in `colors.xml` for both.
+- **`CompanionStyle`** has the measures, type and colors for all pages, **`CompanionParts`** the shared Views: `look(View, Look)` for every ground, `heading`, `body`, `label`, `number`, `role`, `empty`, `card`, `button` with `pick`, `usable`, `row`, `ends`, `SwitchRow`, `tab`, `pin`, `Bar` for HP, `dim`. Yellow and red are the Metrics display's: `colors.xml` has them for the Companion, `MetricsView` its own, and the two are to stay the same.
 
 **What fits,** tried with made-up pages. A page has 596 by 344 between the tabs and the bar.
 
@@ -94,7 +94,7 @@ Judged on made-up pictures from the Nova (1240x1080, the preview); no eye or thu
 - **A deck of eight** (ticket 56's most) fits as four rows, 78 high (9 mm). A name on two lines then pushes its roles out: with more than six, one line that ends in "…".
 - **Six in one column** would be 49 high each, below the 60: two columns it is.
 - **Party:** six cards in two rows, with CP and up to two lines of roles, are full. There is no room for equipment in the same view: ticket 54 needs a second view, or fewer characters at a time.
-- **Actions:** four booster rows beside six speeds, "Pause" and "Options". **Metrics:** the frame rate at 76 and four rows, with about 50 left for the graph; Full's rows need two columns.
+- **Actions:** four booster rows beside six speeds, "Pause" and "Options". **Metrics:** ticket 57's page came while this was made. It has its own layout and measures and hasn't been looked at with this style yet.
 
 **Unseen:** the size and brightness in the hand, and whether a thumb finds the bar without a look. The roles' colors: Commando's red and Ravager's blue are after the game's own (ticket 51's picture), the other four were chosen and not compared with it.
 

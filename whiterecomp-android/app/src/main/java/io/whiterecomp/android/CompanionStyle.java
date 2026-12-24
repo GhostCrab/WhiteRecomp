@@ -73,6 +73,12 @@ final class CompanionStyle {
     /** Black over the whole Companion while it is dimmed. */
     static final int DIM = 0xC8000000;
 
+    // The metrics page. The frame rate and its graph have the room; the graph takes what the rest leaves.
+    static final float METRICS_RATE_SP = 88, METRICS_TEXT_SP = 18;
+    static final int METRICS_RATE_HIGH_DP = 84, METRICS_ROW_DP = 30, METRICS_BAR_DP = 2;
+    /** A frame in time in the graph, as in the Metrics display, whose colors for a number that isn't fine the page has too. */
+    static final int GRAPH_CALM = R.color.ice_deep;
+
     private CompanionStyle() {}
 
     /** The Context for every View of the Companion: {@code window}'s, with its density set so that the measures above fit the screen. */
