@@ -149,6 +149,8 @@ final class ShadersPane implements TabbedPage.Content {
         String standing = block.listWanted() && now.ready() > 0 ? "Not complete yet" : standing(now);
         meter.show(driver.equals(ShaderPack.TURNIP) ? "Turnip" : "The device's own", standing, now.ready(), now.known());
         meter.line.setText(String.format(Locale.US, "%,d of the %,d combinations known so far", now.ready(), now.known()));
+        // (beforehand, by the Nova's figures of ticket 74)
+        if (toDo) Ui.below(card, Ui.text(activity, "The whole set takes about 10 minutes and 500 MB on a Snapdragon 8 Gen 2.", 13, R.color.text_quiet, 400), 4);
         Ui.below(card, Ui.text(activity, block.about(), 13, R.color.text_quiet, 400), 4);
         if (!block.earlier().isEmpty()) {
             Ui.below(card, Ui.text(activity, "The pack of an earlier version (" + block.earlier() + ") stays until this one is done.", 13, R.color.text_quiet, 400), 4);

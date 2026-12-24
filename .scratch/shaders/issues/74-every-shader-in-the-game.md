@@ -18,7 +18,7 @@
 - [ ] The same walks unprepared are noted beside them, so that the difference is seen **Left out by the owner (2026-12-24); for chapter 1 the figures of tickets 69 and 71 stand: 2.6 s unprepared**
 - [ ] Time, size, the game's start, memory in play and frame rate, with both drivers and on both handhelds, are in Comments. On the Nova the game has as much room left as it needs, by ticket 69's figures **Nova with Turnip: below. Frame rate: left out by the owner (2026-12-24). The device's own driver with this set: ticket 69's figures for 37,752**
 - [x] **The pack grows piece by piece** (the owner, 2026-12-24): cut off at any point of the whole set, by leaving, by ending the App or by a kill, what is made so far is kept and used, the game plays with the incomplete pack, and the next time goes on from there. Tried once on a handheld at about a third and at about two thirds: how much was kept, that nothing is made twice, and that the game starts with it. Saving doesn't rewrite the whole pack so often that it costs much of the time, and Comments say how much it wrote in all **Nova: cut at 37 % by Stop and at 67 % by ending the App, Comments "On the Nova"**
-- [ ] Setup says beforehand how long the step will take and how much space **Not built: the step shows the time left once it compiles**
+- [ ] Setup says beforehand how long the step will take and how much space **Built: setup's first page and the Shaders page (while something is missing) say about 10 minutes and 500 MB, by the Nova's figures below. Unseen on a device**
 - [x] JVM tests: the list made on the device from made-up files, made again and not made again **`GameCombinationsTest`, and the reading step in `ShaderPreparationTest`**
 - [ ] The owner plays on into a chapter nobody has been to, and says whether anything popped in. The shared log has the number that came new **The owner played a new place on the Thor Max before anything was prepared there (58 new combinations, above): no word yet on a prepared one**
 
@@ -108,3 +108,14 @@ Turnip, anti-aliasing FXAA 4x. Packs, the device's own list and the App's note o
 **Left on the Nova:** the whole pack, the newest App and its own Build, the device's list empty, Saves and options as before (`saves-state.sh compare`). Notifications were allowed when Android asked during this try
 
 **Changed for it:** the state that Play compares takes the starter list by its size and no longer reads it
+
+### 2026-12-24: MSAA 4x on the Nova, and the figures checked against each other
+
+Anti-aliasing switched to MSAA 4x in the App's own options, then Play. **It did not come near the limit and it ran to the end:** 96,863 combinations (50,218 more than the default), in 100 s (16 s reading, 82 s compiling: most of the variants share their compiled shaders), the pack from 444 to 508 MB. The App's Java heap, sampled every second: at most 129 MB allocated and 228 MB in size, of 256 MB. The compile process reached 2.8 GB. The game then started by itself. Back to FXAA 4x by the options: nothing to make, Play started the game at once, the page said "Ready". The extra variants stay in the pack
+
+| What | Figure |
+|---|---|
+| Play's look after a change that leaves nothing missing | 709 ms, on the screen's thread |
+| Play's look after a change that needs shaders (MSAA; interlaced) | 1.1 s, on the screen's thread |
+
+**What the hook says it made against what is noted:** in the two processes that ran to their end, exactly as many (15,541 and 50,218). In the two that were cut, more was made than noted (the batch in hand). So nothing was noted as made that the Runtime left out; whether it would be seen if the hook's count held pipelines of the Runtime's own as well isn't known. MSAA 8x wasn't tried
