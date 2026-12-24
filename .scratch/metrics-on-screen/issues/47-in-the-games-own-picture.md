@@ -33,4 +33,4 @@ The owner's word on the graph's smoothness (in a window it moves four times a se
 
 ### 2026-12-23: the owner's word
 
-The graph gets smoother in its window (twelve times a second, ticket 45) in place of this ticket. It stays closed unless that isn't enough.
+The graph gets smoother in its window (twelve times a second, ticket 45) in place of this ticket. The owner tried that on 2026-12-23 and finds it smooth enough, so this ticket stays closed.
