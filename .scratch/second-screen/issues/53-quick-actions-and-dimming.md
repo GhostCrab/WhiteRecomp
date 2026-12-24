@@ -6,12 +6,12 @@
 
 **Blocked by:** 52 (The Companion, with turbo and speed)
 
-**Status:** resolved (the sound under Pause is the owner's to hear; a booster switched by its button was not tried in a game)
+**Status:** resolved (a booster switched by its button was not tried in a game)
 
 - [x] A row of tabs for the pages there are, and the page "Actions" under it. Turbo and speed stay in sight (Thor Max, 2026-12-24)
 - [x] The speed can be picked among those the options have. While a faster speed is on, a new pick counts at once (Thor Max, 2026-12-24: 2x picked while 1.5x was on, the switch showed 2x at once)
 - [ ] Each booster of the options page is a switch that shows its state, also after a change by a button or in the Dock, and changes it at once and for the next game (Thor Max, 2026-12-24: One-hit kills on and off shows its state and is written to ff13.cfg at once. A change by a button or in the Dock was not tried there)
-- [ ] "Pause" holds the game, picture and sound, and says that it is held. It lasts until it is taken back here, or until the Dock was opened and closed. Turbo waits meanwhile (Thor Max, 2026-12-24: the picture stood still, the page said "Game paused", the Dock showed Resume, and after the Dock was closed the game ran and the pause was gone. The sound is the owner's to hear; turbo waiting is seen only in the JVM tests)
+- [x] "Pause" holds the game, picture and sound, and says that it is held. It lasts until it is taken back here, or until the Dock was opened and closed. Turbo waits meanwhile (Thor Max, 2026-12-24: the picture stood still, the page said "Game paused", the Dock showed Resume, and after the Dock was closed the game ran and the pause was gone. The sound: the owner's hands-on test, 2026-12-24. Turbo waiting: see Comments)
 - [x] "Options" opens the Dock's options page on the main screen (Thor Max, 2026-12-24)
 - [x] During film cutscenes everything on the second screen is dimmed, turbo and speed too. A tap wakes it and does nothing else; it dims again after a few seconds while the film goes on (Thor Max, 2026-12-24: the opening film behind the title dimmed everything; a tap on a tab woke it and left the page as it was; five seconds later it was dim again)
 - [x] For scenes of the game's own engine, a dependable sign is looked for, within an hour. Found, they dim too; not found, Comments say what was looked at, and it stays lit there (none found in about ten minutes of reading: see Comments)
@@ -87,3 +87,7 @@ Judged on made-up pictures at 1240x1080 from the Nova's preview; neither is seen
 - A booster changed in the Dock's options (One-hit kills) showed on the Actions page at once. A change by its button is still untried there, so the item stays unticked.
 - Turbo on, the main menu opened: turbo pressed on into Paradigms. "Pause": two pictures 2 s apart were the same and the Dock's log says the game is held; after "Resume" turbo pressed on again. That no press is counted while held rests on the JVM tests, a held game showing none. The sound is still the owner's to hear.
 - Pictures: `final-thor-actions.png`, `final-thor-party.png`, `final-thor-dock.png` (all five items).
+
+### 2026-12-24: the owner's hands-on test
+
+"hands on test all work" (the owner, on the Thor Max), to the four things they were asked to try: a fight with shifts by tap and their sound, the sound under Pause, the dimming in the dark, the metrics at arm's length. So the sound stops under Pause, and the dimming stays at 78 % black.

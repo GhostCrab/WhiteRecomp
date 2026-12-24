@@ -6,10 +6,10 @@
 
 **Blocked by:** 46 (The levels Normal and Full), 52 (The Companion, with turbo and speed)
 
-**Status:** resolved (the owner's to judge: whether it reads at arm's length; a game Built before the graph is seen in the preview only)
+**Status:** resolved (a game Built before the graph is seen in the preview only)
 
 - [x] The page shows what the Metrics display shows at Full, from the same core module: the same numbers, the same colors, the same items left out (Thor Max: every item of Full, the graph's warning colors seen)
-- [ ] The frame rate and the graph take the most room, readable at arm's length
+- [x] The frame rate and the graph take the most room, readable at arm's length (the owner's hands-on test on the Thor Max, 2026-12-24)
 - [x] While the page is up, the Metrics display is hidden; with another page, a dimmed or a hidden Companion, it is back as it was picked. The choice in the options isn't changed, and its button works on (Thor Max, 2026-12-24: hidden with the page up, back with another tab, a film's dimming and "Hide", as picked; its button, given to R3 for the round, stepped the choice while the page was up)
 - [x] With the Metrics display off, the page works all the same (Thor Max, switched off in the Dock)
 - [x] Numbers are read once, not twice, when both could show them. Nothing is read when neither does (Thor Max, 2026-12-24: one "metrics" thread in the game's process with the page or the display, none with "Show" off and another page)
@@ -79,3 +79,7 @@ See the two items above. "Numbers are read once" is still seen only in the JVM t
 The graph on the lower screen, by two screen recordings of display 4 compared update by update: the bars move left together by 10 to 15 pixels, under 1 % of the columns differ by more than 3 pixels (the video's own blur among them), and three late bars kept their height, width (to a pixel) and amber through every frame they were followed in. The ticks above name the rest. Pictures: `final-thor-metrics.png`, `57-thor-graph-late-bars.png`.
 
 Left for the owner: whether it reads at arm's length. A game Built before the graph was not at hand (the preview shows the page without one).
+
+### 2026-12-24: the owner's hands-on test
+
+"hands on test all work" (the owner, on the Thor Max), to the four things they were asked to try: a fight with shifts by tap and their sound, the sound under Pause, the dimming in the dark, the metrics at arm's length. So the page reads at arm's length.

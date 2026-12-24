@@ -6,7 +6,7 @@
 
 **Blocked by:** 51 (The paradigm shift, tried out), 55 (The battle page with the party)
 
-**Status:** resolved (the sound of a shift by tap, a member down, a tutorial and what a fight feels like are the owner's to see and hear)
+**Status:** resolved (a member down and a tutorial were not seen in a game)
 
 ## Ticket 51's answer: by the game's function (2026-12-23)
 
@@ -51,14 +51,14 @@ The items below stand as written. Proved on the Thor Max; ticket 51's Comments h
 
 - [x] The whole deck, up to as many as the game allows, in its order, each with its name and roles, large enough for a thumb (Thor Max 2026-12-24: all six of the chapter 7 deck, in the order and with the names and roles of the game's list; seven and eight on made-up pictures alone)
 - [x] The active one is marked from the game's own state, also after a shift by the controller, and never before the game has shifted (Thor Max: after every shift by tap and by controller the mark was on the entry the game had)
-- [ ] A tap on another shifts at once, with no question, and with the game's own scene and sound. A tap on the active one does nothing (Thor Max: at once, with the game's scene and banner; a tap on the active one did nothing. The sound can't be heard by an agent: unticked for that alone)
+- [x] A tap on another shifts at once, with no question, and with the game's own scene and sound. A tap on the active one does nothing (Thor Max: at once, with the game's scene and banner; a tap on the active one did nothing. The sound: the owner's hands-on test, 2026-12-24)
 - [x] While the game wouldn't allow a shift, all are greyed out and a tap does nothing (Thor Max: greyed and no shift under the game's pause, in gestalt mode and under the Dock's Pause; under the Companion's Pause the page says that the game is paused. A time-stop technique: unseen)
 - [x] A tap that can't be carried out within half a second is dropped, and so is one whose deck or battle has changed since. Nothing is tried again (hook test cases `shift_late`, `shift_deck`, `shift_battle`, JVM `aTapThatComesTooLateIsDropped`; not seen in a game)
 - [x] The call is made on the game's own thread, after the game's own conditions were looked at once more (at the once-a-frame point; hook test cases `shift`, `shift_refused`; not seen in a game)
 - [x] JVM tests: decks of none to eight, allowed and not, taps that come too late, the active one after a shift by controller. The hook's own test has an old action and another release (`BattlePageTest`; `game_state_hook_test.c`: `shift_late`, `shift_release`)
 - [x] On the Thor Max, with a copy of a later Save: twenty shifts in a row, by tap and by controller in turn, over several battles, with no wrong one and no crash; and the awkward moments of ticket 51 (2026-12-24, see Comments; a member down and a tutorial are unseen)
 - [x] **What it costs:** the battle page up against the Companion switched off, by the frames check there is, within what two runs without it differ by. The figures are in Comments (Thor Max, 2026-12-24)
-- [ ] The ledger has its rows. The owner gets a screenshot, and is asked to fight with it: that is theirs to judge (ledger row and screenshots are there; the fight is the owner's)
+- [x] The ledger has its rows. The owner gets a screenshot, and is asked to fight with it: that is theirs to judge (ledger row and screenshots are there; the owner fought with it on 2026-12-24)
 
 **Care:** The rules for test Saves, as in ticket 51.
 
@@ -161,3 +161,7 @@ A Build of `second-screen-integration` (last c2b4c4b), the chapter 7 copy as `ff
 
 - **Loading a Save for a check** (the owner, watching the Thor: too many pauses, "could probably be 3x faster"): new work, done in `play.sh load`, which now knows the Thor Max: 31 s from the App to the field, 95 before.
 - The words and looks listed above stay as built until the owner says otherwise.
+
+### 2026-12-24: the owner's hands-on test
+
+"hands on test all work" (the owner, on the Thor Max), to the four things they were asked to try: a fight with shifts by tap and their sound, the sound under Pause, the dimming in the dark, the metrics at arm's length. So the shift by tap is quick enough and sounds as it should.
