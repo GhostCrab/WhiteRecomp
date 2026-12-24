@@ -11,6 +11,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.View;
+import io.whiterecomp.android.core.BattlePage;
 import io.whiterecomp.android.core.Companion;
 import io.whiterecomp.android.core.GameState;
 import io.whiterecomp.android.core.MetricsDisplay;
@@ -38,6 +39,7 @@ import java.util.stream.Collectors;
  * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.CompanionPreviewActivity [--es page actions] [--ez film true] [--ez paused true] [--ez turbo true] [--ei speed 400] [--ez oldbuild true] [--es save companion.png] [--ei dpi 320] [--ez second true]
  *     [--ez calm true] [--ez nograph true]
  *     [--es game none|release|oldbuild] [--ez six true] [--ei member 14]
+ *     [--ez battle true] [--ez down true] [--ez early true] [--ez pinned true]
  * </pre>
  *
  * (without {@code .test} for the App itself). It fills this screen, and takes taps. With {@code save} it also draws itself at
@@ -48,7 +50,8 @@ import java.util.stream.Collectors;
  * metrics page with the numbers of MetricsPreviewActivity, among them warnings without {@code calm}, and with {@code nograph}
  * as for a game Built before the graph; the party page with a made-up game in the lines of the game's own hook
  * (game-hooks/game_state.c): {@code game} for one of the states without a party, {@code six} for a party of six with every role,
- * {@code member} for that record's card alone.
+ * {@code member} for that record's card alone. {@code battle} has a battle on, and so the battle page up: {@code down} has one of
+ * its three at 0 HP, {@code early} is a battle before the game has paradigms; {@code pinned} has the battle page pinned.
  */
 public final class CompanionPreviewActivity extends Activity {
     private static final int WIDTH = 1240, HEIGHT = 1080;
@@ -103,6 +106,16 @@ public final class CompanionPreviewActivity extends Activity {
             }
 
             @Override
+            public boolean battle() {
+                return getIntent().getBooleanExtra("battle", false);
+            }
+
+            @Override
+            public String keptPin() {
+                return getIntent().getBooleanExtra("pinned", false) ? "BATTLE" : "";
+            }
+
+            @Override
             public void metricsPage(boolean upAndLit) {
                 metrics.upAndLit(upAndLit);
             }
@@ -143,7 +156,7 @@ public final class CompanionPreviewActivity extends Activity {
     }
 
     private void show(CompanionView view) {
-        view.update(companion.bar(), companion.page());
+        view.update(companion.bar(), companion.page(), companion.pinned());
         view.dim(companion.dimmed());
     }
 
@@ -199,7 +212,7 @@ public final class CompanionPreviewActivity extends Activity {
     private List<CompanionPageView> pages() {
         boolean calm = getIntent().getBooleanExtra("calm", false);
         boolean graph = !getIntent().getBooleanExtra("nograph", false);
-        return Arrays.asList(new PartyPageView(this::madeUpGame, party), new ActionsPage(new QuickActions(companion, madeUpOptions()), this::redraw),
+        return Arrays.asList(new BattlePageView(this::madeUpBattle, new BattlePage()), new PartyPageView(this::madeUpGame, party), new ActionsPage(new QuickActions(companion, madeUpOptions()), this::redraw),
                 new CompanionMetricsPage(choice -> new MetricsFeed(choice, new MetricsPreviewActivity.MadeUp(() -> calm, graph)), metrics));
     }
 
@@ -223,6 +236,21 @@ public final class CompanionPreviewActivity extends Activity {
         return GameState.of(lines.toString().getBytes(StandardCharsets.US_ASCII));
     }
 
+    /** A made-up battle: one of the party low; with {@code down}, one of them at 0; with {@code early}, before paradigms. */
+    private GameState madeUpBattle() {
+        if (getIntent().getStringExtra("game") != null) return madeUpGame();
+        boolean early = getIntent().getBooleanExtra("early", false);
+        StringBuilder lines = new StringBuilder("state\tgame\n");
+        if (getIntent().getBooleanExtra("battle", false)) {
+            lines.append("battle\n");
+            lines.append("unit\t0\t13\t815\t815\t").append(early ? "\t" : "2\t").append("Lightning\t").append(early ? "" : "Ravager").append("\n");
+            lines.append("unit\t1\t9\t247\t910\t").append(early ? "\t" : "1\t").append("Fang\t").append(early ? "" : "Commando").append("\n");
+            lines.append("unit\t2\t11\t").append(getIntent().getBooleanExtra("down", false) ? 0 : 612).append("\t825\t")
+                    .append(early ? "\t" : "5\t").append("Hope\t").append(early ? "" : "Medic").append("\n");
+        }
+        return GameState.of(lines.toString().getBytes(StandardCharsets.US_ASCII));
+    }
+
     private CompanionView view(Context context, List<CompanionPageView> pages) {
         CompanionView[] made = new CompanionView[1];
         made[0] = new CompanionView(context, new CompanionView.Taps() {
@@ -234,6 +262,12 @@ public final class CompanionPreviewActivity extends Activity {
             @Override
             public void pick(Companion.Page page) {
                 companion.pick(page);
+                show(made[0]);
+            }
+
+            @Override
+            public void pin() {
+                companion.tapPin();
                 show(made[0]);
             }
 

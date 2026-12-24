@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android;
 
+import io.whiterecomp.android.core.BattlePage;
 import io.whiterecomp.android.core.PartyPage;
 import java.util.Arrays;
 import java.util.List;
@@ -11,6 +12,7 @@ final class CompanionPages {
 
     static List<CompanionPageView> of(GameActivity game) {
         return Arrays.asList(
+                new BattlePageView(game::readBattle, new BattlePage()),
                 new PartyPageView(game::readGame, new PartyPage()),
                 new ActionsPage(game.quickActions(), game::companionChanged),
                 new CompanionMetricsPage(game::metricsFeed, game.metricsRule()));

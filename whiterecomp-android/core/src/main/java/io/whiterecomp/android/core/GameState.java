@@ -12,9 +12,11 @@ import java.util.List;
  * lines it knows.
  *
  * @param seconds the play time; -1 when it isn't known, as the next
- * @param party the characters of the party, in the game's order; empty unless {@link Kind#GAME}
+ * @param party the characters of the party, in the game's order; empty unless {@link Kind#GAME}, and in an ask for a battle
+ * @param battle the hook saw a battle on: only an ask for a battle reads it
+ * @param units who fights on the Player's side in it, the Eidolon left out
  */
-public record GameState(Kind kind, long seconds, long gil, List<Member> party) {
+public record GameState(Kind kind, long seconds, long gil, List<Member> party, boolean battle, List<Unit> units) {
     public enum Kind {
         /** The game was Built without the hook. */
         OLD_BUILD,
@@ -37,10 +39,19 @@ public record GameState(Kind kind, long seconds, long gil, List<Member> party) {
      */
     public record Member(int record, int cp, String name, List<Role> roles, List<String> equipment) {}
 
+    /**
+     * One of the Player's side in a battle. A number is -1 and a word empty where the game didn't give it.
+     *
+     * @param place 0 to 2 in the party, 0 the leader; -1 for a guest
+     * @param record the number of their record, as a {@link Member}'s
+     * @param role the present one, numbered as a {@link Role}; -1 too before the game has paradigms
+     */
+    public record Unit(int place, int record, int hp, int maxHp, int role, String name, String roleName) {}
+
     public static final GameState OLD_BUILD = without(Kind.OLD_BUILD);
 
     private static GameState without(Kind kind) {
-        return new GameState(kind, -1, -1, Collections.emptyList());
+        return new GameState(kind, -1, -1, Collections.emptyList(), false, Collections.emptyList());
     }
 
     /** @param lines what the hook gave; null or empty while it has nothing yet */
@@ -50,6 +61,8 @@ public record GameState(Kind kind, long seconds, long gil, List<Member> party) {
         long seconds = -1;
         long gil = -1;
         List<Member> party = new ArrayList<>();
+        boolean battle = false;
+        List<Unit> units = new ArrayList<>();
         int start = 0;
         for (int end = 0; end < lines.length; end++) {
             if (lines[end] != '\n') continue; // (never the second byte of a character: those begin at 0x40)
@@ -80,10 +93,17 @@ public record GameState(Kind kind, long seconds, long gil, List<Member> party) {
                 case "equip" -> {
                     if (!party.isEmpty() && fields.size() > 1) party.get(party.size() - 1).equipment().add(text(fields, 1));
                 }
+                case "battle" -> battle = true;
+                case "unit" -> {
+                    if (fields.size() > 7) {
+                        units.add(new Unit((int) number(fields, 1), (int) number(fields, 2), (int) number(fields, 3), (int) number(fields, 4),
+                                (int) number(fields, 5), text(fields, 6), text(fields, 7)));
+                    }
+                }
                 default -> {}
             }
         }
-        return new GameState(kind, seconds, gil, party);
+        return new GameState(kind, seconds, gil, party, battle, units);
     }
 
     private static List<byte[]> fields(byte[] lines, int from, int to) {

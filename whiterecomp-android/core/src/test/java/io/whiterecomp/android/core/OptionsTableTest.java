@@ -118,6 +118,12 @@ class OptionsTableTest {
         two.choose(config, second, second.values().get(0));
         assertEquals("XRC_FPS=30\nWHITERECOMP_SECOND_SCREEN=0\n", config.text);
         assertFalse(OptionsTable.secondScreenOn(config));
+        assertEquals("", OptionsTable.companionPin(config));
+        OptionsTable.keepCompanionPin(config, "METRICS");
+        assertEquals("METRICS", OptionsTable.companionPin(config));
+        assertEquals("XRC_FPS=30\nWHITERECOMP_SECOND_SCREEN=0\nWHITERECOMP_COMPANION_PIN=METRICS\n", config.text);
+        OptionsTable.keepCompanionPin(config, "");
+        assertEquals("", OptionsTable.companionPin(config));
     }
 
     @Test

@@ -23,12 +23,14 @@ import java.util.stream.Collectors;
  * on; its measures and colors are CompanionStyle's. Made for touch alone: nothing in it takes the focus.
  */
 final class CompanionView extends LinearLayout {
-    /** A finger on a tab, or on one of the bar's three. */
+    /** A finger on a tab, on the pin beside them, or on one of the bar's three. */
     interface Taps {
         /** A finger came down anywhere here. @return true when that only woke the dimmed screen: the touch does nothing else */
         boolean touched();
 
         void pick(Companion.Page page);
+
+        void pin();
 
         void turbo();
 
@@ -41,6 +43,7 @@ final class CompanionView extends LinearLayout {
     private final Switch speed;
     private final List<CompanionPageView> pages;
     private final List<TextView> tabs = new ArrayList<>(); // (one for each of those, in their order)
+    private final TextView pin;
     private final FrameLayout page;
     private final Map<CompanionPageView, View> views = new HashMap<>(); // (each made when it is first up)
     private CompanionPageView up; // (the page that is up; null: there is none)
@@ -63,6 +66,8 @@ final class CompanionView extends LinearLayout {
             row.addView(tab, place(c, 0, 1, tabs.isEmpty() ? 0 : CompanionStyle.GAP_DP));
             tabs.add(tab);
         }
+        pin = CompanionParts.pin(c, taps::pin);
+        row.addView(pin, place(c, Ui.dp(c, CompanionStyle.PIN_WIDTH_DP), 0, CompanionStyle.GAP_DP));
         if (!tabs.isEmpty()) addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, CompanionStyle.TABS_HEIGHT_DP)));
         page = new FrameLayout(c);
         LayoutParams rest = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
@@ -112,8 +117,9 @@ final class CompanionView extends LinearLayout {
         if (up != null) up.update();
     }
 
-    void update(Companion.Bar bar, Companion.Page now) {
+    void update(Companion.Bar bar, Companion.Page now, boolean pinned) {
         select(now);
+        CompanionParts.pickPin(pin, pinned);
         String note = bar.switches() ? "" : "Needs a new Build";
         turbo.show(bar.turbo(), bar.switches() ? bar.turbo() ? "On" : "Off" : "", note);
         speed.show(bar.fast(), bar.speed(), note);
