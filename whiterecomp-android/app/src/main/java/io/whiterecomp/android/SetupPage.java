@@ -36,7 +36,7 @@ final class SetupPage implements Page {
      * @param readiness asked for at the Welcome step, which shows the rest once it is told
      */
     SetupPage(Activity a, Step now, boolean wide, StoragePane storage, SteamPane steam, DownloadPane download, PreparePane prepare, BuildPane build,
-            Consumer<Consumer<Readiness>> readiness, Actions actions) {
+            Consumer<Consumer<Readiness>> readiness, Actions actions, Runnable changed) {
         this.steam = now == Step.STEAM ? steam : null;
         LinearLayout column = Ui.column(a);
         LinearLayout header = Ui.below(column, Ui.headerWithBack(a, "Set up", actions::goHome), 0);
@@ -82,6 +82,15 @@ final class SetupPage implements Page {
                 if (first != null) firstFocus = first;
                 break;
             }
+            case SHADERS:
+                firstFocus = ShaderStepPart.show(card, "The last step of setup. You can use other apps meanwhile, but this is much faster with WhiteRecomp in front.", "Skip", () -> {
+                    ShaderFiles.skip(a);
+                    changed.run();
+                }, () -> {
+                    ShaderService.run(a);
+                    changed.run();
+                }, changed);
+                break;
             case DONE:
                 Ui.below(card, Ui.heading(a, "Ready to play"), 0);
                 Ui.below(card, Ui.body(a, "The game is on this device, Built for it."), 6);

@@ -18,9 +18,16 @@ class LauncherPageTest {
     @Test
     void madeAgainItShowsThePageAndTabItHad() {
         for (Kind kind : Kind.values()) {
+            if (kind == Kind.SHADERS_AT_PLAY) continue;
             LauncherPage page = new LauncherPage(kind, 2);
             assertEquals(page, LauncherPage.restored(page.kind().name(), page.tab()));
         }
+    }
+
+    /** That the game is to follow the shaders isn't kept, so the page that waits for them isn't either. */
+    @Test
+    void thePageThatPlayWaitsOnIsHomeAgain() {
+        assertEquals(LauncherPage.OPENED, LauncherPage.restored(Kind.SHADERS_AT_PLAY.name(), 0));
     }
 
     @Test

@@ -191,7 +191,7 @@ states() {
 	echo "== a screen narrower than 600dp"
 	SCREEN=""
 	adb shell wm density "$(narrow_density)"
-	check "the Launcher, made again, is still in setup, which is done" screen_has "Step 7 of 7: Done"
+	check "the Launcher, made again, is still in setup, which is done" screen_has "Step 8 of 8: Done"
 	check "Go to Home can be tapped" press "Go to Home"
 	check "it goes to Home" screen_has "Ready to play."
 	check "no crash logged" no_crash_logged
