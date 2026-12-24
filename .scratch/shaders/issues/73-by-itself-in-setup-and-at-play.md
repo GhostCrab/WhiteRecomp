@@ -11,6 +11,7 @@
 **Status:** ready-for-agent
 
 - [ ] Setup has the step "Shaders" after the Build. It starts by itself and can be skipped; skipped or done, setup is over
+- [ ] **The shaders are a step of the Build as the Player sees it** (the owner, 2026-12-24): whatever starts a Build in the Launcher, setup or Builds, it goes on into the shaders by itself when something is missing, as the next step with its own progress bar, in the look of the Build's. The packs stay through a Build, so with nothing missing the step is over at once. Skipped, it follows the rule for skips below, and the Build counts as done either way
 - [ ] A device that was set up before gets it at the next Play, not a setup again
 - [ ] At Play with something missing, the progress comes up with "Skip and play". When it is done, the game starts with no other press. With nothing missing, Play is as fast as before
 - [ ] Skipped, it doesn't come again until something has changed: the driver, its version, an option that matters, a longer list, or a purge. What was made until then is kept
