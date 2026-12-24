@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.os.FileObserver;
 import android.os.Process;
 import android.util.Log;
+import io.whiterecomp.android.core.BattlePage;
 import io.whiterecomp.android.core.Companion;
 import io.whiterecomp.android.core.GameState;
 import io.whiterecomp.android.core.DeviceMetrics;
@@ -138,6 +139,15 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
             return GameState.of(companionFight());
         } catch (UnsatisfiedLinkError e) { // (a game library Built without the battle's lines)
             return GameState.OLD_BUILD;
+        }
+    }
+
+    /** A paradigm shift tapped on the battle's page, for the game's own thread to carry out or drop. */
+    void shiftParadigm(BattlePage.Shift shift) {
+        try {
+            companionShift(shift.index(), shift.deck(), shift.battle(), shift.at());
+        } catch (UnsatisfiedLinkError e) { // (a game library Built without the shift, which gives no deck to tap)
+            Log.w(LauncherActivity.TAG, "this Build can't shift paradigms", e);
         }
     }
 
@@ -414,12 +424,14 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
 
     private native boolean companionFilm();
 
-    // (game-hooks/game_state.c has this one)
+    // (game-hooks/game_state.c has these)
     private native byte[] companionGame();
 
     private native byte[] companionFight();
 
     private native boolean companionBattle();
+
+    private native void companionShift(int index, long deck, long battle, long at);
 
     @Override
     protected void onStart() {

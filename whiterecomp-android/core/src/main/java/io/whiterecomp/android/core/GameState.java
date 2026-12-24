@@ -15,8 +15,9 @@ import java.util.List;
  * @param party the characters of the party, in the game's order; empty unless {@link Kind#GAME}, and in an ask for a battle
  * @param battle the hook saw a battle on: only an ask for a battle reads it
  * @param units who fights on the Player's side in it, the Eidolon left out
+ * @param deck the battle's paradigm deck; null without one: outside a battle, and before the game has paradigms
  */
-public record GameState(Kind kind, long seconds, long gil, List<Member> party, boolean battle, List<Unit> units) {
+public record GameState(Kind kind, long seconds, long gil, List<Member> party, boolean battle, List<Unit> units, Deck deck) {
     public enum Kind {
         /** The game was Built without the hook. */
         OLD_BUILD,
@@ -48,10 +49,23 @@ public record GameState(Kind kind, long seconds, long gil, List<Member> party, b
      */
     public record Unit(int place, int record, int hp, int maxHp, int role, String name, String roleName) {}
 
+    /** A place's role in a paradigm: numbered as a {@link Role}; {@code name} empty when the game didn't give it. */
+    public record Place(int role, String name) {}
+
+    /** @param name empty when the game didn't give it; {@code places} the ones that have a role, the leader's first */
+    public record Paradigm(String name, List<Place> places) {}
+
+    /**
+     * @param battle which battle this is, and {@code sign} which deck: both go back with a shift, and mean something to the hook alone
+     * @param active the entry that counts now
+     * @param allowed whether the game would take a shift now
+     */
+    public record Deck(long battle, long sign, int active, boolean allowed, List<Paradigm> paradigms) {}
+
     public static final GameState OLD_BUILD = without(Kind.OLD_BUILD);
 
     private static GameState without(Kind kind) {
-        return new GameState(kind, -1, -1, Collections.emptyList(), false, Collections.emptyList());
+        return new GameState(kind, -1, -1, Collections.emptyList(), false, Collections.emptyList(), null);
     }
 
     /** @param lines what the hook gave; null or empty while it has nothing yet */
@@ -63,6 +77,7 @@ public record GameState(Kind kind, long seconds, long gil, List<Member> party, b
         List<Member> party = new ArrayList<>();
         boolean battle = false;
         List<Unit> units = new ArrayList<>();
+        Deck deck = null;
         int start = 0;
         for (int end = 0; end < lines.length; end++) {
             if (lines[end] != '\n') continue; // (never the second byte of a character: those begin at 0x40)
@@ -100,10 +115,29 @@ public record GameState(Kind kind, long seconds, long gil, List<Member> party, b
                                 (int) number(fields, 5), text(fields, 6), text(fields, 7)));
                     }
                 }
+                case "deck" -> {
+                    long no = number(fields, 1);
+                    long leader = number(fields, 2);
+                    long sign = number(fields, 3);
+                    long active = number(fields, 4);
+                    if (no >= 0 && leader >= 0 && sign >= 0 && active >= 0) {
+                        deck = new Deck(no << 32 | leader, sign, (int) active, number(fields, 5) == 1, new ArrayList<>());
+                    }
+                }
+                case "paradigm" -> {
+                    if (deck != null && fields.size() > 7) {
+                        List<Place> places = new ArrayList<>();
+                        for (int place = 0; place < 3; place++) {
+                            long role = number(fields, 1 + place);
+                            if (role >= 0 && role < 6) places.add(new Place((int) role, text(fields, 4 + place)));
+                        }
+                        deck.paradigms().add(new Paradigm(text(fields, 7), places));
+                    }
+                }
                 default -> {}
             }
         }
-        return new GameState(kind, seconds, gil, party, battle, units);
+        return new GameState(kind, seconds, gil, party, battle, units, deck);
     }
 
     private static List<byte[]> fields(byte[] lines, int from, int to) {

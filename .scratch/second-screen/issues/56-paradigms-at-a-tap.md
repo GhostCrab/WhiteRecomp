@@ -47,11 +47,61 @@ The items below stand as written. Proved on the Thor Max; ticket 51's Comments h
 - [ ] The active one is marked from the game's own state, also after a shift by the controller, and never before the game has shifted
 - [ ] A tap on another shifts at once, with no question, and with the game's own scene and sound. A tap on the active one does nothing
 - [ ] While the game wouldn't allow a shift, all are greyed out and a tap does nothing
-- [ ] A tap that can't be carried out within half a second is dropped, and so is one whose deck or battle has changed since. Nothing is tried again
-- [ ] The call is made on the game's own thread, after the game's own conditions were looked at once more
-- [ ] JVM tests: decks of none to eight, allowed and not, taps that come too late, the active one after a shift by controller. The hook's own test has an old action and another release
+- [x] A tap that can't be carried out within half a second is dropped, and so is one whose deck or battle has changed since. Nothing is tried again (hook test cases `shift_late`, `shift_deck`, `shift_battle`, JVM `aTapThatComesTooLateIsDropped`; not seen in a game)
+- [x] The call is made on the game's own thread, after the game's own conditions were looked at once more (at the once-a-frame point; hook test cases `shift`, `shift_refused`; not seen in a game)
+- [x] JVM tests: decks of none to eight, allowed and not, taps that come too late, the active one after a shift by controller. The hook's own test has an old action and another release (`BattlePageTest`; `game_state_hook_test.c`: `shift_late`, `shift_release`)
 - [ ] On the Thor Max, with a copy of a later Save: twenty shifts in a row, by tap and by controller in turn, over several battles, with no wrong one and no crash; and the awkward moments of ticket 51
 - [ ] **What it costs:** the battle page up against the Companion switched off, by the frames check there is, within what two runs without it differ by. The figures are in Comments
 - [ ] The ledger has its rows. The owner gets a screenshot, and is asked to fight with it: that is theirs to judge
 
 **Care:** The rules for test Saves, as in ticket 51.
+
+## Comments
+
+### 2026-12-23: the logic, with a plain look
+
+The ticket stays open: nothing of it has been seen in a game, on a second screen, or as a picture.
+
+**Built**
+
+- Hook `game-hooks/game_state.c`: the battle's lines now have the deck (`deck`, `paradigm`), and the App's `companionShift` puts a shift in a queue of one that the frame's point empties. It looks at everything again and calls 004e38d0, or drops the tap and logs why. "Allowed" in the picture and before the call is one function, `shift_allowed`.
+- "The same battle" is the number of times the battle's display has come up, with the leader's handle (manager+14c). "The same deck" is a hash of its count and roles.
+- Core `BattlePage`: the deck, the active mark from the game, `tap`. `GameState.Deck`.
+- App `BattlePageView`: the deck in two columns left of the members, built again only when its entries change; more than six have their names on one line. `GameActivity.shiftParadigm`. The debug preview takes `--ei deck 0..8` and `--ez refused true`, and shifts its made-up deck at a tap.
+- Seam 1 `BattlePageTest`, seam 2 `game-state-check.sh --hook` (23 cases, all passed on the Nova, 2026-12-23). `:app:assembleDebug -PtestApp` builds.
+
+**What is missing without the write at manager+4dc** (read in the translated code; unseen in the game)
+
+- 004e38d0 and 004e33c0 don't read the word: the shift itself takes the entry from its argument.
+- The word is written by the game's handler 004c5f10 for its message 10, and set to -1 in one other place (004d1e73). The one later reader found is the same handler's message 12: it calls 004e33c0 with the stored entry, without looking at flags 34 and 4b. What posts message 12 is not known.
+- So after a shift by tap the word holds -1, or the entry last shifted to through the game's own list. Should message 12 follow, the game would shift to that one (what -1 does there is unseen). The log line of every shift gives the stored entry.
+
+**Try on the Thor Max** (a new Build is needed; `adb logcat -s whiterecomp` running beside it)
+
+1. Load the copy of the later Save and walk into a fight. The Battle page has the whole deck in the order of the game's list, names and roles as there, the active one marked.
+2. Tap another: the game's scene, banner and sound; the game's HUD shows the new roles; the mark moves; the members' roles follow. The log has "shift from A to B ... returned 1".
+3. Tap the active one: nothing, no log line.
+4. Twenty shifts over several battles, by tap and by the controller in turn. After each, wait out the next ATB action or two: no shift back by itself (that would be message 12). Note the log's "stored entry" each time. Do the game's list and its quick shift start from the right entry afterwards?
+5. Press Start: the deck greys within a tick, a tap does nothing. Resume: it comes back, and no shift follows the dropped tap.
+6. Gestalt mode: greyed. Summoning an Eidolon, the battle's opening, during an attack, two quick taps: the last one stands.
+7. A time-stop technique if one is at hand: greyed. After it ends, watch for a shift by itself.
+8. A member down while the battle goes on: the shift still works. A tutorial, if one is reached: look at what the page does.
+9. Open the Dock in a battle, close it, tap: it shifts. Tap, then open the Dock at once: no shift later than half a second after.
+10. Retry from the pause menu, then tap at once: the new battle's deck, no stale shift. Win, and check the next battle with the same deck.
+11. No "another battle" or "another deck" drop in the log for a plain tap: either would mean that the battle's sign moves within a battle (summon scenes, tutorials).
+
+**Release notes**: no new permission, Upstream release, kit, storage or endpoint. A new Build is needed for the deck; without it the page is as before, without one. A bad address fails closed: no deck, or a dropped tap.
+
+**Open decisions (owner)**
+
+- The words "Paradigm 1", ... where the game gives no name.
+- Roles in the deck are the short words (SEN, COM, ...), in their colors; the members' cards have the game's words.
+
+**Decided without asking**
+
+- The queue holds one shift: of two taps before the game's thread gets there, the last alone is called.
+- A tap's time is when the finger left the card, by Android's uptime, which is the clock the hook reads.
+- The deck shows once a member in the battle has a level in their present role, the same sign as for the roles on the cards: before paradigms there is none. Unseen before chapter 3.
+- A deck with a role number that is none of the six, or a count outside 1 to 8, is not shown.
+- Eight entries fill four rows; one to six have three rows.
+

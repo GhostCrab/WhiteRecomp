@@ -39,7 +39,7 @@ import java.util.stream.Collectors;
  * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.CompanionPreviewActivity [--es page actions] [--ez film true] [--ez paused true] [--ez turbo true] [--ei speed 400] [--ez oldbuild true] [--es save companion.png] [--ei dpi 320] [--ez second true]
  *     [--ez calm true] [--ez nograph true]
  *     [--es game none|release|oldbuild] [--ez six true] [--ei member 14]
- *     [--ez battle true] [--ez down true] [--ez early true] [--ez pinned true]
+ *     [--ez battle true] [--ez down true] [--ez early true] [--ez pinned true] [--ei deck 8] [--ez refused true]
  * </pre>
  *
  * (without {@code .test} for the App itself). It fills this screen, and takes taps. With {@code save} it also draws itself at
@@ -51,7 +51,9 @@ import java.util.stream.Collectors;
  * as for a game Built before the graph; the party page with a made-up game in the lines of the game's own hook
  * (game-hooks/game_state.c): {@code game} for one of the states without a party, {@code six} for a party of six with every role,
  * {@code member} for that record's card alone. {@code battle} has a battle on, and so the battle page up: {@code down} has one of
- * its three at 0 HP, {@code early} is a battle before the game has paradigms; {@code pinned} has the battle page pinned.
+ * its three at 0 HP, {@code early} is a battle before the game has paradigms; {@code pinned} has the battle page pinned. The battle has a paradigm
+ * deck of six, or of {@code deck} entries (0: none, 1 to 8), which the made-up game shifts at a tap; {@code refused} is a moment
+ * at which it allows no shift.
  */
 public final class CompanionPreviewActivity extends Activity {
     private static final int WIDTH = 1240, HEIGHT = 1080;
@@ -59,6 +61,7 @@ public final class CompanionPreviewActivity extends Activity {
     private Companion companion;
     private CompanionScreen second;
     private Integer speed;
+    private int active; // (the made-up deck's entry)
     private boolean held;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final MetricsPage metrics = new MetricsPage(choice -> {}); // (there is no display to hide here)
@@ -212,7 +215,10 @@ public final class CompanionPreviewActivity extends Activity {
     private List<CompanionPageView> pages() {
         boolean calm = getIntent().getBooleanExtra("calm", false);
         boolean graph = !getIntent().getBooleanExtra("nograph", false);
-        return Arrays.asList(new BattlePageView(this::madeUpBattle, new BattlePage()), new PartyPageView(this::madeUpGame, party), new ActionsPage(new QuickActions(companion, madeUpOptions()), this::redraw),
+        return Arrays.asList(new BattlePageView(this::madeUpBattle, new BattlePage(), shift -> {
+            Log.i(LauncherActivity.TAG, "the preview's game: " + shift);
+            active = shift.index();
+        }), new PartyPageView(this::madeUpGame, party), new ActionsPage(new QuickActions(companion, madeUpOptions()), this::redraw),
                 new CompanionMetricsPage(choice -> new MetricsFeed(choice, new MetricsPreviewActivity.MadeUp(() -> calm, graph)), metrics));
     }
 
@@ -236,6 +242,11 @@ public final class CompanionPreviewActivity extends Activity {
         return GameState.of(lines.toString().getBytes(StandardCharsets.US_ASCII));
     }
 
+    /** A made-up deck in the lines of the game's hook: each entry's roles by number, their words (left empty) and its name. */
+    private static final String[] PARADIGMS = {
+        "2\t1\t2\t\t\t\tRelentless Assault", "5\t0\t5\t\t\t\tCombat Clinic", "4\t1\t3\t\t\t\tTide Turner", "1\t2\t1\t\t\t\tSlash & Burn",
+        "2\t0\t2\t\t\t\tUnersch\u0085\u00dbtterliche Verteidigung", "2\t2\t2\t\t\t\tTri-disaster", "1\t2\t5\t\t\t\tDivide & Conquer", "1\t5\t1\t\t\t\tWar & Peace"};
+
     /** A made-up battle: one of the party low; with {@code down}, one of them at 0; with {@code early}, before paradigms. */
     private GameState madeUpBattle() {
         if (getIntent().getStringExtra("game") != null) return madeUpGame();
@@ -247,8 +258,14 @@ public final class CompanionPreviewActivity extends Activity {
             lines.append("unit\t1\t9\t247\t910\t").append(early ? "\t" : "1\t").append("Fang\t").append(early ? "" : "Commando").append("\n");
             lines.append("unit\t2\t11\t").append(getIntent().getBooleanExtra("down", false) ? 0 : 612).append("\t825\t")
                     .append(early ? "\t" : "5\t").append("Hope\t").append(early ? "" : "Medic").append("\n");
+            int entries = early ? 0 : Math.max(0, Math.min(PARADIGMS.length, getIntent().getIntExtra("deck", 6)));
+            if (entries > 0) {
+                lines.append("deck\t1\t4\t").append(entries).append("\t").append(active).append("\t")
+                        .append(getIntent().getBooleanExtra("refused", false) ? 0 : 1).append("\n");
+                for (int i = 0; i < entries; i++) lines.append("paradigm\t").append(PARADIGMS[i]).append("\n");
+            }
         }
-        return GameState.of(lines.toString().getBytes(StandardCharsets.US_ASCII));
+        return GameState.of(lines.toString().getBytes(StandardCharsets.ISO_8859_1));
     }
 
     private CompanionView view(Context context, List<CompanionPageView> pages) {
