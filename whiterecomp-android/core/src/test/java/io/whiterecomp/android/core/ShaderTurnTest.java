@@ -27,11 +27,17 @@ class ShaderTurnTest {
     private List<ShaderList.Combination> brought = combinations(new long[] {1, 2, 1}, new long[] {1, 3, 1});
     private List<ShaderList.Combination> own = List.of();
     private int asked; // (how often the lists were read)
+    private boolean listWanted;
 
     private final ShaderTurn.Facts facts = new ShaderTurn.Facts() {
         @Override
         public boolean prepares() {
             return prepares;
+        }
+
+        @Override
+        public boolean listWanted() {
+            return listWanted;
         }
 
         @Override
@@ -128,6 +134,17 @@ class ShaderTurnTest {
         prepare();
         antiAliasing = "msaa4";
         assertEquals(Verdict.PREPARE, look());
+    }
+
+    @Test
+    void aListStillToBeMadeFromTheGamesFilesIsSomethingToPrepare() throws Exception {
+        prepare();
+        look();
+        listWanted = true;
+        lists = "3 unread other-files";
+        assertEquals(Verdict.PREPARE, look());
+        turn().skip();
+        assertEquals(Verdict.SKIPPED, look());
     }
 
     @Test

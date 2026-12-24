@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * The combinations that the game's models draw with, from the game files. The files say which pair draws which vertex shape
@@ -25,6 +26,12 @@ import java.util.Set;
  * as they are drawn and wasn't traced, so the states there are a choice. The program's own passes aren't made at all.
  */
 public final class ModelCombinations {
+    /**
+     * Counts up with every change of what comes out of the game's files (here, in GameShaders, GameModels or VertexLayout), so that the list a
+     * device has kept (GameCombinations) is made again.
+     */
+    static final int RULE = 1;
+
     /**
      * Which variants to add: multisampling (anti-aliasing) and interlaced 3D each need their own combinations, and {@code fading} those of a
      * model that fades by its opacity, which the code allows and no list has yet.
@@ -227,20 +234,30 @@ public final class ModelCombinations {
         ByteBuffer record = ByteBuffer.allocate(16 + STATE + VertexLayout.BLOCK).order(ByteOrder.LITTLE_ENDIAN);
         record.putLong(vertex).putLong(pixel).put(state).put(layout.block().duplicate());
         record.put(16 + 11, (byte) layout.attributes()).put(16 + 12, (byte) layout.buffers());
-        list.add(record);
-        if (options.interlaced()) {
-            ByteBuffer interlaced = copy(record);
-            interlaced.put(16 + 19, (byte) (interlaced.get(16 + 19) | 2));
-            list.add(interlaced);
+        variants(record, options.antiAliased() ? 4 : 1, options.interlaced(), coverage, list::add);
+    }
+
+    /**
+     * A combination as it is drawn with no option that needs others, and the variants of it that the options need, each given to {@code each}.
+     * They follow from the record alone, so that a kept list serves every choice of the options (GameCombinations).
+     *
+     * @param samples of MSAA; 1 for none
+     */
+    static void variants(ByteBuffer record, int samples, boolean interlaced, boolean coverage, Consumer<ByteBuffer> each) {
+        each.accept(record);
+        if (interlaced) {
+            ByteBuffer lines = copy(record);
+            lines.put(16 + 19, (byte) (lines.get(16 + 19) | 2));
+            each.accept(lines);
         }
-        if (options.antiAliased() && record.getInt(16 + 44) == SCENE_TARGET) {
-            ByteBuffer four = copy(record);
-            four.put(16 + 17, (byte) 4);
-            list.add(four);
-            if (coverage && four.get(16 + 16) == 1) { // (with several samples, the game's hair draws with coverage in place of the test)
-                ByteBuffer covered = copy(four);
+        if (samples > 1 && record.getInt(16 + 44) == SCENE_TARGET) {
+            ByteBuffer several = copy(record);
+            several.put(16 + 17, (byte) samples);
+            each.accept(several);
+            if (coverage && several.get(16 + 16) == 1) { // (with several samples, the game's hair draws with coverage in place of the test)
+                ByteBuffer covered = copy(several);
                 covered.put(16 + 16, (byte) 0).put(16 + 18, (byte) 1);
-                list.add(covered);
+                each.accept(covered);
             }
         }
     }

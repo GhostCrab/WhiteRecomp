@@ -39,7 +39,12 @@ public final class ShaderTurn {
         /** Whether the game library can compile without playing. */
         boolean prepares() throws IOException;
 
-        /** What the options need of the lists that the App brings or makes. */
+        /** Whether the list from the game's files has yet to be made: then there is something to prepare, whatever is ready. */
+        default boolean listWanted() throws IOException {
+            return false;
+        }
+
+        /** What the options need of the lists that the App brings or makes (from the game's files, GameCombinations). */
         List<ShaderList.Combination> brought() throws IOException;
 
         /** The same with what the device has learned: all that a preparing makes. */
@@ -64,12 +69,8 @@ public final class ShaderTurn {
         this.state = state;
     }
 
-    private static int samples(String antiAliasing) {
-        return antiAliasing.startsWith("msaa") ? Integer.parseInt(antiAliasing.substring(4)) : 1;
-    }
-
     private String skipKey() {
-        return state.driver() + "|" + state.version().id() + "|" + samples(state.antiAliasing()) + "|" + state.interlaced() + "|" + state.lists();
+        return state.driver() + "|" + state.version().id() + "|" + ShaderNeeds.samples(state.antiAliasing()) + "|" + state.interlaced() + "|" + state.lists();
     }
 
     private String readyKey() {
@@ -90,10 +91,11 @@ public final class ShaderTurn {
     }
 
     private boolean missing(Facts facts) throws IOException {
+        if (facts.listWanted()) return true;
         ShaderPack pack = ShaderPack.open(shaders, state.driver(), state.version());
         pack.look();
-        int samples = samples(state.antiAliasing());
-        boolean preparedFor = pack.options().stream().anyMatch(option -> samples(option) == samples);
+        int samples = ShaderNeeds.samples(state.antiAliasing());
+        boolean preparedFor = pack.options().stream().anyMatch(option -> ShaderNeeds.samples(option) == samples);
         return pack.standing(preparedFor ? facts.brought() : facts.all()).missing().size() > 0;
     }
 

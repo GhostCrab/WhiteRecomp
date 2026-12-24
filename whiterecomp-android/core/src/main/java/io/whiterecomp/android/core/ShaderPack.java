@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core;
 
+import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -16,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -79,8 +83,8 @@ public final class ShaderPack {
     private int refused;
     private int strikes;
     private final Set<String> options = new LinkedHashSet<>(); // (the values of anti-aliasing that a preparing was done for)
-    private ShaderList made = new ShaderList();
-    private boolean appendable; // (made.bin is there and whole: a batch is added at its end)
+    private final Set<Long> made = new HashSet<>(); // (a mark of each record in made.bin: the records of a whole game's take tens of MB)
+    private boolean appendable; // (made.bin is a list: a batch is added at its end)
     private final Set<Long> leftOut = new LinkedHashSet<>(); // (pixel shaders that ended the process)
     private final Set<Long> absent = new LinkedHashSet<>(); // (shaders the lists name that aren't in the game's files)
     private final List<List<Long>> suspects = new ArrayList<>(); // (pixel shaders of a batch that ended the process, halved)
@@ -152,9 +156,21 @@ public final class ShaderPack {
         for (String group : word(text, "suspects").split(";")) {
             if (!group.isEmpty()) suspects.add(new ArrayList<>(hashes(group)));
         }
-        Optional<ShaderList> noted = ShaderList.read(bytes(folder.resolve("made.bin")));
-        appendable = noted.isPresent() && noted.get().broken() == 0; // (else cut short in the middle: written whole the next time)
-        made = noted.orElseGet(ShaderList::new);
+        try (InputStream in = new BufferedInputStream(Files.newInputStream(folder.resolve("made.bin")), 1 << 16)) {
+            appendable = ShaderList.each(in, record -> made.add(mark(record)));
+        } catch (NoSuchFileException e) {
+            appendable = false;
+        }
+    }
+
+    /** 64 bits of a record, by which it is known again. */
+    private static long mark(ByteBuffer record) {
+        long h = 0x84222325cbf29ce4L;
+        for (int at = 0; at < record.capacity(); at += 8) {
+            h = (h ^ record.getLong(at)) * 0x9e3779b97f4a7c15L;
+            h ^= h >>> 31;
+        }
+        return h;
     }
 
     /**
@@ -233,7 +249,7 @@ public final class ShaderPack {
             suspects.clear();
             strikes = 0;
         }
-        made = new ShaderList();
+        made.clear();
         options.clear();
         appendable = false;
         refused = 0;
@@ -463,20 +479,21 @@ public final class ShaderPack {
 
     /** A batch is in the cache, which is written: note it. */
     public void made(ShaderList batch, int refusedNow, long now) throws IOException {
-        List<ShaderList.Combination> fresh = batch.combinations().stream().filter(c -> !made.contains(c)).collect(Collectors.toList());
-        made.add(batch);
+        List<ShaderList.Combination> fresh = batch.combinations().stream().filter(c -> made.add(mark(c.record()))).collect(Collectors.toList());
         refused += refusedNow;
         cache = disk ? "" : version(head(cacheFile()));
         cacheBytes = writtenBytes();
         madeAt = now;
         Files.createDirectories(folder);
         if (appendable) {
-            try (java.io.FileOutputStream out = new java.io.FileOutputStream(folder.resolve("made.bin").toFile(), true)) {
-                out.write(ShaderList.of(fresh).recordBytes());
-                out.getFD().sync();
+            try (RandomAccessFile file = new RandomAccessFile(folder.resolve("made.bin").toFile(), "rw")) {
+                file.seek(ShaderList.wholeLength(file.length())); // (over a record that was cut short in the writing)
+                file.write(ShaderList.of(fresh).recordBytes());
+                file.setLength(file.getFilePointer());
+                file.getFD().sync();
             }
         } else {
-            write(folder.resolve("made.bin"), made.bytes());
+            write(folder.resolve("made.bin"), ShaderList.of(fresh).bytes());
             appendable = true;
         }
         save();
@@ -518,8 +535,9 @@ public final class ShaderPack {
         return absent;
     }
 
-    public ShaderList made() {
-        return made;
+    /** How many combinations are noted as made. */
+    public int madeCount() {
+        return made.size();
     }
 
     public long madeAt() {
@@ -553,7 +571,7 @@ public final class ShaderPack {
     public Standing standing(List<ShaderList.Combination> needed) {
         List<ShaderList.Combination> there = needed.stream().filter(c -> !absent.contains(c.vertex()) && !absent.contains(c.pixel())).collect(Collectors.toList());
         List<ShaderList.Combination> out = there.stream().filter(c -> leftOut.contains(c.pixel())).collect(Collectors.toList());
-        List<ShaderList.Combination> missing = there.stream().filter(c -> !leftOut.contains(c.pixel()) && !made.contains(c)).collect(Collectors.toList());
+        List<ShaderList.Combination> missing = there.stream().filter(c -> !leftOut.contains(c.pixel()) && !made.contains(mark(c.record()))).collect(Collectors.toList());
         int done = there.size() - out.size() - missing.size();
         return new Standing(Math.max(0, done - refused), there.size(), out.size(), Math.min(refused, done), ShaderList.of(missing));
     }

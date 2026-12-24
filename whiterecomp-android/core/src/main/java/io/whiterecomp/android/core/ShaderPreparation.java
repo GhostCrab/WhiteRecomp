@@ -17,12 +17,16 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
  * Compiles what is missing of the known combinations, without the game being played: reads the shaders they need out of the game's files, and
  * gives them to the game's library in a process of its own, batch by batch (game-hooks/prepare.c). After each batch the library has saved
  * the driver's cache, and this notes what is in it (ShaderPack), so that being cut short at any moment costs one batch at most.
+ *
+ * <p>The list of what the game's files hold ({@link Needed}, GameCombinations) is made first where there is none, and every shader that is read
+ * for it is kept for the compiling: one reading of the files does for both.
  *
  * <p>A batch that ends the process is tried again in halves until the one pixel shader is found, which is left out for this driver version.
  * A process that Android ends for its memory is started again without a word. Nothing runs beside a game, a Build or an update
@@ -66,6 +70,27 @@ public final class ShaderPreparation {
          * @throws Stopped when {@code sink} or {@code progress} threw it
          */
         boolean read(Set<Long> vertex, Set<Long> pixel, Consumer<GameShaders.Shader> sink, GameShaders.Progress progress) throws IOException;
+    }
+
+    /** What is to be made: all the combinations that the options need (ShaderNeeds), some of them known only once the game's files are read. */
+    public interface Needed {
+        /** Whether the game's files have to be read for their list first (GameCombinations). */
+        default boolean unread() throws IOException {
+            return false;
+        }
+
+        /**
+         * Reads them for it, and gives every shader of the game once.
+         *
+         * @return false when a file of the game's couldn't be read
+         * @throws Stopped when {@code sink} or {@code progress} threw it
+         */
+        default boolean read(Consumer<GameShaders.Shader> sink, GameShaders.Progress progress) throws IOException {
+            return true;
+        }
+
+        /** In the order in which they are to be compiled. */
+        List<ShaderList.Combination> combinations() throws IOException;
     }
 
     /** Starts the game's library on a list of combinations. */
@@ -169,6 +194,9 @@ public final class ShaderPreparation {
 
     /** Combinations in a batch at least: at some hundred a second, what a cut costs is a second or two. */
     static final int BATCH = 150;
+    /** What a reading for the list takes: the code of all the game's shaders, 80 MB, and the list, 15 MB. */
+    static final long LIST_BYTES = 150_000_000;
+    private static final String UNREADABLE = "A file of the game couldn't be read. Check the game's files on the Storage page.";
     /** What stays free. */
     static final long SPARE_BYTES = 200_000_000;
     /** A process that makes no progress for this long hangs. */
@@ -183,25 +211,27 @@ public final class ShaderPreparation {
     private final Compiler compiler;
     private final ShaderPack pack;
     private final Consumer<Progress> shown;
-    private final List<ShaderList.Combination> needed;
+    private final Needed needs;
+    private List<ShaderList.Combination> needed;
     private final String antiAliasing;
     private Code code; // (the shaders read so far)
+    private boolean allRead; // (every shader of the game has been read: what isn't here isn't in the files)
     private int startStrikes;
     private long compileMillis;
     private long compiled;
 
     /**
      * @param pack of the driver to prepare for, in its present version
-     * @param needed the combinations that the options need (ShaderNeeds)
-     * @param antiAliasing the option's value that they are for
+     * @param needed what the options need
+     * @param antiAliasing the option's value that it is for
      */
-    public ShaderPreparation(Device device, Source source, Compiler compiler, ShaderPack pack, List<ShaderList.Combination> needed, String antiAliasing, Consumer<Progress> shown)
+    public ShaderPreparation(Device device, Source source, Compiler compiler, ShaderPack pack, Needed needed, String antiAliasing, Consumer<Progress> shown)
             throws IOException {
         this.device = device;
         this.source = source;
         this.compiler = compiler;
         this.pack = pack;
-        this.needed = needed;
+        this.needs = needed;
         this.antiAliasing = antiAliasing;
         this.shown = shown;
         pack.see();
@@ -210,10 +240,22 @@ public final class ShaderPreparation {
     public Result run() throws IOException, InterruptedException {
         try (Code read = new Code(pack.scratch())) {
             code = read;
+            boolean whole = true;
+            if (needs.unread()) {
+                if (device.stopped()) return stopped();
+                String why = device.busy();
+                if (why != null) return problem(why);
+                if (device.freeBytes() < LIST_BYTES + SPARE_BYTES) return noSpace(LIST_BYTES + SPARE_BYTES);
+                waitForPower(() -> new ShaderPack.Standing(0, 0, 0, 0, new ShaderList()));
+                whole = needs.read(this::keep, this::reading);
+                allRead = whole;
+            }
+            needed = needs.combinations();
             while (true) {
                 if (device.stopped()) return stopped();
                 ShaderPack.Standing now = pack.standing(needed);
                 if (now.missing().size() == 0) {
+                    if (!whole) return problem(UNREADABLE); // (the list may lack some: the earlier version's pack stays too)
                     if (now.known() > 0) pack.finished(antiAliasing); // (with no list to go by, an earlier version's pack stays)
                     return new Result(Kind.DONE, "");
                 }
@@ -221,15 +263,12 @@ public final class ShaderPreparation {
                 if (why != null) return problem(why);
                 // (an earlier version's pack stays meanwhile, and takes its room already)
                 long space = pack.roomFor(now.missing().size()) + SPARE_BYTES;
-                if (device.freeBytes() < space) {
-                    return problem("Not enough free space. Preparing needs about " + StorageChoice.sizeRoundedUp(space) + " free; make some room and try again."
-                            + (pack.earlier().isPresent() ? " Purge would delete the pack of the earlier driver version." : ""));
-                }
-                waitForPower(now);
-                if (!read(now)) return problem("A file of the game couldn't be read. Check the game's files on the Storage page.");
-                now = pack.standing(needed);
-                if (now.missing().size() == 0) continue;
-                String failed = compile(now);
+                if (device.freeBytes() < space) return noSpace(space);
+                waitForPower(() -> now);
+                if (!read(now)) return problem(UNREADABLE);
+                ShaderPack.Standing rest = pack.standing(needed);
+                if (rest.missing().size() == 0) continue;
+                String failed = compile(rest);
                 if (failed != null) return problem(failed);
             }
         } catch (Stopped e) {
@@ -245,12 +284,31 @@ public final class ShaderPreparation {
         return new Result(Kind.PROBLEM, why);
     }
 
-    private void waitForPower(ShaderPack.Standing now) throws InterruptedException {
-        while (device.batteryLow()) {
+    private Result noSpace(long space) throws IOException {
+        return problem("Not enough free space. Preparing needs about " + StorageChoice.sizeRoundedUp(space) + " free; make some room and try again."
+                + (pack.earlier().isPresent() ? " Purge would delete the pack of the earlier driver version." : ""));
+    }
+
+    /** A shader as it is read. */
+    private void keep(GameShaders.Shader shader) {
+        code.put(shader);
+        if (device.stopped()) throw new Stopped();
+    }
+
+    private void reading(int done, int of) {
+        if (device.stopped()) throw new Stopped();
+        shown.accept(new Progress(Stage.READING, done, of, -1));
+    }
+
+    /** @param standing asked for only while paused: it goes through the whole list */
+    private void waitForPower(Supplier<ShaderPack.Standing> standing) throws InterruptedException {
+        if (!device.batteryLow()) return;
+        ShaderPack.Standing now = standing.get();
+        do {
             shown.accept(new Progress(Stage.PAUSED, now.ready(), now.known(), -1));
             device.pause(WAIT_MILLIS * 2);
             if (device.stopped()) throw new Stopped();
-        }
+        } while (device.batteryLow());
     }
 
     /** The shaders that the missing combinations need and that aren't here yet. */
@@ -262,13 +320,8 @@ public final class ShaderPreparation {
             if (!code.has(c.pixel())) pixel.add(c.pixel());
         }
         if (vertex.isEmpty() && pixel.isEmpty()) return true;
-        boolean whole = source.read(vertex, pixel, s -> {
-            code.put(s);
-            if (device.stopped()) throw new Stopped();
-        }, (done, of) -> {
-            if (device.stopped()) throw new Stopped();
-            shown.accept(new Progress(Stage.READING, done, of, -1));
-        });
+        // (the Runtime's own shaders, on the recorded lists, mustn't cost a second reading of the files)
+        boolean whole = allRead || source.read(vertex, pixel, this::keep, this::reading);
         vertex.removeIf(code::has);
         pixel.removeIf(code::has);
         if (vertex.isEmpty() && pixel.isEmpty()) return true;
@@ -299,8 +352,9 @@ public final class ShaderPreparation {
             } catch (IOException gone) {
                 return startFailed(session);
             }
-            report(pack.standing(needed), 0);
+            report(now, 0);
             int sent = 0;
+            int handled = 0; // (of the missing ones: counted here, as the whole list is too long to go through after every batch)
             ArrayDeque<Compiled> unsaved = new ArrayDeque<>(); // (compiled, and not yet on the storage for good)
             for (List<ShaderList.Combination> batch : batches) {
                 if (device.stopped()) {
@@ -309,7 +363,7 @@ public final class ShaderPreparation {
                 }
                 String why = device.busy();
                 if (why != null) return why;
-                waitForPower(pack.standing(needed));
+                waitForPower(() -> pack.standing(needed));
                 long began = device.now();
                 try {
                     for (long p : pixels(batch)) session.send(PrepareStream.shader(code.get(p, true)));
@@ -349,7 +403,8 @@ public final class ShaderPreparation {
                     pack.halving(pack.suspects().subList(1, pack.suspects().size()), 0);
                 }
                 note(unsaved, sent, status.saved());
-                report(pack.standing(needed), unsaved.stream().mapToInt(c -> c.batch.size()).sum());
+                handled += batch.size();
+                report(now, handled);
             }
             end(session, unsaved, sent);
             return null;
@@ -391,8 +446,8 @@ public final class ShaderPreparation {
         return ++startStrikes >= 3 ? "The game's library can't start to compile. Build the game again, or try later." : null;
     }
 
-    private void report(ShaderPack.Standing now, int unsaved) {
-        int missing = now.missing().size() - unsaved;
+    private void report(ShaderPack.Standing now, int handled) {
+        int missing = now.missing().size() - handled;
         long left = compiled == 0 ? -1 : missing * compileMillis / compiled / 1000;
         shown.accept(new Progress(Stage.COMPILING, now.known() - now.leftOut() - missing, now.known() - now.leftOut(), left));
     }
@@ -487,7 +542,7 @@ public final class ShaderPreparation {
             }
             if (!batch.isEmpty()) batches.add(batch);
         }
-        int before = pack.made().size();
+        int before = pack.madeCount();
         List<ShaderList.Combination> batch = new ArrayList<>();
         for (List<ShaderList.Combination> its : byPixel.values()) {
             batch.addAll(its);

@@ -198,7 +198,7 @@ class ShaderPreparationTest {
         Map<String, String> lines = pack.preparing();
         fake.cache = Path.of(lines.get("cache"));
         fake.disk = lines.containsKey("disk") ? Path.of(lines.get("disk")) : null;
-        return new ShaderPreparation(fake, fake, fake, pack, needed, antiAliasing, fake.shown::add).run();
+        return new ShaderPreparation(fake, fake, fake, pack, () -> needed, antiAliasing, fake.shown::add).run();
     }
 
     private ShaderPack.Standing standing(List<ShaderList.Combination> needed) {
@@ -232,6 +232,21 @@ class ShaderPreparationTest {
         fake.compiled.clear();
         assertEquals(ShaderPreparation.Kind.DONE, run(needed(400)).kind());
         assertEquals(400 - ShaderPreparation.BATCH, fake.compiled.size());
+    }
+
+    @Test
+    void aNoteCutShortInTheWritingLosesThatRecordAlone() throws Exception {
+        run(needed(10));
+        Path note = pack().cacheFile().resolveSibling("made.bin");
+        byte[] whole = Files.readAllBytes(note);
+        Files.write(note, java.util.Arrays.copyOf(whole, whole.length - 100));
+        assertEquals(9, standing(needed(10)).ready());
+
+        fake.compiled.clear();
+        run(needed(10));
+        assertEquals(1, fake.compiled.size());
+        assertEquals(10, standing(needed(10)).ready());
+        assertEquals(whole.length, Files.size(note));
     }
 
     @Test
@@ -642,6 +657,93 @@ class ShaderPreparationTest {
         fake.compiled.clear();
         run(needed(400));
         assertEquals(400 - ShaderPreparation.BATCH, fake.compiled.size());
+    }
+
+    /** A list that is made by reading the game's files first, as GameCombinations makes it. */
+    private final class Listing implements ShaderPreparation.Needed {
+        boolean made;
+        boolean unreadable;
+        int readings;
+
+        @Override
+        public boolean unread() {
+            return !made;
+        }
+
+        @Override
+        public boolean read(Consumer<GameShaders.Shader> sink, GameShaders.Progress progress) {
+            readings++;
+            fake.give(999_999, false, sink);
+            for (long p = 1; p <= 400; p++) {
+                fake.give(p, true, sink);
+                progress.entries((int) p, 400);
+            }
+            made = !unreadable;
+            return !unreadable;
+        }
+
+        @Override
+        public List<ShaderList.Combination> combinations() {
+            return needed(400);
+        }
+    }
+
+    private ShaderPreparation.Result run(Listing listing) throws Exception {
+        ShaderPack pack = pack();
+        fake.cache = Path.of(pack.preparing().get("cache"));
+        return new ShaderPreparation(fake, fake, fake, pack, listing, antiAliasing, fake.shown::add).run();
+    }
+
+    @Test
+    void theListIsMadeInTheReadingStepAndTheFilesAreReadOnce() throws Exception {
+        Listing listing = new Listing();
+        assertEquals(ShaderPreparation.Kind.DONE, run(listing).kind());
+        assertEquals(400, standing(needed(400)).ready());
+        assertEquals(1, listing.readings);
+        assertEquals(0, fake.reads);
+        assertEquals(ShaderPreparation.Stage.READING, fake.shown.get(0).stage());
+    }
+
+    @Test
+    void cutOffAfterTheListTheRestIsReadOnceMoreAndNothingIsMadeTwice() throws Exception {
+        Listing listing = new Listing();
+        fake.stopAfterBatches = 1;
+        assertEquals(ShaderPreparation.Kind.STOPPED, run(listing).kind());
+
+        fake.stop = false;
+        fake.stopAfterBatches = -1;
+        fake.compiled.clear();
+        assertEquals(ShaderPreparation.Kind.DONE, run(listing).kind());
+        assertEquals(1, listing.readings);
+        assertEquals(1, fake.reads);
+        assertEquals(400 - ShaderPreparation.BATCH, fake.compiled.size());
+    }
+
+    @Test
+    void aShaderThatTheFilesDontHoldCostsNoSecondReading() throws Exception {
+        Listing listing = new Listing();
+        fake.notInTheFiles.add(7L); // (as the Runtime's own, which the starter list names)
+        assertEquals(ShaderPreparation.Kind.DONE, run(listing).kind());
+        assertEquals(0, fake.reads);
+        assertEquals(Set.of(7L), pack().absent());
+    }
+
+    @Test
+    void aListThatMayLackSomeIsCompiledAndSaidSo() throws Exception {
+        Listing listing = new Listing();
+        listing.unreadable = true;
+        ShaderPreparation.Result result = run(listing);
+        assertEquals(ShaderPreparation.Kind.PROBLEM, result.kind());
+        assertTrue(result.problem().startsWith("A file of the game"), result.problem());
+        assertEquals(400, standing(needed(400)).ready());
+    }
+
+    @Test
+    void theSpaceForTheReadingIsCheckedBeforeIt() throws Exception {
+        fake.free = ShaderPreparation.LIST_BYTES;
+        Listing listing = new Listing();
+        assertEquals(ShaderPreparation.Kind.PROBLEM, run(listing).kind());
+        assertEquals(0, listing.readings);
     }
 
     @Test

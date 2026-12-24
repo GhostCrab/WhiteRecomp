@@ -14,6 +14,7 @@ import io.whiterecomp.android.core.LauncherPage;
 import io.whiterecomp.android.core.Option;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.ShaderList;
+import io.whiterecomp.android.core.ShaderNeeds;
 import io.whiterecomp.android.core.ShaderPack;
 import io.whiterecomp.android.core.StorageChoice;
 import java.io.File;
@@ -81,7 +82,7 @@ final class ShadersPane implements TabbedPage.Content {
     }
 
     /** What a driver's card says, gathered on a thread: a disk cache is tens of thousands of files, and the note of a whole game's large. */
-    private record Block(String driver, boolean inUse, ShaderPack.Standing standing, long size, String about, String earlier, String leftOut) {}
+    private record Block(String driver, boolean inUse, ShaderPack.Standing standing, boolean listWanted, long size, String about, String earlier, String leftOut) {}
 
     private void showPacks(LinearLayout pane, File shared) throws IOException {
         if (!said.isEmpty()) Ui.below(pane, Ui.warning(activity, said), 12);
@@ -94,10 +95,11 @@ final class ShadersPane implements TabbedPage.Content {
             try {
                 ShaderFiles.takeOver(activity.getApplicationContext());
                 List<ShaderList.Combination> needed = ShaderFiles.needed(activity, settings.antiAliasing());
+                boolean listWanted = ShaderFiles.listWanted(activity);
                 List<Block> found = new ArrayList<>();
-                found.add(look(settings.driver(), needed, true));
+                found.add(look(settings.driver(), needed, listWanted, true));
                 String other = settings.driver().equals(ShaderPack.TURNIP) ? ShaderPack.SYSTEM : ShaderPack.TURNIP;
-                Block second = look(other, needed, false);
+                Block second = look(other, needed, listWanted, false);
                 if (second.size() > 0) found.add(second);
                 activity.runOnUiThread(() -> {
                     blocks.removeView(looking);
@@ -112,10 +114,10 @@ final class ShadersPane implements TabbedPage.Content {
         }, "shader-page").start();
     }
 
-    private Block look(String driver, List<ShaderList.Combination> needed, boolean inUse) throws IOException {
+    private Block look(String driver, List<ShaderList.Combination> needed, boolean listWanted, boolean inUse) throws IOException {
         ShaderPack pack = ShaderFiles.pack(activity, driver);
         pack.look();
-        ShaderPack.Standing now = pack.standing(needed);
+        ShaderPack.Standing now = pack.standing(ShaderNeeds.forDriver(driver, needed));
         long size = pack.size();
         StringBuilder about = new StringBuilder();
         if (size > 0) about.append(size(size));
@@ -124,15 +126,17 @@ final class ShadersPane implements TabbedPage.Content {
         }
         if (!pack.options().isEmpty()) about.append(", anti-aliasing ").append(pack.options().stream().map(ShadersPane::antiAliasing).collect(Collectors.joining(" and ")));
         about.append(size > 0 ? "\n" : "").append(ShaderFiles.version(activity, driver).label());
+        if (listWanted) about.append("\nPreparing reads your game's files first and finds more.");
         if (pack.usesOldCache()) about.append("\nWhat was compiled before stays in use until this pack is made.");
         Optional<ShaderPack> earlier = pack.earlier();
-        return new Block(driver, inUse, now, size, about.toString(), earlier.map(ShaderPack::label).orElse(""), names(pack));
+        return new Block(driver, inUse, now, listWanted, size, about.toString(), earlier.map(ShaderPack::label).orElse(""), names(pack));
     }
 
     /** A driver's card, under a heading that says whether the game uses it. */
     private void showBlock(LinearLayout pane, LinearLayout blocks, Block block) {
         String driver = block.driver();
         ShaderPack.Standing now = block.standing();
+        boolean toDo = now.missing().size() > 0 || block.listWanted();
         Ui.below(blocks, Ui.section(activity, block.inUse() ? "The driver in use" : "The other driver"), 18);
         LinearLayout card = Ui.below(blocks, Ui.column(activity), 6);
         GradientDrawable ground = Ui.round(activity.getColor(R.color.background), Ui.dp(activity, 14));
@@ -141,7 +145,9 @@ final class ShadersPane implements TabbedPage.Content {
         int pad = Ui.dp(activity, 14);
         card.setPadding(pad, pad, pad, pad);
         ProgressMeter meter = new ProgressMeter(card, 0);
-        meter.show(driver.equals(ShaderPack.TURNIP) ? "Turnip" : "The device's own", standing(now), now.ready(), now.known());
+        // (a share of the few known before the game's files were read would promise too much)
+        String standing = block.listWanted() && now.ready() > 0 ? "Not complete yet" : standing(now);
+        meter.show(driver.equals(ShaderPack.TURNIP) ? "Turnip" : "The device's own", standing, now.ready(), now.known());
         meter.line.setText(String.format(Locale.US, "%,d of the %,d combinations known so far", now.ready(), now.known()));
         Ui.below(card, Ui.text(activity, block.about(), 13, R.color.text_quiet, 400), 4);
         if (!block.earlier().isEmpty()) {
@@ -149,10 +155,10 @@ final class ShadersPane implements TabbedPage.Content {
         }
         int notTaken = now.leftOut() + now.refused();
         if (notTaken > 0) {
-            String rest = now.missing().size() == 0 ? " The rest is ready." : "";
+            String rest = toDo ? "" : " The rest is ready.";
             Ui.below(card, Ui.fact(activity, String.format(Locale.US, "%,d left out", notTaken), "This driver can't take them." + rest + block.leftOut()), 14);
         }
-        if (now.missing().size() > 0) {
+        if (toDo) {
             focusIf("prepare " + driver, Ui.below(card, Ui.control(activity, R.drawable.ic_build, "Prepare now", block.inUse() ? Ui.Kind.PRIMARY : Ui.Kind.TONAL, () -> {
                 Notifications.ask(activity);
                 ShaderService.run(activity, driver);
@@ -168,7 +174,7 @@ final class ShadersPane implements TabbedPage.Content {
         LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(half);
         second.leftMargin = Ui.dp(activity, 10);
         both.addView(purge, second);
-        Ui.below(card, both, now.missing().size() > 0 ? 10 : 14);
+        Ui.below(card, both, toDo ? 10 : 14);
         focusIf("rebuild " + driver, rebuild);
     }
 
