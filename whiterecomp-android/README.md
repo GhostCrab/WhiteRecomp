@@ -221,7 +221,7 @@ The same build without a key, for a look at it (Android doesn't install an unsig
 
 ## PC commands
 
-`pc/` holds three commands. `UpstreamBundleCommand` drives the core's UpstreamFetch (`core/src/main/java/io/whiterecomp/android/core/upstream/`) against **Upstream**'s real release assets. Run it from this folder:
+`pc/` holds four commands. `UpstreamBundleCommand` drives the core's UpstreamFetch (`core/src/main/java/io/whiterecomp/android/core/upstream/`) against **Upstream**'s real release assets. Run it from this folder:
 
 ```sh
 ./gradlew -q :pc:run --args="fetch DIR"                         # download the pinned asset into DIR; refused unless its SHA-256 matches
@@ -231,7 +231,7 @@ The same build without a key, for a look at it (Android doesn't install an unsig
 ./gradlew -q :pc:run --args="unpack ASSET DIR"                  # the Build's parts of the asset's Bundle, into DIR; deletes whatever else is in their folders there (gen/, runtime/, include/, ...)
 ```
 
-`AppReleaseCommand` is what the release workflow asks for a tag's version and a release's notes: `./gradlew -q :pc:appRelease --args="..."`, with its commands in its header. `StarterListCommand` puts more into the starter list ("Shaders" above).
+`AppReleaseCommand` is what the release workflow asks for a tag's version and a release's notes: `./gradlew -q :pc:appRelease --args="..."`, with its commands in its header. `StarterListCommand` puts more into the starter list ("Shaders" above). `GameShadersCommand` reads every shader out of a copy of the game, which it only reads, and says how many there are: `./gradlew -q :pc:gameShaders --args="'PATH/FINAL FANTASY XIII'"`.
 
 An ASSET is a file on the PC: a launcher, or a `.tar.gz` or `.zip` holding one. Put DIR outside the repo: nothing unpacked from the Bundle may be committed (ADR 0001).
 
