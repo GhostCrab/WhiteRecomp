@@ -14,6 +14,44 @@
 - [ ] "Pause" holds the game, picture and sound, and says that it is held. It lasts until it is taken back here, or until the Dock was opened and closed. Turbo waits meanwhile
 - [ ] "Options" opens the Dock's options page on the main screen
 - [ ] During film cutscenes everything on the second screen is dimmed, turbo and speed too. A tap wakes it and does nothing else; it dims again after a few seconds while the film goes on
-- [ ] For scenes of the game's own engine, a dependable sign is looked for, within an hour. Found, they dim too; not found, Comments say what was looked at, and it stays lit there
-- [ ] JVM tests for the page, the pause with the Dock coming in between, and dimming and waking
+- [x] For scenes of the game's own engine, a dependable sign is looked for, within an hour. Found, they dim too; not found, Comments say what was looked at, and it stays lit there (none found in about ten minutes of reading: see Comments)
+- [x] JVM tests for the page, the pause with the Dock coming in between, and dimming and waking (`QuickActionsTest`, `CompanionTest`, `DockTest`, `PlayingOptionsTest`)
 - [ ] The owner gets a screenshot
+
+## Comments
+
+### 2026-12-23: the logic, with a plain look
+
+The ticket stays open: nothing of it has run on a device. The look is a later step.
+
+**Built**
+
+- Core `Companion`: the pages and which one is up (`Page`, `pick`, `page`, `shows`; else Party, else the first), Pause (the Dock's own hold), Options, dimming and waking. Core `QuickActions`: what is on "Actions" and what a tap does. `PlayingOptions.pickSwitchSpeed`: the speed saved as the options save it, without switching a faster one on. `Dock`: asks the game whether it is held, so that it says "Resume" over the Companion's Pause and takes it back as it closes; `toOptions`. Seam 1: `QuickActionsTest`, and new cases in `CompanionTest`, `DockTest`, `PlayingOptionsTest`.
+- App: `ActionsPage`, the tabs in `CompanionView`, `GameActivity`, `DockDrawer.showOptions`. Dimming is `CompanionParts.dim`; with ticket 57, a dimmed metrics page counts as not there, so the Metrics display is back over the game.
+- Hooks: `companion.c` (the film's sign, the picked speed), `buttons.c` (`whiterecomp_use_speed`), `dock.c` (the App asks for the Dock, for "Options"). Seam 2: `buttons-check.sh --hook` has the cases `speed_use` and `film`; compiled and linked, not run on a device.
+- A film is the Runtime's own `xrc_movie_frame_us` within the last half second, which both movie players set.
+- The preview (`CompanionPreviewActivity`): `--es page actions`, `--ez film true`, `--ez paused true`. Not run.
+
+**The engine's own scenes: no dependable sign found.** Looked at: the Runtime's own guess for its HUD scaling (`hle_d3d9.c`: no field, battle or menu update), which is true on the title, loading and other full screens too; the cutscene depth of field and blur clips (`ovr_game.c`), which only the scenes that use them run; the field's "idle" state (0080d100), which stays idle through action scenes; the research report, which names no single flag. They stay lit.
+
+**Unseen, for the Thor Max** (every unticked item)
+
+- That the screen dims in a film and nowhere else: the title menu and in-world video screens may play a movie too. That it stays dimmed through a film's own pause.
+- Pause from the second screen: picture and sound held, buttons pressed meanwhile bring no "not responding", Start + Select still opens the Dock (it says "Resume"), Home and back.
+- "Options" with the Dock closed and open; boosters and the speed in a running game, also with "Boosters" off.
+- The page's fit in 596x344 dp, and the screenshot for the owner.
+
+**Release notes**: no new permission, Upstream release, kit, storage layout or endpoint. A new Build is needed; without it the page says so. A speed or booster picked here is written to `ff13.cfg` as the options write it (and turns "Boosters" on there, as they do).
+
+**Open decisions (owner)**
+
+- The speed picked here is the option "Game speed". Without a button for the speed, the next game therefore starts at that speed, as after picking it in the options. The other way is a speed of the switch's own.
+- The words, for the look step and you: "Actions", "Speed of the speed switch", "Pause", "Game paused, Tap to go on", "Options".
+
+**Decided without asking**
+
+- The page has no switch for "Boosters" itself: it has one for each booster below it. CP multiplier and Item drops go to their next value at each tap.
+- The speeds: a step of 0.25x at a time, and 1.5x, 2x, 3x, 4x, 6x and 8x at one tap. 1x isn't offered, since the switch would then do nothing; with 1x in the options, 2x is shown.
+- Hiding the Companion, its screen going and the option off take its Pause back; Home leaves the game paused. Turbo waits while the game is held.
+- A tap keeps a dimmed screen lit for 4 seconds from the last one.
+- A game library with ticket 52's hooks and not these counts as a Build from before.
