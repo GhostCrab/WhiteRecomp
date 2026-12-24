@@ -7,8 +7,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -16,12 +20,13 @@ import java.util.regex.Pattern;
 /**
  * The shaders in the Player's game files, and which belong together. They lie there as the game gives them to the Runtime, and are told apart
  * by the Runtime's own hash, the one its lists use (ShaderList.java). The files are read one entry at a time (GameArchive.java), so the memory
- * needed is that of the largest entry, some 25 MB, plus the hashes.
+ * needed is that of the largest entry, some 25 MB, plus the hashes and what the models say (some tens of MB).
  *
  * <p>Which belong together (docs/upstream-touchpoints.md, "Shaders in the game's files"):
  * <ul>
  * <li>A material's block ("SEDBshd") holds one vertex shader and the pixel shaders that draw with it.
  * <li>An effect's data has no such block: a pixel shader goes with the vertex shader before it in the same entry.
+ * <li>A mesh of a model is drawn with its material's shaders, and says the shape of its vertices ({@link Found#draws}).
  * <li>The game's program holds shaders of its own, which its code pairs; nothing in the files says how ({@link Found#program}).
  * </ul>
  */
@@ -37,9 +42,14 @@ public final class GameShaders {
      * @param program those among them that are in the game's program
      * @param materials the pairs that the materials name
      * @param effects the pairs of the effects' data
+     * @param draws what the models draw: for a pair and a vertex shape, the flag bytes of the meshes (GameModels.java)
      * @param unreadable how many entries, or whole archives, couldn't be read: the game's files aren't complete
      */
-    public record Found(Set<Long> vertex, Set<Long> pixel, Set<Long> program, Set<Pair> materials, Set<Pair> effects, int unreadable) {}
+    public record Found(Set<Long> vertex, Set<Long> pixel, Set<Long> program, Set<Pair> materials, Set<Pair> effects, Map<Draw, Set<Integer>> draws,
+            int unreadable) {}
+
+    /** A pair drawing meshes of one vertex shape. */
+    record Draw(long vertex, long pixel, VertexLayout layout) {}
 
     /** Gets each shader once. */
     public interface Sink {
@@ -53,7 +63,6 @@ public final class GameShaders {
 
     private static final String PROGRAM = "white_data/prog/win/bin/ffxiiiimg.exe";
     private static final Pattern ZONE_LIST = Pattern.compile("(?:.*/)?filelist_(z\\d+[a-z]?)\\.win32\\.bin(2?)");
-    private static final byte[] MATERIAL = {'S', 'E', 'D', 'B', 's', 'h', 'd'};
 
     private final Sink sink;
     private final Set<Long> vertex = new HashSet<>();
@@ -61,6 +70,10 @@ public final class GameShaders {
     private final Set<Long> program = new HashSet<>();
     private final Set<Pair> materials = new HashSet<>();
     private final Set<Pair> effects = new HashSet<>();
+    private final Map<Draw, Set<Integer>> draws = new HashMap<>();
+    private final Map<Long, List<VertexLayout.Input>> inputs = new HashMap<>(); // (of each vertex shader)
+    private final Map<String, List<Shaders>> named = new HashMap<>(); // (the materials of all entries by name)
+    private final List<GameModels.Mesh> elsewhere = new ArrayList<>(); // (meshes whose material is in another entry)
     private int unreadable;
 
     private GameShaders(Sink sink) {
@@ -78,7 +91,8 @@ public final class GameShaders {
     public static Found read(Path game, Sink sink, Progress progress) throws IOException {
         GameShaders reading = new GameShaders(sink);
         reading.all(game, progress);
-        return new Found(reading.vertex, reading.pixel, reading.program, reading.materials, reading.effects, reading.unreadable);
+        for (GameModels.Mesh mesh : reading.elsewhere) reading.draw(mesh, reading.named.getOrDefault(mesh.reference(), Collections.emptyList()));
+        return new Found(reading.vertex, reading.pixel, reading.program, reading.materials, reading.effects, reading.draws, reading.unreadable);
     }
 
     /** The Runtime's hash of the shader code at {@code code[from, to)} (vk_d3d9.c, shader_build): never 0. */
@@ -148,24 +162,43 @@ public final class GameShaders {
             return;
         }
         List<Whole> found = shaders(bytes);
-        if (found.isEmpty()) return;
-        List<int[]> blocks = materialBlocks(bytes);
-        List<List<Whole>> inBlock = new ArrayList<>();
-        for (int i = 0; i < blocks.size(); i++) inBlock.add(new ArrayList<>());
+        List<GameModels.Material> blocks = found.isEmpty() ? Collections.emptyList() : GameModels.materials(bytes);
+        List<Shaders> own = new ArrayList<>();
+        for (int i = 0; i < blocks.size(); i++) own.add(new Shaders(new ArrayList<>(), new ArrayList<>()));
         Long last = null; // (the vertex shader before, outside any material)
         int block = 0;
         for (Whole s : found) {
             long hash = give(s);
-            while (block < blocks.size() && s.at() >= blocks.get(block)[1]) block++;
-            if (block < blocks.size() && s.at() >= blocks.get(block)[0]) inBlock.get(block).add(s);
+            while (block < blocks.size() && s.at() >= blocks.get(block).to()) block++;
+            if (block < blocks.size() && s.at() >= blocks.get(block).from()) (s.pixel() ? own.get(block).pixel() : own.get(block).vertex()).add(hash);
             else if (!s.pixel()) last = hash;
             else if (last != null) effects.add(new Pair(last, hash));
         }
-        for (List<Whole> material : inBlock) {
-            for (Whole v : material) {
-                if (v.pixel()) continue;
-                for (Whole p : material) {
-                    if (p.pixel()) materials.add(new Pair(v.hash(), p.hash()));
+        Map<String, List<Shaders>> local = new HashMap<>();
+        for (int i = 0; i < blocks.size(); i++) {
+            Shaders material = own.get(i);
+            for (long v : material.vertex()) {
+                for (long p : material.pixel()) materials.add(new Pair(v, p));
+            }
+            local.computeIfAbsent(blocks.get(i).name(), n -> new ArrayList<>()).add(material);
+            named.computeIfAbsent(blocks.get(i).name(), n -> new ArrayList<>()).add(material);
+        }
+        for (GameModels.Mesh mesh : GameModels.meshes(bytes)) {
+            if (mesh.reference().isEmpty()) draw(mesh, local.getOrDefault(mesh.name(), Collections.emptyList()));
+            else elsewhere.add(mesh);
+        }
+    }
+
+    /** A material's shaders. */
+    private record Shaders(List<Long> vertex, List<Long> pixel) {}
+
+    private void draw(GameModels.Mesh mesh, List<Shaders> materialsOfTheName) {
+        for (Shaders material : materialsOfTheName) {
+            for (long v : material.vertex()) {
+                Optional<VertexLayout> layout = VertexLayout.of(inputs.getOrDefault(v, Collections.emptyList()), mesh.declaration());
+                if (!layout.isPresent()) continue;
+                for (long p : material.pixel()) {
+                    draws.computeIfAbsent(new Draw(v, p, layout.get()), d -> new HashSet<>()).add(mesh.flags());
                 }
             }
         }
@@ -173,7 +206,10 @@ public final class GameShaders {
 
     /** Counts the shader, and gives it to the sink the first time. */
     private long give(Whole s) throws IOException {
-        if ((s.pixel() ? pixel : vertex).add(s.hash())) sink.shader(new Shader(s.hash(), s.pixel(), s.code()));
+        if ((s.pixel() ? pixel : vertex).add(s.hash())) {
+            if (!s.pixel()) inputs.put(s.hash(), inputs(s.code()));
+            sink.shader(new Shader(s.hash(), s.pixel(), s.code()));
+        }
         return s.hash();
     }
 
@@ -211,24 +247,28 @@ public final class GameShaders {
         return -1;
     }
 
-    /** Where the material blocks lie, in order: from the name to the size that stands at 0x10. */
-    private static List<int[]> materialBlocks(byte[] b) {
-        List<int[]> blocks = new ArrayList<>();
-        for (int i = 0; i + 0x14 <= b.length; i++) {
-            if (b[i] != 'S' || !at(b, i, MATERIAL)) continue;
-            int size = word(b, i + 0x10);
-            if (size < 0x14 || size > b.length - i) continue;
-            blocks.add(new int[] {i, i + size});
-            i += size - 1;
+    /** The inputs a vertex shader declares (its dcl instructions on input registers). */
+    private static List<VertexLayout.Input> inputs(byte[] code) {
+        List<VertexLayout.Input> inputs = new ArrayList<>();
+        long at = 4;
+        while (at + 4 <= code.length) {
+            int w = word(code, (int) at);
+            if (w == 0x0000ffff) break;
+            if ((w & 0xffff) == 0xfffe) {
+                at += 4 + 4L * ((w >>> 16) & 0x7fff);
+                continue;
+            }
+            int parameters = (w >>> 24) & 15;
+            if ((w & 0xffff) == 31 && parameters == 2 && at + 12 <= code.length) {
+                int usage = word(code, (int) at + 4);
+                int register = word(code, (int) at + 8);
+                if ((((register >>> 28) & 7) | ((register >>> 8) & 0x18)) == 1) {
+                    inputs.add(new VertexLayout.Input(register & 0x7ff, usage & 31, (usage >>> 16) & 15));
+                }
+            }
+            at += 4 + 4L * parameters;
         }
-        return blocks;
-    }
-
-    private static boolean at(byte[] b, int i, byte[] name) {
-        for (int k = 0; k < name.length; k++) {
-            if (b[i + k] != name[k]) return false;
-        }
-        return true;
+        return inputs;
     }
 
     private static int word(byte[] b, int i) {
