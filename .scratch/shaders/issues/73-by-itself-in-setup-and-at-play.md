@@ -88,3 +88,9 @@
 
 - **The owner:** the wording (confirmed, "screenshots look good"); notifications asked for at the first launch, and the screen on during a Build (new work, both built, above); the shaders as a step of every Build in the Launcher, with a progress bar (new work, built)
 - **Waits for the owner:** the order of the Conflict's question and the Sync before the shaders, seen on a device only once the automatic Sync is on; the notification question at a first launch
+
+### 2026-12-24: open decisions settled, second round
+
+- **The owner:** "Getting ready to play" stays as it is; one skip is kept, not one for each driver; a purge of either driver ends a skip (all confirmed)
+- **The owner, new work:** a preparing that ends tells so in a notification when the App isn't in front, also when it fails, as a Build does; the notification of a finished Build says to open WhiteRecomp for the shaders when some are to be prepared
+- **The order of the Conflict's question, the Sync before Play and the shaders** is to be seen in ticket 34, with the Sync on

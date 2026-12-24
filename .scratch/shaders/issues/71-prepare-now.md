@@ -124,3 +124,7 @@
 - The free space is looked at before each batch (200 MB and the batch's) and after it (100 MB): short of it, the preparing ends with the sentence and the batch isn't noted
 - A batch is what is noted at once: with the device's own driver what came after the last save is made again (kept, as before)
 - What wasn't in the game's files is looked for again when they change
+
+### 2026-12-24: open decisions settled
+
+- **The owner:** "Something that isn't ready" keeps "Appears when it is" as its default, now that shaders are prepared before play (confirmed; ticket 68 had left it until then)

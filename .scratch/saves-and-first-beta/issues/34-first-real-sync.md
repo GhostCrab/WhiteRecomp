@@ -17,6 +17,7 @@
 - [ ] A Save made on the handheld is seen in the PC game afterwards (it is in Steam's folder on the PC, byte for byte; not yet looked at in the game)
 - [x] A Save written during play is on Steam within a minute
 - [ ] Played with Wi-Fi off, nothing is said, and the Sync happens once Wi-Fi is back
+- [ ] With shaders still to be prepared, Play brings the Conflict's question first, then the Sync, then the shaders, and the game last (from ticket 73; seen only with the Sync on)
 - [ ] The Nova then does the same with its three
 - [x] What Steam names the Saves and where it keeps them is noted in the touchpoints ledger, whose row has never been seen (seen with the owner's own first Sync, below)
 - [ ] The owner decides whether the automatic Sync stays off for new Players from the start

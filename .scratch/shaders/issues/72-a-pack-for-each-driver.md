@@ -99,3 +99,7 @@
 
 - **Settled by the owner (2026-12-24, "screenshots look good"):** the look and wording of the page
 - A Turnip cache from before the packs is read beside the pack's disk cache until the pack is made, so what a skipped or part pack holds is used
+
+### 2026-12-24: open decisions settled
+
+- **The owner:** "Rebuild" makes what the options need now; what an earlier anti-aliasing needed is made again when it is picked (confirmed)
