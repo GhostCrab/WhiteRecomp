@@ -12,16 +12,16 @@
 
 **From ticket 68, as a first figure:** on the Nova with Turnip and an empty cache, the four small cores made about 80 combinations a second as an area loaded beside the running game (205 in 2.6 s). At that rate the starter list's 1,725 take some 22 seconds, and 40,000 some 8 minutes. `device-checks/shaders-walk.sh` does that measurement again, and `device-checks/runtime-copy.sh` puts any changed file of the Runtime into the game in seconds.
 
-- [ ] The game's library starts in a mode of ours as far as its graphics, a hook gives it shaders from the Player's files, and its own list and builders compile the combinations. Or what stands in the way, and what else there is
-- [ ] Nothing of the game is heard or seen, its own start isn't reached, and no Save and no option is read or written
-- [ ] Whether it works with no picture on the screen, so that it could run in the background
-- [ ] On both handhelds, with Turnip and with the device's own driver: time for a combination with the four small cores and with all of them, and bytes for a combination in the cache
-- [ ] What a cache of 1,000, 10,000 and 40,000 combinations does to the game's start, to its memory in play and to the frame rate, on the Nova first. For the large ones, made-up variants of known combinations will do
-- [ ] Whether a compiled combination is found again by the game: a walk through chapter 1 after the trial adds nothing new and has nothing popping in
-- [ ] Which options need other combinations than the default: each graphics option that could, tried once, by the device's list
-- [ ] What happens when the driver can't take one: the process ends, or an error comes back
-- [ ] The figures are in Comments, with what they mean for 40,000 and for the Nova. **If the whole set won't fit there, the owner gets the numbers and the two ways on of the spec before ticket 74 is begun**
-- [ ] The trial's code is on a branch of its own, named here, unless it is good enough to go on with in ticket 71. The handhelds have the App, the game library, the lists and the caches of before
+- [x] The game's library starts in a mode of ours as far as its graphics, a hook gives it shaders from the Player's files, and its own list and builders compile the combinations. Or what stands in the way, and what else there is **(Nova: `prepare.c`, the figures below; `prepare-check.sh --hook`)**
+- [x] Nothing of the game is heard or seen, its own start isn't reached, and no Save and no option is read or written **(`inotifyd` on the game's and the shared save folder through a run: no event; the mode never returns from the graphics' start, before the game's first frame; `ff13.cfg` is read as at every start, nothing written to it. Sound was not listened to)**
+- [x] Whether it works with no picture on the screen, so that it could run in the background **(Home and the screen off, below: it goes on, about 6 and 14 times slower)**
+- [ ] On both handhelds, with Turnip and with the device's own driver: time for a combination with the four small cores and with all of them, and bytes for a combination in the cache **(Open: the Thor Max, which ticket 73 had; the Nova's half is (1) below)**
+- [ ] What a cache of 1,000, 10,000 and 40,000 combinations does to the game's start, to its memory in play and to the frame rate, on the Nova first. For the large ones, made-up variants of known combinations will do **(Open: frame rate is measured once at the end of the run, with `frames-check.sh`; start and memory are (3) and (5) below)**
+- [x] Whether a compiled combination is found again by the game: a walk through chapter 1 after the trial adds nothing new and has nothing popping in **(the walk: the list grew by 0; 0.2 s of broken picture as with a cache in memory, against 2.6 s unprepared, so a few draws are still left out; (5) below)**
+- [x] Which options need other combinations than the default: each graphics option that could, tried once, by the device's list **(each tried once on the Nova, (6) below; anti-aliasing from the recorded lists)**
+- [x] What happens when the driver can't take one: the process ends, or an error comes back **(an error comes back, the combination is left out and counted: the device's own driver, (7) below)**
+- [x] The figures are in Comments, with what they mean for 40,000 and for the Nova. **If the whole set won't fit there, the owner gets the numbers and the two ways on of the spec before ticket 74 is begun** **(below; the whole set fits, so ticket 74 goes ahead)**
+- [x] The trial's code is on a branch of its own, named here, unless it is good enough to go on with in ticket 71. The handhelds have the App, the game library, the lists and the caches of before **(the hook is what ticket 71 is built on, merged into `shaders-integration`; the Nova has the App and a Build of the run, its shader lists and caches as far as the owner's permission to wipe them)**
 
 ### 2026-12-24: the way is found
 
@@ -87,3 +87,31 @@
 | nothing | 186 | 30,126 | 2.6 s |
 
 Not seen: the first game after a restart of the handheld, when the files are not in memory yet. Play needs `XRC_VK_PCACHE=-` with it, or the Runtime saves and loads its own cache again
+
+**(6) The device's own driver, the real set** (Nova, Adreno driver, one process)
+
+- 37,468 compiled, **164 refused** (0.4%), 494 s, 1.55 GB at most; the pipeline cache is 333 MB (8.9 KB each)
+- A normal Play with it: graphics ready 249 ms (39 ms with 1,603), game 1.13 to 1.19 GB in the field (0.78), 3.6 GB free (3.97). **It isn't tight: no limit is needed.** The driver has no disk cache: its strings show only EGL's blob cache, nothing for Vulkan, so its pack stays the pipeline cache file. Pop-in with it: unseen
+
+**(7) The pack as files** (Nova, Turnip, the real set's disk cache)
+
+- 50,245 files, 342 MB of bytes, **440 MB on storage** (4 KB blocks); all deleted in **0.74 s** (in memory at the time)
+- **The first game after a restart**, stood in for by dropping the files' pages (`posix_fadvise`, checked with `mincore`: 0 of 104,808 pages in memory; the file system's names stayed cached): graphics ready 32 ms, 327 draws left out, things missing for 0.4 s (0.2 s with the files in memory). A restart itself is unseen
+- **A broken file** (a quarter of the files cut to 100 bytes or overwritten): no failure, each is compiled again when asked for, 39 s of work in place of 0.4 for the 1,603. **It is not written anew**, so it costs that every time until Rebuild. Mesa writes beside and renames, and no `.tmp` was left in the finished pack; what a kill in the middle of a write leaves is unseen
+- **A broken index** (overwritten, or cut to 10 bytes): all 1,603 found again, the index back at its size. It only counts the size
+- **Eviction** begins past `MESA_SHADER_CACHE_MAX_SIZE`, 4 GB as set, over seven times the whole pack. A driver update adds a new set beside the old one in the same folder: the App's folder for each driver version keeps them apart
+
+**(8) Options that need other combinations** (Nova, the walk up to the area's appearing with the starter list; the device's list grew by)
+
+- **Interlaced 3D: 29.** Shadows off, shadows 4096, half-size effects, 960x720, FXAA off, anisotropic 16x: 0
+- **MSAA needs its own** (353 of the recorded ones; the rule over the files gives 77,934 combinations against 37,046). The try with `-MSAA=2` and `=4` in `XRC_GAME_ARGS` drew nothing multisampled (all recorded with one sample), so the walk says nothing about it; why is not known
+
+**Decided without asking**
+
+- The pack of Turnip is the driver's own disk cache (`disk=`), that of the device's own driver the pipeline cache file
+- The hook saves at batches' ends once ten times the last save's time has passed (5 s at least), and ends with `state=memory` below `keep=` (2,000 MB free)
+- It destroys each pipeline once compiled and a batch's pixel shader modules, and hands what was freed back to Android
+- `scripts/check.sh` allows one more direct access, narrowly: the hook copying a shader into a block it got from the Runtime's allocator (`own_block`)
+- The shader lists' SHA-1 comparison of the last item's "of before" was not done: the owner lifted the protection of the shader files (2026-12-24). The learned list was not touched except by the walks, which put it back
+
+**Left open:** the Thor Max's figures (both drivers' rates, the whole set once with Turnip), and the frame rate at the end of the run.
