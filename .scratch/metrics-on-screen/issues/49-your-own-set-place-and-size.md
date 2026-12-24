@@ -9,7 +9,7 @@
 **Status:** ready-for-agent
 
 - [x] Custom has a switch for each of the eleven items, shown only with Custom. It begins with the items of the level shown before, and is kept when another level is picked meanwhile
-- [ ] Custom works for the table and the pill. An item that the pill has no short form for isn't offered there
+- [x] Custom works for the table and the pill. An item that the pill has no short form for isn't offered there
 - [x] Six places: top or bottom, left, middle or right. The top right stays the default
 - [ ] Sizes of 75, 100, 125, 150 and 200 %. At the largest on the Nova, the table still fits the screen or leaves out what doesn't fit from the bottom up
 - [x] The options page shows a sample with made-up numbers, drawn by the same View as the display, that follows every choice at once: in the Launcher, and in the Dock, which covers the default place
@@ -80,3 +80,20 @@ The tick is by the JVM tests (seam 1: `MetricsDisplayTest`, `OptionsTableTest`, 
 
 - Story 17: hiding Full with the button and then picking Custom for the first time gave Minimal's items. A switch to off now keeps the level in `WHITERECOMP_METRICS_LAST`, a line of the fork's own, and Custom begins with it (`OptionsTableTest`, `PlayingOptionsTest`, seen to fail first). Not seen on a device.
 - Each item holds its own sentence, and the options' values and the preview's read one lookup each. No wording changed.
+
+### 2026-12-23: the device part on the Thor Max (the Nova still to come)
+
+The App of dd4bd1c, the real game, 1920x1080, the automatic Sync off (asked before every opening). The title and its movie behind the display; no Save loaded.
+
+**Seen**
+- Home called the Build "from an older WhiteRecomp"; a Build in the App compiled 2 of 305 files in about 4 s, and Home then said "Ready to play.".
+- Custom as a table and as a pill in the running game, set in the Dock: the Style and a switch (Graph) took effect at once, and so did Place (top right to bottom right). That the pill isn't offered switches it has no form for rests on the JVM test.
+- Story 17, the review's fix: Full, then "Show" to Off (the App wrote `WHITERECOMP_METRICS_LAST=full`), then Custom for the first time: all eleven of Full's items.
+- A table at the bottom right over the face buttons: a finger held on B under it lit the on-screen button (one pair of pictures), so the touch went through.
+- Level, items, style and place were back after a quit and a new start; Size 150 % after another.
+- Home: the display's window has no surface and no layer is composed (`dumpsys window`, `dumpsys SurfaceFlinger`); back in the game it showed again. The Dock lay over it. After a quit no `Metrics` window was left. No crash, and no warning or error of the App's in the log.
+- At Full, both the game's layer and the `Metrics` layer are composed by the display hardware (`DEVICE`) on this display.
+- Screenshots: `screenshots/06-49-thor-*.png` in the run's folder.
+
+**Unseen here:** the button's step (no extra button to try it with in this pass); `buttons-check.sh --page`. `ff13.cfg` was put back, and `saves-state.sh compare` said "as it was". The App of this commit and its Build stay on the handheld, closed.
+
