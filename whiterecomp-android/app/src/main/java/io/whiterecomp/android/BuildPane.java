@@ -138,6 +138,7 @@ final class BuildPane {
         if (!problem.isEmpty()) Ui.below(pane, Ui.warning(activity, problem), 8);
         return Ui.below(pane, Ui.control(activity, primary ? R.drawable.ic_build : 0, label, primary ? Ui.Kind.PRIMARY : Ui.Kind.TONAL, () -> {
             problem = "";
+            Notifications.ask(activity);
             try {
                 BuildService.begin(activity);
             } catch (IOException e) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android;
 
+import android.app.Activity;
 import android.content.Context;
 import android.util.Log;
 import android.view.View;
@@ -27,6 +28,7 @@ final class PreparePane {
         if (!now.running() && !now.problem().isEmpty()) {
             Ui.below(card, Ui.warning(c, now.problem()), 6);
             return Ui.below(card, Ui.control(c, 0, "Try again", Ui.Kind.PRIMARY, () -> {
+                if (c instanceof Activity) Notifications.ask((Activity) c);
                 again(c);
                 changed.run();
             }), 18);

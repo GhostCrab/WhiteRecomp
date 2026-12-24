@@ -87,6 +87,7 @@ final class SetupPage implements Page {
                     ShaderFiles.skip(a);
                     changed.run();
                 }, () -> {
+                    Notifications.ask(a);
                     ShaderService.run(a);
                     changed.run();
                 }, changed);
@@ -127,6 +128,7 @@ final class SetupPage implements Page {
         Ui.below(card, Ui.section(c, "Time"), 12);
         Ui.below(card, Ui.body(c, "About 25 minutes to download at 100 Mbit/s, or an hour and a half with the cutscenes. "
                 + "The Build takes about 6 minutes on a Snapdragon 8 Gen 2."), 2);
+        if (Notifications.due(c)) Ui.below(card, Ui.body(c, "Android then asks about notifications: they show how far the download, the Build and the shaders are."), 12);
         primary(card, device.level() == Readiness.Level.UNABLE ? "Set up anyway" : "Start", actions::welcomed);
     }
 

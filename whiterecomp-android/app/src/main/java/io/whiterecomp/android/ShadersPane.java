@@ -150,6 +150,7 @@ final class ShadersPane implements TabbedPage.Content {
         }
         if (toDo) {
             focusIf("prepare " + driver, Ui.below(blocks, Ui.control(activity, R.drawable.ic_build, "Prepare now", block.inUse() ? Ui.Kind.PRIMARY : Ui.Kind.TONAL, () -> {
+                Notifications.ask(activity);
                 ShaderService.run(activity, driver);
                 changed.run();
             }), 16));
@@ -175,6 +176,7 @@ final class ShadersPane implements TabbedPage.Content {
         // (the focus is on leaving it: a second press of A must not delete a pack)
         ConfirmDialog.showUnasked(activity, "Rebuild the pack for " + name(driver) + "?",
                 "It is deleted and made again from your game's files, which takes a while. The lists of combinations stay.", "Rebuild", "Cancel", () -> {
+                    Notifications.ask(activity);
                     try {
                         said = ShaderService.rebuild(activity, driver);
                     } catch (IOException e) {
