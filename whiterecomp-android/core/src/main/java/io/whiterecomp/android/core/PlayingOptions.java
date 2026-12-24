@@ -30,6 +30,12 @@ public final class PlayingOptions {
 
         void setOption(String key, String value);
 
+        /**
+         * The speed that the speed switch and its button bring from now on, in hundredths: taken at once only while a faster one is
+         * on (game-hooks/buttons.c).
+         */
+        void useSpeed(int hundredths);
+
         /** The Metrics display is to show this from now on: the App's own, not the game's. */
         void showMetrics(MetricsDisplay.Choice choice);
 
@@ -96,6 +102,17 @@ public final class PlayingOptions {
         });
         told.remove(RuntimeConfig.ARGUMENTS); // (the game reads those as it starts alone)
         told.forEach(game::setOption);
+    }
+
+    /**
+     * The speed picked on the Companion's page "Actions": the option "Game speed", saved as the page does it, but the running game
+     * only brings it where {@link #choose} would have it run at it at once, so that the pick never switches a faster speed on.
+     */
+    public void pickSwitchSpeed(Value value) throws IOException {
+        readFile();
+        table.choose(file, OptionsTable.GAME_SPEED, value);
+        game.useSpeed(Math.round(Float.parseFloat(value.id()) * 100));
+        game.setOption(OptionsTable.BOOST, "1"); // (as the file has it now; after the speed, which the hook would take back otherwise)
     }
 
     /** A press of the button for the Metrics display (game-hooks/buttons.c): one level on, kept as if picked on the page. */

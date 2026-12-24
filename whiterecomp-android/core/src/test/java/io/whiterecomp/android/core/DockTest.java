@@ -18,11 +18,18 @@ class DockTest {
     private static final int UP = 19, DOWN = 20, A = 96, B = 97, L1 = 102, START = 108, SELECT = 109, BACK = 4, VOLUME_UP = 24;
 
     private final List<String> asked = new ArrayList<>();
+    private boolean held;
     private boolean takesOptions; // (false: a game Built without the hook for it)
     private Companion.DockEntry companion = Companion.DockEntry.NONE;
     private final Dock dock = new Dock(new Dock.Game() {
         @Override
-        public void hold(boolean on) {
+        public boolean held() {
+            return held;
+        }
+
+        @Override
+        public void holdGame(boolean on) {
+            held = on;
             asked.add(on ? "hold" : "go on");
         }
 
@@ -305,6 +312,20 @@ class DockTest {
         press(B);
         gone();
         assertEquals(List.of("hold", "go on", "input"), asked);
+    }
+
+    @Test
+    void theCompanionsOptionsGoesToTheOptionsFromAnywhereInTheDock() {
+        takesOptions = true;
+        dock.open(true, false);
+        dock.press(Item.METRICS);
+        dock.toOptions();
+        assertEquals(Item.OPTIONS, dock.page());
+        dock.leaveOptions(false);
+        dock.press(Item.QUIT);
+        dock.toOptions();
+        assertFalse(dock.asksToQuit());
+        assertEquals(Item.OPTIONS, dock.page());
     }
 
     @Test

@@ -46,6 +46,7 @@ void whiterecomp_pick_speed(int hundredths); // (for options.c)
 void whiterecomp_hold_turbo(int on);          // (for companion.c, as the next two)
 int whiterecomp_speed(void);
 void whiterecomp_switch_speed(void);
+void whiterecomp_use_speed(int hundredths);
 int __real_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]);
 int __wrap_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]);
 int __real_xrc_touch_pad(short axis[AXES], unsigned char btn[BUTTONS]);
@@ -222,6 +223,14 @@ void whiterecomp_pick_speed(int hundredths) {
 	atomic_store(&picked, hundredths);
 	if (atomic_exchange(&slow_start, 0)) __atomic_store_n(&xrc_boost_speed, 100, __ATOMIC_RELEASE);
 	if (!button || __atomic_load_n(&xrc_boost_speed, __ATOMIC_ACQUIRE) != 100) __atomic_store_n(&xrc_boost_speed, hundredths, __ATOMIC_RELEASE);
+}
+
+// The speed picked on the Companion's page "Actions": what the switch and the speed's button bring from now on, and at once only
+// while a faster speed is on. A speed the game was still to take back at its start counts as on
+void whiterecomp_use_speed(int hundredths) {
+	atomic_store(&picked, hundredths);
+	atomic_store(&slow_start, 0);
+	if (__atomic_load_n(&xrc_boost_speed, __ATOMIC_ACQUIRE) != 100) __atomic_store_n(&xrc_boost_speed, hundredths, __ATOMIC_RELEASE);
 }
 
 static void switch_booster(int operation) {

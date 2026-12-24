@@ -10,6 +10,10 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
 import io.whiterecomp.android.core.Companion;
+import io.whiterecomp.android.core.MetricsDisplay;
+import io.whiterecomp.android.core.OptionsTable;
+import io.whiterecomp.android.core.PlayingOptions;
+import io.whiterecomp.android.core.QuickActions;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -23,7 +27,7 @@ import java.util.stream.Collectors;
  * second screen. It is the Companion's own view and core (CompanionView, Companion).
  *
  * <pre>
- * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.CompanionPreviewActivity [--es page actions] [--ez turbo true] [--ei speed 400] [--ez oldbuild true] [--es save companion.png] [--ei dpi 320] [--ez second true]
+ * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.CompanionPreviewActivity [--es page actions] [--ez film true] [--ez paused true] [--ez turbo true] [--ei speed 400] [--ez oldbuild true] [--es save companion.png] [--ei dpi 320] [--ez second true]
  * </pre>
  *
  * (without {@code .test} for the App itself). It fills this screen, and takes taps. With {@code save} it also draws itself at
@@ -38,6 +42,8 @@ public final class CompanionPreviewActivity extends Activity {
     private Companion companion;
     private CompanionScreen second;
     private Integer speed;
+    private boolean held;
+    private CompanionView shown; // (null: in the second screen's window, or not made yet)
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -58,8 +64,30 @@ public final class CompanionPreviewActivity extends Activity {
             public void switchSpeed() {
                 speed = speed == 100 ? 200 : 100;
             }
+
+            @Override
+            public boolean held() {
+                return held;
+            }
+
+            @Override
+            public void holdGame(boolean on) {
+                held = on;
+            }
+
+            @Override
+            public void openOptions() {
+                Log.i(LauncherActivity.TAG, "the preview's game: the Dock's options");
+            }
+
+            @Override
+            public boolean film() {
+                return getIntent().getBooleanExtra("film", false);
+            }
         }, true);
-        List<CompanionPageView> pages = Collections.emptyList(); // (a page with made-up contents: add it here)
+        held = getIntent().getBooleanExtra("paused", false);
+        // (a page with made-up contents: add it here)
+        List<CompanionPageView> pages = Collections.singletonList(new ActionsPage(new QuickActions(companion, madeUpOptions()), this::redraw));
         companion.pages(pages.stream().map(CompanionPageView::page).collect(Collectors.toList()));
         String page = getIntent().getStringExtra("page");
         if (page != null) companion.pick(Companion.Page.valueOf(page.toUpperCase(Locale.ROOT)));
@@ -85,25 +113,88 @@ public final class CompanionPreviewActivity extends Activity {
         }
     }
 
+    private void redraw() {
+        if (second != null) second.sync();
+        else if (shown != null) show(shown);
+    }
+
+    private void show(CompanionView view) {
+        view.update(companion.bar(), companion.page());
+        view.dim(companion.dimmed());
+    }
+
+    /** The options over a made-up game, with an ff13.cfg in memory that has lines as the App writes them. */
+    private PlayingOptions madeUpOptions() {
+        String[] text = {"XRC_BOOST=1\nXRC_BOOST_STATS=1\nXRC_BOOST_CPX=2\n"};
+        return new PlayingOptions(new OptionsTable(1920, 1080, true), new OptionsTable.ConfigFile() {
+            @Override
+            public String read() {
+                return text[0];
+            }
+
+            @Override
+            public void write(String now) {
+                text[0] = now;
+            }
+
+            @Override
+            public boolean gameRuns() {
+                return false;
+            }
+        }, new PlayingOptions.Game() {
+            @Override
+            public String option(String key) {
+                return null;
+            }
+
+            @Override
+            public void setOption(String key, String value) {}
+
+            @Override
+            public void useSpeed(int hundredths) {
+                if (speed != null && speed != 100) speed = hundredths;
+            }
+
+            @Override
+            public void showMetrics(MetricsDisplay.Choice choice) {}
+
+            @Override
+            public void companionOption(boolean on) {}
+
+            @Override
+            public boolean canReturnToCradle() {
+                return false;
+            }
+
+            @Override
+            public void returnToCradle() {}
+        });
+    }
+
     private CompanionView view(Context context, List<CompanionPageView> pages) {
         CompanionView[] made = new CompanionView[1];
         made[0] = new CompanionView(context, new CompanionView.Taps() {
             @Override
+            public boolean touched() {
+                return companion.touched();
+            }
+
+            @Override
             public void pick(Companion.Page page) {
                 companion.pick(page);
-                made[0].update(companion.bar(), companion.page());
+                show(made[0]);
             }
 
             @Override
             public void turbo() {
                 companion.tapTurbo();
-                made[0].update(companion.bar(), companion.page());
+                show(made[0]);
             }
 
             @Override
             public void speed() {
                 companion.tapSpeed();
-                made[0].update(companion.bar(), companion.page());
+                show(made[0]);
             }
 
             @Override
@@ -111,7 +202,8 @@ public final class CompanionPreviewActivity extends Activity {
                 finish();
             }
         }, pages);
-        made[0].update(companion.bar(), companion.page());
+        show(made[0]);
+        shown = made[0];
         return made[0];
     }
 

@@ -39,6 +39,30 @@ class CompanionTest {
             asked.add("switch speed");
             speed = speed == 100 ? picked : 100;
         }
+
+        boolean held;
+        boolean film;
+
+        @Override
+        public boolean held() {
+            return held;
+        }
+
+        @Override
+        public void holdGame(boolean on) {
+            held = on;
+            asked.add(on ? "hold" : "go on");
+        }
+
+        @Override
+        public void openOptions() {
+            asked.add("open options");
+        }
+
+        @Override
+        public boolean film() {
+            return film;
+        }
     }
 
     private final Game game = new Game();
@@ -246,6 +270,157 @@ class CompanionTest {
         companion.tapSpeed();
         assertFalse(companion.bar().turbo());
         assertEquals(List.of(), game.asked);
+    }
+
+    // ---- pause and options
+
+    @Test
+    void pauseHoldsTheGameUntilTheNextTapAndTurboWaits() {
+        Companion companion = up();
+        companion.tapTurbo();
+        companion.tapPause();
+        assertTrue(companion.paused());
+        assertTrue(companion.bar().turbo(), "still lit");
+        companion.tapPause();
+        assertFalse(companion.paused());
+        assertEquals(List.of("turbo on", "hold", "turbo off", "go on", "turbo on"), game.asked);
+    }
+
+    @Test
+    void theDockOpenedAndClosedTakesThePauseBack() {
+        Companion companion = up();
+        Dock dock = dockOver();
+        companion.tapTurbo();
+        companion.tapPause();
+        game.asked.clear();
+        companion.dock(true);
+        dock.open(false, false);
+        assertEquals("Resume", dock.label(Dock.Item.PAUSE));
+        dock.close();
+        companion.dock(false);
+        assertFalse(companion.paused());
+        assertEquals(List.of("go on", "turbo on"), game.asked);
+    }
+
+    @Test
+    void aPauseGoesWithWhateverTakesTheCompanionAwayButNotWithHome() {
+        List<Consumer<Companion>> ways = List.of(Companion::hide, c -> c.screen(false), c -> c.option(false));
+        for (Consumer<Companion> way : ways) {
+            Companion companion = up();
+            companion.tapPause();
+            way.accept(companion);
+            assertFalse(game.held);
+        }
+        Companion companion = up();
+        companion.tapPause();
+        companion.front(false);
+        companion.front(true);
+        assertTrue(companion.paused());
+    }
+
+    @Test
+    void whileTheDockIsOpenTheHoldIsItsToTakeBack() {
+        Companion companion = up();
+        companion.dock(true);
+        game.held = true; // (the Dock's Pause)
+        companion.hide(); // ("Hide second screen", there)
+        assertTrue(game.held);
+    }
+
+    @Test
+    void optionsOpensTheDocksOptions() {
+        Companion companion = up();
+        companion.tapOptions();
+        assertEquals(List.of("open options"), game.asked);
+    }
+
+    @Test
+    void aBuildFromBeforeThisTakesNoTapAndIsNeverDimmed() {
+        game.speed = null;
+        game.film = true;
+        Companion companion = up();
+        companion.tapPause();
+        companion.tapOptions();
+        assertEquals(List.of(), game.asked);
+        assertFalse(companion.dimmed());
+    }
+
+    /** A Dock over the same running game, as far as its Pause goes. */
+    private Dock dockOver() {
+        return new Dock(new Dock.Game() {
+            @Override
+            public boolean held() {
+                return game.held();
+            }
+
+            @Override
+            public void holdGame(boolean on) {
+                game.holdGame(on);
+            }
+
+            @Override
+            public boolean takesOptions() {
+                return true;
+            }
+
+            @Override
+            public void showMenu(boolean byController) {}
+
+            @Override
+            public void quit() {}
+
+            @Override
+            public void takeInput(boolean axesHeld) {}
+
+            @Override
+            public DockEntry companionEntry() {
+                return DockEntry.NONE;
+            }
+
+            @Override
+            public void showCompanion(boolean show) {}
+        });
+    }
+
+    // ---- dimming
+
+    private long now = 1000;
+
+    private Companion clocked() {
+        Companion companion = new Companion(game, true, () -> now);
+        companion.screen(true);
+        companion.front(true);
+        companion.drawn();
+        return companion;
+    }
+
+    @Test
+    void isDimmedWhileAFilmPlaysAndOnlyThen() {
+        Companion companion = clocked();
+        assertFalse(companion.dimmed());
+        game.film = true;
+        assertTrue(companion.dimmed());
+        game.film = false;
+        assertFalse(companion.dimmed());
+    }
+
+    @Test
+    void aTapWakesItAndDoesNothingElseAndItDimsAgain() {
+        Companion companion = clocked();
+        game.film = true;
+        assertTrue(companion.touched());
+        assertFalse(companion.dimmed());
+        now += 3000;
+        assertFalse(companion.touched(), "awake: this one counts");
+        now += 3999;
+        assertFalse(companion.dimmed(), "a few seconds from the last tap");
+        now += 1;
+        assertTrue(companion.dimmed());
+    }
+
+    @Test
+    void aTapWhileNothingPlaysWakesNothing() {
+        assertFalse(clocked().touched());
     }
 
     // ---- which page is up

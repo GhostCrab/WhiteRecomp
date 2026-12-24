@@ -23,11 +23,14 @@ extern struct Side { // (what the stand-ins give, and what reached them)
 	long long ms;                 // the time on the clock
 } side;
 extern int xrc_boost_speed;
+extern volatile unsigned long long xrc_movie_frame_us;
 extern unsigned xrc_boost_press, xrc_osd_hot, xrc_env_gen;
 void whiterecomp_pick_speed(int hundredths);
 void whiterecomp_hold_turbo(int on);
 int whiterecomp_speed(void);
 void whiterecomp_switch_speed(void);
+void whiterecomp_use_speed(int hundredths);
+int whiterecomp_film(void); // (companion.c's)
 int xrc_android_player(short axis[6], unsigned char btn[15]);
 int xrc_touch_pad(short axis[6], unsigned char btn[15]);
 void xrc_input_release_all(void);
@@ -35,6 +38,8 @@ void xrc_input_release_all(void);
 #ifdef STAND_IN
 struct Side side;
 int xrc_boost_speed = 100;
+volatile unsigned long long xrc_movie_frame_us; // (hle_d3d9.c's)
+unsigned long long xrc_now_us(void) { return (unsigned long long)side.ms * 1000; }
 unsigned xrc_boost_press, xrc_osd_hot, xrc_env_gen;
 const char *xrc_getenv_str(const char *name) {
 	return strcmp(name, "WHITERECOMP_BUTTONS") == 0 ? side.line : strcmp(name, "XRC_BOOST_SPEED") == 0 ? side.speed_line : NULL;
@@ -253,6 +258,28 @@ int main(int argc, char **argv) {
 		side.boosters = 1;
 		look();
 		EXPECT(whiterecomp_speed() == 400);
+	} else if (strcmp(name, "speed_use") == 0) { // picked on the Companion: taken at once only while a faster speed is on
+		side.boosters = 0;
+		look();
+		whiterecomp_use_speed(400);
+		EXPECT(whiterecomp_speed() == 100);
+		whiterecomp_switch_speed();
+		EXPECT(whiterecomp_speed() == 400);
+		whiterecomp_use_speed(150);
+		EXPECT(whiterecomp_speed() == 150);
+		whiterecomp_switch_speed();
+		EXPECT(whiterecomp_speed() == 100);
+	} else if (strcmp(name, "film") == 0) { // a movie's player was asked for a frame within the last half second
+		side.ms = 10000;
+		EXPECT(!whiterecomp_film());
+		xrc_movie_frame_us = 10000000;
+		EXPECT(whiterecomp_film());
+		side.ms += 499;
+		EXPECT(whiterecomp_film());
+		side.ms += 1;
+		EXPECT(!whiterecomp_film());
+		xrc_movie_frame_us = 0; // (closed)
+		EXPECT(!whiterecomp_film());
 	} else if (strcmp(name, "speed") == 0) {
 		side.line = "speed=k98";
 		press_once();
