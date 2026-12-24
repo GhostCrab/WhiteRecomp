@@ -101,7 +101,8 @@ class OptionsTableTest {
     @Test
     void theFirstScreenIsTheOnesTheOwnerPicked() {
         assertEquals(List.of("Resolution", "Frame rate", "Shadows", "Anti-aliasing", "Boosters", "Game speed", "Max stats",
-                "One-hit kills", "Max gil", "Max CP", "CP multiplier", "Item drops", "Voices", "Text", "Show", "Style"),
+                "One-hit kills", "Max gil", "Max CP", "CP multiplier", "Item drops", "Voices", "Text", "Show", "Style",
+                "FPS", "Graph", "1% low", "Frame time", "GPU", "CPU", "Temperature", "Power", "Battery", "Memory", "Driver", "Place", "Size"),
                 table.options().stream().filter(o -> !o.advanced()).map(Option::label).collect(Collectors.toList()));
     }
 
@@ -352,5 +353,79 @@ class OptionsTableTest {
         // (with no -MSAA there the game does 4x by itself)
         assertEquals("XRC_VK_DRIVER=turnip\nXRC_VK_ANISO=16\nXRC_RESOLUTION=960x720\nXRC_FXAA=1\nXRC_GAME_ARGS=-MSAA=0\nXRC_VK_PLIST_SEED=starter-list.bin\n",
                 atPlay("XRC_VK_DRIVER=turnip\nXRC_VK_ANISO=16\nXRC_RESOLUTION=960x720\nXRC_FXAA=1\n"));
+    }
+
+    // ---- the Metrics display's Custom (ticket 49)
+
+    /** The rows the page has in the group "Metrics on screen" with that file. */
+    private List<String> metricsRows(String text) throws IOException {
+        java.util.Map<Option, Option.Value> values = table.read(new FakeConfig(text));
+        return table.options().stream().filter(o -> o.group() == Option.Group.METRICS && OptionsTable.offered(o, values))
+                .map(Option::label).collect(Collectors.toList());
+    }
+
+    private void pick(FakeConfig config, String label, String value) throws IOException {
+        config.text = after(config.text, label, value);
+    }
+
+    private static String items(FakeConfig config) {
+        return new RuntimeConfig(config.text).get("WHITERECOMP_METRICS_ITEMS");
+    }
+
+    @Test
+    void customAloneHasASwitchForEachItemAndThePillForThoseItHasAFormFor() throws IOException {
+        for (String level : new String[] {"off", "minimal", "normal", "full"}) {
+            assertEquals(List.of("Show", "Style", "Place", "Size"), metricsRows("WHITERECOMP_METRICS=" + level + "\n"), level);
+        }
+        assertEquals(List.of("Show", "Style", "FPS", "Graph", "1% low", "Frame time", "GPU", "CPU", "Temperature", "Power", "Battery", "Memory",
+                "Driver", "Place", "Size"), metricsRows("WHITERECOMP_METRICS=custom\n"));
+        assertEquals(List.of("Show", "Style", "FPS", "Graph", "1% low", "Temperature", "Power", "Battery", "Memory", "Place", "Size"),
+                metricsRows("WHITERECOMP_METRICS=custom\nWHITERECOMP_METRICS_STYLE=pill\n"));
+        // (every other option has its row, whatever the display shows)
+        java.util.Map<Option, Option.Value> values = table.read(new FakeConfig(null));
+        assertTrue(table.options().stream().filter(o -> o.group() != Option.Group.METRICS).allMatch(o -> OptionsTable.offered(o, values)));
+    }
+
+    @Test
+    void customBeginsWithTheItemsOfTheLevelShownBefore() throws IOException {
+        FakeConfig config = new FakeConfig("WHITERECOMP_METRICS=normal\n");
+        pick(config, "Show", "Custom");
+        assertEquals("fps,graph,low,frametime,temperature,power,battery", items(config));
+        FakeConfig pill = new FakeConfig("WHITERECOMP_METRICS=normal\nWHITERECOMP_METRICS_STYLE=pill\n");
+        pick(pill, "Show", "Custom");
+        assertEquals("fps,temperature", items(pill));
+    }
+
+    @Test
+    void fromOffCustomBeginsWithMinimals() throws IOException {
+        FakeConfig config = new FakeConfig("");
+        pick(config, "Show", "Custom");
+        assertEquals("fps,graph", items(config));
+    }
+
+    @Test
+    void customsItemsStayWhileAnotherLevelIsPicked() throws IOException {
+        FakeConfig config = new FakeConfig("WHITERECOMP_METRICS=minimal\n");
+        pick(config, "Show", "Custom");
+        pick(config, "Graph", "Off");
+        pick(config, "Driver", "On");
+        for (String level : new String[] {"Off", "Full", "Custom"}) pick(config, "Show", level);
+        assertEquals("fps,driver", items(config));
+        // (all of them off is the Player's choice too, and stays)
+        pick(config, "FPS", "Off");
+        pick(config, "Driver", "Off");
+        assertEquals("none", items(config));
+        pick(config, "Show", "Full");
+        pick(config, "Show", "Custom");
+        assertEquals("Off", table.read(config).get(option("FPS")).label());
+    }
+
+    @Test
+    void theChoiceByThePagesValuesIsTheFilesOwn() throws IOException {
+        for (String text : new String[] {"", "WHITERECOMP_METRICS=custom\nWHITERECOMP_METRICS_STYLE=pill\nWHITERECOMP_METRICS_PLACE=bottom-left\n"
+                + "WHITERECOMP_METRICS_SIZE=75\nWHITERECOMP_METRICS_ITEMS=fps,low\n", "WHITERECOMP_METRICS=normal\nWHITERECOMP_METRICS_PLACE=top-middle\n"}) {
+            FakeConfig config = new FakeConfig(text);
+            assertEquals(MetricsDisplay.choice(config), MetricsDisplay.choice(table.read(config)), text);
+        }
     }
 }

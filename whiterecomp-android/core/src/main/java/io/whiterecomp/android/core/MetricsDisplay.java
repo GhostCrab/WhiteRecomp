@@ -8,12 +8,14 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
 
 /**
  * What the Metrics display says: from the readings, the game's frame times and the Player's choice, the items to show in order, each
- * with its label, its value and its state. It is a table of rows or a pill, one short line, which warns by itself: what gets warm
+ * with its label, its value and its state, and in which of the six places it stands. It is a table of rows or a pill, one short line, which warns by itself: what gets warm
  * or full is in it at a level that leaves it out, and goes again once it is clearly over. The shell only draws them
  * (app/.../MetricsView.java), over the running game (app/.../MetricsOverlay.java), and whatever else shows the same: the second
  * screen's page, later. {@link Feed} says when what is read, so that the shell asks a device for no more than is shown.
@@ -27,15 +29,21 @@ public final class MetricsDisplay {
 
     /** What can be shown, in the order it is shown in. */
     public enum Item {
-        FPS(Reading.FRAMES), GRAPH, LOW, FRAME_TIME(Reading.FRAMES), GPU(Reading.GPU), CPU(Reading.CLOCKS), TEMPERATURE(Reading.TEMPERATURE),
-        POWER(Reading.POWER), BATTERY(Reading.BATTERY),
+        FPS("fps", "FPS", Reading.FRAMES), GRAPH("graph", "Graph"), LOW("low", "1% low"), FRAME_TIME("frametime", "Frame time", Reading.FRAMES),
+        GPU("gpu", "GPU", Reading.GPU), CPU("cpu", "CPU", Reading.CLOCKS), TEMPERATURE("temperature", "Temperature", Reading.TEMPERATURE),
+        POWER("power", "Power", Reading.POWER), BATTERY("battery", "Battery", Reading.BATTERY),
         /** Two rows: the game's own and the device's. */
-        MEMORY(Reading.GAME_MEMORY, Reading.MEMORY),
-        DRIVER(Reading.DRIVER);
+        MEMORY("memory", "Memory", Reading.GAME_MEMORY, Reading.MEMORY),
+        DRIVER("driver", "Driver", Reading.DRIVER);
 
+        /** As ff13.cfg has it, and the word on its switch in Custom. */
+        public final String id;
+        public final String label;
         private final Reading[] reads;
 
-        Item(Reading... reads) {
+        Item(String id, String label, Reading... reads) {
+            this.id = id;
+            this.label = label;
             this.reads = reads;
         }
 
@@ -80,7 +88,9 @@ public final class MetricsDisplay {
         MINIMAL("minimal", "Minimal", Arrays.asList(Item.FPS, Item.GRAPH), Arrays.asList(Item.FPS)),
         NORMAL("normal", "Normal", Arrays.asList(Item.FPS, Item.GRAPH, Item.LOW, Item.FRAME_TIME, Item.TEMPERATURE, Item.POWER, Item.BATTERY),
                 Arrays.asList(Item.FPS, Item.TEMPERATURE)),
-        FULL("full", "Full", Arrays.asList(Item.values()), PILL_ORDER);
+        FULL("full", "Full", Arrays.asList(Item.values()), PILL_ORDER),
+        /** The Player's own set of items ({@link Choice#own}). */
+        CUSTOM("custom", "Custom", Collections.emptyList(), Collections.emptyList());
 
         /** As ff13.cfg has it. */
         public final String id;
@@ -109,14 +119,74 @@ public final class MetricsDisplay {
         }
     }
 
-    /** The Player's choice of what to see. */
-    public record Choice(Style style, Level level) {
-        public boolean shown() {
-            return level != Level.OFF;
+    /** Which of the six places it stands in (the option "Place"). */
+    public enum Place {
+        TOP_LEFT("top-left", "Top left"), TOP_MIDDLE("top-middle", "Top middle"), TOP_RIGHT("top-right", "Top right"),
+        BOTTOM_LEFT("bottom-left", "Bottom left"), BOTTOM_MIDDLE("bottom-middle", "Bottom middle"), BOTTOM_RIGHT("bottom-right", "Bottom right");
+
+        /** As ff13.cfg has it. */
+        public final String id;
+        public final String label;
+
+        Place(String id, String label) {
+            this.id = id;
+            this.label = label;
         }
 
-        /** Those of the level, in the order they are shown in. A pill's warnings come beside them. */
+        static Place of(String id) {
+            return Arrays.stream(values()).filter(place -> place.id.equals(id)).findFirst().orElse(TOP_RIGHT);
+        }
+
+        public boolean top() {
+            return this == TOP_LEFT || this == TOP_MIDDLE || this == TOP_RIGHT;
+        }
+
+        /** -1 at the left, 0 in the middle, 1 at the right. */
+        public int side() {
+            return ordinal() % 3 - 1;
+        }
+
+        /**
+         * How far from its own edges it stands, clear of the screen's rounded corner and cutout on its side. In the middle it is
+         * centered, far from both corners.
+         *
+         * @param margin what it keeps of each edge anyway
+         * @param cornerRadius that of the screen's corner there
+         */
+        public Offset offset(int margin, int cutLeft, int cutTop, int cutRight, int cutBottom, int cornerRadius) {
+            int y = Math.max(margin, top() ? cutTop : cutBottom);
+            if (side() == 0) return new Offset(0, y);
+            int x = Math.max(margin, side() < 0 ? cutLeft : cutRight);
+            int inside = (int) Math.ceil(cornerRadius * 0.3); // (a rectangle's corner is inside the arc from 0.3 of the radius on, both ways)
+            return new Offset(Math.max(x, inside), Math.max(y, inside));
+        }
+    }
+
+    /** From the left or right edge (0 in the middle), and from the top or bottom one. */
+    public record Offset(int x, int y) {}
+
+    /** What Custom shows while the file doesn't name its items. */
+    static final Set<Item> OWN_BY_DEFAULT = Collections.unmodifiableSet(EnumSet.of(Item.FPS, Item.GRAPH));
+
+    /**
+     * The Player's choice of what to see.
+     *
+     * @param size of the display, in percent
+     * @param own Custom's items
+     */
+    public record Choice(Style style, Level level, Place place, int size, Set<Item> own) {
+        public Choice(Style style, Level level) {
+            this(style, level, Place.TOP_RIGHT, 100, OWN_BY_DEFAULT);
+        }
+
+        /** Not with a table that Custom has emptied; a pill still has its warnings then. */
+        public boolean shown() {
+            return level != Level.OFF && (style == Style.PILL || !items().isEmpty());
+        }
+
+        /** Those of the level, or Custom's own as far as the style has them, in the order shown. A pill's warnings come beside them. */
         public List<Item> items() {
+            if (level == Level.CUSTOM) return style.items().stream().filter(own::contains).collect(Collectors.toList());
             return style == Style.PILL ? level.pill : level.table;
         }
 
@@ -172,8 +242,20 @@ public final class MetricsDisplay {
 
     /** The choice the file has; off when it has none, or one this App doesn't know. */
     public static Choice choice(OptionsTable.ConfigFile file) throws IOException {
-        RuntimeConfig config = new RuntimeConfig(file.read());
-        return new Choice(Style.of(OptionsTable.METRICS_STYLE.in(config).id()), Level.of(OptionsTable.METRICS_SHOW.in(config).id()));
+        return choice(new RuntimeConfig(file.read()));
+    }
+
+    /** The choice as the options page has it, whose values these are. */
+    public static Choice choice(Map<Option, Option.Value> values) {
+        return new Choice(Style.of(values.get(OptionsTable.METRICS_STYLE).id()), Level.of(values.get(OptionsTable.METRICS_SHOW).id()),
+                Place.of(values.get(OptionsTable.METRICS_PLACE).id()), Integer.parseInt(values.get(OptionsTable.METRICS_SIZE).id()),
+                OptionsTable.ownItems(values));
+    }
+
+    static Choice choice(RuntimeConfig config) {
+        return new Choice(Style.of(OptionsTable.METRICS_STYLE.in(config).id()), Level.of(OptionsTable.METRICS_SHOW.in(config).id()),
+                Place.of(OptionsTable.METRICS_PLACE.in(config).id()), Integer.parseInt(OptionsTable.METRICS_SIZE.in(config).id()),
+                OptionsTable.ownItems(config));
     }
 
     /** As {@link #entries(Choice, DeviceMetrics.Readings, long[], List)}, with nothing shown before. */
@@ -247,6 +329,35 @@ public final class MetricsDisplay {
             }
         }
         return Collections.unmodifiableList(entries);
+    }
+
+    /** What the options page shows of that choice, with made-up numbers. */
+    public static List<Entry> sample(Choice choice) {
+        long gib = 1L << 30;
+        long[] intervals = new long[FRAMES]; // (60 a second, a few late ones for the graph and the 1% low, one very late)
+        Arrays.fill(intervals, 16_700);
+        for (int i = 40; i < intervals.length; i += 80) intervals[i] = 19_231;
+        intervals[360] = 36_000;
+        DeviceMetrics.Readings readings = new DeviceMetrics.Readings(new DeviceMetrics.Frames(60, 1_000_000, 36_000, 8_000),
+                new DeviceMetrics.Battery(81, 300, 4000, 1_850_000, false), Arrays.asList(68_000),
+                Arrays.asList(new DeviceMetrics.Core(3_000_000, 3_200_000), new DeviceMetrics.Core(2_400_000, 2_800_000)),
+                new DeviceMetrics.Memory(Math.round(14.7 * gib), Math.round(4.9 * gib)), new DeviceMetrics.Gpu(87, 680_000_000L),
+                Math.round(4.3 * gib), "Turnip");
+        return entries(choice, readings, intervals);
+    }
+
+    /**
+     * What of a table stays when the screen has only that much height for it: what doesn't fit is left out from the bottom up.
+     * The frame rate stays whatever the room.
+     */
+    public static List<Entry> fittingHigh(List<Entry> rows, ToIntFunction<Entry> high, int room) {
+        int kept = 0, height = 0;
+        for (Entry row : rows) {
+            height += high.applyAsInt(row);
+            if (height > room && !(kept == 0 && row.item() == Item.FPS)) break;
+            kept++;
+        }
+        return rows.subList(0, kept);
     }
 
     /**
