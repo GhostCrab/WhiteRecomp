@@ -22,3 +22,46 @@
 - [ ] What happens when the driver can't take one: the process ends, or an error comes back
 - [ ] The figures are in Comments, with what they mean for 40,000 and for the Nova. **If the whole set won't fit there, the owner gets the numbers and the two ways on of the spec before ticket 74 is begun**
 - [ ] The trial's code is on a branch of its own, named here, unless it is good enough to go on with in ticket 71. The handhelds have the App, the game library, the lists and the caches of before
+
+### 2026-12-24: the way is found
+
+**Compiling without playing works** (Nova). `game-hooks/prepare.c` (commit a8c4362): with `files/shader-prepare.txt` in the App's private folder the game starts as far as its graphics (`d3_be_init`), takes shaders from a stream, compiles what a list names, saves the cache and ends. The request's lines and the stream's records are in the file's header.
+
+**The figures** (planned in this order, each taken once): (1) 1,603 combinations, both drivers, all cores and the four background ones; (2) a cache of 10,000 and 40,000, both drivers: time, size, the save; (3) a normal Play with each cache: graphics start and memory; (4) Home while preparing; (5) the walk after preparing; (6) options that need other combinations; (7) the Thor Max.
+
+**(1) Retroid Pocket Nova, the starter list (1,725 records; 1,603 distinct pipelines), an empty cache**
+
+| Driver | Builders | Run | Rate | Cache | Refused |
+|---|---|---|---|---|---|
+| Turnip 26.3.2 | 8 (all cores) | 15.5 s | 103 /s | 29.6 MB (18.5 KB each) | 0 |
+| Turnip | 4 (cores 3-6) | 22.2 s | 72 /s | as above | 0 |
+| The device's own | 8 | 15.6 s | 103 /s | 15.5 MB (9.7 KB each) | 14 |
+| The device's own | 4 | 20.8 s | 76 /s | as above | 14 |
+
+- Translating the 788 shaders takes 0.1 s, the graphics are up 0.15 s after the game's start, the process is at 0.45 to 0.53 GB
+- **A shader that a driver can't take** comes back as an error from the driver (the device's own refused 14 of 1,603 here): the Runtime leaves that combination out, the run goes on, and the status counts it
+- **No Save is read or written:** the Runtime brings the Saves' folders in step at every start of the game, before the graphics, so the mode leaves that out. Watched with `inotifyd` on the game's save folder and the shared one through a run: no event at all, and `saves-state.sh compare` says as before
+
+**(2) Large sets, Nova.** "Variants" are real pairs of the game's shaders with settings borrowed from recorded ones; "the real set" is 37,752 combinations made from the files (ticket 70's first full list of models, with the starter list).
+
+| Set | Driver | Run (8 cores) | Cache | Refused | Process at most |
+|---|---|---|---|---|---|
+| 10,000 variants (9,122 distinct) | Turnip | 124 to 133 s (69 to 74 /s) | 300 MB (33 KB each) | 0 | 1.9 to 2.1 GB |
+| 10,000 variants | The device's own | 97 s | 141 MB | 2,091 | 2.8 GB |
+| The real set | Turnip | 423 s for 26,756 (63 /s), then 61 s for 7,458 more | 850 MB at 34,214 (25 KB each) | 0 | 4.2 GB |
+
+- Saving: 0.1 to 1 s for 30 to 300 MB, about 2 s at 725 MB
+- **It can't be one process.** Android killed the game process, and the App's with it (`LOW_MEMORY`), at about 27,000 of the real set and of 40,000 variants. The process keeps every compiled shader. Destroying each pipeline and beginning the hook's cache anew from the written bytes lowered the growth but did not stop it (about 0.1 MB for each). So the hook now ends with `state=memory` while there is still memory, and another process goes on
+- Scaled to the whole set of ticket 70's end (46,358 and the starter list, some 47,000): 1.2 GB for Turnip, about 11 to 12 minutes, plus the restarts. 11 GB of storage were free
+
+**(3) A normal Play with each cache** (Nova, Turnip, the newest Save loaded and walked, once each)
+
+| Cache | Graphics ready | Game process in the field | Free on the device |
+|---|---|---|---|
+| 30 MB (1,603) | 58 ms | 0.83 GB | 4.3 GB |
+| 300 MB (9,122) | 313 ms | 1.27 GB | 3.9 GB |
+| 850 MB (34,214) | 850 ms | 2.4 to 2.9 GB, 3.2 at most | 2.2 to 2.8 GB |
+
+**Estimate for the whole set:** about 1.2 s later at the start, a game process of some 3.5 GB, some 1.5 GB free. It started and played with 34,000. Frame rate not measured here (end of the run).
+
+**(4) Without a picture** (10,000 variants, Turnip): it goes on with Home pressed and with the screen off, at about 11 and 5 a second against 70 in front, and in front again at full speed. **A kill while the cache is written** (first write, at 155 MB) left no cache and the half-written `.prepare.tmp`, which the next start removes; a later write leaves the earlier cache as it was, since the new one is renamed over it
