@@ -9,16 +9,22 @@
 // the next Play is a normal one:
 //   shaders=PATH  the shaders, a file or a pipe (below)
 //   list=PATH     the combinations to compile, a list as the Runtime keeps it (vk_pipelist.bin's format; XRC_VK_PLIST)
-//   cache=PATH    the driver's cache: read at the start when it is this driver's, written again at the end of each batch
+//   cache=PATH    the driver's cache: read at the start when it is this driver's, written again as it goes (below)
 //   status=PATH   what was done so far, written again at most once a second and at the end of each batch
+//   save=SECONDS  how long from one writing of the cache to the next, at least; without it, ten times what the last one took and 5 s
+//                 at least, so that writing stays under a tenth of the time. The end writes it whatever the time
+//   keep=MB       the memory that must stay free (default 2000): with less at a batch's end, the cache is written and the process ends
+//                 with state=memory, for another to go on with what is left
 //   cores=HEX     which cores the builders may use (default: all of them; "default": the Runtime's own choice)
 //   env.NAME=VALUE  a setting of the game's, as if ff13.cfg had it (the driver, XRC_VK_DRIVER)
 //
 // The stream is "WRSHDR01", then records of a u32 type, a u32 length and that many bytes:
 //   1 a vertex shader (its bytecode as the game hands it to Direct3D), kept until the process ends
 //   2 a pixel shader, let go at the end of its batch
-//   3 the end of a batch (no bytes): all that is listed for the shaders so far is compiled, the cache is saved, the status says so
+//   3 the end of a batch (no bytes): all that is listed for the shaders so far is compiled, the status says so (batches=), and the cache is written
+//     if it is due (saved= says how many batches are on storage for good)
 //   4 the end (no bytes): as 3, and the status ends with state=done. A stream that ends without it is state=failed
+// The status's state is starting, compiling, done, failed (why= says why) or memory (above)
 // The vertex shaders come first: a listed combination is compiled once both its shaders are there.
 //
 // How it works: the Runtime begins every listed combination whose two shaders the game has loaded. So each shader is handed to it
@@ -74,6 +80,8 @@ __attribute__((visibility("default"))) void whiterecomp_prepare_start(const char
 // ---- the request
 
 enum { VALUE = 1024 };
+static long long save_every_us = -1, saved_us, save_took_us;
+static long keep_kb = 2000 * 1024;
 static struct {
 	int on;
 	char shaders[VALUE], list[VALUE], cache[VALUE], status[VALUE];
@@ -96,6 +104,8 @@ static void take_line(char *line) {
 	else if (!strcmp(line, "list")) snprintf(request.list, VALUE, "%s", value);
 	else if (!strcmp(line, "cache")) snprintf(request.cache, VALUE, "%s", value);
 	else if (!strcmp(line, "status")) snprintf(request.status, VALUE, "%s", value);
+	else if (!strcmp(line, "save")) save_every_us = atoll(value) * 1000000;
+	else if (!strcmp(line, "keep")) keep_kb = atol(value) * 1024;
 	else if (!strcmp(line, "cores")) {
 		if (!strcmp(value, "default")) unsetenv("XRC_CPU_BG");
 		else setenv("XRC_CPU_BG", value, 1);
@@ -122,6 +132,9 @@ void whiterecomp_prepare_start(const char *files) {
 		fprintf(stderr, "whiterecomp: shaders: the request lacks a path: ignored\n");
 		return;
 	}
+	char left[VALUE + 16]; // (a run killed while it saved: the cache itself is whole, as it was)
+	snprintf(left, sizeof left, "%s.prepare.tmp", request.cache);
+	unlink(left);
 	// (the Runtime takes these from the environment: a setting there already wins over ff13.cfg's)
 	setenv("XRC_VK_PLIST", request.list, 1);
 	setenv("XRC_VK_PLIST_SEED", "", 1);
@@ -146,18 +159,63 @@ static struct {
 	PFN_vkCreateGraphicsPipelines create;
 	PFN_vkCreatePipelineCache create_cache;
 	PFN_vkGetPipelineCacheData cache_data;
+	PFN_vkDestroyPipelineCache destroy_cache;
+	PFN_vkDestroyPipeline destroy;
+	PFN_vkCreateShaderModule create_module;
 	VkDevice device;
-	VkPipelineCache cache;
+	VkPipelineCache cache, runtimes; // (the one that is filled, and the one the Runtime holds in its place)
 } vk;
+// The cache holds every compiled shader it was given, until it is destroyed: a process that fills one goes to gigabytes. So the
+// builders fill a cache of the hook's own, which is written out at batches' ends and begun again from what was written: that
+// holds the bytes alone. The Runtime holds an empty one and is shown this one's data in its place
+static pthread_mutex_t cache_lock = PTHREAD_MUTEX_INITIALIZER;
 static atomic_int in_flight;
 static atomic_ullong made, failed, last_done_us, work_us; // (work_us: the builders' time inside the driver, together)
+
+// The modules made while a shader was handed over are the game's. A pipeline of theirs is not needed once the cache has it: it is
+// destroyed at once, or the process grows by some 100 kB with each one and Android ends it after some thousands. The Runtime keeps
+// the handle and never draws with it here, so it is given none. Its own passes' pipelines, which a frame draws with, stay
+enum { MODULES = 1 << 17 };
+static uint64_t modules[MODULES]; // (open addressing; 0: empty)
+static size_t nmodules;
+static pthread_mutex_t modules_lock = PTHREAD_MUTEX_INITIALIZER;
+static _Thread_local int handing_over;
+
+static int module_slot(uint64_t m) {
+	size_t i = (size_t)((m * 0x9e3779b97f4a7c15ull) >> 40) % MODULES;
+	while (modules[i] && modules[i] != m) i = (i + 1) % MODULES;
+	return (int)i;
+}
+static int of_the_game(VkShaderModule m) {
+	pthread_mutex_lock(&modules_lock);
+	int is = modules[module_slot((uint64_t)m)] != 0;
+	pthread_mutex_unlock(&modules_lock);
+	return is;
+}
+
+static VkResult VKAPI_CALL seen_create_module(VkDevice device, const VkShaderModuleCreateInfo *info, const VkAllocationCallbacks *alloc,
+		VkShaderModule *module) {
+	VkResult result = vk.create_module(device, info, alloc, module);
+	if (result >= 0 && handing_over) {
+		pthread_mutex_lock(&modules_lock);
+		int slot = module_slot((uint64_t)*module);
+		if (!modules[slot] && nmodules < MODULES / 2) modules[slot] = (uint64_t)*module, nmodules++;
+		pthread_mutex_unlock(&modules_lock);
+	}
+	return result;
+}
 
 static VkResult VKAPI_CALL seen_create(VkDevice device, VkPipelineCache cache, uint32_t n, const VkGraphicsPipelineCreateInfo *info,
 		const VkAllocationCallbacks *alloc, VkPipeline *pipelines) {
 	atomic_fetch_add(&in_flight, 1);
 	long long from = now_us();
-	VkResult result = vk.create(device, cache, n, info, alloc, pipelines);
+	VkResult result = vk.create(device, cache == vk.runtimes && cache ? vk.cache : cache, n, info, alloc, pipelines);
 	long long to = now_us();
+	if (result >= 0 && vk.destroy && info->stageCount && of_the_game(info->pStages[0].module))
+		for (uint32_t i = 0; i < n; i++) {
+			vk.destroy(device, pipelines[i], alloc);
+			pipelines[i] = VK_NULL_HANDLE;
+		}
 	atomic_fetch_add(&work_us, (unsigned long long)(to - from));
 	atomic_fetch_add(result < 0 ? &failed : &made, n);
 	atomic_store(&last_done_us, (unsigned long long)to);
@@ -167,12 +225,24 @@ static VkResult VKAPI_CALL seen_create(VkDevice device, VkPipelineCache cache, u
 
 static VkResult VKAPI_CALL seen_create_cache(VkDevice device, const VkPipelineCacheCreateInfo *info, const VkAllocationCallbacks *alloc,
 		VkPipelineCache *cache) {
-	VkResult result = vk.create_cache(device, info, alloc, cache);
-	if (result >= 0) {
-		vk.device = device;
-		vk.cache = *cache;
-		vk.cache_data = (PFN_vkGetPipelineCacheData)vk.gdpa(device, "vkGetPipelineCacheData");
-	}
+	VkPipelineCacheCreateInfo empty = *info;
+	empty.initialDataSize = 0;
+	empty.pInitialData = NULL;
+	VkResult result = vk.create_cache(device, &empty, alloc, cache);
+	if (result < 0) return result;
+	vk.device = device;
+	vk.runtimes = *cache;
+	vk.cache_data = (PFN_vkGetPipelineCacheData)vk.gdpa(device, "vkGetPipelineCacheData");
+	vk.destroy_cache = (PFN_vkDestroyPipelineCache)vk.gdpa(device, "vkDestroyPipelineCache");
+	result = vk.create_cache(device, info, NULL, &vk.cache);
+	if (result < 0) vk.cache = *cache, vk.runtimes = VK_NULL_HANDLE; // (the Runtime's own then, with all it holds)
+	return VK_SUCCESS;
+}
+
+static VkResult VKAPI_CALL seen_cache_data(VkDevice device, VkPipelineCache cache, size_t *size, void *data) {
+	pthread_mutex_lock(&cache_lock);
+	VkResult result = vk.cache_data(device, cache == vk.runtimes && cache ? vk.cache : cache, size, data);
+	pthread_mutex_unlock(&cache_lock);
 	return result;
 }
 
@@ -182,6 +252,12 @@ static PFN_vkVoidFunction VKAPI_CALL seen_gdpa(VkDevice device, const char *name
 	if (!strcmp(name, "vkCreateGraphicsPipelines")) {
 		vk.create = (PFN_vkCreateGraphicsPipelines)real;
 		return (PFN_vkVoidFunction)seen_create;
+	}
+	if (!strcmp(name, "vkGetPipelineCacheData")) return (PFN_vkVoidFunction)seen_cache_data;
+	if (!strcmp(name, "vkCreateShaderModule")) {
+		vk.create_module = (PFN_vkCreateShaderModule)real;
+		vk.destroy = (PFN_vkDestroyPipeline)vk.gdpa(device, "vkDestroyPipeline");
+		return (PFN_vkVoidFunction)seen_create_module;
 	}
 	if (!strcmp(name, "vkCreatePipelineCache")) {
 		vk.create_cache = (PFN_vkCreatePipelineCache)real;
@@ -210,7 +286,7 @@ void *__wrap_dlsym(void *handle, const char *name) {
 
 static struct {
 	const char *state, *why;
-	unsigned long long vertex, pixel, batches, cache_bytes;
+	unsigned long long vertex, pixel, batches, saved, cache_bytes;
 	long long start_ms, graphics_ms, translate_us, save_us, written_us;
 } status = {.state = "starting", .why = ""};
 
@@ -233,8 +309,8 @@ static void write_status(int now) {
 	snprintf(tmp, sizeof tmp, "%s.tmp", request.status);
 	FILE *f = fopen(tmp, "w");
 	if (!f) return;
-	fprintf(f, "state=%s\nwhy=%s\nvertex=%llu\npixel=%llu\nbatches=%llu\nmade=%llu\nfailed=%llu\n", status.state, status.why,
-			status.vertex, status.pixel, status.batches, (unsigned long long)atomic_load(&made), (unsigned long long)atomic_load(&failed));
+	fprintf(f, "state=%s\nwhy=%s\nvertex=%llu\npixel=%llu\nbatches=%llu\nsaved=%llu\nmade=%llu\nfailed=%llu\n", status.state, status.why,
+			status.vertex, status.pixel, status.batches, status.saved, (unsigned long long)atomic_load(&made), (unsigned long long)atomic_load(&failed));
 	fprintf(f, "start_ms=%lld\ngraphics_ms=%lld\nrun_ms=%lld\ntranslate_ms=%lld\nwork_ms=%llu\nsave_ms=%lld\ncache_bytes=%llu\nrss_kb=%ld\npeak_kb=%ld\n",
 			status.start_ms, status.graphics_ms, t / 1000 - request.taken_ms, status.translate_us / 1000,
 			(unsigned long long)atomic_load(&work_us) / 1000, status.save_us / 1000, status.cache_bytes, memory_kb("VmRSS:"),
@@ -304,7 +380,9 @@ static void hand_over(const Backend *be, const Handed *vs, const Handed *ps, con
 	put_pointer(dev + DEV_VSO, vs->object);
 	put_pointer(dev + DEV_PSO, ps->object);
 	d3_ocache = 1; // (the draw reads the objects above and doesn't look them up)
+	handing_over = 1;
 	be->draw(1, call);
+	handing_over = 0;
 	status.translate_us += now_us() - from;
 }
 
@@ -318,6 +396,25 @@ static void wait_idle(const Backend *be) {
 		pump(be);
 		write_status(0);
 	}
+}
+
+// Writing the whole cache takes seconds once it is large, so not at every batch's end: as often as keeps it under a tenth of the
+// time, and at the end. A process that is killed loses what came after the last save, and the status says how far that was (saved=)
+static int save_due(void) {
+	long long every = save_every_us >= 0 ? save_every_us : save_took_us * 10 > 5000000 ? save_took_us * 10 : 5000000;
+	return now_us() - saved_us >= every;
+}
+
+// What Android says is free. With little left it ends the App, the Launcher's process with the game's
+static int memory_is_short(void) {
+	char line[256];
+	long kb = 0;
+	FILE *f = fopen("/proc/meminfo", "r");
+	if (!f) return 0;
+	while (fgets(line, sizeof line, f))
+		if (sscanf(line, "MemAvailable: %ld", &kb) == 1) break;
+	fclose(f);
+	return kb > 0 && kb < keep_kb;
 }
 
 static int save_cache(void) {
@@ -335,15 +432,29 @@ static int save_cache(void) {
 	snprintf(tmp, sizeof tmp, "%s.prepare.tmp", request.cache);
 	FILE *f = ok ? fopen(tmp, "wb") : NULL;
 	ok = f && fwrite(data, 1, size, f) == size;
+	// (on the disk before it takes the old one's place: a battery that dies then loses one batch, not all)
+	ok = ok && fflush(f) == 0 && fsync(fileno(f)) == 0;
 	if (f) ok = fclose(f) == 0 && ok;
 	ok = ok && rename(tmp, request.cache) == 0;
 	if (!ok && f) unlink(tmp);
+	// (begun again from what was written; the builders are idle here)
+	if (ok && vk.runtimes && vk.destroy_cache) {
+		VkPipelineCacheCreateInfo again = {.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, .initialDataSize = size, .pInitialData = data};
+		VkPipelineCache fresh;
+		if (vk.create_cache(vk.device, &again, NULL, &fresh) >= 0) {
+			pthread_mutex_lock(&cache_lock);
+			vk.destroy_cache(vk.device, vk.cache, NULL);
+			vk.cache = fresh;
+			pthread_mutex_unlock(&cache_lock);
+		}
+	}
 	free(data);
 	if (ok) {
 		status.cache_bytes = size;
 		saved_made = n;
 	}
-	status.save_us += now_us() - from;
+	save_took_us = now_us() - from;
+	status.save_us += save_took_us;
 	return ok;
 }
 
@@ -366,6 +477,8 @@ static int stream_read(const Backend *be, int fd, void *to, size_t n) {
 
 enum { RECORD_VS = 1, RECORD_PS = 2, RECORD_BATCH = 3, RECORD_END = 4, MOST_BYTES = 1 << 20, MOST_VERTEX = 1024 };
 
+static const char NO_MEMORY_LEFT[] = "too little memory left";
+
 static const char *run(const Backend *be) {
 	static Handed vertex[MOST_VERTEX];
 	static Handed *pixel;
@@ -385,6 +498,7 @@ static const char *run(const Backend *be) {
 	}
 	if (memcmp(magic, "WRSHDR01", 8)) return "not a stream of shaders";
 	status.state = "compiling";
+	saved_us = now_us();
 	write_status(1);
 	for (;;) {
 		uint32_t head[2];
@@ -415,15 +529,21 @@ static const char *run(const Backend *be) {
 				if (!translated(&vertex[i])) hand_over(be, &vertex[i], &pixel[0], &decl);
 			untranslated = nvertex;
 			wait_idle(be);
-			if (!save_cache()) return "the cache can't be saved";
 			for (size_t i = 0; i < npixel; i++) {
 				be->release(pixel[i].object);
 				hand_free(&pixel[i]);
 			}
 			npixel = 0;
 			status.batches++;
+			int short_of_memory = type == RECORD_BATCH && memory_is_short();
+			if (type == RECORD_END || short_of_memory || save_due()) {
+				if (!save_cache()) return "the cache can't be saved";
+				status.saved = status.batches;
+				saved_us = now_us();
+			}
 			write_status(1);
 			if (type == RECORD_END) return NULL;
+			if (short_of_memory) return NO_MEMORY_LEFT;
 		} else return "a record of no known kind";
 		pump(be);
 		write_status(0);
@@ -443,7 +563,7 @@ const Backend *__wrap_d3_be_init(void) {
 		d3_be = be; // (the Runtime sets it on return; the draws need it now)
 		why = run(be);
 	}
-	status.state = why ? "failed" : "done";
+	status.state = why == NO_MEMORY_LEFT ? "memory" : why ? "failed" : "done";
 	status.why = why ? why : "";
 	write_status(1);
 	fprintf(stderr, "whiterecomp: shaders: %s%s%s: %llu compiled, %llu failed\n", status.state, why ? ": " : "", status.why,

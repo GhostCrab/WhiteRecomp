@@ -141,7 +141,8 @@ const Backend *d3_be_init(void) {
 	seen.real_inits++;
 	made_by = (PFN_vkCreateGraphicsPipelines)device_of(0, "vkCreateGraphicsPipelines");
 	cache_maker = (PFN_vkCreatePipelineCache)device_of(0, "vkCreatePipelineCache");
-	cache_maker(0, NULL, NULL, &cache);
+	VkPipelineCacheCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+	cache_maker(0, &ci, NULL, &cache);
 	return &backend;
 }
 void host_steam_cloud_sync(const char *game_dir, const char *save_dir) {
@@ -203,11 +204,11 @@ int check_after_exit(void) {
 	if (!strcmp(the_case, "cut")) {
 		EXPECT(status_has("state=failed"));
 		EXPECT(status_has("why=the stream ended early"));
-		EXPECT(status_has("batches=1")); // (the first batch is there)
+		EXPECT(status_has("batches=1") && status_has("saved=1")); // (the first batch is there, on storage)
 		EXPECT(stat("cache", &s) == 0 && s.st_size == 9);
 	} else {
 		EXPECT(status_has("state=done"));
-		EXPECT(status_has("vertex=2") && status_has("pixel=3") && status_has("batches=2"));
+		EXPECT(status_has("vertex=2") && status_has("pixel=3") && status_has("batches=2") && status_has("saved=2"));
 		EXPECT(seen.translated_vs == 2 && seen.translated_ps == 3);
 		EXPECT(seen.releases == 3); // (the pixel shaders alone)
 		EXPECT(status_has("made=2") && status_has("failed=1"));
@@ -233,7 +234,7 @@ int main(int argc, char **argv) {
 		return failures != 0;
 	}
 	write_stream(!strcmp(the_case, "cut"));
-	static const char request[] = "shaders=stream\nlist=list\ncache=cache\nstatus=status\nenv.XRC_VK_DRIVER=turnip\n";
+	static const char request[] = "shaders=stream\nlist=list\ncache=cache\nstatus=status\nenv.XRC_VK_DRIVER=turnip\nsave=0\nkeep=0\n";
 	put_file("shader-prepare.txt", request, sizeof request - 1);
 	whiterecomp_prepare_start(".");
 	EXPECT(!strcmp(getenv("XRC_VK_PLIST"), "list") && !strcmp(getenv("XRC_VK_PCACHE"), "cache"));
