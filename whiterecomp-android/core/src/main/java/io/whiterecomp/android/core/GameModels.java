@@ -13,14 +13,17 @@ import java.util.regex.Pattern;
  * the size of a block itself. Only what {@code GameShaders} needs is read.
  */
 final class GameModels {
-    /** A material's block: its name, and where it lies. */
-    record Material(String name, int from, int to) {}
+    /**
+     * A material's block: its name, where it lies, and its word of flags, from which the game's code sets how it is drawn
+     * ({@code ModelCombinations}); -1 when the block has none to read.
+     */
+    record Material(String name, int flags, int from, int to) {}
 
     /**
      * A mesh. {@code reference} is the material's name where the material is in another file, and empty where it is the file's own, named like the
-     * mesh ({@code name}). {@code flags} is the mesh's flag byte, which is not understood but goes with how it is drawn.
+     * mesh ({@code name}).
      */
-    record Mesh(String name, String reference, int flags, Declaration declaration) {}
+    record Mesh(String name, String reference, Declaration declaration) {}
 
     /** The vertex shape: the bytes of one vertex, and what lies where in them. */
     record Declaration(int stride, List<Element> elements) {}
@@ -41,15 +44,17 @@ final class GameModels {
             if (b[i] != 'S' || !at(b, i, MATERIAL)) continue;
             int size = little(b, i + 0x10);
             if (size < 0x14 || size > b.length - i) continue;
-            materials.add(new Material(name(b, i, i + size), i, i + size));
+            materials.add(material(b, i, i + size));
             i += size - 1;
         }
         return materials;
     }
 
-    /** The name that the block's vertex shader file has, without its number; empty when there is none to read. */
-    private static String name(byte[] b, int from, int to) {
-        if (to - from < 0x50 || little(b, from + 0x30) != 0x00444853) return ""; // "SHD"
+    /** The name that the block's vertex shader file has, without its number (empty when there is none), and the flags of its {@code PRAM}. */
+    private static Material material(byte[] b, int from, int to) {
+        String name = "";
+        int flags = -1;
+        if (to - from < 0x50 || little(b, from + 0x30) != 0x00444853) return new Material(name, flags, from, to); // "SHD"
         int count = big(b, from + 0x40);
         long at = from + 0x50L;
         for (int i = 0; i < count && at + 0x1c <= to; i++) {
@@ -57,12 +62,14 @@ final class GameModels {
             int size = big(b, p + 12) != 0 ? big(b, p + 12) : big(b, p + 8);
             if (size < 16) break;
             if (b[p] == 'F' && b[p + 1] == 'I' && b[p + 2] == 'L' && b[p + 3] == 'E') {
-                String name = text(b, p + 0x1c, Math.min(to, p + 0x1c + 64));
-                if (name.endsWith(".vpo")) return NUMBER.matcher(name).replaceFirst("");
+                String file = text(b, p + 0x1c, Math.min(to, p + 0x1c + 64));
+                if (file.endsWith(".vpo")) name = NUMBER.matcher(file).replaceFirst("");
+            } else if (b[p] == 'P' && b[p + 1] == 'R' && b[p + 2] == 'A' && b[p + 3] == 'M' && p + 18 <= to) {
+                flags = (b[p + 16] & 0xff) | (b[p + 17] & 0xff) << 8;
             }
             at += size;
         }
-        return "";
+        return new Material(name, flags, from, to);
     }
 
     /** The meshes of every model block; a block that isn't laid out as known gives what it did up to there. */
@@ -82,7 +89,6 @@ final class GameModels {
     private static final class Pieces {
         String name = "";
         String reference = "";
-        int flags = -1;
         int streams;
         Declaration declaration;
     }
@@ -101,9 +107,7 @@ final class GameModels {
             } else if (tag.equals("MESH")) {
                 Pieces own = new Pieces();
                 if (size >= 32) chunks(b, p + 32, p + size, own, meshes);
-                if (own.flags >= 0 && own.declaration != null) meshes.add(new Mesh(own.name, own.reference, own.flags, own.declaration));
-            } else if (tag.equals("HEAD") && size >= 20 && mesh.flags < 0) {
-                mesh.flags = b[p + 19] & 0xff;
+                if (own.declaration != null) meshes.add(new Mesh(own.name, own.reference, own.declaration));
             } else if (tag.equals("STR\0")) {
                 mesh.name = text(b, p + 16, p + size);
             } else if (tag.equals("RSID")) {

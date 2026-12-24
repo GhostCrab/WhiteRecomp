@@ -42,11 +42,12 @@ public final class GameShaders {
      * @param program those among them that are in the game's program
      * @param materials the pairs that the materials name
      * @param effects the pairs of the effects' data
-     * @param draws what the models draw: for a pair and a vertex shape, the flag bytes of the meshes (GameModels.java)
+     * @param draws what the models draw: for a pair and a vertex shape, the flag words of the materials it is drawn as (GameModels.java)
+     * @param depthWriting the pixel shaders that write the depth themselves
      * @param unreadable how many entries, or whole archives, couldn't be read: the game's files aren't complete
      */
     public record Found(Set<Long> vertex, Set<Long> pixel, Set<Long> program, Set<Pair> materials, Set<Pair> effects, Map<Draw, Set<Integer>> draws,
-            int unreadable) {}
+            Set<Long> depthWriting, int unreadable) {}
 
     /** A pair drawing meshes of one vertex shape. */
     record Draw(long vertex, long pixel, VertexLayout layout) {}
@@ -68,6 +69,7 @@ public final class GameShaders {
     private final Set<Long> vertex = new HashSet<>();
     private final Set<Long> pixel = new HashSet<>();
     private final Set<Long> program = new HashSet<>();
+    private final Set<Long> depthWriting = new HashSet<>();
     private final Set<Pair> materials = new HashSet<>();
     private final Set<Pair> effects = new HashSet<>();
     private final Map<Draw, Set<Integer>> draws = new HashMap<>();
@@ -92,7 +94,7 @@ public final class GameShaders {
         GameShaders reading = new GameShaders(sink);
         reading.all(game, progress);
         for (GameModels.Mesh mesh : reading.elsewhere) reading.draw(mesh, reading.named.getOrDefault(mesh.reference(), Collections.emptyList()));
-        return new Found(reading.vertex, reading.pixel, reading.program, reading.materials, reading.effects, reading.draws, reading.unreadable);
+        return new Found(reading.vertex, reading.pixel, reading.program, reading.materials, reading.effects, reading.draws, reading.depthWriting, reading.unreadable);
     }
 
     /** The Runtime's hash of the shader code at {@code code[from, to)} (vk_d3d9.c, shader_build): never 0. */
@@ -164,7 +166,7 @@ public final class GameShaders {
         List<Whole> found = shaders(bytes);
         List<GameModels.Material> blocks = found.isEmpty() ? Collections.emptyList() : GameModels.materials(bytes);
         List<Shaders> own = new ArrayList<>();
-        for (int i = 0; i < blocks.size(); i++) own.add(new Shaders(new ArrayList<>(), new ArrayList<>()));
+        for (int i = 0; i < blocks.size(); i++) own.add(new Shaders(new ArrayList<>(), new ArrayList<>(), -1));
         Long last = null; // (the vertex shader before, outside any material)
         int block = 0;
         for (Whole s : found) {
@@ -180,6 +182,7 @@ public final class GameShaders {
             for (long v : material.vertex()) {
                 for (long p : material.pixel()) materials.add(new Pair(v, p));
             }
+            material = new Shaders(material.vertex(), material.pixel(), blocks.get(i).flags());
             local.computeIfAbsent(blocks.get(i).name(), n -> new ArrayList<>()).add(material);
             named.computeIfAbsent(blocks.get(i).name(), n -> new ArrayList<>()).add(material);
         }
@@ -190,15 +193,16 @@ public final class GameShaders {
     }
 
     /** A material's shaders. */
-    private record Shaders(List<Long> vertex, List<Long> pixel) {}
+    private record Shaders(List<Long> vertex, List<Long> pixel, int flags) {}
 
     private void draw(GameModels.Mesh mesh, List<Shaders> materialsOfTheName) {
         for (Shaders material : materialsOfTheName) {
+            if (material.flags() < 0) continue;
             for (long v : material.vertex()) {
                 Optional<VertexLayout> layout = VertexLayout.of(inputs.getOrDefault(v, Collections.emptyList()), mesh.declaration());
                 if (!layout.isPresent()) continue;
                 for (long p : material.pixel()) {
-                    draws.computeIfAbsent(new Draw(v, p, layout.get()), d -> new HashSet<>()).add(mesh.flags());
+                    draws.computeIfAbsent(new Draw(v, p, layout.get()), d -> new HashSet<>()).add(material.flags());
                 }
             }
         }
@@ -208,6 +212,7 @@ public final class GameShaders {
     private long give(Whole s) throws IOException {
         if ((s.pixel() ? pixel : vertex).add(s.hash())) {
             if (!s.pixel()) inputs.put(s.hash(), inputs(s.code()));
+            else if (writesDepth(s.code())) depthWriting.add(s.hash());
             sink.shader(new Shader(s.hash(), s.pixel(), s.code()));
         }
         return s.hash();
@@ -269,6 +274,28 @@ public final class GameShaders {
             at += 4 + 4L * parameters;
         }
         return inputs;
+    }
+
+    /** Whether a pixel shader has an instruction whose result goes to the depth output (register type 9). */
+    private static boolean writesDepth(byte[] code) {
+        long at = 4;
+        while (at + 8 <= code.length) {
+            int w = word(code, (int) at);
+            if (w == 0x0000ffff) break;
+            if ((w & 0xffff) == 0xfffe) {
+                at += 4 + 4L * ((w >>> 16) & 0x7fff);
+                continue;
+            }
+            int parameters = (w >>> 24) & 15;
+            int op = w & 0xffff;
+            // (all but declarations and constant definitions have their destination first)
+            if (parameters > 0 && op != 31 && op != 47 && op != 48 && op != 81) {
+                int to = word(code, (int) at + 4);
+                if ((((to >>> 28) & 7) | ((to >>> 8) & 0x18)) == 9) return true;
+            }
+            at += 4 + 4L * parameters;
+        }
+        return false;
     }
 
     private static int word(byte[] b, int i) {

@@ -174,7 +174,7 @@ class GameShadersTest {
         GameShaders.Draw draw = found.draws().keySet().iterator().next();
         assertEquals(1, found.draws().size());
         assertEquals(new GameShaders.Pair(GameShaders.hash(vertex, 0, vertex.length), hash(PIXEL, 2)), new GameShaders.Pair(draw.vertex(), draw.pixel()));
-        assertEquals(Set.of(3), found.draws().get(draw));
+        assertEquals(Set.of(0x18), found.draws().get(draw)); // (the material's flag word)
         assertEquals(3, draw.layout().attributes());
         assertEquals(2, draw.layout().buffers());
         ByteBuffer block = draw.layout().block().duplicate().order(ByteOrder.LITTLE_ENDIAN);

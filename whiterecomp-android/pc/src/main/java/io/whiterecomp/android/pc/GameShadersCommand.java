@@ -2,7 +2,7 @@
 package io.whiterecomp.android.pc;
 
 import io.whiterecomp.android.core.GameShaders;
-import io.whiterecomp.android.core.LikelyCombinations;
+import io.whiterecomp.android.core.ModelCombinations;
 import io.whiterecomp.android.core.ShaderList;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -18,14 +18,14 @@ import java.util.Map;
 
 /**
  * Reads every shader out of the owner's game files (core's GameShaders), which are only read, and says how many there are and how long it
- * took. Given lists that handhelds have recorded, it lists the combinations that the files and those lists' drawing states make likely (core's
- * LikelyCombinations) and checks them against what was recorded. Run from whiterecomp-android/:
+ * took. Given lists that handhelds have recorded, it lists the combinations of the game's models (core's ModelCombinations) and checks them
+ * against what was recorded. Run from whiterecomp-android/:
  *
- * <pre>./gradlew -q :pc:gameShaders --args="'GAME FOLDER' [--learn LIST...] [--check LIST...] [--share SCENE DEPTH] [--out FILE]"</pre>
+ * <pre>./gradlew -q :pc:gameShaders --args="'GAME FOLDER' [--learn LIST...] [--check LIST...] [--out FILE]"</pre>
  *
- * The states are learned from the {@code --learn} lists and the check is against the {@code --check} lists, so that one handheld's can be held
- * back; without {@code --check} it is against the learned ones. {@code --share} (0.07 and 0.03 without it) is the share of recorded draws a state
- * needs to be taken (LikelyCombinations.list). The lists are only read; {@code --out} writes the likely ones, which hold no code.
+ * The {@code --learn} lists say which of the program's shaders draw the depth passes, and the check is against the {@code --check} lists, so that
+ * one handheld's can be held back; without {@code --check} it is against the learned ones. The lists are only read; {@code --out} writes the
+ * combinations, which hold no code.
  */
 public final class GameShadersCommand {
     private GameShadersCommand() {}
@@ -33,23 +33,18 @@ public final class GameShadersCommand {
     public static void main(String[] args) throws IOException {
         if (args.length == 0) {
             System.err.println("usage (from whiterecomp-android/): ./gradlew -q :pc:gameShaders --args=\"'GAME FOLDER' [--learn LIST...] [--check LIST...]"
-                    + " [--share SCENE DEPTH] [--out FILE]\"");
+                    + " [--out FILE]\"");
             System.exit(2);
         }
         ShaderList learn = new ShaderList();
         ShaderList check = new ShaderList();
         boolean checkGiven = false;
-        double[] shares = {0.07, 0.03};
         Path out = null;
         String into = "";
         for (int i = 1; i < args.length; i++) {
             if (args[i].startsWith("--")) {
                 into = args[i];
                 checkGiven |= into.equals("--check");
-                if (into.equals("--share")) {
-                    shares = new double[] {Double.parseDouble(args[++i]), Double.parseDouble(args[++i])};
-                    into = "";
-                }
             } else if (into.equals("--learn")) {
                 learn.add(read(Paths.get(args[i])));
             } else if (into.equals("--check")) {
@@ -73,26 +68,24 @@ public final class GameShadersCommand {
         if (learn.size() == 0) return;
 
         start = System.nanoTime();
-        LikelyCombinations rule = new LikelyCombinations(found, learn);
-        ShaderList likely = null;
-        for (boolean[] options : new boolean[][] {{false, false}, {true, false}, {false, true}}) {
-            ShaderList list = rule.list(new LikelyCombinations.Options(options[0], options[1]), shares[0], shares[1]);
-            if (likely == null) likely = list;
-            System.out.printf("likely combinations%s: %d%n", options[0] ? " with anti-aliasing" : options[1] ? " with interlaced 3D" : "", list.size());
-        }
-        // (a recorded one of either option counts as foreseen when that option's list has it)
-        ShaderList all = rule.list(new LikelyCombinations.Options(true, true), shares[0], shares[1]);
-        report(rule, check, all);
+        ModelCombinations rule = new ModelCombinations(found, learn);
+        ShaderList listed = rule.list(new ModelCombinations.Options(false, false, false));
+        System.out.println("models' combinations: " + listed.size());
+        System.out.println("with anti-aliasing: " + rule.list(new ModelCombinations.Options(true, false, false)).size());
+        System.out.println("with interlaced 3D: " + rule.list(new ModelCombinations.Options(false, true, false)).size());
+        System.out.println("with every fade the code allows: " + rule.list(new ModelCombinations.Options(false, false, true)).size());
+        // (a recorded one of either option counts as found when that option's list has it)
+        report(rule, check, rule.list(new ModelCombinations.Options(true, true, false)));
         System.out.printf("%.1f s%n", (System.nanoTime() - start) / 1e9);
-        if (out != null) Files.write(out, likely.bytes());
+        if (out != null) Files.write(out, listed.bytes());
     }
 
-    private static void report(LikelyCombinations rule, ShaderList check, ShaderList likely) {
-        Map<LikelyCombinations.Gap, Integer> gaps = new EnumMap<>(LikelyCombinations.Gap.class);
+    private static void report(ModelCombinations rule, ShaderList check, ShaderList likely) {
+        Map<ModelCombinations.Gap, Integer> gaps = new EnumMap<>(ModelCombinations.Gap.class);
         List<byte[]> records = records(check);
         int foreseen = 0;
         for (byte[] record : records) {
-            LikelyCombinations.Gap gap = rule.gap(ByteBuffer.wrap(record).order(ByteOrder.LITTLE_ENDIAN), likely);
+            ModelCombinations.Gap gap = rule.gap(ByteBuffer.wrap(record).order(ByteOrder.LITTLE_ENDIAN), likely);
             if (gap == null) foreseen++;
             else gaps.merge(gap, 1, Integer::sum);
         }

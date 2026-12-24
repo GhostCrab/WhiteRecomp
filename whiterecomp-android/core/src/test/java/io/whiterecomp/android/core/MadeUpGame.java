@@ -102,6 +102,11 @@ final class MadeUpGame {
     }
 
     static byte[] materialNamed(String name, byte[]... shaders) {
+        return flagged(name, 0x18, shaders);
+    }
+
+    /** The same with this word of flags in its parameters' block. */
+    static byte[] flagged(String name, int flags, byte[]... shaders) {
         ByteArrayOutputStream files = new ByteArrayOutputStream();
         for (int i = 0; i < shaders.length; i++) {
             String file = name + "_000." + (shaders[i][2] == -2 ? "vpo" : "fpo");
@@ -111,12 +116,16 @@ final class MadeUpGame {
             b.putInt(12 + 32).putInt(12).putInt(32).put(Arrays.copyOf(file.getBytes(StandardCharsets.US_ASCII), 32)).put(shaders[i]);
             files.write(b.array(), 0, b.capacity());
         }
+        // (the parameters: the last block, whose size to the next one is 0; its first two bytes are the flags, little-endian)
+        ByteBuffer parameters = ByteBuffer.allocate(32);
+        parameters.put("PRAM".getBytes(StandardCharsets.US_ASCII)).putInt(0).putInt(32).putInt(0).put((byte) flags).put((byte) (flags >> 8));
+        files.write(parameters.array(), 0, 32);
         ByteBuffer b = ByteBuffer.allocate(0x50 + files.size()).order(ByteOrder.LITTLE_ENDIAN);
         b.put("SEDBshd".getBytes(StandardCharsets.US_ASCII));
         b.putInt(0x10, b.capacity());
         b.position(0x30);
         b.put("SHD\0".getBytes(StandardCharsets.US_ASCII));
-        b.order(ByteOrder.BIG_ENDIAN).putInt(0x40, shaders.length);
+        b.order(ByteOrder.BIG_ENDIAN).putInt(0x40, shaders.length + 1);
         b.position(0x50);
         b.put(files.toByteArray());
         return b.array();
