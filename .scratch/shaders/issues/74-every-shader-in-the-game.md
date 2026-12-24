@@ -17,6 +17,7 @@
 - [ ] **The proof, on both handhelds:** pack and learned list put aside, everything prepared, and then the walks: chapter 1, and one each with copies of the Saves of chapters 7 and 8, with battles, menus and a cutscene of the game's own engine. The device's list grows by nothing. If it does, each new one is explained, and the rule of ticket 70 is mended or the starter list gets it
 - [ ] The same walks unprepared are noted beside them, so that the difference is seen
 - [ ] Time, size, the game's start, memory in play and frame rate, with both drivers and on both handhelds, are in Comments. On the Nova the game has as much room left as it needs, by ticket 69's figures
+- [ ] **The pack grows piece by piece** (the owner, 2026-12-24): cut off at any point of the whole set, by leaving, by ending the App or by a kill, what is made so far is kept and used, the game plays with the incomplete pack, and the next time goes on from there. Tried once on a handheld at about a third and at about two thirds: how much was kept, that nothing is made twice, and that the game starts with it. Saving doesn't rewrite the whole pack so often that it costs much of the time, and Comments say how much it wrote in all
 - [ ] Setup says beforehand how long the step will take and how much space
 - [ ] JVM tests: the list made on the device from made-up files, made again and not made again
 - [ ] The owner plays on into a chapter nobody has been to, and says whether anything popped in. The shared log has the number that came new
