@@ -142,3 +142,11 @@ On the Thor Max "Quit game" was cut at the bottom. With five actions everything 
 - The option's line is "Your party, paradigms, turbo and more on the other screen while you play."
 - A window that fails after it is shown is taken away again (by the code; no such failure was made).
 - The ledger has a row for `WHITERECOMP_SECOND_SCREEN` and `WHITERECOMP_COMPANION_PIN`.
+
+### 2026-12-24: one screen, with the final code (the Nova)
+
+The App of c2b4c4b and a Build of it made by "Build again" (4 of 307 files, under a minute). One start, the newest Save loaded and not written.
+
+- Nothing of the Companion: no presentation window (`dumpsys window windows`), no line about it in the App's log, no "Second screen" row in the Launcher's options (the page scrolled through) or the Dock's, and the Dock has Pause, Metrics, Options, Quit game.
+- With "Boosters" off (`XRC_BOOST=0` for this start): turbo's button, held at the title, opened the list of saves. The speed's button left the speed at 1.00x, as before. With "Boosters" then switched on in the Dock it gave 2.00x and, pressed again, 1.00x; every other booster stayed off in the log's line.
+- Found beyond the ticket: with the Metrics display at Full at the top right of the Nova it covers the game's minimap, so `play.sh load` (`on_the_field`) says that the field doesn't come up when it has.
