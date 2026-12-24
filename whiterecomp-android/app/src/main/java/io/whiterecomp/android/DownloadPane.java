@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android;
 
-import android.Manifest;
 import android.app.Activity;
-import android.content.pm.PackageManager;
-import android.os.Build;
 import android.os.SystemClock;
-import android.util.Log;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -14,8 +10,6 @@ import io.whiterecomp.android.core.GameDownload;
 import io.whiterecomp.android.core.GameDownload.Stage;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.StorageChoice;
-import java.io.File;
-import java.io.IOException;
 import java.nio.file.Paths;
 import java.util.Optional;
 
@@ -24,9 +18,6 @@ import java.util.Optional;
  * cutscenes and a way to begin, how far a download is and a way to pause it, or what went wrong and a way to go on.
  */
 final class DownloadPane {
-    /** The Launcher's onRequestPermissionsResult needs nothing of the answer: the download runs either way. */
-    private static final int NOTIFICATIONS = 3;
-
     private final Activity activity;
     private final DeviceStorage storage;
     private final Runnable changed;
@@ -64,9 +55,7 @@ final class DownloadPane {
         if (!game.state().placed()) return;
         boolean with = cutscenes(game, there);
         if (!there || GameDownload.cutscenesLeftOut(Paths.get(game.folder()))) cutscenesRow(pane, with);
-        if (asksForNotifications()) Ui.below(pane, Ui.body(activity, "Android asks next whether WhiteRecomp may send notifications. They show how far a download or a Build is, and when a Build is over."), 10);
         add(pane, Ui.control(activity, there ? 0 : R.drawable.ic_download, there ? "Check and repair" : "Download", there ? Ui.Kind.TONAL : Ui.Kind.PRIMARY, () -> {
-            askForNotifications();
             DownloadService.begin(activity, with);
             changed.run();
         }), 14);
@@ -151,26 +140,5 @@ final class DownloadPane {
         Ui.below(pane, control, gap);
         // (the button that begins it, below the row, is what most press)
         first = control;
-    }
-
-    // ---- notifications: asked for once, with the first download (the owner's decision, ticket 07)
-
-    private File askedMark() {
-        return new File(activity.getFilesDir(), "notifications-asked.txt");
-    }
-
-    private boolean asksForNotifications() {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !askedMark().exists()
-                && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
-    }
-
-    private void askForNotifications() {
-        if (!asksForNotifications()) return;
-        try {
-            DeviceStorage.write(askedMark(), "The Player was asked whether WhiteRecomp may send notifications.\n");
-        } catch (IOException e) {
-            Log.w(LauncherActivity.TAG, "that notifications were asked for can't be kept", e);
-        }
-        activity.requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATIONS);
     }
 }
