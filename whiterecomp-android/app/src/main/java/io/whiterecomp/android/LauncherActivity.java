@@ -14,6 +14,7 @@ import android.view.Display;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowManager;
 import io.whiterecomp.android.core.CloudSync;
 import io.whiterecomp.android.core.CloudSync.Result;
 import io.whiterecomp.android.core.Conflict;
@@ -25,7 +26,9 @@ import io.whiterecomp.android.core.Home;
 import io.whiterecomp.android.core.LastGame;
 import io.whiterecomp.android.core.LauncherPage;
 import io.whiterecomp.android.core.OptionsTable;
+import io.whiterecomp.android.core.ScreenOn;
 import io.whiterecomp.android.core.SetupFlow;
+import io.whiterecomp.android.core.ShaderPreparation;
 import io.whiterecomp.android.core.ShaderTurn;
 import io.whiterecomp.android.core.build.BuildHistory;
 import io.whiterecomp.android.core.build.GameBuild;
@@ -96,6 +99,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private Dialog syncing; // (what is shown while Play waits for the saves; null when it doesn't)
     private Metered.Asking metered;
     private final Runnable lookAtMetered = this::askAboutMetered;
+    private final Runnable lookAtWork = this::keepScreenOn;
     private boolean savesLookedAt; // (since the Launcher came forward)
     private final Handler turns = new Handler(Looper.getMainLooper()); // (not cleared as the Launcher pauses)
     /** How long Play waits for the saves before the game starts without them. */
@@ -184,6 +188,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         logNextAction(); // (each time, changed or not: the device checks wait for it)
         SaveSync.onEnd(() -> handler.post(this::savesSynced));
         askAboutMetered();
+        keepScreenOn();
     }
 
     /** Home's line about the saves may be another now. */
@@ -197,6 +202,21 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         handler.postDelayed(lookAtMetered, 500);
     }
 
+    /** Every second while the Launcher is in front: the screen stays on while the Build or the shaders are at work (the core's ScreenOn). */
+    private void keepScreenOn() {
+        // (a Build that has just ended is followed here at once: a moment with nothing at work would let the screen go off)
+        if (ShaderTurn.followsBuild(ShaderFiles.folder(this).toPath()) && !BuildService.running(this) && !GameBuild.wanted(BuildService.files(this))) lookAnew();
+        boolean build = BuildService.running(this);
+        ShaderService.Status shaders = ShaderService.status();
+        boolean on = ScreenOn.stays(PrepareService.status().running() && !Metered.asks(Metered.What.PREPARE), build,
+                build && GameBuild.progress(BuildService.files(this)).paused(), shaders.running(),
+                shaders.progress() != null && shaders.progress().stage() == ShaderPreparation.Stage.PAUSED);
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        handler.removeCallbacks(lookAtWork);
+        handler.postDelayed(lookAtWork, 1000);
+    }
+
     private void logNextAction() {
         Log.i(TAG, "Home's next action: " + home.next().label + ": " + home.line());
     }
@@ -207,6 +227,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         inFront = false;
         SaveSync.onEnd(null);
         handler.removeCallbacksAndMessages(null);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         metered.leave();
         stopWaitingForSaves(); // (gone to another app: nothing starts by itself later)
     }
@@ -421,6 +442,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     @Override
     public void welcomed() {
+        Notifications.ask(this); // (setup goes on beside the question, whatever the answer)
         try {
             DeviceStorage.write(welcomedMark(), "The Player has read what setup needs.\n");
         } catch (IOException e) {

@@ -101,7 +101,6 @@ final class ShaderProgressPart {
         Ui.below(column, Ui.heading(c, "Preparing shaders"), 24);
         Meter meter = new Meter(column, 12);
         Ui.below(column, Ui.body(c, explanation), 12);
-        meter.line.setKeepScreenOn(true);
         Ui.keepUpToDate(meter.line, () -> {
             ShaderService.Status now = ShaderService.status();
             if (!now.running()) return null;

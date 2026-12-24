@@ -56,4 +56,8 @@
 **Open decisions (owner)**
 
 1. **The wording,** with the screenshots: "Before you play", "No need to wait", "Skip and play"
-2. **A Build lets the screen go off, and the shaders after it can only begin with the App in front.** Put down during the Build, the handheld waits there until WhiteRecomp is opened. Keeping the screen on during a Build that the shaders follow would get story 6 whole
+
+### 2026-12-24: two things from the owner, on branch ticket-73-notifications (unseen on a device)
+
+- **The screen stays on during a Build** (the owner's decision): while the step before it, the Build, or a preparing of shaders is at work and the Launcher is in front, so that setup goes through to "Ready to play" with the handheld put down. Also for a preparing begun with "Prepare now" or at Play. Not while either waits for a charger. The power button works as ever. One place decides (the core's `ScreenOn`, `ScreenOnTest`); the progress part no longer keeps the screen on by itself
+- **Notifications are asked for at the first launch** (the owner's decision, in place of ticket 07's and 17's): the press that goes on from setup's Welcome step brings up Android's question, once, with a line there that says what they are for. A device set up without having been asked gets it at a press that starts a Build or a preparing, not at Play. The download no longer asks. `NotificationQuestion` (`NotificationQuestionTest`), `Notifications`
