@@ -1,6 +1,6 @@
 # Spec: the Metrics display
 
-Status: ready-for-agent
+Status: resolved
 
 Vocabulary: `GLOSSARY.md` (**Metrics display**, **Dock**, **Operation**, **Build**, **Runtime**, **Player**). Decisions on record: ADR 0002 (hooks before patches, the touchpoints ledger). It builds on v1's spec, `.scratch/whiterecomp-android/spec.md`. The owner's answers behind it: `.scratch/whiterecomp-android/decisions-2026-12-23-metrics-second-screen-mods.md`. The model is peanuts-native's overlay, whose exact names and choices are taken over where nothing else is said here.
 
