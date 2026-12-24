@@ -8,15 +8,15 @@
 
 **Status:** ready-for-agent
 
-- [ ] The page shows what the Metrics display shows at Full, from the same core module: the same numbers, the same colors, the same items left out
+- [x] The page shows what the Metrics display shows at Full, from the same core module: the same numbers, the same colors, the same items left out (Thor Max: every item of Full, the graph's warning colors seen)
 - [ ] The frame rate and the graph take the most room, readable at arm's length
 - [ ] While the page is up, the Metrics display is hidden; with another page, a dimmed or a hidden Companion, it is back as it was picked. The choice in the options isn't changed, and its button works on
-- [ ] With the Metrics display off, the page works all the same
+- [x] With the Metrics display off, the page works all the same (Thor Max, switched off in the Dock)
 - [ ] Numbers are read once, not twice, when both could show them. Nothing is read when neither does
 - [ ] It can be pinned as soon as ticket 55 has brought pins
 - [ ] With a game Built before the graph, the page is there without it
 - [x] JVM tests: when the display is hidden and when it is back (`MetricsPageTest`, and two cases in `CompanionTest`)
-- [ ] The owner gets a screenshot
+- [x] The owner gets a screenshot (`57-thor-metrics-page.png`, `57-thor-display-off.png`)
 
 ## Comments
 
@@ -49,3 +49,8 @@ The ticket stays open: nothing of it was seen on a device, and the look is a lat
 
 **Release notes**: no new permission, Upstream release, kit, storage layout or endpoint, and no new Build. A failure leaves the page empty and the game playing.
 
+### 2026-12-23: tried on the Thor Max
+
+Ticket 52's Comments say which App and Build. The page comes up with the Companion and the Metrics display (minimal, pill) leaves the main screen; "Hide" from the Dock brings the display back and "Show" takes it away again; the options showed the choice unchanged meanwhile. With "Show" off the page works all the same. Home and lock take the page away and it is made anew on return; its first reading then has the slow frames of coming back (16 FPS, a red block in the graph), which are the game's, and it is at 60 a moment later.
+
+**Unticked**: whether it reads at arm's length is the owner's to judge. Another page and a dimmed Companion weren't in this Build (53's came in after). That numbers are read once is by the code, not by a count. Pins are ticket 55's. No Built game from before the graph was at hand.

@@ -8,20 +8,20 @@
 
 **Blocks:** 53 (Quick actions and dimming), 54 (The party page), 57 (The metrics page)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The Companion comes up by itself on the device's own second screen once the game draws, laid out for 1240x1080 and thumbs. TVs and cast displays get none
-- [ ] It takes touches and never the focus: after taps, the controller still plays the game, with no press lost or added. The game's sound is as loud as without it
-- [ ] Gone on Home and when the game ends, back with the game as it was. A second screen that goes away and comes back takes nothing from the game
-- [ ] "Hide" gives the screen back to Android. The Dock's first page then has "Show second screen", and "Hide" while it is up; it has neither on a device with one screen or with the option off. The next game begins with it shown
-- [ ] The options page has "Second screen", on by default, only where there is one
-- [ ] With the App opened on the lower screen, Play starts the game on the upper one while the option is on, and leaves things as they are now while it is off
-- [ ] **Turbo:** a tap has Accept pressed 10 times a second until the next tap. Clearly lit while on. It waits while the Dock is open, and is off at a game's start, after Home, and when the Companion is hidden or gone. The turbo button works by itself as before
-- [ ] **Speed:** a tap goes between normal and the picked speed, 2x if none was. The switch shows the speed the game runs at, also after a change by a button or in the Dock. With "Boosters" off it works too, and no other booster goes on
-- [ ] With a game Built before this, the switches say that a new Build is needed, and Home says that the Build is out of date
+- [x] The Companion comes up by itself on the device's own second screen once the game draws, laid out for 1240x1080 and thumbs. TVs and cast displays get none (Thor Max; TVs and cast displays by `CompanionTest` alone, none at hand)
+- [x] It takes touches and never the focus: after taps, the controller still plays the game, with no press lost or added. The game's sound is as loud as without it (Thor Max: focus stayed on the game, the D-pad moved the title menu after taps, sound going on and the music volume unchanged)
+- [x] Gone on Home and when the game ends, back with the game as it was. A second screen that goes away and comes back takes nothing from the game (Thor Max: Home, quitting, screen locked and opened; a screen going and coming only on the Nova's simulated one)
+- [x] "Hide" gives the screen back to Android. The Dock's first page then has "Show second screen", and "Hide" while it is up; it has neither on a device with one screen or with the option off. The next game begins with it shown (Thor Max; the next game's start by `CompanionTest`, the Dock with the option off by `DockTest`)
+- [x] The options page has "Second screen", on by default, only where there is one (Thor Max and Nova)
+- [x] With the App opened on the lower screen, Play starts the game on the upper one while the option is on, and leaves things as they are now while it is off (Thor Max, with the option on and off)
+- [x] **Turbo:** a tap has Accept pressed 10 times a second until the next tap. Clearly lit while on. It waits while the Dock is open, and is off at a game's start, after Home, and when the Companion is hidden or gone. The turbo button works by itself as before (Thor Max: its Accept loaded a save, lit; stayed lit with the Dock open, off after Hide and Home. The rate, the waiting and the button by the hook's own test)
+- [x] **Speed:** a tap goes between normal and the picked speed, 2x if none was. The switch shows the speed the game runs at, also after a change by a button or in the Dock. With "Boosters" off it works too, and no other booster goes on (Thor Max: 2x with "Boosters" off and none on; then 4x by the speed's button and 2x from the Dock, both shown by the switch)
+- [x] With a game Built before this, the switches say that a new Build is needed, and Home says that the Build is out of date (Thor Max, with the Build that was there; Home says it on both)
 - [x] The core decides what is shown and what a tap does; JVM tests for turbo's and the speed's every way on and off, hiding, the display coming and going, and one screen (JVM tests: `CompanionTest`, and new cases in `DockTest`, `OptionsTableTest`, `PlayingOptionsTest`)
 - [x] The hooks' own tests have turbo held from outside and the speed switched with "Boosters" off; the ledger has its rows and the Android constraints what the second display does (`buttons-check.sh --hook` passed on the Nova, cases `turbo_outside`, `speed_outside`, `speed_outside_early`; ledger row "Companion: turbo and the game speed"; three rows in the Android constraints)
-- [ ] On the Nova nothing of it is seen. The owner gets a screenshot of the lower screen
+- [x] On the Nova nothing of it is seen. The owner gets a screenshot of the lower screen (Nova; `52-thor-*.png`)
 
 ## Comments
 
@@ -107,3 +107,24 @@ Judged on made-up pictures from the Nova (1240x1080, the preview); no eye or thu
 - Android's setting for larger letters has no effect on the Companion: its room is fixed, and larger ones would push something out.
 - A member below a third gets a yellow card, one who is down a red one with "Down" in place of the number: the whole card, to be noticed from the corner of the eye.
 - What can't be tapped is paler, not gone. Dimmed is black over everything, with a lit switch still to be made out.
+
+### 2026-12-23: tried on the Thor Max
+
+With the App and a Build from 99dbed3 (the look and the metrics page, before 53 and 54 came in). The Build took under a minute.
+
+- Screen-2: `Display.getType()` answers built in, 1240x1080 at 369 dpi, marked for presentations. The look lays out as made.
+- The session played a copy of `steam/ff13-01.dat` as number 12 (the same bytes as the Thor's own `ff13-01.dat`), put into the Shared save folder, since adb may not write into the game's save folder. Removed afterwards from both (`run-as` for the game's folder). Saves, achievements file and `ff13.cfg` as before.
+- `quit_from_dock` (`device-checks/adb.sh`) went three presses down to "Quit game", which is the fifth item now: fixed, four.
+
+**Seen, not changed**
+
+- The Dock with five items: "Quit game" is cut a little at the bottom of the screen. The column scrolls to it.
+- After Home or a locked screen the metrics page's graph has a red block for the frames of the time away. It reads what the Metrics display reads.
+- With "Boosters" off the speed's button does nothing, as before; the switch works.
+- With the option off and the game on the lower screen, Start + Select didn't open the Dock.
+
+**Unseen:** the second screen going away and coming back (it can't be taken from the Thor), a TV or cast display, and what turbo and the switch feel like in the hand.
+
+**Found beyond the ticket: the play time jumps after play at a speed other than 1x (Upstream's)**
+
+`bst_update` (`gen/src/overrides/ovr_game.c`) puts back only the low 32 bits of the 64-bit play time counter after an update at another speed, so a wrap of the low word can be carried more than once. Seen with this Build, which has no hook of ticket 51's: the menu showed 11:52:03 at 23:17:34 (speed 1x; loaded about 23:17:03 from a Save at 11:51:32) and 023:52:26 at 23:22:10, where the clock gives about 11:56:39. That is 11:55:47 too much, three times the 3:58:36 of one wrap. Speed: 1x until 23:19:46, then 4x (2x for some ten seconds at 23:20:10) across the wrap due about 23:21:21. One try. Not fixed here: a matter for an issue on Upstream, which is the owner's to send. A Save made afterwards would keep the wrong time.

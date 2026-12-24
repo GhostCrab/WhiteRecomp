@@ -582,7 +582,8 @@ quit_from_dock() { # the Dock opened, down to Quit game, and down to Quit in its
 		[[ "$now" == "$before" || "$now" != *"is open" ]] || break
 	done
 	[[ "$now" != "$before" && "$now" == *"is open" ]] || { echo "      (Start + Select doesn't open the Dock)"; return 1; }
-	pad_dpad DOWN; pad_dpad DOWN; pad_dpad DOWN; pad_press 304; pad_dpad DOWN; pad_press 304
+	# (four down: Quit game is the fifth where the Dock has "Hide second screen", and the focus stops at the last on a shorter one)
+	pad_dpad DOWN; pad_dpad DOWN; pad_dpad DOWN; pad_dpad DOWN; pad_press 304; pad_dpad DOWN; pad_press 304
 }
 start_and_select() { pad_events 315:1 314:1 0.15 314:0 315:0; } # which opens the Dock
 sound_history() { # Android's record of how loud its output was, silence left out: "SECONDS new|on" a line, by the device's clock (a line
