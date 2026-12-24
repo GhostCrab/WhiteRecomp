@@ -65,3 +65,25 @@
 **Estimate for the whole set:** about 1.2 s later at the start, a game process of some 3.5 GB, some 1.5 GB free. It started and played with 34,000. Frame rate not measured here (end of the run).
 
 **(4) Without a picture** (10,000 variants, Turnip): it goes on with Home pressed and with the screen off, at about 11 and 5 a second against 70 in front, and in front again at full speed. **A kill while the cache is written** (first write, at 155 MB) left no cache and the half-written `.prepare.tmp`, which the next start removes; a later write leaves the earlier cache as it was, since the new one is renamed over it
+
+**(5) Where the memory went, and the way that fits** (Nova, Turnip)
+
+- A process with the 850 MB cache at the title: 1.04 GB of the driver's own allocations and 0.59 GB of GPU memory, against 47 and 20 MB with the 30 MB cache. The Runtime's buffer for the file was freed and given back: the cost is the driver unpacking every entry as the cache is made. A hook on the Runtime's side couldn't change it
+- **Turnip has Mesa's disk cache, off by default in Android's builds.** `MESA_SHADER_CACHE_DIR`, `MESA_SHADER_CACHE_DISABLE=false`, `MESA_SHADER_CACHE_MAX_SIZE=4G` (1 GB without it). A pipeline made with a cache that lacks it is looked up there. 1,603 combinations from it: 0.43 s of work against 126 s of compiling
+- **The hook's `disk=`** compiles into that alone: no cache of the game's, the pixel shaders' modules destroyed at each batch's end, what was freed given back
+
+| The real set (37,752 listed, 37,632 compiled, 0 refused) | |
+|---|---|
+| Preparing | one process, 540 s, 2.7 GB at most (it grows about 55 KB for each) |
+| On storage | 429 MB in 50,239 files (the whole set of some 47,000: about 540 MB) |
+| A normal Play with it | graphics ready 37 ms; 0.72 GB in the field; 4.3 GB free (30 MB cache: 58 ms, 0.83 GB, 4.3 GB) |
+
+**Pop-in, the walk up to the area's appearing** (`shaders-walk.sh --load`, newest Save, chapter 1, once each; the device's list grew by 0 in all)
+
+| Prepared as | Listed but not there when drawn | Draws left out | Things missing for |
+|---|---|---|---|
+| the disk cache, the real set | 115 | 253 | 0.2 s |
+| a pipeline cache in memory, the starter list's | 44 | 68 | 0.2 s |
+| nothing | 186 | 30,126 | 2.6 s |
+
+Not seen: the first game after a restart of the handheld, when the files are not in memory yet. Play needs `XRC_VK_PCACHE=-` with it, or the Runtime saves and loads its own cache again
