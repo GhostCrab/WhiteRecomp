@@ -25,7 +25,8 @@ import java.util.regex.Pattern;
  * <p>Which belong together (docs/upstream-touchpoints.md, "Shaders in the game's files"):
  * <ul>
  * <li>A material's block ("SEDBshd") holds one vertex shader and the pixel shaders that draw with it.
- * <li>An effect's data has no such block: a pixel shader goes with the vertex shader before it in the same entry.
+ * <li>An effect's data has no such block: a pixel shader goes with the vertex shader before it in the same entry; its block holds the shape
+ * of the vertices it draws.
  * <li>A mesh of a model is drawn with its material's shaders, and says the shape of its vertices ({@link Found#draws}).
  * <li>The game's program holds shaders of its own, which its code pairs; nothing in the files says how ({@link Found#program}).
  * </ul>
@@ -43,11 +44,12 @@ public final class GameShaders {
      * @param materials the pairs that the materials name
      * @param effects the pairs of the effects' data
      * @param draws what the models draw: for a pair and a vertex shape, the flag words of the materials it is drawn as (GameModels.java)
+     * @param effectDraws the effects' pairs with the vertex shapes their own data holds
      * @param depthWriting the pixel shaders that write the depth themselves
      * @param unreadable how many entries, or whole archives, couldn't be read: the game's files aren't complete
      */
     public record Found(Set<Long> vertex, Set<Long> pixel, Set<Long> program, Set<Pair> materials, Set<Pair> effects, Map<Draw, Set<Integer>> draws,
-            Set<Long> depthWriting, int unreadable) {}
+            Set<Draw> effectDraws, Set<Long> depthWriting, int unreadable) {}
 
     /** A pair drawing meshes of one vertex shape. */
     record Draw(long vertex, long pixel, VertexLayout layout) {}
@@ -69,6 +71,7 @@ public final class GameShaders {
     private final Set<Long> vertex = new HashSet<>();
     private final Set<Long> pixel = new HashSet<>();
     private final Set<Long> program = new HashSet<>();
+    private final Set<Draw> effectDraws = new HashSet<>();
     private final Set<Long> depthWriting = new HashSet<>();
     private final Set<Pair> materials = new HashSet<>();
     private final Set<Pair> effects = new HashSet<>();
@@ -94,7 +97,8 @@ public final class GameShaders {
         GameShaders reading = new GameShaders(sink);
         reading.all(game, progress);
         for (GameModels.Mesh mesh : reading.elsewhere) reading.draw(mesh, reading.named.getOrDefault(mesh.reference(), Collections.emptyList()));
-        return new Found(reading.vertex, reading.pixel, reading.program, reading.materials, reading.effects, reading.draws, reading.depthWriting, reading.unreadable);
+        return new Found(reading.vertex, reading.pixel, reading.program, reading.materials, reading.effects, reading.draws, reading.effectDraws, reading.depthWriting,
+                reading.unreadable);
     }
 
     /** The Runtime's hash of the shader code at {@code code[from, to)} (vk_d3d9.c, shader_build): never 0. */
@@ -167,14 +171,20 @@ public final class GameShaders {
         List<GameModels.Material> blocks = found.isEmpty() ? Collections.emptyList() : GameModels.materials(bytes);
         List<Shaders> own = new ArrayList<>();
         for (int i = 0; i < blocks.size(); i++) own.add(new Shaders(new ArrayList<>(), new ArrayList<>(), -1));
+        List<GameModels.Effect> effectBlocks = found.isEmpty() ? Collections.emptyList() : GameModels.effects(bytes);
         Long last = null; // (the vertex shader before, outside any material)
         int block = 0;
+        int effect = 0;
         for (Whole s : found) {
             long hash = give(s);
             while (block < blocks.size() && s.at() >= blocks.get(block).to()) block++;
             if (block < blocks.size() && s.at() >= blocks.get(block).from()) (s.pixel() ? own.get(block).pixel() : own.get(block).vertex()).add(hash);
             else if (!s.pixel()) last = hash;
-            else if (last != null) effects.add(new Pair(last, hash));
+            else if (last != null) {
+                effects.add(new Pair(last, hash));
+                while (effect < effectBlocks.size() && s.at() >= effectBlocks.get(effect).to()) effect++;
+                if (effect < effectBlocks.size() && s.at() >= effectBlocks.get(effect).from()) effectDraw(last, hash, effectBlocks.get(effect));
+            }
         }
         Map<String, List<Shaders>> local = new HashMap<>();
         for (int i = 0; i < blocks.size(); i++) {
@@ -189,6 +199,13 @@ public final class GameShaders {
         for (GameModels.Mesh mesh : GameModels.meshes(bytes)) {
             if (mesh.reference().isEmpty()) draw(mesh, local.getOrDefault(mesh.name(), Collections.emptyList()));
             else elsewhere.add(mesh);
+        }
+    }
+
+    private void effectDraw(long v, long p, GameModels.Effect effect) {
+        for (GameModels.Declaration declaration : effect.declarations()) {
+            Optional<VertexLayout> layout = VertexLayout.of(inputs.getOrDefault(v, Collections.emptyList()), declaration);
+            if (layout.isPresent()) effectDraws.add(new Draw(v, p, layout.get()));
         }
     }
 
