@@ -13,6 +13,7 @@ import android.util.Log;
 import android.view.View;
 import io.whiterecomp.android.core.BattlePage;
 import io.whiterecomp.android.core.Companion;
+import io.whiterecomp.android.core.DeviceMetrics;
 import io.whiterecomp.android.core.GameState;
 import io.whiterecomp.android.core.MetricsDisplay;
 import io.whiterecomp.android.core.MetricsFeed;
@@ -29,6 +30,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -37,8 +39,9 @@ import java.util.stream.Collectors;
  *
  * <pre>
  * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.CompanionPreviewActivity [--es page actions] [--ez film true] [--ez paused true] [--ez turbo true] [--ei speed 400] [--ez oldbuild true] [--es save companion.png] [--ei dpi 320] [--ez second true]
- *     [--ez calm true] [--ez nograph true]
- *     [--es game none|release|oldbuild] [--ez six true] [--ei member 14]
+ *     [--ez calm true] [--ez nograph true] [--ez few true]
+ *     [--es game none|release|oldbuild] [--ez six true] [--ei party 3] [--ez long true] [--ei member 14]
+ *     [--es cfg XRC_BOOST_SPEED=2.5,XRC_BOOST_DROPS=rare]
  *     [--ez battle true] [--ez down true] [--ez early true] [--ez pinned true] [--ei deck 8] [--ez refused true]
  * </pre>
  *
@@ -48,10 +51,12 @@ import java.util.stream.Collectors;
  * display that Android only simulates ({@code settings put global overlay_display_devices 1240x1080/320}). {@code speed} is in
  * hundredths, and {@code oldbuild} is a Build from before the Companion. The pages are CompanionPages' own, without a game: the
  * metrics page with the numbers of MetricsPreviewActivity, among them warnings without {@code calm}, and with {@code nograph}
- * as for a game Built before the graph; the party page with a made-up game in the lines of the game's own hook
+ * as for a game Built before the graph, with {@code few} on a device that tells less; the party page with a made-up game in the lines of the game's own hook
  * (game-hooks/game_state.c): {@code game} for one of the states without a party, {@code six} for a party of six with every role,
- * {@code member} for that record's card alone. {@code battle} has a battle on, and so the battle page up: {@code down} has one of
- * its three at 0 HP, {@code early} is a battle before the game has paradigms; {@code pinned} has the battle page pinned. The battle has a paradigm
+ * {@code party} for that many with the roles of the first chapters, {@code long} for German words and all eight places of the
+ * equipment, one of them without a name, {@code member} for that record's card alone. {@code cfg} has lines of ff13.cfg for the
+ * actions page. {@code battle} has a battle on, and so the battle page up: {@code down} has one of its three at 0 HP,
+ * {@code early} is a battle before the game has paradigms; {@code pinned} has the battle page pinned. The battle has a paradigm
  * deck of six, or of {@code deck} entries (0: none, 1 to 8), which the made-up game shifts at a tap; {@code refused} is a moment
  * at which it allows no shift.
  */
@@ -165,7 +170,8 @@ public final class CompanionPreviewActivity extends Activity {
 
     /** The options over a made-up game, with an ff13.cfg in memory that has lines as the App writes them. */
     private PlayingOptions madeUpOptions() {
-        String[] text = {"XRC_BOOST=1\nXRC_BOOST_STATS=1\nXRC_BOOST_CPX=2\n"};
+        String lines = getIntent().getStringExtra("cfg");
+        String[] text = {"XRC_BOOST=1\n" + (lines == null ? "XRC_BOOST_STATS=1\nXRC_BOOST_CPX=2" : lines.replace(',', '\n')) + "\n"};
         return new PlayingOptions(new OptionsTable(1920, 1080, true), new OptionsTable.ConfigFile() {
             @Override
             public String read() {
@@ -215,31 +221,56 @@ public final class CompanionPreviewActivity extends Activity {
     private List<CompanionPageView> pages() {
         boolean calm = getIntent().getBooleanExtra("calm", false);
         boolean graph = !getIntent().getBooleanExtra("nograph", false);
+        MetricsFeed.Source all = new MetricsPreviewActivity.MadeUp(() -> calm, graph);
+        MetricsFeed.Source source = getIntent().getBooleanExtra("few", false) ? withoutSome(all) : all;
         return Arrays.asList(new BattlePageView(this::madeUpBattle, new BattlePage(), shift -> {
             Log.i(LauncherActivity.TAG, "the preview's game: " + shift);
             active = shift.index();
         }), new PartyPageView(this::madeUpGame, party), new ActionsPage(new QuickActions(companion, madeUpOptions()), this::redraw),
-                new CompanionMetricsPage(choice -> new MetricsFeed(choice, new MetricsPreviewActivity.MadeUp(() -> calm, graph)), metrics));
+                new CompanionMetricsPage(choice -> new MetricsFeed(choice, source), metrics));
+    }
+
+    /** As on a device that tells nothing of its graphics chip, the driver and the game's memory. */
+    private static MetricsFeed.Source withoutSome(MetricsFeed.Source all) {
+        return new MetricsFeed.Source() {
+            @Override
+            public DeviceMetrics.Readings read(Set<DeviceMetrics.Reading> wanted) {
+                DeviceMetrics.Readings r = all.read(wanted);
+                return new DeviceMetrics.Readings(r.frames(), r.battery(), r.processorSensors(), r.cores(), r.memory(), null, null, null);
+            }
+
+            @Override
+            public long[] intervals() {
+                return all.intervals();
+            }
+        };
     }
 
     /** The values of a game of chapter 8 as they were read on 2026-12-23 (ticket 51); the rest is made up. */
     private GameState madeUpGame() {
         String state = getIntent().getStringExtra("game");
         if ("oldbuild".equals(state)) return GameState.OLD_BUILD;
-        if (state != null) return GameState.of(("state\t" + state + "\n").getBytes(StandardCharsets.US_ASCII));
+        if (state != null) return GameState.of(("state\t" + state + "\n").getBytes(StandardCharsets.ISO_8859_1));
         StringBuilder lines = new StringBuilder("state\tgame\ntime\t44294\ngil\t620\n");
         String[] names = {"Sazh", "Vanille", "Lightning", "Snow", "Fang", "Hope"};
         int[] records = {14, 17, 13, 16, 9, 11};
         String[] roles = {"Sentinel", "Commando", "Ravager", "Synergist", "Saboteur", "Medic"};
-        boolean six = getIntent().getBooleanExtra("six", false);
-        for (int i = 0; i < (six ? 6 : 2); i++) {
+        boolean six = getIntent().getBooleanExtra("six", false), wide = getIntent().getBooleanExtra("long", false);
+        String[] equipment = {"Vega 42s", "Iron Bangle", "Black Belt"};
+        if (wide) {
+            roles = new String[] {"Verteidiger", "Brecher", "Verheerer", "Augmentor", "Manipulator", "Heiler"};
+            // (0x85 and another: a letter with dots in the game's own characters, core/.../GameText.java)
+            equipment = new String[] {"Schutzengel-Doppelpistolen", "Adamantium-Armreif des Titanen", "Erneuerungsamulett der Morgenr\u0085\u00d5te", "",
+                    "Kaiserlicher Orden der Verteidigung", "Eisenarmreif", "Schwarzer G\u0085\u00dbrtel", "Ring des Hexenmeisters"};
+        }
+        for (int i = 0; i < getIntent().getIntExtra("party", six ? 6 : 2); i++) {
             lines.append("member\t").append(records[i]).append("\t").append(six ? 999999 : 10918).append("\t").append(names[i]).append("\n");
             for (int role = 0; role < 6; role++) {
                 if (six || role == 1 || role == 2) lines.append("role\t").append(role).append("\t").append(six ? 5 : role).append("\t").append(roles[role]).append("\n");
             }
-            for (String item : new String[] {"Vega 42s", "Iron Bangle", "Black Belt"}) lines.append("equip\t").append(item).append("\n");
+            for (String item : equipment) lines.append("equip\t").append(item).append("\n");
         }
-        return GameState.of(lines.toString().getBytes(StandardCharsets.US_ASCII));
+        return GameState.of(lines.toString().getBytes(StandardCharsets.ISO_8859_1));
     }
 
     /** A made-up deck in the lines of the game's hook: each entry's roles by number, their words (left empty) and its name. */

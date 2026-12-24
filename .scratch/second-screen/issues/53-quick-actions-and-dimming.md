@@ -55,3 +55,16 @@ The ticket stays open: nothing of it has run on a device. The look is a later st
 - Hiding the Companion, its screen going and the option off take its Pause back; Home leaves the game paused. Turbo waits while the game is held.
 - A tap keeps a dimmed screen lit for 4 seconds from the last one.
 - A game library with ticket 52's hooks and not these counts as a Build from before.
+
+### 2026-12-23: the look
+
+Judged on made-up pictures at 1240x1080 from the Nova's preview (`53-look-*.png`), with a few taps on the page there; not seen on the Thor Max.
+
+- **The speed:** "Game speed, for the switch below". Six common ones, and beside them any other between − and +. Exactly one thing has the edge of what is picked: a button, or that last block for a speed such as 2.5x.
+- **The boosters:** the name, and what it stands at below, lit while on. One with more than two values has a dash for each of them, the present one full.
+- **Pause** is the largest thing on the page. While the game is held it is white with "Game paused, Tap to resume" (the Dock's word), the only white block on the Companion, so that it isn't taken for one more booster.
+- Everything to tap is 60 high at least, the narrowest (− and +) 54 wide.
+- **Dimmed** is as it was (black at 78 %). In the pictures a lit switch and the white Pause are the brightest things left, a dark grey. Whether a dark room bears that is the owner's to say; it is one number, `CompanionStyle.DIM`.
+- With a game Built before this: "Needs a new Build. In the Launcher, open Builds and pick “Build again”."
+
+**Open decisions (owner)**: that a held game isn't told on the other pages, where turbo still stands lit while it waits. Those words, in place of the ones listed above.

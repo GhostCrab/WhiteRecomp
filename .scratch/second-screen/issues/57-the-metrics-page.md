@@ -54,3 +54,18 @@ The ticket stays open: nothing of it was seen on a device, and the look is a lat
 Ticket 52's Comments say which App and Build. The page comes up with the Companion and the Metrics display (minimal, pill) leaves the main screen; "Hide" from the Dock brings the display back and "Show" takes it away again; the options showed the choice unchanged meanwhile. With "Show" off the page works all the same. Home and lock take the page away and it is made anew on return; its first reading then has the slow frames of coming back (16 FPS, a red block in the graph), which are the game's, and it is at 60 a moment later.
 
 **Unticked**: whether it reads at arm's length is the owner's to judge. Another page and a dimmed Companion weren't in this Build (53's came in after). That numbers are read once is by the code, not by a count. Pins are ticket 55's. No Built game from before the graph was at hand.
+
+### 2026-12-23: the graph flickered as it moved
+
+The owner, on the Thor Max: thin bars went in and out and heights changed as the graph moved. Frames were grouped by their place in the window, which slides, and the middle frame time changed by hundredths each time. Now the groups are fixed to the frames (`MetricsGraph.Trace` counts them, without a change to the hook), bars are one whole number of pixels wide and move together, and the scale holds until the middle frame time moves by 5 %. `MetricsGraphTest`; the Metrics display on the main screen has it too. Seen only in pictures drawn on the PC from made-up frames, not on a device.
+
+### 2026-12-23: the look
+
+Judged on made-up pictures at 1240x1080 from the Nova's preview (`57-look-*.png`), on the code with the steadier graph; not seen on the Thor Max.
+
+- **The frame rate** has digits 11 mm high there (by the measures, 90 of 540; 64 before), 1% low and frame time beside it on the same line. **The graph** is a tenth higher than before.
+- **The other numbers** are tiles, each value under its name, four in a line; with fewer they are shared out evenly over the lines (five as three and two).
+- **What isn't fine** has the Metrics display's color on a tinted tile: a thin edge for a warning, a strong one for a bad number. That takes the place of the mark before the label.
+- **Without a graph** the frame rate takes its room, in digits half as large again.
+
+**Unticked still**: whether it reads at arm's length is the owner's to judge.

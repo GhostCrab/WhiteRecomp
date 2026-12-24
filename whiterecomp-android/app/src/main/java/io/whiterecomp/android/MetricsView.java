@@ -68,7 +68,6 @@ final class MetricsView extends View {
     private static final int TINT_ALPHA = 0x3C; // (a warning's box)
 
     private static final float CAPITAL = 0.71f; // (a capital's and a digit's height in Android's font, of the text size)
-    private static final int GRAPH_FRAMES = 512; // (a frame's share of the graph's width, however many there are yet)
     private static final int STATES = MetricsDisplay.State.values().length;
 
     private float unit; // (a dp in pixels, at the size picked: every measure goes by it)
@@ -108,7 +107,6 @@ final class MetricsView extends View {
         side = Math.round(SIDE * unit);
         bar = Math.max(1, Math.round(BAR * unit));
         label.setTextSize(TEXT * unit);
-        lines.setStrokeWidth(bar + 0.5f); // (over the game that is no pixel more; drawn smaller, as in the sample, no gaps open between them)
         width = Math.round(NARROWEST * unit);
         widths.clear();
     }
@@ -360,41 +358,48 @@ final class MetricsView extends View {
     static final class Graph {
         private final float[][] bars = new float[STATES][];
         private final int[] count = new int[STATES];
+        private int left, right, high, step;
 
         /**
-         * The newest frame at the right edge. Neighbours share a bar (the core's columns).
+         * The newest frame at the right edge, in the core's bars (MetricsGraph.picture), which fill the width.
          *
          * @param right where the graph ends, {@code wide} how wide and {@code high} how high it is, {@code bar} how wide a bar
-         *     is, all in pixels
+         *     is at least, all in pixels
          */
         void layOut(List<MetricsGraph.Bar> frames, int right, int wide, int high, int bar) {
-            int room = Math.min(GRAPH_FRAMES, Math.max(1, wide / bar));
-            List<MetricsGraph.Bar> columns = MetricsGraph.columns(frames, Math.max(1, Math.round((float) frames.size() * room / GRAPH_FRAMES)));
+            MetricsGraph.Picture picture = MetricsGraph.picture(frames, wide, bar);
+            left = right - wide;
+            this.right = right;
+            this.high = high;
+            step = picture.step();
             for (int state = 0; state < STATES; state++) {
                 count[state] = 0;
-                if (bars[state] == null || bars[state].length < 4 * room) bars[state] = new float[4 * room];
+                if (bars[state] == null || bars[state].length < 4 * picture.columns().size()) bars[state] = new float[4 * picture.columns().size()];
             }
-            float x = right - (columns.size() - 0.5f) * bar;
-            for (MetricsGraph.Bar column : columns) {
+            for (MetricsGraph.Column column : picture.columns()) {
                 int state = column.state().ordinal(), at = 4 * count[state]++;
-                bars[state][at] = bars[state][at + 2] = x;
+                bars[state][at] = bars[state][at + 2] = left + column.left() + step / 2f;
                 bars[state][at + 1] = high - Math.max(1, Math.round(column.height() * high));
                 bars[state][at + 3] = high;
-                x += bar;
             }
         }
 
         /**
-         * @param lines with the width of a bar
+         * @param lines without smoothing; it gets the bars' width here
          * @param calm the color of a frame that is in time
          */
         void draw(Canvas canvas, Paint lines, int calm) {
+            // (over the game the half is no pixel more; drawn smaller, as in the options' sample, no gaps open between them)
+            lines.setStrokeWidth(step + 0.5f);
+            canvas.save();
+            canvas.clipRect(left, 0, right, high);
             for (MetricsDisplay.State state : MetricsDisplay.State.values()) {
                 int of = state.ordinal();
                 if (count[of] == 0) continue;
                 lines.setColor(color(state, calm));
                 canvas.drawLines(bars[of], 0, 4 * count[of], lines);
             }
+            canvas.restore();
         }
     }
 }

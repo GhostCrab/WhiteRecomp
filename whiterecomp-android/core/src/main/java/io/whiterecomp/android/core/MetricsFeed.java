@@ -43,6 +43,7 @@ public final class MetricsFeed {
     private DeviceMetrics.Readings readings;
     private List<Entry> shown = Collections.emptyList();
     private int failed; // (ticks in a row)
+    private MetricsGraph.Trace trace = new MetricsGraph.Trace();
 
     public MetricsFeed(Choice choice, Source source) {
         this.choice = choice;
@@ -69,6 +70,7 @@ public final class MetricsFeed {
             slow = null;
             readings = null;
             shown = Collections.emptyList();
+            trace = new MetricsGraph.Trace();
             throw e;
         }
     }
@@ -82,7 +84,7 @@ public final class MetricsFeed {
         int now = tick;
         tick = (tick + step) % SLOW;
         if (now % NUMBERS != 0) {
-            shown = withTheGraph(shown, MetricsDisplay.graph(source.intervals()));
+            shown = withTheGraph(shown, MetricsDisplay.graph(source.intervals(), trace));
             return shown;
         }
         Set<Reading> wanted = choice.readings();
@@ -90,7 +92,7 @@ public final class MetricsFeed {
         DeviceMetrics.Readings read = source.read(wanted);
         if (now == 0) slow = read;
         readings = withTheSlow(read, slow);
-        shown = MetricsDisplay.entries(choice, readings, graphed ? source.intervals() : null, shown);
+        shown = MetricsDisplay.entries(choice, readings, graphed ? source.intervals() : null, shown, trace);
         return shown;
     }
 

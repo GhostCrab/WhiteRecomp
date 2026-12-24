@@ -39,7 +39,13 @@ The items below stand as written. Proved on the Thor Max; ticket 51's Comments h
 
 **Still to see in this ticket's check:** a member down while the battle goes on, a tutorial, the pause once more.
 
-**To a test battle:** the copy of `steam/ff13-01.dat` (chapter 7, Estheim residence) has soldiers in the rooms around it; the save station there answers to A, so look before pressing. From where the owner's Save of that place stood, `stick:-70,-70,1.5 stick:40,-100,1` began the first fight (not tried from the copy). `play.sh load` is the Nova's alone: on the Thor Max go by pad and screenshots, and give each D-pad press in a menu 0.3 s and a pause after it.
+**To a test battle** (Thor Max, one command each, nobody looking; proved 2026-12-23): push the copy of `steam/ff13-01.dat` (chapter 7, Estheim residence) to the Shared save folder as `ff13-12.dat`, `adb shell touch` it (the newest comes first in the game's list; push keeps the PC's time), then from `whiterecomp-android/`:
+
+    device-checks/play.sh start:XRC_BOOST_SPEED=1.5 load:12 fight
+
+`load:12` refuses when another Save is the newest. `fight` walks `stick:-70,-70,1.5 stick:0,-100,1.5` into the soldiers in front, then L1, D-pad down 5, A: paradigm "Solidarity" (COM, SEN, MED). Lightning is not commanded, so nobody does damage and the battle stands; the other five paradigms of the deck attack. Afterwards: `play.sh quit`, remove `ff13-12.dat` from both folders by name, and put the achievements file back. The save station in that room answers to A.
+
+**How long it takes:** by hand, press by press with screenshots, about 95 s from the App's start to the field. By `start` and `load`, about 31 s: `start` 5 s (to the game taking input), logos and movie to the title about 11 s (Start skips), title to the list 1.5 s, list to "Data loaded" and the chapter page 3 s, the game's loading 7 s, fade to the field 3 s; `fight` 13 s more. At game speed 8x from title to field was 10 s instead of 14: not used, since it would have to be switched back by a tap on the second screen. The Nova's `load` is unchanged and was not run.
 
 **Ticket 51's answer is read first.** It says whether the shift goes by the game's function, by pressed buttons, or not at all. The items below are written for the first; in the other cases they are gone over before anything is built.
 

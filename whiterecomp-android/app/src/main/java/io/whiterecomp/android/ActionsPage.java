@@ -6,35 +6,40 @@ import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import io.whiterecomp.android.core.Companion;
+import io.whiterecomp.android.core.Option;
 import io.whiterecomp.android.core.QuickActions;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * The Companion's page "Actions": the speed the speed switch uses (a slower and a faster, and the common ones at a tap), a switch
- * for each booster, Pause and Options. What it shows and what a tap does is the core's QuickActions; its Views are
+ * The Companion's page "Actions": the speed the speed switch uses (the common ones at a tap, every other by a slower and a
+ * faster), a switch for each booster, Pause and Options. While the game is held, Pause is the page's one white block. What it shows and what a tap does is the core's QuickActions; its Views are
  * CompanionParts', its measures and colors CompanionStyle's.
  */
 final class ActionsPage implements CompanionPageView {
     /** The speeds with a button of their own; the others are reached a step at a time. */
     private static final List<String> COMMON = Arrays.asList("1.5", "2", "3", "4", "6", "8");
 
-    private static final int STEP_DP = 52, VALUE_DP = 72, BOOSTERS_IN_A_ROW = 3;
+    private static final int STEP_DP = 54, VALUE_DP = 72, BOOSTERS_IN_A_ROW = 3;
+    private static final int HEADING_DP = 24, UNDER_HEADING_DP = 4, GROUP_GAP_DP = 8, ICON_DP = 36;
 
     private final QuickActions actions;
     private final Runnable changed;
     private LinearLayout page; // (null: not on a window)
     private List<String> built; // (the boosters the buttons were made for; null: none yet)
-    private TextView speed;
-    private TextView pause;
+    private View anySpeed; // (the one picked, with a slower and a faster; its edge says "picked" when no button below does)
+    private TextView speed, slower, faster;
+    private Pause pause;
     private final List<TextView> speeds = new ArrayList<>();
-    private final List<TextView> boosters = new ArrayList<>();
+    private final List<Booster> boosters = new ArrayList<>();
     private String said; // (the sentence shown instead of the buttons; null: none)
     private boolean failed; // (logged once)
 
@@ -75,45 +80,41 @@ final class ActionsPage implements CompanionPageView {
         } catch (IOException e) {
             if (!failed) Log.w(LauncherActivity.TAG, "the options can't be read for the Companion", e);
             failed = true;
-            say("The options can't be read");
+            say("The options can't be read.", () -> CompanionParts.empty(page.getContext(), "The options can't be read."));
             return;
         }
         failed = false;
         if (!shown.usable()) {
-            say("Needs a new Build");
+            say("new Build", () -> CompanionParts.needsNewBuild(page.getContext()));
             return;
         }
         List<String> now = shown.boosters().stream().map(b -> b.option().label()).collect(Collectors.toList());
         if (!now.equals(built)) build(shown, now);
         int common = 0;
+        boolean onAButton = false;
         for (QuickActions.Speed one : shown.speeds()) {
             if (one.picked()) speed.setText(one.value().label());
-            if (COMMON.contains(one.value().id())) CompanionParts.pick(speeds.get(common++), one.picked());
+            if (!COMMON.contains(one.value().id())) continue;
+            CompanionParts.pick(speeds.get(common++), one.picked());
+            onAButton |= one.picked();
         }
-        for (int i = 0; i < boosters.size(); i++) {
-            QuickActions.Booster one = shown.boosters().get(i);
-            show(boosters.get(i), one.option().label() + "\n" + one.state(), one.lit());
+        if (anySpeed.isSelected() == onAButton) {
+            anySpeed.setSelected(!onAButton);
+            CompanionParts.look(anySpeed, onAButton ? CompanionParts.Look.CARD : CompanionParts.Look.PICKED);
         }
-        show(pause, shown.paused() ? "Game paused\nTap to go on" : "Pause", shown.paused());
+        CompanionParts.usable(slower, !shown.speeds().get(0).picked());
+        CompanionParts.usable(faster, !shown.speeds().get(shown.speeds().size() - 1).picked());
+        for (int i = 0; i < boosters.size(); i++) boosters.get(i).show(shown.boosters().get(i));
+        pause.show(shown.paused());
     }
 
-    /** A switch's words, and lit while on; drawn anew only for a change. */
-    private static void show(TextView button, String words, boolean on) {
-        String now = on + words;
-        if (now.equals(button.getTag())) return;
-        button.setTag(now);
-        CompanionParts.Look look = on ? CompanionParts.Look.LIT : CompanionParts.Look.CARD;
-        CompanionParts.look(button, look);
-        button.setTextColor(button.getContext().getColor(on ? look.ink : CompanionStyle.INK_QUIET));
-        button.setText(words);
-    }
-
-    private void say(String words) {
-        if (words.equals(said)) return;
-        said = words;
+    /** @param which of the sentences it is, so that it is made once */
+    private void say(String which, Supplier<View> sentence) {
+        if (which.equals(said)) return;
+        said = which;
         built = null;
         page.removeAllViews();
-        page.addView(CompanionParts.empty(page.getContext(), words), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        page.addView(sentence.get(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     private void build(QuickActions.Shown shown, List<String> names) {
@@ -124,46 +125,166 @@ final class ActionsPage implements CompanionPageView {
         said = null;
         built = names;
 
-        page.addView(CompanionParts.label(c, "Speed of the speed switch"));
+        heading("Game speed", "for the switch below", 0);
         LinearLayout row = new LinearLayout(c);
-        add(row, CompanionParts.button(c, "\u2212", () -> tap(() -> actions.stepSpeed(-1))), STEP_DP);
-        speed = CompanionParts.number(c, CompanionStyle.LARGE_NUMBER_SP);
-        speed.setMaxLines(1);
-        speed.setHorizontallyScrolling(false); // (a single line would leave a centered word out of the preview's picture)
-        speed.setGravity(Gravity.CENTER);
-        add(row, speed, VALUE_DP);
-        add(row, CompanionParts.button(c, "+", () -> tap(() -> actions.stepSpeed(1))), STEP_DP);
         for (QuickActions.Speed one : shown.speeds()) {
             if (!COMMON.contains(one.value().id())) continue;
             TextView button = CompanionParts.button(c, one.value().label(), () -> tap(() -> actions.pickSpeed(one.value())));
             speeds.add(button);
             add(row, button, 0);
         }
-        below(row, CompanionStyle.GAP_DP / 2);
+        add(row, anySpeed(c), 2 * STEP_DP + VALUE_DP);
+        below(row, UNDER_HEADING_DP);
 
+        heading("Boosters", "", GROUP_GAP_DP);
         LinearLayout line = null;
         for (int i = 0; i < shown.boosters().size(); i++) {
-            QuickActions.Booster one = shown.boosters().get(i);
+            Option option = shown.boosters().get(i).option();
             if (i % BOOSTERS_IN_A_ROW == 0) {
                 line = new LinearLayout(c);
-                below(line, CompanionStyle.GAP_DP);
+                below(line, i == 0 ? UNDER_HEADING_DP : CompanionStyle.GAP_DP);
             }
-            TextView button = twoLines(CompanionParts.button(c, "", () -> tap(() -> actions.tapBooster(one.option()))));
-            boosters.add(button);
-            add(line, button, 0);
+            Booster one = new Booster(c, option, () -> tap(() -> actions.tapBooster(option)));
+            boosters.add(one);
+            add(line, one, 0);
         }
 
         LinearLayout last = new LinearLayout(c);
-        pause = twoLines(CompanionParts.button(c, "", () -> tap(actions::tapPause)));
+        pause = new Pause(c, () -> tap(actions::tapPause));
         add(last, pause, 0);
+        ((LinearLayout.LayoutParams) pause.getLayoutParams()).weight = 2;
         add(last, CompanionParts.button(c, "Options", () -> tap(actions::tapOptions)), 0);
-        below(last, CompanionStyle.GAP_DP);
+        LinearLayout.LayoutParams rest = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+        rest.topMargin = Ui.dp(c, CompanionStyle.MARGIN_DP);
+        page.addView(last, rest);
     }
 
-    private static TextView twoLines(TextView button) {
-        button.setMaxLines(2);
-        button.setIncludeFontPadding(false);
-        return button;
+    /** A group's name, and in quieter words beside it what it is for. */
+    private void heading(String name, String about, int gapDp) {
+        Context c = page.getContext();
+        LinearLayout l = new LinearLayout(c);
+        TextView head = CompanionParts.heading(c, name);
+        head.setIncludeFontPadding(false);
+        l.addView(head);
+        TextView more = CompanionParts.label(c, about);
+        more.setIncludeFontPadding(false);
+        more.setPadding(Ui.dp(c, CompanionStyle.GAP_DP), 0, 0, 0);
+        l.addView(more);
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, HEADING_DP));
+        at.topMargin = Ui.dp(c, gapDp);
+        page.addView(l, at);
+    }
+
+    /** The speed picked between a slower and a faster, on one ground. */
+    private View anySpeed(Context c) {
+        LinearLayout l = new LinearLayout(c);
+        slower = step(c, "\u2212", "Slower", -1);
+        faster = step(c, "+", "Faster", 1);
+        speed = CompanionParts.number(c, CompanionStyle.LARGE_NUMBER_SP);
+        speed.setMaxLines(1);
+        speed.setHorizontallyScrolling(false); // (a single line would leave a centered word out of the preview's picture)
+        speed.setGravity(Gravity.CENTER);
+        l.addView(slower, new LinearLayout.LayoutParams(Ui.dp(c, STEP_DP), ViewGroup.LayoutParams.MATCH_PARENT));
+        l.addView(speed, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        l.addView(faster, new LinearLayout.LayoutParams(Ui.dp(c, STEP_DP), ViewGroup.LayoutParams.MATCH_PARENT));
+        CompanionParts.look(l, CompanionParts.Look.CARD);
+        anySpeed = l;
+        return l;
+    }
+
+    private TextView step(Context c, String sign, String name, int by) {
+        TextView t = CompanionParts.button(c, sign, () -> tap(() -> actions.stepSpeed(by)));
+        t.setTextSize(CompanionStyle.LARGE_NUMBER_SP);
+        t.setIncludeFontPadding(false);
+        t.setContentDescription(name);
+        CompanionParts.look(t, CompanionParts.Look.NONE);
+        return t;
+    }
+
+    /** A booster's name and what it stands at, lit while on; one with more than two values has a dash for each of them. */
+    private static final class Booster extends LinearLayout {
+        private final TextView name, state;
+        private final CompanionParts.Steps steps; // (null: only on and off)
+        private QuickActions.Booster shown;
+
+        Booster(Context c, Option option, Runnable tap) {
+            super(c);
+            setOrientation(VERTICAL);
+            setGravity(Gravity.CENTER);
+            name = words(c, option.label(), CompanionStyle.LABEL_SP);
+            state = words(c, "", CompanionStyle.NUMBER_SP);
+            addView(name);
+            addView(state);
+            steps = option.values().size() > 2 ? new CompanionParts.Steps(c, option.values().size()) : null;
+            if (steps != null) {
+                LayoutParams at = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                at.topMargin = Ui.dp(c, 3);
+                addView(steps, at);
+            }
+            CompanionParts.tappable(this, tap);
+        }
+
+        void show(QuickActions.Booster now) {
+            if (now.equals(shown)) return;
+            shown = now;
+            Context c = getContext();
+            CompanionParts.look(this, now.lit() ? CompanionParts.Look.LIT : CompanionParts.Look.CARD);
+            name.setTextColor(c.getColor(now.lit() ? CompanionStyle.INK_ON_LIT : CompanionStyle.INK));
+            int ink = c.getColor(now.lit() ? CompanionStyle.INK_ON_LIT : CompanionStyle.INK_QUIET); // (as in the bar: only what is on calls)
+            state.setTextColor(ink);
+            state.setText(now.state());
+            int at = 0;
+            while (at < now.option().values().size() - 1 && !now.option().values().get(at).label().equals(now.state())) at++;
+            if (steps != null) steps.show(at, ink);
+            setContentDescription(now.option().label() + ": " + now.state());
+        }
+    }
+
+    /** Pause, and while the game is held the way back in white. */
+    private static final class Pause extends LinearLayout {
+        private final ImageView sign;
+        private final TextView name, more;
+        private Boolean shown;
+
+        Pause(Context c, Runnable tap) {
+            super(c);
+            setGravity(Gravity.CENTER);
+            sign = new ImageView(c);
+            LayoutParams at = new LayoutParams(Ui.dp(c, ICON_DP), Ui.dp(c, ICON_DP));
+            at.rightMargin = Ui.dp(c, CompanionStyle.GAP_DP);
+            addView(sign, at);
+            LinearLayout column = Ui.column(c);
+            name = words(c, "", CompanionStyle.LARGE_NUMBER_SP);
+            more = words(c, "Tap to resume", CompanionStyle.BODY_SP);
+            name.setGravity(Gravity.START);
+            more.setGravity(Gravity.START);
+            column.addView(name);
+            column.addView(more);
+            addView(column);
+            CompanionParts.tappable(this, tap);
+        }
+
+        void show(boolean held) {
+            if (shown != null && shown == held) return;
+            shown = held;
+            Context c = getContext();
+            CompanionParts.Look look = held ? CompanionParts.Look.HELD : CompanionParts.Look.CARD;
+            CompanionParts.look(this, look);
+            sign.setImageDrawable(Ui.icon(c, held ? R.drawable.ic_play : R.drawable.ic_pause, look.ink));
+            name.setText(held ? "Game paused" : "Pause");
+            name.setTextSize(held ? CompanionStyle.LARGE_NUMBER_SP : CompanionStyle.HEADING_SP);
+            name.setTextColor(c.getColor(look.ink));
+            more.setTextColor(c.getColor(look.ink));
+            more.setVisibility(held ? VISIBLE : GONE);
+            setContentDescription(held ? "Game paused. Tap to resume" : "Pause");
+        }
+    }
+
+    private static TextView words(Context c, String s, float sp) {
+        TextView t = Ui.text(c, s, sp, CompanionStyle.INK, CompanionStyle.BOLD);
+        t.setIncludeFontPadding(false);
+        t.setGravity(Gravity.CENTER);
+        return t;
     }
 
     /** @param widthDp 0 to share what is left */

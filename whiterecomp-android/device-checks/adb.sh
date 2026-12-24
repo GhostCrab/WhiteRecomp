@@ -57,6 +57,8 @@
 #   - nova_only():    pressed on another screen, the fixed places of a check are somewhere else, and its FAILs mean nothing
 #   - library_into_app(): the game library that on-device-build.sh Built, into the App's private folder
 #   - title_menu(), saves_shown(), load_newest_save(), on_the_field(), start_and_select(): the game brought to the field, and the Dock's chord
+#   - wide_screen(), load_wide(), fight_wide(), newest_save_is(): the same on the Thor Max, and on into a battle that stands, with the
+#     device looking at its own screen: press by press over Wi-Fi with a look at each screenshot took three times as long
 #   - sound_stopped(), sound_goes_on_whole(): Android's own record of how loud its output was. It showed a dropout of half
 #                     a second after a pause, which nothing else did (ticket 13)
 #   - need():         loader-check.sh once waited 4 minutes for steps that could no longer pass after an early one failed
@@ -553,8 +555,95 @@ saves_shown() { # the list of saves: black where the title is white
 	black=$(red_at 200 700) || return 1
 	(( black < 30 )) || { echo "      (the point's red is $black)"; return 1; }
 }
-load_newest_save() { # from the game's start to the field, by the controller: the first save in the list, the newest. It is the
+# The Thor Max's way (1920x1080): the device looks at its own screen and presses, in one adb shell, so no time goes into Wi-Fi.
+# Each screen is told by a few of its pixels, and A is pressed only on one that was recognised: in the field a save station answers to it
+wide_screen() { # whether the device is one of 1920x1080 (the Thor Max)
+	contains "$(adb shell wm size < /dev/null)" 1080x1920
+}
+# (on the device; at X Y leaves that pixel's red, green and blue in r, g, b, from screencap's raw form: 16 bytes of header, 4 a pixel)
+# shellcheck disable=SC2016
+WIDE_LOOK='f=/data/local/tmp/whiterecomp-screen
+up=$(dumpsys SurfaceFlinger --display-id | sed -n "1s/^Display \([0-9]*\).*/\1/p")
+look() { screencap -d $up $f 2> /dev/null; }
+at() { set -- $(tail -c +$((17 + ($2 * 1920 + $1) * 4)) $f | head -c 3 | od -An -tu1); r=${1:-0}; g=${2:-0}; b=${3:-0}; }
+tap_button() { sendevent $e 1 $1 1; sendevent $e 0 0 0; sleep 0.1; sendevent $e 1 $1 0; sendevent $e 0 0 0; }
+now() { cut -d" " -f1 /proc/uptime; }
+white() { at $1 $2; [ $r -gt 180 ]; }
+minimap() { at $1 $2; [ $r -le 14 ] && [ $b -ge 14 ] && [ $b -le 80 ] && [ $b -ge $((r + 8)) ] && [ $b -ge $((g - 2)) ]; }
+line() { at 60 $1; [ $r -gt 100 ] || return 1; at 600 $1; [ $r -gt 100 ] || return 1; at 1860 $1; [ $r -gt 100 ]; }
+screen() {
+	if minimap 1450 190 && minimap 1520 220 && minimap 1700 220; then echo field; return; fi
+	if white 200 400 && white 1700 800 && white 570 140; then at 330 800; [ $r -ge 180 ] || { echo title; return; }; fi
+	if ! white 200 400 && line 120 && line 570; then echo chapter; return; fi
+	at 570 140
+	if [ $r -gt 170 ] && [ $r -lt 220 ]; then
+		at 200 400; [ $r -lt 30 ] || { echo other; return; }
+		at 820 516; [ $b -lt 40 ] || { at 1400 976; [ $r -ge 20 ] || { echo loaded; return; }; }
+		at 796 600; [ $b -le 35 ] || { echo yes; return; }
+		echo list; return
+	fi
+	echo other
+}'
+# shellcheck disable=SC2016
+WIDE_LOAD='start=$(now); last=; pressed=0; wait=1; seen=
+while [ $SECONDS -lt 90 ]; do
+	look; is=$(screen)
+	[ "$is" = "$last" ] || { echo "@at $is $(now)"; }
+	if [ $is = field ]; then rm -f $f; echo "@start $start"; exit 0; fi
+	# (a chapter page before the list of saves is a frame of the opening movie)
+	if [ $is = other ] || { [ $is = chapter ] && [ -z "$seen" ]; }; then
+		# (the logos and the opening movie, which Start skips; after the title, black between two screens: nothing is pressed)
+		[ -n "$seen" ] || [ $((SECONDS - pressed)) -lt $wait ] || { tap_button 315; pressed=$SECONDS; }
+	# (the chapter page takes A only once it has loaded: asked for every second)
+	elif [ "$is" != "$last" ] || [ $((SECONDS - pressed)) -ge 2 ] || { [ $is = chapter ] && [ $((SECONDS - pressed)) -ge 1 ]; }; then
+		[ $is = title ] || seen=1
+		tap_button 304; pressed=$SECONDS; wait=3
+	fi
+	last=$is
+done
+echo "@start $start"; rm -f $f; exit 1
+'
+SAVES_DIR=/sdcard/Android/data/$PKG/files/cdrive/Users/Player/AppData/Local/SquareEnix/FinalFantasyXIII/save
+newest_save_is() { # newest_save_is NUMBER: ff13-NUMBER.dat is the newest in the game's folder, so the first of its list
+	local newest
+	newest=$(adb shell "run-as $PKG ls -t $SAVES_DIR" < /dev/null | tr -d '\r' | grep '^ff13-.*\.dat$' | head -1)
+	[[ "$newest" == "ff13-$1.dat" ]] || { echo "      (the newest save is ${newest:-none}, not ff13-$1.dat: nothing is loaded)"; return 1; }
+}
+load_wide() { # from the game's start to the field on a 1920x1080 screen; prints when each screen came up
+	local said result=0
+	said=$(on_pad "$WIDE_LOOK
+$WIDE_LOAD" | tr -d '\r') || result=1
+	awk '$1 == "@start" { s = $2; next } $1 == "@at" { n++; what[n] = $2; t[n] = $3 }
+		END { for (i = 1; i <= n; i++) printf "      %5.1f s  %s\n", t[i] - s, what[i] }' <<<"$said"
+	[[ $result == 0 && "$said" == *"@at field"* ]] || { echo "      (the field doesn't come up)"; return 1; }
+}
+# (the chapter 7 test copy, from the field where it loads: the soldiers in front, then the paradigm Solidarity, where nobody does
+# damage and the Medic heals, so the battle stands until someone acts. The walk is timed, at game speed 1.5x)
+# shellcheck disable=SC2016
+WIDE_FIGHT='stick() { sendevent $e 3 0 $(($1 * 327)); sendevent $e 3 1 $(($2 * 327)); sendevent $e 0 0 0; sleep $3; sendevent $e 3 0 0; sendevent $e 3 1 0; sendevent $e 0 0 0; }
+down() { sendevent $e 3 17 1; sendevent $e 0 0 0; sleep 0.1; sendevent $e 3 17 0; sendevent $e 0 0 0; sleep 0.25; }
+commands() { at 200 794; [ $b -gt 110 ] && [ $r -lt 110 ] || return 1; at 600 794; [ $b -gt 100 ] && [ $r -lt 110 ]; }
+stick -70 -70 1.5; stick 0 -100 1.5
+while [ $SECONDS -lt 30 ]; do
+	look
+	if commands; then
+		tap_button 310; sleep 0.5; for i in 1 2 3 4 5; do down; done; tap_button 304; rm -f $f; echo up; exit 0
+	fi
+done
+rm -f $f; exit 1
+'
+fight_wide() { # from the test copy's field into its first battle, which then stands
+	local said
+	wide_screen || { echo "      (the way to the fight is known on the Thor Max's screen alone)"; return 1; }
+	said=$(on_pad "$WIDE_LOOK
+$WIDE_FIGHT" | tr -d '\r') || true
+	[[ "$said" == *up* ]] || { echo "      (no battle began)"; return 1; }
+}
+load_newest_save() { # load_newest_save [NUMBER, refused unless that save is the newest]: from the game's start to the field, by the controller: the first save in the list, the newest. It is the
 	# owner's, whose place changes as they play: loaded, never written. The last screen before the field waits for A
+	[[ -z "${1:-}" ]] || newest_save_is "$1" || return 1
+	if wide_screen; then load_wide; return; fi
+	nova_only
 	for _ in 1 2 3 4 5 6 7 8; do title_menu > /dev/null && break; pad_press 315; sleep 1.2; done
 	title_menu || return 1
 	pad_press 304
