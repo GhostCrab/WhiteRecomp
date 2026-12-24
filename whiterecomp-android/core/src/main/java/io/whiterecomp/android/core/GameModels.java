@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * What an entry of the game's archives says about its models: the materials, with the shaders each holds, and the meshes, with the material each
+ * What an entry of the game's archives says about its models and effects: the materials, with the shaders each holds, and the meshes, with the material each
  * is drawn with and the shape of its vertices (docs/upstream-touchpoints.md, "Shaders in the game's files"). Numbers are big-endian, but for
  * the size of a block itself. Only what {@code GameShaders} needs is read.
  */
@@ -31,6 +31,10 @@ final class GameModels {
     /** One value of a vertex: where it lies, how it is stored (two numbers of the game's), and what it is (the game's number). */
     record Element(int offset, int storage, int components, int usage) {}
 
+    /** An effect's block ("SEDBvanm", "SEDBvmdl"): where it lies, and the vertex shapes of the streams it holds, as a mesh's. */
+    record Effect(int from, int to, List<Declaration> declarations) {}
+
+    private static final byte[] EFFECT = {'S', 'E', 'D', 'B', 'v'};
     private static final byte[] MATERIAL = {'S', 'E', 'D', 'B', 's', 'h', 'd'};
     private static final byte[] MODEL = {'S', 'E', 'D', 'B', 'w', 'r', 'b'};
     private static final Pattern NUMBER = Pattern.compile("_\\d{3}\\.vpo$|\\.vpo$");
@@ -83,6 +87,66 @@ final class GameModels {
             i += size - 1;
         }
         return meshes;
+    }
+
+    /** The effect blocks, in order. */
+    static List<Effect> effects(byte[] b) {
+        List<Effect> effects = new ArrayList<>();
+        for (int i = 0; i + 0x14 <= b.length; i++) {
+            if (b[i] != 'S' || !at(b, i, EFFECT)) continue;
+            int size = little(b, i + 0x10);
+            if (size < 0x14 || size > b.length - i) continue;
+            effects.add(new Effect(i, i + size, streams(b, i, i + size)));
+            i += size - 1;
+        }
+        return effects;
+    }
+
+    /**
+     * The vertex streams of an effect's data: in a chunk of tag 0x0b (tag, size, count, little-endian), each begins with four 16-bit numbers
+     * (number, vertices, bytes of a vertex, values) and 20 bytes, then 8 bytes a value (components, storage, what it is, 0) and the values'
+     * places, 16 bits each. A header is taken where the places rise from 0 within the vertex.
+     */
+    private static List<Declaration> streams(byte[] b, int from, int to) {
+        List<Declaration> found = new ArrayList<>();
+        for (int i = from; i + 12 <= to; i++) {
+            if (b[i] != 0x0b || b[i + 1] != 0 || b[i + 2] != 0 || b[i + 3] != 0) continue;
+            int size = little(b, i + 4);
+            int count = little(b, i + 8);
+            if (count <= 0 || count > 4096 || size <= 28 || size > to - i) continue;
+            for (int at = i + 12; at + 28 < i + 8 + size; at += 4) {
+                int stride = shortAt(b, at + 4);
+                int values = shortAt(b, at + 6);
+                if (values < 2 || values > 16 || stride < 8 || stride > 128 || stride % 4 != 0 || at + 28 + 10 * values > to) continue;
+                Declaration declaration = stream(b, at + 28, stride, values);
+                if (declaration != null && !found.contains(declaration)) found.add(declaration);
+            }
+        }
+        return found;
+    }
+
+    private static Declaration stream(byte[] b, int from, int stride, int values) {
+        List<Element> elements = new ArrayList<>(values);
+        int last = -1;
+        for (int k = 0; k < values; k++) {
+            int e = from + 8 * k;
+            int components = b[e] & 0xff;
+            int storage = b[e + 1] & 0xff;
+            int usage = b[e + 2] & 0xff;
+            int offset = shortAt(b, from + 8 * values + 2 * k);
+            if (components < 1 || components > 4 || usage < 9 || usage > 40 || b[e + 3] != 0) return null;
+            if (k == 0 ? offset != 0 : offset <= last || offset >= stride) return null;
+            last = offset;
+            // (an effect's numbers for storage and meaning, put into a mesh's: position, normal, texture coordinates, colors)
+            int meaning = usage == 10 ? 0 : usage == 13 ? 2 : usage >= 14 && usage < 20 ? usage - 6 : usage == 25 || usage == 26 ? usage - 22 : -1;
+            int kind = storage == 7 ? 2 : storage == 8 ? 3 : storage == 3 ? 4 : 0;
+            elements.add(new Element(offset, kind, components, meaning));
+        }
+        return new Declaration(stride, Collections.unmodifiableList(elements));
+    }
+
+    private static int shortAt(byte[] b, int i) {
+        return (b[i] & 0xff) | (b[i + 1] & 0xff) << 8;
     }
 
     /** A mesh as its chunks are met. */

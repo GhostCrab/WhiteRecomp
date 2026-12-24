@@ -18,13 +18,13 @@ import java.util.Map;
 
 /**
  * Reads every shader out of the owner's game files (core's GameShaders), which are only read, and says how many there are and how long it
- * took. Given lists that handhelds have recorded, it lists the combinations of the game's models (core's ModelCombinations) and checks them
- * against what was recorded. Run from whiterecomp-android/:
+ * took. It lists the combinations of the game's models and effects (core's ModelCombinations) and checks them against the lists that handhelds
+ * have recorded, when it is given any. Run from whiterecomp-android/:
  *
  * <pre>./gradlew -q :pc:gameShaders --args="'GAME FOLDER' [--learn LIST...] [--check LIST...] [--out FILE]"</pre>
  *
- * The {@code --learn} lists say which of the program's shaders draw the depth passes, and the check is against the {@code --check} lists, so that
- * one handheld's can be held back; without {@code --check} it is against the learned ones. The lists are only read; {@code --out} writes the
+ * No list is needed to make the combinations. The check is against the {@code --check} lists; {@code --learn} lists can name more of the program's
+ * depth-pass shaders (ModelCombinations' constructor), and without {@code --check} they are checked against. The lists are only read; {@code --out} writes the
  * combinations, which hold no code.
  */
 public final class GameShadersCommand {
@@ -65,19 +65,31 @@ public final class GameShadersCommand {
                         + "%d pair and vertex shape from the models, %d unreadable, %.1f s%n",
                 found.vertex().size(), found.pixel().size(), found.program().size(), bytes[0] >> 20, found.materials().size(), found.effects().size(),
                 found.draws().size(), found.unreadable(), (System.nanoTime() - start) / 1e9);
-        if (learn.size() == 0) return;
-
         start = System.nanoTime();
         ModelCombinations rule = new ModelCombinations(found, learn);
-        ShaderList listed = rule.list(new ModelCombinations.Options(false, false, false));
-        System.out.println("models' combinations: " + listed.size());
+        ShaderList models = rule.list(new ModelCombinations.Options(false, false, false));
+        System.out.println("models' combinations: " + models.size());
         System.out.println("with anti-aliasing: " + rule.list(new ModelCombinations.Options(true, false, false)).size());
         System.out.println("with interlaced 3D: " + rule.list(new ModelCombinations.Options(false, true, false)).size());
         System.out.println("with every fade the code allows: " + rule.list(new ModelCombinations.Options(false, false, true)).size());
-        // (a recorded one of either option counts as found when that option's list has it)
-        report(rule, check, rule.list(new ModelCombinations.Options(true, true, false)));
+        ShaderList effects = rule.effects(new ModelCombinations.Options(false, false, false));
+        System.out.println("effects' likely combinations: " + effects.size() + " (" + found.effectDraws().size() + " pairs and vertex shapes); with "
+                + "anti-aliasing " + rule.effects(new ModelCombinations.Options(true, false, false)).size());
+        if (check.size() > 0) {
+            // (a recorded one of either option counts as found when that option's list has it)
+            ModelCombinations.Options either = new ModelCombinations.Options(true, true, false);
+            ShaderList all = rule.list(either);
+            System.out.print("models: ");
+            report(rule, check, all);
+            all.add(rule.effects(either));
+            System.out.print("models and effects: ");
+            report(rule, check, all);
+        }
         System.out.printf("%.1f s%n", (System.nanoTime() - start) / 1e9);
-        if (out != null) Files.write(out, listed.bytes());
+        if (out != null) {
+            models.add(effects);
+            Files.write(out, models.bytes());
+        }
     }
 
     private static void report(ModelCombinations rule, ShaderList check, ShaderList likely) {
