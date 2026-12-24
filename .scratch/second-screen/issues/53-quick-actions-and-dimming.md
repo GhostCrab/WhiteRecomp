@@ -81,3 +81,9 @@ Judged on made-up pictures at 1240x1080 from the Nova's preview; neither is seen
 
 - While the game is held, by the Companion's Pause or the Dock's, the bar under every page but Actions has one white block, "Game paused / Tap to resume", where the switches for turbo and speed stand. A tap goes on. "Hide" stays. The switches come back as they were: a turbo that was on is on again (`53-look-held-other-page.png`; JVM `CompanionTest`).
 - Party and Battle keep what they showed when the hold began. A page that wasn't being read then, as after a change of tab while held, says "The game is paused." and "It is shown when the game goes on." (`54-look-held.png`; JVM `PartyPageTest`, `BattlePageTest`; that the hook keeps the last read while no frame runs is by its code).
+
+### 2026-12-24: the last round on the Thor Max
+
+- A booster changed in the Dock's options (One-hit kills) showed on the Actions page at once. A change by its button is still untried there, so the item stays unticked.
+- Turbo on, the main menu opened: turbo pressed on into Paradigms. "Pause": two pictures 2 s apart were the same and the Dock's log says the game is held; after "Resume" turbo pressed on again. That no press is counted while held rests on the JVM tests, a held game showing none. The sound is still the owner's to hear.
+- Pictures: `final-thor-actions.png`, `final-thor-party.png`, `final-thor-dock.png` (all five items).
