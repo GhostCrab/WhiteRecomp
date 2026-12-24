@@ -21,3 +21,11 @@
 - [ ] It runs in the small memory an App has and in minutes on a handheld, or it is said what would have to change
 - [ ] JVM tests with small made-up archives and materials. The formats are described in our own words in the ledger, and nothing of the game's files is in the repo
 - [ ] **If the proof fails,** Comments say what share of play is covered, and the owner decides whether that is enough
+
+## Comments
+
+### 2026-12-24: part 1, the reading
+
+- The core's `GameArchive` reads an archive's list and entries one at a time, and `GameShaders` finds each shader once (with its code, for the compiling) and the pairs: a material's block (`SEDBshd`) holds one vertex shader and its pixel shaders, and in effect data a pixel shader goes with the vertex shader before it. The formats are in the ledger
+- **On the owner's copy** (PC command `gameShaders`, 128 MB heap): 127 vertex and 20,641 pixel shaders, 20,514 pairs from materials and 222 from effects, nothing unreadable, 8.6 s on the PC, one thread. On a handheld unseen
+- The Mods' ticket 61 can use `GameArchive`: its entries keep the list's codes. Nothing writes
