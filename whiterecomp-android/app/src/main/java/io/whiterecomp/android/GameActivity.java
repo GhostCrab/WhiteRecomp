@@ -13,8 +13,7 @@ import io.whiterecomp.android.core.GameRun;
 import io.whiterecomp.android.core.MetricsDisplay;
 import io.whiterecomp.android.core.PlayingOptions;
 import java.io.IOException;
-import java.util.Collections;
-import java.util.List;
+import java.util.Set;
 
 /**
  * The game, in the ":game" process (AndroidManifest.xml). NativeActivity loads the APK's stub loader
@@ -26,7 +25,8 @@ import java.util.List;
  * methods here, which that hook and those it starts (options.c, frames.c) register as the game starts. A game library Built
  * without the hook never asks, and one without those two lacks their methods alone.
  *
- * <p>The Metrics display (MetricsOverlay) is over it too, while the option is on, with the frames' numbers frames.c gives.
+ * <p>The Metrics display (MetricsOverlay) is over it too, while the option is on, with the frames' numbers frames.c gives and
+ * what this process reads of the device (DeviceReadings).
  *
  * While it runs, the Launcher's process is told of every save it writes, for Steam Cloud (SaveSyncService).
  *
@@ -102,7 +102,7 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     @Override
     public void showMetrics(MetricsDisplay.Choice choice) {
         if (metrics == null) {
-            metrics = new MetricsOverlay(this, this::metricsNow);
+            metrics = new MetricsOverlay(this, this::metricsFeed);
             metrics.shown(inFront);
         }
         try {
@@ -112,10 +112,20 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
         }
     }
 
-    /** Asked on the display's thread. */
-    private List<MetricsDisplay.Entry> metricsNow(MetricsDisplay.Choice choice) {
-        DeviceMetrics.Readings readings = new DeviceMetrics.Readings(frames(), null, Collections.emptyList(), Collections.emptyList(), null);
-        return MetricsDisplay.entries(choice, readings, intervals());
+    /** Made and asked on the display's thread. */
+    private MetricsDisplay.Feed metricsFeed(MetricsDisplay.Choice choice) {
+        DeviceReadings device = new DeviceReadings(this);
+        return new MetricsDisplay.Feed(choice, new MetricsDisplay.Feed.Source() {
+            @Override
+            public DeviceMetrics.Readings read(Set<DeviceMetrics.Reading> wanted) {
+                return device.now(wanted.contains(DeviceMetrics.Reading.FRAMES) ? frames() : null, wanted);
+            }
+
+            @Override
+            public long[] intervals() {
+                return GameActivity.this.intervals();
+            }
+        });
     }
 
     /** Null from a game library Built before frames.c kept each frame's time: the display has no graph then. */

@@ -364,7 +364,7 @@ final class DockDrawer {
             @Override
             public void run() {
                 if (readings == null) readings = new DeviceReadings(activity);
-                List<DeviceMetrics.Line> lines = DeviceMetrics.lines(readings.now(frames.get()));
+                List<DeviceMetrics.Line> lines = DeviceMetrics.lines(readings.now(frames.get(), DeviceMetrics.DOCK));
                 main.post(() -> {
                     if (reader != thread) return; // (closed meanwhile)
                     show(lines);

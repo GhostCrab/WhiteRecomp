@@ -16,36 +16,38 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import io.whiterecomp.android.core.MetricsDisplay;
-import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
  * The Metrics display over the running game: a window of its own at the top right, with a MetricsView in it, and a thread that asks
- * for what it is to show four times a second. It takes no touch and no focus, so the game, its on-screen buttons and the swipe
- * that opens the Dock work under it. It is a panel of the game's window, which Android puts over that and under every window the
- * Activity adds by itself, the Dock's among them (DockDrawer). Being the Activity's, it goes with it on Home and comes back with it.
+ * the core's feed (MetricsDisplay.Feed) for what it is to show four times a second. It takes no touch and no focus, so the game,
+ * its on-screen buttons and the swipe that opens the Dock work under it. It is a panel of the game's window, which Android puts
+ * over that and under every window the Activity adds by itself, the Dock's among them (DockDrawer). Being the Activity's, it
+ * goes with it on Home and comes back with it.
  *
  * <p>Off means no window, no thread and nothing read. All its methods are for the main thread.
  */
 final class MetricsOverlay {
-    private static final int TICK_MS = 250; // (the graph moves with each; the numbers with every other)
     private static final int MARGIN_DP = 8;
 
     private final Activity activity;
-    private final Function<MetricsDisplay.Choice, List<MetricsDisplay.Entry>> content;
+    private final Function<MetricsDisplay.Choice, MetricsDisplay.Feed> feeds;
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private MetricsDisplay.Choice choice = new MetricsDisplay.Choice(MetricsDisplay.Level.OFF);
     private MetricsView view; // (null: off)
     private HandlerThread reader; // (null: nothing is read)
     private boolean inFront = true;
-    private boolean logged; // (the first of this showing is in the App's log: the device checks read it there)
+    // (the rows of this showing that the App's log has: each is said there when it first comes, for the device checks)
+    private final Set<String> logged = new HashSet<>();
 
-    /** @param content what that choice shows now; asked on the overlay's own thread */
-    MetricsOverlay(Activity activity, Function<MetricsDisplay.Choice, List<MetricsDisplay.Entry>> content) {
+    /** @param feeds what says, as time goes on, what that choice shows; called and asked on the overlay's own thread */
+    MetricsOverlay(Activity activity, Function<MetricsDisplay.Choice, MetricsDisplay.Feed> feeds) {
         this.activity = activity;
-        this.content = content;
+        this.feeds = feeds;
     }
 
     void show(MetricsDisplay.Choice now) {
@@ -61,7 +63,7 @@ final class MetricsOverlay {
             activity.getWindowManager().addView(view, placing());
             Log.i(LauncherActivity.TAG, "the Metrics display is on");
         }
-        logged = false;
+        logged.clear();
         read();
     }
 
@@ -132,52 +134,43 @@ final class MetricsOverlay {
         Handler handler = new Handler(thread.getLooper());
         MetricsDisplay.Choice shows = choice;
         handler.post(new Runnable() {
+            private MetricsDisplay.Feed feed;
             private List<MetricsDisplay.Entry> last;
-            private int tick;
 
             @Override
             public void run() {
                 List<MetricsDisplay.Entry> entries;
                 try {
-                    entries = content.apply(shows);
+                    if (feed == null) feed = feeds.apply(shows);
+                    entries = feed.next();
                 } catch (RuntimeException e) { // (the display is an extra: the game goes on without it)
                     Log.w(LauncherActivity.TAG, "the Metrics display can't be filled", e);
                     return;
                 }
-                if (tick++ % 2 != 0) entries = withNumbersOf(entries, last);
                 if (!entries.equals(last)) {
                     last = entries;
                     List<MetricsDisplay.Entry> now = entries;
                     main.post(() -> fill(thread, now));
                 }
-                handler.postDelayed(this, TICK_MS);
+                handler.postDelayed(this, MetricsDisplay.Feed.TICK_MS);
             }
         });
-    }
-
-    /** Those, with each number as it was before: the numbers change twice a second. */
-    private static List<MetricsDisplay.Entry> withNumbersOf(List<MetricsDisplay.Entry> entries, List<MetricsDisplay.Entry> before) {
-        List<MetricsDisplay.Entry> mixed = new ArrayList<>(entries);
-        for (int i = 0; before != null && i < mixed.size(); i++) {
-            MetricsDisplay.Item item = mixed.get(i).item();
-            if (item == MetricsDisplay.Item.GRAPH) continue;
-            for (MetricsDisplay.Entry old : before) {
-                if (old.item() == item) mixed.set(i, old);
-            }
-        }
-        return mixed;
     }
 
     private void fill(HandlerThread thread, List<MetricsDisplay.Entry> entries) {
         if (reader != thread || view == null) return; // (stopped meanwhile)
         view.show(entries);
-        if (logged || entries.isEmpty()) return;
-        logged = true;
+        if (entries.stream().map(MetricsOverlay::row).allMatch(logged::contains)) return;
         StringBuilder said = new StringBuilder("the Metrics display shows");
         for (MetricsDisplay.Entry entry : entries) {
-            said.append(entry.item() == MetricsDisplay.Item.GRAPH ? " [graph of " + entry.bars().size() + "]" : " [" + entry.label() + " " + entry.value() + "]");
+            logged.add(row(entry));
+            said.append(entry.item() == MetricsDisplay.Item.GRAPH ? " [graph of " + entry.bars().size() + "]" : " [" + (entry.label() + " " + entry.value()).trim() + "]");
         }
         Log.i(LauncherActivity.TAG, said.toString());
+    }
+
+    private static String row(MetricsDisplay.Entry entry) {
+        return entry.item() + " " + entry.label();
     }
 
     private void stopReading() {
