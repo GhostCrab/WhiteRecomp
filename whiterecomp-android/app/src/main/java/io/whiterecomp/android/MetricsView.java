@@ -5,8 +5,10 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.util.Log;
 import android.view.View;
 import io.whiterecomp.android.core.MetricsDisplay;
+import io.whiterecomp.android.core.MetricsGraph;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
@@ -88,6 +90,7 @@ final class MetricsView extends View {
     private int[] lefts = new int[0]; // (where each of them begins)
     private int pillWidth;
     private boolean over; // (the widths are to begin anew with what comes next)
+    private boolean cantDraw; // (said in the App's log once)
 
     MetricsView(Context context) {
         super(context);
@@ -144,7 +147,6 @@ final class MetricsView extends View {
 
     void show(MetricsDisplay.Style as, List<MetricsDisplay.Entry> now) {
         if (as == style && now.equals(entries) && !over) return;
-        int wide = measuredWide(), high = measuredHigh();
         if (over) {
             width = Math.round(NARROWEST * unit);
             widths.clear();
@@ -244,16 +246,16 @@ final class MetricsView extends View {
      * @param right where the graph ends, {@code wide} how wide it is
      * @param tall how high, in dp
      */
-    private void layOutBars(List<MetricsDisplay.Bar> frames, int right, int wide, float tall) {
+    private void layOutBars(List<MetricsGraph.Bar> frames, int right, int wide, float tall) {
         int room = Math.min(GRAPH_FRAMES, Math.max(1, wide / bar));
-        List<MetricsDisplay.Bar> columns = MetricsDisplay.columns(frames, Math.max(1, Math.round((float) frames.size() * room / GRAPH_FRAMES)));
+        List<MetricsGraph.Bar> columns = MetricsGraph.columns(frames, Math.max(1, Math.round((float) frames.size() * room / GRAPH_FRAMES)));
         for (int state = 0; state < STATES; state++) {
             barCount[state] = 0;
             if (bars[state] == null || bars[state].length < 4 * room) bars[state] = new float[4 * room];
         }
         int high = Math.round(tall * unit);
         float x = right - (columns.size() - 0.5f) * bar;
-        for (MetricsDisplay.Bar column : columns) {
+        for (MetricsGraph.Bar column : columns) {
             int state = column.state().ordinal(), at = 4 * barCount[state]++;
             bars[state][at] = bars[state][at + 2] = x;
             bars[state][at + 1] = high - Math.max(1, Math.round(column.height() * high));
@@ -267,9 +269,19 @@ final class MetricsView extends View {
         setMeasuredDimension(measuredWide(), measuredHigh());
     }
 
+    /** Android calls this on the main thread, where nothing of the display's may end the game. */
     @Override
     protected void onDraw(Canvas canvas) {
-        if (entries.isEmpty()) return;
+        try {
+            draw(canvas, entries);
+        } catch (RuntimeException e) {
+            if (!cantDraw) Log.w(LauncherActivity.TAG, "the Metrics display can't be drawn", e);
+            cantDraw = true;
+        }
+    }
+
+    private void draw(Canvas canvas, List<MetricsDisplay.Entry> of) {
+        if (of.isEmpty()) return;
         shape.setColor(ground);
         float round = style == MetricsDisplay.Style.PILL ? getHeight() / 2f : ROUND * unit;
         canvas.drawRoundRect(0, 0, getWidth(), getHeight(), round, round, shape);

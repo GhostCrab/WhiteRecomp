@@ -397,7 +397,20 @@ class OptionsTableTest {
     }
 
     @Test
-    void fromOffCustomBeginsWithMinimals() throws IOException {
+    void fromOffCustomBeginsWithTheItemsOfTheLevelLastShown() throws IOException {
+        FakeConfig config = new FakeConfig("WHITERECOMP_METRICS=full\n");
+        pick(config, "Show", "Off");
+        pick(config, "Show", "Custom");
+        assertEquals("fps,graph,low,frametime,gpu,cpu,temperature,power,battery,memory,driver", items(config));
+        // (the last one, not the first)
+        FakeConfig later = new FakeConfig("WHITERECOMP_METRICS=full\n");
+        for (String level : new String[] {"Off", "Normal", "Off", "Off"}) pick(later, "Show", level);
+        pick(later, "Show", "Custom");
+        assertEquals("fps,graph,low,frametime,temperature,power,battery", items(later));
+    }
+
+    @Test
+    void customBeginsWithMinimalsWhenNothingWasEverShown() throws IOException {
         FakeConfig config = new FakeConfig("");
         pick(config, "Show", "Custom");
         assertEquals("fps,graph", items(config));

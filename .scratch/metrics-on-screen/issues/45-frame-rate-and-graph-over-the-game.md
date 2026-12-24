@@ -121,3 +121,13 @@ This and not the average of the whole bar: a frame of 25 ms at 60 fps is a lost 
 **Tests** (each seen to fail first): a capped game at 60 and at 45 fps with jitter up to 25 %, no bar a warning at four widths; one hitch of 40 ms and one frame of 25 ms in it, one bar each; a stretch of 45 fps in a game at 60, warnings there and nowhere else.
 
 **Seen on the Thor Max, in the real game:** at a steady 60 fps (title, save list, a loading screen) no bar was a warning. In the field at 47 to 52 fps the graph is calm with a few warnings. Not seen: the Nova, where the fault was.
+
+### 2026-12-23: after the review
+
+Nothing here was seen on a device.
+
+- A failed reading no longer leaves the display standing with its last numbers. It goes empty and tries again, everything read anew (`MetricsFeed`, two tests in `MetricsDisplayTest`, seen to fail first); after 8 failures in a row, two seconds, the window goes until the choice is shown anew. The shell's half of this (`MetricsOverlay`) has no test.
+- A window or View that fails no longer ends the game, as far as the code can see to it: the View counts as there only once Android has taken it, a failed change takes the window away, taking it away is guarded (also on the game's way out), and so are filling and drawing it.
+- `frames-check.sh`: with `WHITERECOMP_METRICS` in `A_LINES` or `B_LINES`, a run whose Metrics window isn't as its line says ends the check. Not run since.
+- `MetricsFeed` and `MetricsGraph` are files of their own.
+- On the frame rate beside the Runtime's log: the figure read 14 times was the Dock's, which comes from the same calculation as the display's (`DeviceMetrics.rate`). The display's own number was only seen to say "46" in that stretch, so its agreement within 0.5 fps rests on that shared calculation.

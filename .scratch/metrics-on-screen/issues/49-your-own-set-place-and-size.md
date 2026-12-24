@@ -42,7 +42,7 @@ The tick is by the JVM tests (seam 1: `MetricsDisplayTest`, `OptionsTableTest`, 
 **Open decisions (owner)**
 - With "Show" off the page has no sample.
 - The sample is the whole screen in small, so place and size are true to it; its text is small in the Dock.
-- Custom picked while the display was off begins with Minimal's items.
+- Custom picked while the display is off begins with the items of the level last shown, Minimal's when none ever was (story 17; changed after the review).
 - In Custom the pill still warns of temperature, battery and memory, also with their switches off.
 - The switches' names are the display's own words ("FPS", "Graph", "1% low", "Frame time", "GPU", "CPU", "Temperature", "Power", "Battery", "Memory", "Driver"), each with a sentence; "Place" reads "The corner or edge it stands at.", "Size" reads "Smaller or larger.", and "Show" no longer says "at the top right".
 - The six places are called "Top left", "Top middle", "Top right", "Bottom left", "Bottom middle", "Bottom right".
@@ -75,3 +75,8 @@ The tick is by the JVM tests (seam 1: `MetricsDisplayTest`, `OptionsTableTest`, 
 
 **Open decisions (owner)**
 - The sample as it is now, by the screenshots `05-49-look-options-*.png`.
+
+### 2026-12-23: after the review
+
+- Story 17: hiding Full with the button and then picking Custom for the first time gave Minimal's items. A switch to off now keeps the level in `WHITERECOMP_METRICS_LAST`, a line of the fork's own, and Custom begins with it (`OptionsTableTest`, `PlayingOptionsTest`, seen to fail first). Not seen on a device.
+- Each item holds its own sentence, and the options' values and the preview's read one lookup each. No wording changed.

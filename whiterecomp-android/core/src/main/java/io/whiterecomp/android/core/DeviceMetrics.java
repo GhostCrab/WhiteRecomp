@@ -15,7 +15,8 @@ import java.util.regex.Pattern;
 /**
  * The lines of numbers the Dock shows: the game's frames first, by the Build's own hook (game-hooks/frames.c), then the device,
  * from what it reads (app/.../DeviceReadings.java). What a game or a device doesn't give has no line. Makers disagree on units
- * and signs, so those are settled here, for the Metrics display too (MetricsDisplay.java), so that both say the same.
+ * and signs, so those are settled here, for the Metrics display too (MetricsDisplay.java), so that both say the same. The
+ * readings that only the display shows (the graphics chip, the game's memory, the driver) are made sense of here as well.
  */
 public final class DeviceMetrics {
     private DeviceMetrics() {}

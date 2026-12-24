@@ -9,6 +9,7 @@ import android.view.View;
 import android.widget.ImageView;
 import io.whiterecomp.android.core.DeviceMetrics;
 import io.whiterecomp.android.core.MetricsDisplay;
+import io.whiterecomp.android.core.MetricsFeed;
 import java.io.File;
 import java.util.Arrays;
 import java.util.Random;
@@ -34,7 +35,7 @@ import java.util.Set;
 public final class MetricsPreviewActivity extends Activity {
     private ImageView picture;
     private MetricsOverlay metrics;
-    private volatile boolean calm; // (read on the overlay's thread)
+    private volatile boolean calm; // (read on the Metrics display's thread)
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -43,7 +44,7 @@ public final class MetricsPreviewActivity extends Activity {
         picture.setBackgroundColor(0xFF000000);
         picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
         setContentView(picture);
-        metrics = new MetricsOverlay(this, choice -> new MetricsDisplay.Feed(choice, new MadeUp()));
+        metrics = new MetricsOverlay(this, choice -> new MetricsFeed(choice, new MadeUp()));
         showPicture();
     }
 
@@ -69,18 +70,9 @@ public final class MetricsPreviewActivity extends Activity {
 
     private void showMetrics() {
         String id = getIntent().getStringExtra("level");
-        MetricsDisplay.Level level = MetricsDisplay.Level.MINIMAL;
-        for (MetricsDisplay.Level each : MetricsDisplay.Level.values()) {
-            if (each.id.equals(id)) level = each;
-        }
-        MetricsDisplay.Style style = MetricsDisplay.Style.TABLE;
-        for (MetricsDisplay.Style each : MetricsDisplay.Style.values()) {
-            if (each.id.equals(getIntent().getStringExtra("style"))) style = each;
-        }
-        MetricsDisplay.Place place = MetricsDisplay.Place.TOP_RIGHT;
-        for (MetricsDisplay.Place each : MetricsDisplay.Place.values()) {
-            if (each.id.equals(getIntent().getStringExtra("place"))) place = each;
-        }
+        MetricsDisplay.Level level = id == null ? MetricsDisplay.Level.MINIMAL : MetricsDisplay.Level.of(id);
+        MetricsDisplay.Style style = MetricsDisplay.Style.of(getIntent().getStringExtra("style"));
+        MetricsDisplay.Place place = MetricsDisplay.Place.of(getIntent().getStringExtra("place"));
         MetricsDisplay.Choice plain = new MetricsDisplay.Choice(style, level);
         MetricsDisplay.Choice choice = new MetricsDisplay.Choice(style, level, place, getIntent().getIntExtra("size", 100), plain.own());
         calm = getIntent().getBooleanExtra("calm", false);
@@ -91,7 +83,7 @@ public final class MetricsPreviewActivity extends Activity {
      * Sixty frames a second as a game held to them has them, each up to a quarter late and made up by the next; and among them two
      * hitches and a slow stretch, so that all three colors show.
      */
-    private final class MadeUp implements MetricsDisplay.Feed.Source {
+    private final class MadeUp implements MetricsFeed.Source {
         @Override
         public DeviceMetrics.Readings read(Set<DeviceMetrics.Reading> wanted) {
             long gib = 1L << 30;

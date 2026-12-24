@@ -10,6 +10,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 
@@ -18,37 +19,45 @@ import java.util.stream.Collectors;
  * with its label, its value and its state, and in which of the six places it stands. It is a table of rows or a pill, one short line, which warns by itself: what gets warm
  * or full is in it at a level that leaves it out, and goes again once it is clearly over. The shell only draws them
  * (app/.../MetricsView.java), over the running game (app/.../MetricsOverlay.java), and whatever else shows the same: the second
- * screen's page, later. {@link Feed} says when what is read, so that the shell asks a device for no more than is shown.
+ * screen's page, later. {@link MetricsFeed} says when what is read, so that the shell asks a device for no more than is shown.
  *
- * <p>The numbers are the Dock's (DeviceMetrics), so the two agree. The graph has a bar for each of the last frames: its state
- * is its time against the middle one of them, so a game that runs at 30 aims at 33 ms. The frame times come from the Build's own
- * hook (game-hooks/frames.c), by the game's clock, which leaves the Dock's pauses out.
+ * <p>The numbers are the Dock's (DeviceMetrics), so the two agree. The graph has a bar for each of the last frames
+ * (MetricsGraph.java). The frame times come from the Build's own hook (game-hooks/frames.c), by the game's clock, which leaves
+ * the Dock's pauses out.
  */
 public final class MetricsDisplay {
     private MetricsDisplay() {}
 
     /** What can be shown, in the order it is shown in. */
     public enum Item {
-        FPS("fps", "FPS", Reading.FRAMES), GRAPH("graph", "Graph"), LOW("low", "1% low"), FRAME_TIME("frametime", "Frame time", Reading.FRAMES),
-        GPU("gpu", "GPU", Reading.GPU), CPU("cpu", "CPU", Reading.CLOCKS), TEMPERATURE("temperature", "Temperature", Reading.TEMPERATURE),
-        POWER("power", "Power", Reading.POWER), BATTERY("battery", "Battery", Reading.BATTERY),
+        FPS("fps", "FPS", "Frames a second.", Reading.FRAMES),
+        GRAPH("graph", "Graph", "A bar for each frame."),
+        LOW("low", "1% low", "The frame rate in the worst moments."),
+        FRAME_TIME("frametime", "Frame time", "How long a frame takes.", Reading.FRAMES),
+        GPU("gpu", "GPU", "The graphics chip's load and clock.", Reading.GPU),
+        CPU("cpu", "CPU", "The processor's clocks.", Reading.CLOCKS),
+        TEMPERATURE("temperature", "Temperature", "How warm the chip is.", Reading.TEMPERATURE),
+        POWER("power", "Power", "What the device draws.", Reading.POWER),
+        BATTERY("battery", "Battery", "How full the battery is.", Reading.BATTERY),
         /** Two rows: the game's own and the device's. */
-        MEMORY("memory", "Memory", Reading.GAME_MEMORY, Reading.MEMORY),
-        DRIVER("driver", "Driver", Reading.DRIVER);
+        MEMORY("memory", "Memory", "What the game and the device use.", Reading.GAME_MEMORY, Reading.MEMORY),
+        DRIVER("driver", "Driver", "The graphics driver the game runs on.", Reading.DRIVER);
 
-        /** As ff13.cfg has it, and the word on its switch in Custom. */
+        /** As ff13.cfg has it, the word on its switch in Custom, and the sentence under that. */
         public final String id;
         public final String label;
+        public final String note;
         private final Reading[] reads;
 
-        Item(String id, String label, Reading... reads) {
+        Item(String id, String label, String note, Reading... reads) {
             this.id = id;
             this.label = label;
+            this.note = note;
             this.reads = reads;
         }
 
         /** Whether it is made of the frames' times. */
-        private boolean ofTheFramesTimes() {
+        boolean ofTheFramesTimes() {
             return this == GRAPH || this == LOW;
         }
     }
@@ -72,7 +81,8 @@ public final class MetricsDisplay {
             return this == PILL ? PILL_ORDER : Collections.unmodifiableList(Arrays.asList(Item.values()));
         }
 
-        static Style of(String id) {
+        /** The one ff13.cfg means by that; the default for any other. */
+        public static Style of(String id) {
             return Arrays.stream(values()).filter(style -> style.id.equals(id)).findFirst().orElse(TABLE);
         }
     }
@@ -114,7 +124,8 @@ public final class MetricsDisplay {
             }
         }
 
-        static Level of(String id) {
+        /** The one ff13.cfg means by that; the default for any other. */
+        public static Level of(String id) {
             return Arrays.stream(values()).filter(level -> level.id.equals(id)).findFirst().orElse(OFF);
         }
     }
@@ -133,7 +144,8 @@ public final class MetricsDisplay {
             this.label = label;
         }
 
-        static Place of(String id) {
+        /** The one ff13.cfg means by that; the default for any other. */
+        public static Place of(String id) {
             return Arrays.stream(values()).filter(place -> place.id.equals(id)).findFirst().orElse(TOP_RIGHT);
         }
 
@@ -206,13 +218,6 @@ public final class MetricsDisplay {
     public enum State { FINE, WARNING, BAD }
 
     /**
-     * One frame in the graph.
-     *
-     * @param height from 0 to 1, full from twice the middle frame time
-     */
-    public record Bar(float height, State state) {}
-
-    /**
      * One row of an item as it is shown.
      *
      * @param label empty for the graph, as is its value, and in the pill where the value needs no word: the shell has a sign for
@@ -220,16 +225,10 @@ public final class MetricsDisplay {
      * @param unit what follows the value: the pill's frame rate has one, empty for every other
      * @param bars the graph's, the oldest first; empty for every other item
      */
-    public record Entry(Item item, String label, String value, String unit, State state, List<Bar> bars) {}
+    public record Entry(Item item, String label, String value, String unit, State state, List<MetricsGraph.Bar> bars) {}
 
-    /** How many frames the graph and what goes by it look back on. */
-    private static final int FRAMES = 512;
-    /** Microseconds. A longer gap is no frame but the App having been away (Home): the game's clock goes on then. */
-    private static final long GAP = 1_000_000;
     /** The 1% low is of this many frames at least: with fewer it is the worst one. */
     private static final int ENOUGH = 100;
-    /** A frame is late past this many times the middle one's time. */
-    private static final double LATE = 1.15;
     // Degrees. The processor's are its hottest sensor's, which this game holds between 86 and 96 °C in the field (the Thor Max,
     // ticket 46): a warning is past that, and bad where the maker begins to hold the CPU's cores back (108 °C there)
     private static final int CHIP_WARM = 100, CHIP_HOT = 108, BATTERY_WARM = 42, BATTERY_HOT = 45;
@@ -249,15 +248,16 @@ public final class MetricsDisplay {
 
     /** The choice as the options page has it, whose values these are. */
     public static Choice choice(Map<Option, Option.Value> values) {
-        return new Choice(Style.of(values.get(OptionsTable.METRICS_STYLE).id()), Level.of(values.get(OptionsTable.METRICS_SHOW).id()),
-                Place.of(values.get(OptionsTable.METRICS_PLACE).id()), Integer.parseInt(values.get(OptionsTable.METRICS_SIZE).id()),
-                OptionsTable.ownItems(values));
+        return choice(values::get, OptionsTable.ownItems(values));
     }
 
     static Choice choice(RuntimeConfig config) {
-        return new Choice(Style.of(OptionsTable.METRICS_STYLE.in(config).id()), Level.of(OptionsTable.METRICS_SHOW.in(config).id()),
-                Place.of(OptionsTable.METRICS_PLACE.in(config).id()), Integer.parseInt(OptionsTable.METRICS_SIZE.in(config).id()),
-                OptionsTable.ownItems(config));
+        return choice(option -> option.in(config), OptionsTable.ownItems(config));
+    }
+
+    private static Choice choice(Function<Option, Option.Value> value, Set<Item> own) {
+        return new Choice(Style.of(value.apply(OptionsTable.METRICS_STYLE).id()), Level.of(value.apply(OptionsTable.METRICS_SHOW).id()),
+                Place.of(value.apply(OptionsTable.METRICS_PLACE).id()), Integer.parseInt(value.apply(OptionsTable.METRICS_SIZE).id()), own);
     }
 
     /** As {@link #entries(Choice, DeviceMetrics.Readings, long[], List)}, with nothing shown before. */
@@ -277,7 +277,7 @@ public final class MetricsDisplay {
         List<Entry> entries = new ArrayList<>();
         DeviceMetrics.Rate rate = readings.frames() == null ? null : DeviceMetrics.rate(readings.frames());
         DeviceMetrics.Battery battery = readings.battery();
-        long[] kept = frames(intervals);
+        long[] kept = MetricsGraph.frames(intervals);
         for (Item item : choice.style().items()) {
             boolean picked = choice.items().contains(item);
             if (!picked && !(pill && WARNS.contains(item))) continue;
@@ -291,7 +291,7 @@ public final class MetricsDisplay {
                     else add(of, item, "FPS", fps, State.FINE);
                     break;
                 case GRAPH:
-                    if (kept.length > 0) of.add(new Entry(item, "", "", "", State.FINE, bars(kept)));
+                    if (kept.length > 0) of.add(new Entry(item, "", "", "", State.FINE, MetricsGraph.bars(kept)));
                     break;
                 case LOW:
                     if (kept.length >= ENOUGH) add(of, item, "1% low", Long.toString(Math.round(onePercentLow(kept))), State.FINE);
@@ -336,7 +336,7 @@ public final class MetricsDisplay {
     /** What the options page shows of that choice, with made-up numbers. */
     public static List<Entry> sample(Choice choice) {
         long gib = 1L << 30;
-        long[] intervals = new long[FRAMES]; // (60 a second, a few late ones for the graph and the 1% low, one very late)
+        long[] intervals = new long[MetricsGraph.FRAMES]; // (60 a second, a few late ones for the graph and the 1% low, one very late)
         Arrays.fill(intervals, 16_700);
         for (int i = 40; i < intervals.length; i += 80) intervals[i] = 19_231;
         intervals[360] = 36_000;
@@ -437,142 +437,5 @@ public final class MetricsDisplay {
         long[] sorted = times.clone();
         Arrays.sort(sorted);
         return 1e6 / Math.max(1, sorted[(sorted.length * 99 + 99) / 100 - 1]);
-    }
-
-    /** The last frames' times, the oldest first, without the gaps that are no frames. */
-    private static long[] frames(long[] intervals) {
-        if (intervals == null) return new long[0];
-        long[] kept = new long[Math.min(FRAMES, intervals.length)];
-        int count = 0;
-        for (int i = intervals.length - 1; i >= 0 && count < kept.length; i--) {
-            if (intervals[i] <= GAP) kept[kept.length - ++count] = intervals[i];
-        }
-        return Arrays.copyOfRange(kept, kept.length - count, kept.length);
-    }
-
-    private static List<Bar> bars(long[] kept) {
-        int count = kept.length;
-        double middle = middle(kept);
-        List<Bar> bars = new ArrayList<>(count);
-        for (long time : kept) {
-            State state = time >= 2 * middle && middle > 0 ? State.BAD : time > LATE * middle ? State.WARNING : State.FINE;
-            bars.add(new Bar(middle > 0 ? (float) Math.min(1, time / (2 * middle)) : 0, state));
-        }
-        return Collections.unmodifiableList(bars);
-    }
-
-    private static double middle(long[] times) {
-        if (times.length == 0) return 0;
-        long[] sorted = times.clone();
-        Arrays.sort(sorted);
-        return (sorted[(sorted.length - 1) / 2] + sorted[sorted.length / 2]) / 2.0;
-    }
-
-    /**
-     * What the display says as time goes on, a {@link #next} every {@link #TICK_MS}: the graph with each, the numbers twice a
-     * second, and temperature, battery and the driver (which the Runtime may not have said yet) every two seconds. One for
-     * each choice, asked on one thread.
-     */
-    public static final class Feed {
-        /** The device and the running game. */
-        public interface Source {
-            /** Those of the readings asked for, the others left as not known. */
-            DeviceMetrics.Readings read(Set<Reading> wanted);
-
-            /** The last frames' times in microseconds, the oldest first; null when the game doesn't tell them. */
-            long[] intervals();
-        }
-
-        public static final int TICK_MS = 250;
-        private static final int NUMBERS = 2, SLOW = 8; // (every so many ticks)
-
-        private final Choice choice;
-        private final Source source;
-        private final boolean graphed;
-        private int tick;
-        private DeviceMetrics.Readings slow; // (as last read, for the numbers between)
-        private DeviceMetrics.Readings readings;
-        private List<Entry> shown = Collections.emptyList();
-
-        public Feed(Choice choice, Source source) {
-            this.choice = choice;
-            this.source = source;
-            graphed = choice.items().stream().anyMatch(Item::ofTheFramesTimes);
-        }
-
-        /** What is to be shown now. */
-        public List<Entry> next() {
-            if (!choice.shown()) return Collections.emptyList();
-            int now = tick;
-            tick = (tick + 1) % SLOW;
-            if (now % NUMBERS != 0) {
-                shown = withTheGraph(shown, entries(choice, readings, graphed ? source.intervals() : null, shown));
-                return shown;
-            }
-            Set<Reading> wanted = choice.readings();
-            if (now != 0) wanted.removeAll(EnumSet.of(Reading.TEMPERATURE, Reading.BATTERY, Reading.DRIVER));
-            DeviceMetrics.Readings read = source.read(wanted);
-            if (now == 0) slow = read;
-            readings = withTheSlow(read, slow);
-            shown = entries(choice, readings, graphed ? source.intervals() : null, shown);
-            return shown;
-        }
-
-        /** Those, with the slow ones as they were last read. */
-        private static DeviceMetrics.Readings withTheSlow(DeviceMetrics.Readings read, DeviceMetrics.Readings slow) {
-            DeviceMetrics.Battery power = read.battery(), level = slow.battery();
-            DeviceMetrics.Battery battery = power == null && level == null ? null
-                    : new DeviceMetrics.Battery(level == null ? null : level.percent(), level == null ? null : level.tenthsOfDegree(),
-                            power == null ? null : power.milliVolts(), power == null ? null : power.current(), power != null && power.pluggedIn());
-            return new DeviceMetrics.Readings(read.frames(), battery, slow.processorSensors(), read.cores(), read.memory(), read.gpu(),
-                    read.gameMemory(), slow.driver());
-        }
-
-        /** The numbers as they were, with the graph as it is now. */
-        private List<Entry> withTheGraph(List<Entry> numbers, List<Entry> now) {
-            List<Entry> mixed = new ArrayList<>();
-            for (Item item : choice.style().items()) {
-                for (Entry entry : item == Item.GRAPH ? now : numbers) {
-                    if (entry.item() == item) mixed.add(entry);
-                }
-            }
-            return Collections.unmodifiableList(mixed);
-        }
-    }
-
-    /**
-     * The bars for a graph that has room for {@code count} only: neighbours share one. It is bad, and as high as the worst of
-     * them, when one of them is, so that a single hitch still shows. It is a warning when one of them is late for good
-     * ({@link #madeUp}), and else fine and as high as they are on average: a game held to 60 frames a second has a late frame
-     * among nearly any five, with a short one beside it, and nobody sees that.
-     */
-    public static List<Bar> columns(List<Bar> bars, int count) {
-        if (bars.size() <= count || count <= 0) return bars;
-        List<Bar> columns = new ArrayList<>(count);
-        for (int column = 0; column < count; column++) {
-            int from = column * bars.size() / count, to = (column + 1) * bars.size() / count;
-            float sum = 0, worst = 0;
-            State state = State.FINE;
-            for (int i = from; i < to; i++) {
-                Bar bar = bars.get(i);
-                sum += bar.height();
-                if (bar.state() == State.FINE || bar.state() == State.WARNING && madeUp(bars, i)) continue;
-                worst = Math.max(worst, bar.height());
-                if (bar.state().compareTo(state) > 0) state = bar.state();
-            }
-            columns.add(new Bar(state == State.FINE ? sum / (to - from) : worst, state));
-        }
-        return columns;
-    }
-
-    /** Whether that late frame and the one before or after it are in time together: what one took longer, the other took less. */
-    private static boolean madeUp(List<Bar> bars, int at) {
-        float height = bars.get(at).height();
-        return at > 0 && inTime(height + bars.get(at - 1).height()) || at + 1 < bars.size() && inTime(height + bars.get(at + 1).height());
-    }
-
-    /** @param two the heights of two frames (one that takes the middle time is half as high as the graph) */
-    private static boolean inTime(float two) {
-        return two <= LATE;
     }
 }

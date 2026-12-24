@@ -11,6 +11,7 @@ import io.whiterecomp.android.core.Dock;
 import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.GameRun;
 import io.whiterecomp.android.core.MetricsDisplay;
+import io.whiterecomp.android.core.MetricsFeed;
 import io.whiterecomp.android.core.PlayingOptions;
 import java.io.IOException;
 import java.util.Set;
@@ -135,9 +136,9 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     }
 
     /** Made and asked on the display's thread. */
-    private MetricsDisplay.Feed metricsFeed(MetricsDisplay.Choice choice) {
+    private MetricsFeed metricsFeed(MetricsDisplay.Choice choice) {
         DeviceReadings device = new DeviceReadings(this);
-        return new MetricsDisplay.Feed(choice, new MetricsDisplay.Feed.Source() {
+        return new MetricsFeed(choice, new MetricsFeed.Source() {
             @Override
             public DeviceMetrics.Readings read(Set<DeviceMetrics.Reading> wanted) {
                 return device.now(wanted.contains(DeviceMetrics.Reading.FRAMES) ? frames() : null, wanted);

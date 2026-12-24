@@ -234,7 +234,16 @@ class PlayingOptionsTest {
         assertEquals("Full", shown("Show"));
         assertEquals(List.of("metrics OFF"), step());
         assertEquals("Off", shown("Show"));
-        assertEquals(STARTED + "WHITERECOMP_METRICS=off\n", file.text);
+        assertEquals(STARTED + "WHITERECOMP_METRICS=off\nWHITERECOMP_METRICS_LAST=full\n", file.text);
+    }
+
+    /** Story 17: a press that hides the display leaves what was seen. */
+    @Test
+    void customPickedAfterThePressHidTheDisplayBeginsWithWhatWasSeen() throws IOException {
+        pick("Show", "Full");
+        assertEquals(List.of("metrics OFF"), step());
+        pick("Show", "Custom");
+        assertEquals("On", shown("Driver"));
     }
 
     @Test

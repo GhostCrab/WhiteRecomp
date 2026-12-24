@@ -22,13 +22,16 @@ import java.util.stream.Collectors;
 /**
  * The options: every row of the Launcher's options screen and of the Dock's over the running game, kept in the Runtime's
  * {@code ff13.cfg}. The game reads that file as it starts, so the file is the only place an option is kept:
- * the screen reads it each time it opens, and a change reads it again and touches that option's lines alone (and the other boosters', which go together).
+ * the screen reads it each time it opens, and a change reads it again and touches that option's lines alone (and what goes along: the other boosters', which go together, and with
+ * another level of the Metrics display, Custom's items or the level last shown).
  * Each option also knows which of its values a running game takes at once; PlayingOptions.java does what comes of it.
  *
  * <p>Two of Upstream's sources give the keys and values: cfg_game_lines (launcher_src/build_game.odin) and the menu's rows
  * for Android (the Runtime's xrc_menu.c). docs/upstream-touchpoints.md has what to compare on an upgrade, and scripts/check.sh fails on a key of
  * cfg_game_lines that neither this file nor OptionLines.java or RuntimeConfig.java names. From neither, but the Runtime's vk_d3d9.c alone, are the
- * wait for a shader that isn't ready, and the starter list, which is no option and is written at Play. Left out:
+ * wait for a shader that isn't ready, and the starter list, which is no option and is written at Play. The group "Metrics on
+ * screen" is the App's own, in lines of the fork's that the Runtime passes over (WHITERECOMP_METRICS and those beside it). Left
+ * out:
  *
  * <ul>
  *   <li>TAA, FSR, DLSS: Upstream never writes them for Android ("TAA / FSR never on Android"), and its menu there stops
@@ -96,6 +99,11 @@ public final class OptionsTable {
      */
     private static final String METRICS_ITEMS = "WHITERECOMP_METRICS_ITEMS";
     private static final String NO_ITEMS = "none";
+    /**
+     * The level that was on the screen when the display was last switched off, kept in a line of its own for Custom to begin
+     * with; while a level is on, its line above says it.
+     */
+    private static final String METRICS_LAST = "WHITERECOMP_METRICS_LAST";
 
     /** The Runtime's second, read-only list of shader combinations (ShaderList.java). */
     private static final String STARTER_LIST = "XRC_VK_PLIST_SEED";
@@ -154,15 +162,23 @@ public final class OptionsTable {
     }
 
     /**
-     * Custom, picked for the first time, begins with the items of the level shown before, in the style picked; Minimal's when
-     * nothing was shown. From then on its items are the Player's own and stay, whatever level is picked meanwhile.
+     * Custom, picked for the first time, begins with the items of the level shown before, in the style picked, also with the
+     * display switched off in between; Minimal's when nothing was ever shown. From then on its items are the Player's own and
+     * stay, whatever level is picked meanwhile.
      */
     private static void beginCustom(RuntimeConfig config) {
         if (config.has(METRICS_ITEMS)) return;
         MetricsDisplay.Choice before = MetricsDisplay.choice(config);
-        MetricsDisplay.Level level = before.level() == MetricsDisplay.Level.OFF || before.level() == MetricsDisplay.Level.CUSTOM
-                ? MetricsDisplay.Level.MINIMAL : before.level();
+        MetricsDisplay.Level level = before.level() == MetricsDisplay.Level.OFF ? MetricsDisplay.Level.of(config.get(METRICS_LAST)) : before.level();
+        if (level == MetricsDisplay.Level.OFF || level == MetricsDisplay.Level.CUSTOM) level = MetricsDisplay.Level.MINIMAL;
         writeOwnItems(config, new MetricsDisplay.Choice(before.style(), level).items());
+    }
+
+    /** What goes with another level. Before it is written: this goes by the one the file still has. */
+    private static void leaveLevel(RuntimeConfig config, String next) {
+        if (next.equals(MetricsDisplay.Level.CUSTOM.id)) beginCustom(config);
+        MetricsDisplay.Level now = MetricsDisplay.choice(config).level();
+        if (next.equals(MetricsDisplay.Level.OFF.id) && now != MetricsDisplay.Level.OFF) config.set(METRICS_LAST, now.id);
     }
 
     private static Map<Option, MetricsDisplay.Item> itemSwitches() {
@@ -184,27 +200,10 @@ public final class OptionsTable {
                 }
             };
             Value standard = OFF_ON.get(MetricsDisplay.OWN_BY_DEFAULT.contains(item) ? 1 : 0);
-            switches.put(new Option(Group.METRICS, false, item.label, itemNote(item), OFF_ON, Collections.emptyList(), standard, false, line,
+            switches.put(new Option(Group.METRICS, false, item.label, item.note, OFF_ON, Collections.emptyList(), standard, false, line,
                     Takes.AT_ONCE, null), item);
         }
         return Collections.unmodifiableMap(switches);
-    }
-
-    private static String itemNote(MetricsDisplay.Item item) {
-        switch (item) {
-            case FPS: return "Frames a second.";
-            case GRAPH: return "A bar for each frame.";
-            case LOW: return "The frame rate in the worst moments.";
-            case FRAME_TIME: return "How long a frame takes.";
-            case GPU: return "The graphics chip's load and clock.";
-            case CPU: return "The processor's clocks.";
-            case TEMPERATURE: return "How warm the chip is.";
-            case POWER: return "What the device draws.";
-            case BATTERY: return "How full the battery is.";
-            case MEMORY: return "What the game and the device use.";
-            case DRIVER: return "The graphics driver the game runs on.";
-            default: throw new AssertionError(item);
-        }
     }
 
     private final Option resolution;
@@ -355,8 +354,7 @@ public final class OptionsTable {
 
     /** The choice in {@code config}, with what goes along with it. */
     void change(RuntimeConfig config, Option option, Value value) {
-        // (before the level is written: it goes by the one the file still has)
-        if (option.equals(METRICS_SHOW) && value.id().equals(MetricsDisplay.Level.CUSTOM.id)) beginCustom(config);
+        if (option.equals(METRICS_SHOW)) leaveLevel(config, value.id());
         option.line().write(config, value.id());
         if (option.group() != Group.BOOSTERS) return;
         boolean isSwitch = option.equals(boosters);
