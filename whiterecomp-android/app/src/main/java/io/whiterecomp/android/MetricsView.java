@@ -60,11 +60,9 @@ final class MetricsView extends View {
     private static final float PILL_GRAPH = 64; // (wide)
     private static final float PILL_GRAPH_HIGH = 16;
 
-    // The colors, beside the App's own (res/values/colors.xml). On this ground over pure white, a label has a contrast of 4.8, a
+    // The colors are the App's own (res/values/colors.xml). On this ground over pure white, a label has a contrast of 4.8, a
     // value of 9.7, a warning of 6.5 and a bad one of 3.8.
     private static final int GROUND_ALPHA = 0xCC;
-    private static final int WARNING = 0xFFFFC107;
-    private static final int BAD = 0xFFFF6B5E;
     private static final int TINT_ALPHA = 0x3C; // (a warning's box)
 
     private static final float CAPITAL = 0.71f; // (a capital's and a digit's height in Android's font, of the text size)
@@ -76,7 +74,7 @@ final class MetricsView extends View {
     private int percent = 100;
     private int tallest = Integer.MAX_VALUE; // (how high a table may be)
     private List<MetricsDisplay.Entry> rows = Collections.emptyList(); // (what of the table's there is room for)
-    private final int ground, bright, calm, quiet, dark; // (a value's color and a bar's while they are fine; a label's; that on a bad number's box)
+    private final int ground, bright, calm, quiet, dark, warns, isBad; // (a value's color and a bar's while they are fine; a label's; that on a bad number's box)
     private final Paint shape = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint lines = new Paint(); // (no smoothing: the bars stand on whole pixels)
     private final Paint label, value;
@@ -99,6 +97,8 @@ final class MetricsView extends View {
         calm = context.getColor(R.color.ice_deep);
         quiet = context.getColor(R.color.text_quiet);
         dark = context.getColor(R.color.background);
+        warns = context.getColor(R.color.warning);
+        isBad = context.getColor(R.color.bad);
         label = text(context, R.color.text_quiet, 500, Paint.Align.LEFT);
         value = text(context, R.color.text, 700, Paint.Align.RIGHT);
         measures();
@@ -342,7 +342,7 @@ final class MetricsView extends View {
     /** Behind a number that isn't fine. */
     private void drawBox(Canvas canvas, float x, MetricsDisplay.State state, int wide) {
         float top = (getHeight() - BOX_HIGH * unit) / 2, round = BOX_HIGH * unit / 2;
-        shape.setColor(state == MetricsDisplay.State.BAD ? BAD : TINT_ALPHA << 24 | WARNING & 0x00FFFFFF);
+        shape.setColor(state == MetricsDisplay.State.BAD ? isBad : TINT_ALPHA << 24 | warns & 0x00FFFFFF);
         canvas.drawRoundRect(x - BOX_AIR * unit, top, x + wide + BOX_AIR * unit, top + BOX_HIGH * unit, round, round, shape);
     }
 
@@ -381,7 +381,7 @@ final class MetricsView extends View {
     }
 
     /** @param otherwise the color of what is fine */
-    private static int color(MetricsDisplay.State state, int otherwise) {
-        return state == MetricsDisplay.State.BAD ? BAD : state == MetricsDisplay.State.WARNING ? WARNING : otherwise;
+    private int color(MetricsDisplay.State state, int otherwise) {
+        return state == MetricsDisplay.State.BAD ? isBad : state == MetricsDisplay.State.WARNING ? warns : otherwise;
     }
 }

@@ -75,3 +75,35 @@ The ticket stays open: what only the Thor Max can show is unseen, and the look i
 - The speed switch shows the Runtime's note at the top left of the game, as the speed's button does.
 - Where Android doesn't say that a display is built in, or refuses the window, there is no Companion.
 - From the lower screen, going back to a running game also goes to the upper one.
+
+### 2026-12-23: the look
+
+Judged on made-up pictures from the Nova (1240x1080, the preview); no eye or thumb has been on the Thor Max's lower screen yet. The ticket stays open for that try.
+
+**What it is**
+
+- **The bar:** a switch that is on is a full ice blue block with dark words, the only such block on the screen. Off is a dark card with quiet words. "Needs a new Build" has only an edge, no ground. 92 of 540 high, about 11 mm on the Thor.
+- **The measures** are for a screen of 620 by 540, whatever density Android gives it (`CompanionStyle.on`), so the unproven density no longer matters. Made at 320 and at 420 dpi the picture is the same to the pixel; in the real window on a simulated 1240x1080 display at 420 dpi it was laid out right, turbo and a tab took their taps, and the focus stayed on the first display.
+- **One is two pixels there, 0.12 mm:** what is tapped on a page is 60 high at least (7 mm), and the smallest type is 16, which looks like 12 on a phone.
+- **The tabs** are words, the page that is up on a soft ground in ice blue, like the Launcher's. The pin (55) stands at the right end, 88 wide: "Pin" with an edge, "Pinned" while it holds.
+- **`CompanionStyle`** has the measures, type and colors for all pages, **`CompanionParts`** the shared Views: `look(View, Look)` for every ground, `heading`, `body`, `label`, `number`, `role`, `empty`, `card`, `button` with `pick`, `usable`, `row`, `ends`, `SwitchRow`, `tab`, `pin`, `Bar` for HP, `dim`. Yellow and red are the Metrics display's, now in `colors.xml` for both.
+
+**What fits,** tried with made-up pages. A page has 596 by 344 between the tabs and the bar.
+
+- **Battle:** the deck in two columns at the left (62 parts), the members at the right (38 parts), three rows each. A paradigm is about 21 by 13 mm. "Relentless Assault" fits on one line, a name of two lines too, and HP of five digits.
+- **A deck of eight** (ticket 56's most) fits as four rows, 78 high (9 mm). A name on two lines then pushes its roles out: with more than six, one line that ends in "…".
+- **Six in one column** would be 49 high each, below the 60: two columns it is.
+- **Party:** six cards in two rows, with CP and up to two lines of roles, are full. There is no room for equipment in the same view: ticket 54 needs a second view, or fewer characters at a time.
+- **Actions:** four booster rows beside six speeds, "Pause" and "Options". **Metrics:** the frame rate at 76 and four rows, with about 50 left for the graph; Full's rows need two columns.
+
+**Unseen:** the size and brightness in the hand, and whether a thumb finds the bar without a look. The roles' colors: Commando's red and Ravager's blue are after the game's own (ticket 51's picture), the other four were chosen and not compared with it.
+
+**Open decisions (owner)**
+
+- The words are now "Turbo", "Game speed" (as in the options), "On", "Off", "Hide", "Needs a new Build", and for later "Pin", "Pinned", "Down".
+
+**Decided without asking**
+
+- Android's setting for larger letters has no effect on the Companion: its room is fixed, and larger ones would push something out.
+- A member below a third gets a yellow card, one who is down a red one with "Down" in place of the number: the whole card, to be noticed from the corner of the eye.
+- What can't be tapped is paler, not gone. Dimmed is black over everything, with a lit switch still to be made out.

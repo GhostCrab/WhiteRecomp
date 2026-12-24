@@ -12,4 +12,19 @@
     <color name="text">#FFF2F6FA</color>
     <color name="text_quiet">#FFA3B1C2</color>
     <color name="on_white">#FF0B0F15</color>
+
+    <!-- A number that isn't fine: the Metrics display's (MetricsView.java) and the Companion's (CompanionStyle.java) -->
+    <color name="warning">#FFFFC107</color>
+    <color name="bad">#FFFF6B5E</color>
+    <!-- The ground behind such a one, and behind what is picked, on the Companion -->
+    <color name="warning_ground">#FF2F2A17</color>
+    <color name="bad_ground">#FF381F24</color>
+    <color name="picked_ground">#FF1E3A4D</color>
+    <!-- The battle roles on the Companion. Commando's and Ravager's are the game's own, paler; the others were chosen to go with them -->
+    <color name="role_sentinel">#FFE0C48A</color>
+    <color name="role_commando">#FFF09A92</color>
+    <color name="role_ravager">#FFA3AEFF</color>
+    <color name="role_synergist">#FFCBA0F0</color>
+    <color name="role_saboteur">#FFEE9FD0</color>
+    <color name="role_medic">#FF93DBA5</color>
 </resources>

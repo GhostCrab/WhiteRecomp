@@ -2,7 +2,6 @@
 package io.whiterecomp.android;
 
 import android.content.Context;
-import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,13 +17,11 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * What is on the second screen: a tab for each page, the page that is up below them, and under every page the bar with the turbo switch, the speed switch and "Hide".
- * It draws what the core says ({@link Companion.Bar}, the page that is up) and passes taps on; its measures and colors are CompanionStyle's. Made
- * for touch alone: nothing in it takes the focus.
+ * What is on the second screen: a tab for each page, the page that is up below them, and under every page the bar with the turbo
+ * switch, the speed switch and "Hide". It draws what the core says ({@link Companion.Bar}, the page that is up) and passes taps
+ * on; its measures and colors are CompanionStyle's. Made for touch alone: nothing in it takes the focus.
  */
 final class CompanionView extends LinearLayout {
-    private static final int TAB_HEIGHT_DP = 56;
-
     /** A finger on a tab, or on one of the bar's three. */
     interface Taps {
         void pick(Companion.Page page);
@@ -39,14 +36,15 @@ final class CompanionView extends LinearLayout {
     private final Switch turbo;
     private final Switch speed;
     private final List<CompanionPageView> pages;
-    private final List<Switch> tabs = new ArrayList<>(); // (one for each of those, in their order)
+    private final List<TextView> tabs = new ArrayList<>(); // (one for each of those, in their order)
     private final FrameLayout page;
     private final Map<CompanionPageView, View> views = new HashMap<>(); // (each made when it is first up)
     private CompanionPageView up; // (the page that is up; null: there is none)
     private boolean onScreen;
 
-    CompanionView(Context c, Taps taps, List<CompanionPageView> pages) {
-        super(c);
+    CompanionView(Context window, Taps taps, List<CompanionPageView> pages) {
+        super(CompanionStyle.on(window));
+        Context c = getContext(); // (the style's own: every measure on the Companion goes by it)
         setOrientation(VERTICAL);
         setBackgroundColor(c.getColor(CompanionStyle.GROUND));
         int margin = Ui.dp(c, CompanionStyle.MARGIN_DP);
@@ -54,25 +52,26 @@ final class CompanionView extends LinearLayout {
         this.pages = pages.stream().sorted(Comparator.comparing(CompanionPageView::page)).collect(Collectors.toList());
         LinearLayout row = new LinearLayout(c);
         for (CompanionPageView one : this.pages) {
-            Switch tab = new Switch(c, one.title(), () -> taps.pick(one.page()));
+            TextView tab = CompanionParts.tab(c, one.title(), () -> taps.pick(one.page()));
             row.addView(tab, place(c, 0, 1, tabs.isEmpty() ? 0 : CompanionStyle.GAP_DP));
             tabs.add(tab);
         }
-        if (!tabs.isEmpty()) addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, TAB_HEIGHT_DP)));
+        if (!tabs.isEmpty()) addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, CompanionStyle.TABS_HEIGHT_DP)));
         page = new FrameLayout(c);
         LayoutParams rest = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
-        rest.topMargin = rest.bottomMargin = Ui.dp(c, CompanionStyle.GAP_DP);
+        rest.topMargin = tabs.isEmpty() ? 0 : margin;
+        rest.bottomMargin = margin;
         addView(page, rest);
 
         LinearLayout bar = new LinearLayout(c);
-        turbo = new Switch(c, "TURBO", taps::turbo);
-        speed = new Switch(c, "SPEED", taps::speed);
+        turbo = new Switch(c, "Turbo", taps::turbo);
+        speed = new Switch(c, "Game speed", taps::speed);
         Switch hide = new Switch(c, "Hide", taps::hide);
         bar.addView(turbo, place(c, 0, 1, 0));
         bar.addView(speed, place(c, 0, 1, CompanionStyle.GAP_DP));
         bar.addView(hide, place(c, Ui.dp(c, CompanionStyle.HIDE_WIDTH_DP), 0, CompanionStyle.GAP_DP));
         hide.show(false, "", "");
-        addView(bar, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, CompanionStyle.SWITCH_HEIGHT_DP)));
+        addView(bar, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, CompanionStyle.BAR_HEIGHT_DP)));
     }
 
     private static LayoutParams place(Context c, int width, float weight, int leftDp) {
@@ -100,7 +99,7 @@ final class CompanionView extends LinearLayout {
     }
 
     private void select(Companion.Page now) {
-        for (int i = 0; i < pages.size(); i++) tabs.get(i).show(pages.get(i).page() == now, "", "");
+        for (int i = 0; i < pages.size(); i++) CompanionParts.pickTab(tabs.get(i), pages.get(i).page() == now);
         CompanionPageView next = pages.stream().filter(one -> one.page() == now).findFirst().orElse(null);
         if (next == up) return;
         if (up != null && onScreen) up.shown(false);
@@ -125,17 +124,16 @@ final class CompanionView extends LinearLayout {
             this.name = name;
             setOrientation(VERTICAL);
             setGravity(Gravity.CENTER);
-            title = text(c, CompanionStyle.NAME_SP);
-            value = text(c, CompanionStyle.VALUE_SP);
-            note = text(c, CompanionStyle.NOTE_SP);
+            title = text(c, CompanionStyle.BODY_SP);
+            value = text(c, CompanionStyle.SWITCH_SP);
+            note = text(c, CompanionStyle.LABEL_SP);
             title.setText(name);
-            setOnClickListener(v -> tap.run());
+            CompanionParts.tappable(this, tap);
         }
 
         private TextView text(Context c, float sp) {
-            TextView t = new TextView(c);
-            t.setTextSize(sp);
-            t.setTypeface(Typeface.create(Typeface.SANS_SERIF, 700, false));
+            TextView t = Ui.text(c, "", sp, CompanionStyle.INK_QUIET, CompanionStyle.BOLD);
+            t.setIncludeFontPadding(false);
             t.setGravity(Gravity.CENTER);
             addView(t);
             return t;
@@ -148,8 +146,8 @@ final class CompanionView extends LinearLayout {
             Context c = getContext();
             boolean unusable = !about.isEmpty();
             setEnabled(!unusable);
-            setBackground(Ui.round(c.getColor(lit ? CompanionStyle.LIT : CompanionStyle.SWITCH), Ui.dp(c, CompanionStyle.RADIUS_DP)));
-            int ink = c.getColor(unusable ? CompanionStyle.INK_QUIET : lit ? CompanionStyle.INK_ON_LIT : CompanionStyle.INK);
+            CompanionParts.look(this, lit ? CompanionParts.Look.LIT : unusable ? CompanionParts.Look.BARE : CompanionParts.Look.CARD);
+            int ink = c.getColor(lit ? CompanionStyle.INK_ON_LIT : CompanionStyle.INK_QUIET); // (quiet while off: only what is on calls)
             title.setTextColor(ink);
             value.setTextColor(ink);
             note.setTextColor(ink);

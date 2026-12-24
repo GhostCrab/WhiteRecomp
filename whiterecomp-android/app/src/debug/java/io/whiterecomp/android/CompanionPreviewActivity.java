@@ -119,6 +119,8 @@ public final class CompanionPreviewActivity extends Activity {
     private void save(String name, List<CompanionPageView> pages) {
         Configuration there = new Configuration(getResources().getConfiguration());
         there.densityDpi = getIntent().getIntExtra("dpi", 320);
+        there.screenWidthDp = WIDTH * 160 / there.densityDpi; // (what the look is measured by: CompanionStyle.on)
+        there.screenHeightDp = HEIGHT * 160 / there.densityDpi;
         View view = view(createConfigurationContext(there), pages);
         view.measure(View.MeasureSpec.makeMeasureSpec(WIDTH, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(HEIGHT, View.MeasureSpec.EXACTLY));
         view.layout(0, 0, WIDTH, HEIGHT);
