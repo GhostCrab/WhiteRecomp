@@ -10,9 +10,8 @@ import android.widget.ImageView;
 import io.whiterecomp.android.core.DeviceMetrics;
 import io.whiterecomp.android.core.MetricsDisplay;
 import java.io.File;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import java.util.Arrays;
+import java.util.Set;
 
 /**
  * In the debug APK alone: the Metrics display over a picture, with made-up numbers, so that its look can be judged on a device
@@ -24,7 +23,9 @@ import java.util.List;
  * </pre>
  *
  * (without {@code .test} for the App itself). The picture is a file's name in the App's own folder on shared storage; without
- * one the ground is black. {@code level} is one of the option's values, {@code minimal} without it. Started again, it shows the new ones.
+ * one the ground is black. {@code level} is one of the option's values ({@code minimal}, {@code normal}, {@code full}), the first
+ * without it. Started again, it shows the new ones. Normal and Full have a warm battery (a warning), a hot processor (bad) and
+ * memory getting full (a warning) among their numbers.
  */
 public final class MetricsPreviewActivity extends Activity {
     private ImageView picture;
@@ -37,7 +38,7 @@ public final class MetricsPreviewActivity extends Activity {
         picture.setBackgroundColor(0xFF000000);
         picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
         setContentView(picture);
-        metrics = new MetricsOverlay(this, MetricsPreviewActivity::madeUp);
+        metrics = new MetricsOverlay(this, choice -> new MetricsDisplay.Feed(choice, new MadeUp()));
         showPicture();
     }
 
@@ -72,14 +73,22 @@ public final class MetricsPreviewActivity extends Activity {
     }
 
     /** Sixty frames a second, with a slow frame and a very slow one now and then, so that all three colors show. */
-    private static List<MetricsDisplay.Entry> madeUp(MetricsDisplay.Choice choice) {
-        List<Long> times = new ArrayList<>();
-        for (int i = 0; i < 512; i++) times.add(i % 61 == 30 ? 36_000L : i % 23 == 7 ? 22_000L : 16_400L + i % 7 * 100L);
-        long[] intervals = new long[times.size()];
-        for (int i = 0; i < intervals.length; i++) intervals[i] = times.get(i);
-        DeviceMetrics.Readings readings = new DeviceMetrics.Readings(new DeviceMetrics.Frames(60, 1_000_000, 36_000, 8_000), null,
-                Collections.emptyList(), Collections.emptyList(), null);
-        return MetricsDisplay.entries(choice, readings, intervals);
+    private static final class MadeUp implements MetricsDisplay.Feed.Source {
+        @Override
+        public DeviceMetrics.Readings read(Set<DeviceMetrics.Reading> wanted) {
+            long gib = 1L << 30;
+            return new DeviceMetrics.Readings(new DeviceMetrics.Frames(60, 1_000_000, 36_000, 8_000),
+                    new DeviceMetrics.Battery(81, 430, 4000, 1_850_000, false), Arrays.asList(83_000),
+                    Arrays.asList(new DeviceMetrics.Core(3_000_000, 3_200_000), new DeviceMetrics.Core(2_400_000, 2_800_000)),
+                    new DeviceMetrics.Memory(15 * gib, 2 * gib), new DeviceMetrics.Gpu(87, 680_000_000L), 4 * gib + gib / 3, "Turnip");
+        }
+
+        @Override
+        public long[] intervals() {
+            long[] intervals = new long[512];
+            for (int i = 0; i < intervals.length; i++) intervals[i] = i % 61 == 30 ? 36_000 : i % 23 == 7 ? 22_000 : 16_400 + i % 7 * 100;
+            return intervals;
+        }
     }
 
     @Override

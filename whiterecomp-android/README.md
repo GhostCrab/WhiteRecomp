@@ -130,7 +130,7 @@ Then commit `starter-list.bin`. A list of another version of the Runtime's forma
 
 ### Buttons
 
-The Buttons page (`ButtonsPane`, opened from the Options tab) shows the core's `ButtonMap`: the game's own operations, turbo and the boosters' switches, each with the button that does it. It is kept in one line of `ff13.cfg`, `WHITERECOMP_BUTTONS`, which only the Build's own hook reads (`game-hooks/buttons.c`), again after a change in the Dock: a game Built without it takes the buttons as they are.
+The Buttons page (`ButtonsPane`, opened from the Options tab) shows the core's `ButtonMap`: the game's own operations, turbo, the boosters' switches and the step through the Metrics display's levels, each with the button that does it. It is kept in one line of `ff13.cfg`, `WHITERECOMP_BUTTONS`, which only the Build's own hook reads (`game-hooks/buttons.c`), again after a change in the Dock: a game Built without it takes the buttons as they are.
 
 - The 16 usual buttons are saved by their names, and any other by the number Android reports for it: its key code or, where it has none, the kernel's scan code. So any button of any handheld can be given, but the page can't say what is printed on one outside the 16. A button that sends the same number as another can't be told apart from it.
 - A button has one operation. Giving one that is in use swaps the two, and Accept always keeps one.

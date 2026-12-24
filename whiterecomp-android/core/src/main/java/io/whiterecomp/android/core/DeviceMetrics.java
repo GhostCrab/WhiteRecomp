@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * The lines of numbers the Dock shows: the game's frames first, by the Build's own hook (game-hooks/frames.c), then the device,
  * from what it reads (app/.../DeviceReadings.java). What a game or a device doesn't give has no line. Makers disagree on units
- * and signs, so those are settled here.
+ * and signs, so those are settled here, for the Metrics display too (MetricsDisplay.java), so that both say the same.
  */
 public final class DeviceMetrics {
     private DeviceMetrics() {}
@@ -35,8 +40,44 @@ public final class DeviceMetrics {
     /** A CPU core's clock now (0: it is switched off) and the highest it goes to, in kHz. */
     public record Core(int now, int top) {}
 
-    /** In bytes. */
-    public record Memory(long total, long available) {}
+    /**
+     * In bytes.
+     *
+     * @param low Android's own word that there is too little left
+     */
+    public record Memory(long total, long available, boolean low) {
+        public Memory(long total, long available) {
+            this(total, available, false);
+        }
+    }
+
+    /** The graphics chip's load in percent and its clock in hertz; null for what the device doesn't say. */
+    public record Gpu(Integer percent, Long hertz) {
+        /** From what the kernel's files say ({@code gpu_busy_percentage}, "87 %", and {@code gpuclk}); null: not read. */
+        public static Gpu of(String busy, String clock) {
+            Long percent = digits(busy), hertz = digits(clock);
+            return new Gpu(percent == null || percent > 100 ? null : percent.intValue(), hertz == null || hertz == 0 ? null : hertz);
+        }
+    }
+
+    /** What can be asked of a device and its game. Only what is shown is read (app/.../DeviceReadings.java). */
+    public enum Reading {
+        FRAMES,
+        /** The battery's level and its temperature. */
+        BATTERY,
+        /** Its voltage and current, and whether a charger is in. */
+        POWER,
+        /** The processor's sensors. */
+        TEMPERATURE, CLOCKS, MEMORY, GPU,
+        /** How much of the memory the game has. */
+        GAME_MEMORY,
+        /** The graphics driver the game runs on. */
+        DRIVER
+    }
+
+    /** What the Dock's lines are made of. */
+    public static final Set<Reading> DOCK = Collections.unmodifiableSet(
+            EnumSet.of(Reading.FRAMES, Reading.BATTERY, Reading.POWER, Reading.TEMPERATURE, Reading.CLOCKS, Reading.MEMORY));
 
     /**
      * @param frames null: none yet, or this game doesn't count them
@@ -44,8 +85,17 @@ public final class DeviceMetrics {
      * @param processorSensors what the sensors that {@link #isProcessorSensor} knows say, as they say it
      * @param cores in the device's order
      * @param memory null: not known
+     * @param gpu null: not known, as the next
+     * @param gameMemory the bytes of memory the game has
+     * @param driver as {@link #driver} says it
      */
-    public record Readings(Frames frames, Battery battery, List<Integer> processorSensors, List<Core> cores, Memory memory) {}
+    public record Readings(Frames frames, Battery battery, List<Integer> processorSensors, List<Core> cores, Memory memory, Gpu gpu,
+            Long gameMemory, String driver) {
+        /** What the Dock shows. */
+        public Readings(Frames frames, Battery battery, List<Integer> processorSensors, List<Core> cores, Memory memory) {
+            this(frames, battery, processorSensors, cores, memory, null, null, null);
+        }
+    }
 
     /** A line of the Dock. */
     public record Line(String label, String value) {}
@@ -56,7 +106,12 @@ public final class DeviceMetrics {
     private static final int LEAST_MICROAMPERES = 10_000;
     private static final int COLDEST = 1;
     private static final int HOTTEST = 130; // (degrees: past what a processor survives, a sensor is off or something else)
-    private static final double GB = 1L << 30;
+    static final double GB = 1L << 30;
+    private static final Pattern DIGITS = Pattern.compile("\\s*(\\d{1,18})\\s*%?\\s*");
+    private static final Pattern RESIDENT = Pattern.compile("VmRSS:\\s*(\\d{1,12}) kB");
+    // (the Runtime's line once it has its GPU, vk_d3d9.c: the name of the Turnip driver's begins with "Turnip")
+    private static final Pattern RUNS_ON = Pattern.compile("^xrc: vulkan: (.+) \\(Vulkan \\d+\\.\\d+\\)(, no window)?$", Pattern.MULTILINE);
+    private static final int LOG_START = 64 * 1024;
 
     // The CPU's and the GPU's sensors by their names in /sys/class/thermal: Qualcomm's (seen on the Nova and the Thor Max), then
     // MediaTek's, Google's and Samsung's (from their published kernels, not seen). Plain "soc..." would take in the battery's state of charge
@@ -65,6 +120,39 @@ public final class DeviceMetrics {
     /** Whether a sensor of that name in /sys/class/thermal is the CPU's or the GPU's. */
     public static boolean isProcessorSensor(String type) {
         return PROCESSOR_SENSOR.matcher(type.toLowerCase(Locale.ROOT)).matches();
+    }
+
+    private static Long digits(String text) {
+        Matcher digits = text == null ? null : DIGITS.matcher(text);
+        return digits != null && digits.matches() ? Long.valueOf(digits.group(1)) : null;
+    }
+
+    /** The bytes a process holds in memory, from the lines of its {@code /proc/<pid>/status}; null when they don't say. */
+    public static Long residentBytes(List<String> status) {
+        for (String line : status) {
+            Matcher resident = RESIDENT.matcher(line);
+            if (resident.matches()) return Long.parseLong(resident.group(1)) * 1024;
+        }
+        return null;
+    }
+
+    /**
+     * The graphics driver the running game is on, by what the Runtime wrote into its log: "Turnip", or the device's own, which
+     * is what the option calls it. Null while it hasn't said.
+     *
+     * @param since when this game started, in milliseconds since 1970: an older log is another game's
+     */
+    public static String driver(LogText.File log, long since) {
+        if (log.writtenAt() < since) return null;
+        String start;
+        try {
+            start = new String(log.read(0, LOG_START), StandardCharsets.UTF_8);
+        } catch (IOException e) { // (a reading it doesn't give)
+            return null;
+        }
+        Matcher runs = RUNS_ON.matcher(start);
+        if (!runs.find()) return null;
+        return runs.group(1).startsWith("Turnip") ? "Turnip" : "The device's own";
     }
 
     public static List<Line> lines(Readings readings) {
@@ -114,7 +202,7 @@ public final class DeviceMetrics {
     }
 
     /** What the device draws: known only while it runs on the battery. */
-    private static String power(Battery battery) {
+    static String power(Battery battery) {
         if (battery.pluggedIn()) return "Plugged in";
         Integer current = battery.current();
         if (battery.milliVolts() == null || current == null || current == 0 || current == Integer.MIN_VALUE) return "";
@@ -124,17 +212,23 @@ public final class DeviceMetrics {
     }
 
     private static String hottest(List<Integer> sensors) {
+        double hottest = hottestDegrees(sensors);
+        return hottest == 0 ? "" : degrees(hottest);
+    }
+
+    /** What the hottest of the processor's sensors says; 0 when none says anything that can be. */
+    static double hottestDegrees(List<Integer> sensors) {
         double hottest = 0;
         for (int raw : sensors) {
             // (thousandths of a degree by the kernel's rule, whole ones or tenths on some devices)
             double degrees = raw >= 1000 ? raw / 1000.0 : raw > HOTTEST ? raw / 10.0 : raw;
             if (degrees >= COLDEST && degrees <= HOTTEST) hottest = Math.max(hottest, degrees);
         }
-        return hottest == 0 ? "" : degrees(hottest);
+        return hottest;
     }
 
     /** One clock for each kind of core, told apart by the highest it goes to: the fastest of them now. */
-    private static String clocks(List<Core> cores) {
+    static String clocks(List<Core> cores) {
         List<String> clocks = new ArrayList<>();
         int fastest = 0;
         for (int i = 0; i < cores.size(); i++) {
@@ -146,11 +240,11 @@ public final class DeviceMetrics {
         return clocks.isEmpty() ? "" : String.join(" · ", clocks) + " GHz";
     }
 
-    private static String degrees(double degrees) {
+    static String degrees(double degrees) {
         return Math.round(degrees) + " °C";
     }
 
-    private static String number(double value) {
+    static String number(double value) {
         return String.format(Locale.ROOT, "%.1f", value);
     }
 }

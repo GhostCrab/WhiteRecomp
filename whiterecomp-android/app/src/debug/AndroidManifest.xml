@@ -6,10 +6,11 @@
     <!-- (usesCleartextTraffic: a web server on the PC stands in for GitHub, over the device's own port: GitHub.java) -->
     <application android:usesCleartextTraffic="true">
         <!-- (the Metrics display over a picture, to judge its look without the game: MetricsPreviewActivity.java. Exported, so
-             that adb can start it) -->
+             that adb can start it, and singleTop, so that started again it shows the new picture) -->
         <activity
             android:name=".MetricsPreviewActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />

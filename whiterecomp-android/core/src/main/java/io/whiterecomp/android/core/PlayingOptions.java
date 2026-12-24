@@ -13,6 +13,8 @@ import java.util.Map;
  * Every change is saved in {@code ff13.cfg} for the next start. The running game is told as well when it goes over to the
  * new value at once; the other changes wait for that start, and the page says so.
  *
+ * <p>The Metrics display's button changes its option through here too, on the same thread as the page does.
+ *
  * <p>While the game runs, this is the file's one writer: the Launcher writes nothing then, and the Runtime's own menu, which
  * writes there too, can't be opened in a game that takes its options from here (game-hooks/dock.c).
  *
@@ -87,6 +89,13 @@ public final class PlayingOptions {
         });
         told.remove(RuntimeConfig.ARGUMENTS); // (the game reads those as it starts alone)
         told.forEach(game::setOption);
+    }
+
+    /** A press of the button for the Metrics display (game-hooks/buttons.c): one level on, kept as if picked on the page. */
+    public void stepMetrics() throws IOException {
+        String next = MetricsDisplay.choice(file).level().next().id;
+        Option show = OptionsTable.METRICS_SHOW;
+        choose(show, show.values().stream().filter(value -> value.id().equals(next)).findFirst().orElseThrow(AssertionError::new));
     }
 
     /** Whether that value is one the running game doesn't have, and won't before its next start. */

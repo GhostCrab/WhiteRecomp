@@ -73,7 +73,7 @@ public final class OptionsTable {
      * What the Metrics display shows (MetricsDisplay.java). A line of the fork's own, which the Runtime passes over, as the
      * buttons' is (ButtonMap): the App alone reads it.
      */
-    static final Option METRICS_SHOW = keyed(Group.METRICS, false, "Show", "The frame rate over the game, at the top right.", "WHITERECOMP_METRICS",
+    static final Option METRICS_SHOW = keyed(Group.METRICS, false, "Show", "The frame rate and the device's numbers over the game, at the top right.", "WHITERECOMP_METRICS",
             text -> text, MetricsDisplay.Level.OFF.id,
             Arrays.stream(MetricsDisplay.Level.values()).map(level -> new Value(level.id, level.label)).collect(Collectors.toList()));
     /** The Runtime's second, read-only list of shader combinations (ShaderList.java). */
