@@ -6,7 +6,7 @@
 
 **Blocked by:** 46 (The levels Normal and Full)
 
-**Status:** ready-for-agent
+**Status:** wontfix
 
 **Only if needed:** built when the measurements of ticket 45 or 46 show that the window costs frames, or when the owner finds the graph too choppy there. Otherwise it is closed as `wontfix`, with the figures.
 
@@ -17,3 +17,16 @@
 - [ ] Measured as in ticket 45, the cost is within what two runs without the display differ by
 - [ ] With a game Built before this, the window is used as before. If anything in the hook fails, the game goes on without a display
 - [ ] The hook has its own test on the device, and every reliance on the Runtime its row in the ledger
+
+## Comments
+
+### 2026-12-23: not built
+
+The window stays. Both measured on the Nova, standing in the field at 4096x3072 with the graphics chip at 99 %, against the display off:
+- Minimal (ticket 45): 45.83 fps against 45.82, four runs each. No cost.
+- Full (ticket 46): 45.75 fps against 45.87, six runs each. About 0.1 fps (0.2 %), small and steady, at the limit of the spec's rule. Closed by the owner's decision: 0.2 % can't be seen.
+
+The owner's word on the graph's smoothness (in a window it moves four times a second) can reopen this.
+
+**Open decisions (owner)**
+- Full costs about 0.2 %.

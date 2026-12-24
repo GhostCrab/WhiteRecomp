@@ -8,10 +8,10 @@
 
 **Blocks:** 46 (Normal and Full)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The options page has the group "Metrics on screen" with off and Minimal. It is off by default, takes effect at once in a running game, and is kept for the next one in a line of the fork's own that the **Runtime** passes over
-- [ ] At the top right, on a dark see-through ground, clear of rounded corners and cutouts: the frame rate, and under it the graph over the last frames, 512 at most
+- [x] At the top right, on a dark see-through ground, clear of rounded corners and cutouts: the frame rate, and under it the graph over the last frames, 512 at most (top right seen on both; Android names no rounded corner or cutout on the Nova, so that rule rests on the code; see the open decisions)
 - [x] The frame rate is the Dock's: over the last second by the game's clock, falling when the game stands still. It agrees with the Runtime's own log lines within 0.5 fps in one stretch of play
 - [x] A bar longer than 1.15 times the middle frame time is a warning, from twice on it is bad, each with its color. A pause in the Dock is no frame and leaves the numbers as they were
 - [x] The core decides what is shown, in which order and in which state; the shell only draws it. It is made so that more items, the pill and a second screen can use it
@@ -131,3 +131,11 @@ Nothing here was seen on a device.
 - `frames-check.sh`: with `WHITERECOMP_METRICS` in `A_LINES` or `B_LINES`, a run whose Metrics window isn't as its line says ends the check. Not run since.
 - `MetricsFeed` and `MetricsGraph` are files of their own.
 - On the frame rate beside the Runtime's log: the figure read 14 times was the Dock's, which comes from the same calculation as the display's (`DeviceMetrics.rate`). The display's own number was only seen to say "46" in that stretch, so its agreement within 0.5 fps rests on that shared calculation.
+
+### 2026-12-23: the final App on the Nova (9545b4c)
+
+The graph at a steady 60 fps in the field is calm: three screenshots ten seconds apart, 204 columns of bars each, none amber or red (`06-45-nova-graph-60.png`). Under a whole pill at Full one amber bar was seen once. The cost is in ticket 46.
+
+**Open decisions (owner)** (all that is left; the last item above stays unticked for it)
+- Whether the graph looks smooth enough on the handheld, moving four times a second. If not, ticket 47 is reopened.
+- Whether either handheld's corners are rounded in a way Android doesn't name: a screenshot can't show it. The display stands 8 dp in from them.

@@ -8,17 +8,17 @@
 
 **Blocks:** 47 (In the game's own picture), 48 (The pill), 49 (Your own set, place and size), 50 (A button for it), 57 (The Companion's metrics page)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Normal and Full show the items of the spec's table, in the order of its sketches
 - [x] The 1% low is the frame rate at the frame time that 99 of 100 frames stay under, over the last 512 frames at most, and is left out until there are enough
-- [ ] The graphics chip's load in percent and its clock come from the kernel's files, read by the App itself on both handhelds
+- [x] The graphics chip's load in percent and its clock come from the kernel's files, read by the App itself on both handhelds (Thor Max and Nova)
 - [x] Memory is the game's own and the device's. The driver is the one the game really runs on, by the Runtime's own word
 - [x] Power says "Plugged in" with a charger in. An item the device doesn't give is left out, for every item
-- [ ] Warning and bad begin at 70 and 80 °C for the chip, 42 and 45 °C for the battery, and 85 % of the memory or Android's own word. Looked at in play on both handhelds: if this game always holds the chip past them, they move, and Comments say to what and why
+- [x] Warning and bad begin at 70 and 80 °C for the chip, 42 and 45 °C for the battery, and 85 % of the memory or Android's own word. Looked at in play on both handhelds: if this game always holds the chip past them, they move, and Comments say to what and why (looked at on both; the chip's limits moved to 100 and 108 °C, below)
 - [x] Numbers change twice a second, temperature and battery every two seconds. The table's width only grows while a game runs
 - [x] What both show, the Dock and the display agree on. The Dock's own lines stay as they are
-- [ ] The cost measured again at Full, as in ticket 45. This settles whether ticket 47 is needed; if not, that one is closed with the figures
+- [x] The cost measured again at Full, as in ticket 45. This settles whether ticket 47 is needed; if not, that one is closed with the figures (Nova, below; ticket 47 closed)
 - [x] JVM tests: each level's items, each missing reading, each limit, the 1% low for a steady game, one hitch and few frames
 - [x] The Android constraints have the graphics chip's files. The owner gets screenshots of both levels, over a bright and a dark scene
 
@@ -115,3 +115,25 @@ All four B runs had the window up and `WHITERECOMP_METRICS=full` when measured (
 - **Temperature at the default resolution (1280x960), standing in the field for about 8 minutes:** the display said 57 to 63 °C (hottest processor sensor over adb 59 to 63), so the chip stayed under 70, the spec's first limit, and far under the 100 that ticket 46's Thor Max part moved it to. At 4096x3072 the graphics chip's own sensor was at 70 to 78 °C. Not seen: a battle, long play, off the charger, the Thor Max.
 - **The driver's row never appeared.** `DeviceMetrics.driver` looks for "xrc: vulkan: NAME (Vulkan 1.x)", and this game's `ff13.log` has no such line, only "xrc: vulkan: GPU 0: NAME (..., Vulkan 1.4): score N" and "xrc: vulkan: GPU 0, the best score". Ticket 46 found the same on the Thor Max and fixed it (below); these runs and looks were with the App from before that.
 - At a steady 60 fps much of the graph is in the warning color, as ticket 45 saw.
+
+### 2026-12-23: the final App on the Nova (9545b4c), and the cost again
+
+**The cost, all runs together.** The same measurement on the final App (its look, the shared bars, the driver's row), ABBA, and one more run with Full before the second half was stopped, by the owner's word that the measuring takes too long. With the eight runs above, which used the same scene, resolution and game library (the App differs):
+
+| | fps, run by run | mean |
+|---|---|---|
+| off, 6 runs | 45.9, 45.8, 45.8, 45.9, then 45.9, 45.9 | 45.87 |
+| Full, 6 runs (12 judged in all) | 45.7, 45.8, 45.8, 45.7, then 45.7, 45.8 | 45.75 |
+
+The one further Full run gave 45.8 and is left out of the means. **Full costs about 0.1 fps of 45.9 (0.2 %), steadily: no Full run was faster than any run without it, while single runs without it differ by up to 0.10.** That is small, steady, and at the limit of the spec's rule ("no more than two runs without it differ by"); in the final App's ABBA alone it was 0.15 against 0.00, though the script, which goes by slow frames first, said "within what chance does" (+10 slow frames a run where the runs without it differ by 41). By the owner's decision the window stays: 0.2 % can't be seen, and Minimal showed no cost.
+
+**Seen**
+- Normal and Full in order over the title (bright) and the field (dark), `06-46-nova-*.png`. The driver's row says "Turnip"; GPU "50% 550 MHz" with adb at 50 % and 550 MHz.
+- The Dock over the display said the same frame rate, processor temperature, clocks and memory within their jumps.
+- Temperature in the field at 1280x960: 57 to 67 °C.
+- With `dumpsys battery unplug` the Power row is left out: the Nova, held at its charge limit, gives a current of 0.
+
+**Not tried on the Nova:** Power with a number on real battery; "The device's own" as the driver; a warning from the battery or the memory outside the preview; a battle or long play.
+
+**Open decisions (owner)**
+- Full costs about 0.2 % of the frame rate where the graphics chip is the limit.

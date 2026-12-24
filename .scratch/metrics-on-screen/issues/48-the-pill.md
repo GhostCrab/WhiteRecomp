@@ -8,13 +8,13 @@
 
 **Blocks:** 49 (Your own set, place and size)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The options page has Style: table or pill. The table stays the default
 - [x] Minimal is the frame rate; Normal and the temperature; Full and the graph, 1% low, battery, power and the device's memory, in the order of the spec's sketch
 - [x] When temperature, battery or memory reaches a warning, it appears in the line at every level, in its color, and goes again once it is over. It doesn't flicker at the limit
 - [x] Power is left out while a charger is in
-- [ ] The line never gets wider than three quarters of the screen, on the Nova's either; its width only grows while a game runs, a warning's coming and going aside
+- [x] The line never gets wider than three quarters of the screen, on the Nova's either; its width only grows while a game runs, a warning's coming and going aside (Nova: 805 px of 1280 at Full in the game, 918 with all three warnings in the preview, 959 at 125 %; that its width only grows rests on the code)
 - [x] JVM tests: each level's items, each warning at a level that leaves it out, coming and going
 - [x] The owner gets a screenshot of each level
 
@@ -67,3 +67,12 @@ Seen on the Thor Max: each level over a sky, a dark battle and plain white in th
 **Open decisions (owner)**
 - "RAM" and the two signs in the pill, which the spec's sketch doesn't have.
 - At 125 % and more a pill at Full leaves numbers out without saying so; the sample on the options page shows it.
+
+### 2026-12-23: the final App on the Nova (9545b4c)
+
+In the field the pill at Full is 805 px wide (63 %), nothing cut off (`06-48-nova-pill-full-dark.png`). Picked in the Dock it took effect at once. The preview's levels with and without warnings are in `06-48-nova-pill-levels-warnings-preview.png`: with all three warnings the power gives way, and at 125 % the 1% low too.
+
+**Not tried:** a warning coming and going in play (by the tests alone).
+
+**Open decisions (owner)**
+- Those above (the sentence for "Style", "RAM" and the two signs, numbers left out at large sizes), and the look by the screenshots.
