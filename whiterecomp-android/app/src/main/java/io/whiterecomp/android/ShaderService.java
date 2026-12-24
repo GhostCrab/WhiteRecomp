@@ -119,25 +119,12 @@ public final class ShaderService extends WorkService {
         logged = progress.stage();
         status = new Status(true, progress, "");
         keepAwake(progress.stage() != ShaderPreparation.Stage.PAUSED && progress.stage() != ShaderPreparation.Stage.WAITING);
-        update(percent(progress.done(), progress.total()));
+        update(progress.percent());
     }
 
     /** What the page and the notification say while it runs. */
     static String line(ShaderPreparation.Progress p) {
-        if (p == null) return "Getting ready\u2026";
-        switch (p.stage()) {
-            case READING: return "Reading the game's files\u2026 " + percent(p.done(), p.total()) + " %";
-            case STARTING: return "Starting\u2026";
-            case WAITING: return "Waiting: open WhiteRecomp to go on.";
-            case PAUSED: return "Paused: the battery is low. Plug in a charger.";
-            default: return String.format(java.util.Locale.US, "%,d of %,d combinations ready.", p.done(), p.total()) + left(p.secondsLeft());
-        }
-    }
-
-    private static String left(long seconds) {
-        if (seconds < 0) return "";
-        if (seconds < 60) return " Less than a minute left.";
-        return " About " + (seconds + 30) / 60 + " min left.";
+        return p == null ? "Getting ready\u2026" : p.line();
     }
 
     @Override

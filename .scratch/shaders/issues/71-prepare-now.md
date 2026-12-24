@@ -47,7 +47,7 @@
 
 **Decided without asking**
 
-- **The progress is the Shaders tab itself,** not a page of its own: B leaves it and the preparing goes on, "Stop" ends it
+- **The progress is a part of a page** (`ShaderProgressPart`: a bar, the count, the time left, "Stop") in the Shaders tab, not a page of its own: B leaves it and the preparing goes on. Ticket 73 can put the same part on the Build's page as the step after a Build, and read `ShaderService.status()`
 - **A batch is 150 combinations,** growing to a twenty-fifth of what is in the cache
 - **A fault of the process halves at once, and a single shader is left out after two;** an end nobody can name after two and three; memory never blames a shader, and three times at one shader ends with a sentence
 - **A process that shows no progress for 2 minutes is ended** and counted as a fault

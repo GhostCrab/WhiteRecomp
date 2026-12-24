@@ -4,7 +4,6 @@ package io.whiterecomp.android;
 import android.app.Activity;
 import android.util.Log;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.LauncherPage;
@@ -35,16 +34,8 @@ final class ShadersPane implements TabbedPage.Content {
     public void show(LinearLayout pane) {
         Ui.below(pane, Ui.heading(activity, "Shaders"), 0);
         Ui.below(pane, Ui.body(activity, "Compiled before you play, so that nothing pops into the picture."), 6);
-        if (ShaderService.running()) showRunning(pane);
+        if (ShaderService.running()) ShaderProgressPart.show(pane, changed);
         else showStanding(pane);
-    }
-
-    private void showRunning(LinearLayout pane) {
-        TextView progress = Ui.below(pane, Ui.text(activity, "", 15, R.color.text, 600), 14);
-        progress.setKeepScreenOn(true);
-        Ui.keepUpToDate(progress, () -> ShaderService.running() ? ShaderService.line(ShaderService.status().progress()) : null, changed);
-        Ui.below(pane, Ui.body(activity, "What is done is kept. You can use other apps meanwhile."), 6);
-        Ui.below(pane, Ui.control(activity, 0, "Stop", Ui.Kind.TONAL, () -> ShaderService.stop(activity)), 14);
     }
 
     private void showStanding(LinearLayout pane) {

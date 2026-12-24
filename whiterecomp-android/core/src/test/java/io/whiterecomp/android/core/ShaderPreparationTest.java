@@ -388,6 +388,13 @@ class ShaderPreparationTest {
     }
 
     @Test
+    void theLineOfProgressHasTheShareTheCountAndTheTimeLeft() {
+        ShaderPreparation.Progress progress = new ShaderPreparation.Progress(ShaderPreparation.Stage.COMPILING, 12_000, 37_046, 250);
+        assertEquals(32, progress.percent());
+        assertEquals("32 %, 12,000 of 37,046 combinations, about 4 min left", progress.line());
+    }
+
+    @Test
     void androidsRecordOfAnEnd() {
         assertEquals(ShaderPreparation.End.CRASHED, ShaderPreparation.end(5, 11));
         assertEquals(ShaderPreparation.End.CRASHED, ShaderPreparation.end(1, 3));

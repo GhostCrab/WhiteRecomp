@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -133,7 +134,23 @@ public final class ShaderPreparation {
      * @param done combinations made of {@code total}, those made before this run among them; while {@link Stage#READING}, files looked at
      * @param secondsLeft about how long it still takes; -1 before anything can be said
      */
-    public record Progress(Stage stage, long done, long total, long secondsLeft) {}
+    public record Progress(Stage stage, long done, long total, long secondsLeft) {
+        public int percent() {
+            return total <= 0 ? 0 : (int) (done * 100 / total);
+        }
+
+        /** In a line for the Player, on the page and in the notification, in the manner of a Build's (BuildProgress). */
+        public String line() {
+            switch (stage) {
+                case READING: return "Reading the game's files\u2026 " + percent() + " %";
+                case STARTING: return "Starting\u2026";
+                case WAITING: return "Waiting: open WhiteRecomp to go on.";
+                case PAUSED: return "Paused: the battery is low. It goes on once a charger is plugged in.";
+                default: return String.format(Locale.US, "%d %%, %,d of %,d combinations", percent(), done, total) + (secondsLeft < 0 ? ""
+                        : secondsLeft < 60 ? ", less than a minute left" : ", about " + (secondsLeft + 30) / 60 + " min left");
+            }
+        }
+    }
 
     public enum Kind { DONE, STOPPED, PROBLEM }
 
