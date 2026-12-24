@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.pc;
 
+import io.whiterecomp.android.core.GameCombinations;
 import io.whiterecomp.android.core.GameShaders;
 import io.whiterecomp.android.core.ModelCombinations;
 import io.whiterecomp.android.core.ShaderList;
+import io.whiterecomp.android.core.ShaderNeeds;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -21,7 +23,11 @@ import java.util.Map;
  * took. It lists the combinations of the game's models and effects (core's ModelCombinations) and checks them against the lists that handhelds
  * have recorded, when it is given any. Run from whiterecomp-android/:
  *
- * <pre>./gradlew -q :pc:gameShaders --args="'GAME FOLDER' [--learn LIST...] [--check LIST...] [--out FILE]"</pre>
+ * <pre>./gradlew -q :pc:gameShaders --args="'GAME FOLDER' [--learn LIST...] [--check LIST...] [--out FILE]"
+ * ./gradlew -q :pc:gameShaders --args="'GAME FOLDER' --keep FOLDER"</pre>
+ *
+ * {@code --keep} does what a device does before its first preparing (GameCombinations): makes the list there, and says what each choice of the
+ * options takes of it.
  *
  * No list is needed to make the combinations. The check is against the {@code --check} lists; {@code --learn} lists can name more of the program's
  * depth-pass shaders (ModelCombinations' constructor), and without {@code --check} they are checked against. The lists are only read; {@code --out} writes the
@@ -35,6 +41,10 @@ public final class GameShadersCommand {
             System.err.println("usage (from whiterecomp-android/): ./gradlew -q :pc:gameShaders --args=\"'GAME FOLDER' [--learn LIST...] [--check LIST...]"
                     + " [--out FILE]\"");
             System.exit(2);
+        }
+        if (args.length == 3 && args[1].equals("--keep")) {
+            keep(Paths.get(args[0]), Paths.get(args[2]));
+            return;
         }
         ShaderList learn = new ShaderList();
         ShaderList check = new ShaderList();
@@ -89,6 +99,29 @@ public final class GameShadersCommand {
         if (out != null) {
             models.add(effects);
             Files.write(out, models.bytes());
+        }
+    }
+
+    private static void keep(Path game, Path folder) throws IOException {
+        GameCombinations kept = new GameCombinations(folder, game, "");
+        long start = System.nanoTime();
+        boolean current = kept.current();
+        System.out.printf("asked whether it is current: %b, %.3f s%n", current, (System.nanoTime() - start) / 1e9);
+        if (!current) {
+            long[] code = new long[1];
+            start = System.nanoTime();
+            boolean whole = kept.make(shader -> code[0] += shader.code().length, (done, of) -> {});
+            System.out.printf("made in %.1f s, with %d MB of shader code to keep%s%n", (System.nanoTime() - start) / 1e9, code[0] >> 20,
+                    whole ? "" : "; a file couldn't be read");
+        }
+        for (String antiAliasing : new String[] {"off", "fxaa4", "msaa2", "msaa4", "msaa8"}) {
+            for (boolean interlaced : new boolean[] {false, true}) {
+                if (interlaced && antiAliasing.startsWith("msaa")) continue; // (not with MSAA, the option says)
+                start = System.nanoTime();
+                int size = ShaderNeeds.of(antiAliasing, kept.list(ShaderNeeds.samples(antiAliasing), interlaced)).size();
+                System.out.printf("anti-aliasing %s%s: %d combinations, loaded in %.2f s%n", antiAliasing, interlaced ? ", interlaced 3D" : "", size,
+                        (System.nanoTime() - start) / 1e9);
+            }
         }
     }
 

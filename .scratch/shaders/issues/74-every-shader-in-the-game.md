@@ -19,7 +19,7 @@
 - [ ] Time, size, the game's start, memory in play and frame rate, with both drivers and on both handhelds, are in Comments. On the Nova the game has as much room left as it needs, by ticket 69's figures
 - [ ] **The pack grows piece by piece** (the owner, 2026-12-24): cut off at any point of the whole set, by leaving, by ending the App or by a kill, what is made so far is kept and used, the game plays with the incomplete pack, and the next time goes on from there. Tried once on a handheld at about a third and at about two thirds: how much was kept, that nothing is made twice, and that the game starts with it. Saving doesn't rewrite the whole pack so often that it costs much of the time, and Comments say how much it wrote in all
 - [ ] Setup says beforehand how long the step will take and how much space
-- [ ] JVM tests: the list made on the device from made-up files, made again and not made again
+- [x] JVM tests: the list made on the device from made-up files, made again and not made again **`GameCombinationsTest`, and the reading step in `ShaderPreparationTest`**
 - [ ] The owner plays on into a chapter nobody has been to, and says whether anything popped in. The shared log has the number that came new
 
 **From the owner (2026-12-24, during the run):**
@@ -29,3 +29,52 @@
 - No collecting during play beyond what the Runtime does (ticket 78, not wanted)
 
 **Care:** The rules for test Saves: copies, under numbers nobody uses, the automatic Sync off.
+
+## Comments
+
+### 2026-12-24: the first part, the list made by the App (unseen on a device)
+
+**What was built**
+
+- **`GameCombinations`** (core) keeps the list of the game's files in `files/shaders/list/`: the models' and the effects' combinations without any option's variants, which are added as it is loaded (`ModelCombinations.variants`), so another choice of the options reads nothing again. It is made again when the game's files, a Mod's models (a place for them alone: none exist) or the rule (`ModelCombinations.RULE`) have changed. Changed files are told by the sum of the `sys` lists and the sizes of the program, the archives and the zone files, without reading an archive
+- **The preparing makes it** in its "Reading the game's files" step and keeps every shader it reads for the compiling: **one reading of the files, not two.** 80 MB of code lie in `code.tmp` while it runs. After a cut, the list is there and the files are read once more, for the code of what is missing. A cut during the reading begins the reading again
+- **`ShaderNeeds`** gets it as a source behind the starter list and what the device has learned: known ones first, then models, then effects. `ShaderNeeds.forDriver` is the place for a limit for the device's own driver; none is set
+- **Tens of thousands:** `ShaderPack` holds a 64-bit mark of each made combination and not the record, the preparing counts instead of going through the whole list after every batch, and the list for the compile process is written as a stream. A `made.bin` cut short in the writing loses that record alone
+- **The page** shows "Prepare now" and "Not complete yet" while the list has to be made
+- **The starter list** has 1,788 combinations (1,725 before): the two handhelds' lists as they were before this run, and the owner's play (below). The Nova's brought none, the Thor's 19, the owner's 44
+
+**On the owner's copy** (the PC, `gameShaders --keep`): the list is made in 10.8 s and is 12.6 MB; asking whether it is current takes 35 ms; loading it takes under 0.1 s
+
+| Options | Combinations from the files | With the starter list (a fresh install) |
+|---|---|---|
+| Off or FXAA (the default) | 46,358 | 46,647 |
+| MSAA 2x, 4x or 8x | 96,558 | 96,865 |
+| Off or FXAA, interlaced 3D | 92,716 | not counted |
+
+**Heap:** a whole preparing over the real files, with a made-up compile process, ran in a 128 MB heap with both sets, cut and gone on with, with nothing handed over twice (a harness outside the repo). The MSAA set needs more than 96 MB; the default set ran in 80. Before the marks, asking what is missing of 96,844 ran out of the 128 MB
+
+**The first check of the files' list by play outside the recorded lists** (the owner, on the Thor Max, a place nobody had recorded): 58 combinations beyond the starter list of then. The files' list has all 28 draws of models and 12 of the 27 effects, and none of the 3 of the program's own
+
+**Release notes**
+
+- **Storage:** `files/shaders/list/` (13 MB) in the private folder; preparing takes 150 MB more while it reads. The whole set's packs are the sizes of ticket 69
+- **No new permission or network endpoint.** Pinned release and Toolchain kit unchanged. No new Build needed
+- **New failures:** a file of the game's that can't be read: what could be read is compiled, the preparing ends with the sentence about the game's files, and the list is made again the next time
+
+**Decided without asking**
+
+- The list isn't given to the Runtime in play: it would begin every listed combination as its shaders are loaded
+- The list is kept without the options' variants
+- The space for the reading (150 MB) is asked before it, the pack's after it
+- A list of files that have changed since is still counted until the next preparing makes it again
+
+**Open decisions (owner)**
+
+1. **What the page says.** It keeps "known so far". While the list isn't made it adds "Preparing reads your game's files first and finds more." and shows "Not complete yet". "All" would claim too much: the files give every recorded draw of the models, 130 of 217 effects and none of the program's screen passes. An honest sentence that could be added: "Every model of the game is in; of its effects, most that are known."
+
+**Open, for the rest of this ticket**
+
+- **All on a device:** the reading's time and memory, the compiling of the whole set, the walks
+- **The walks can't go by "the device's list grows by nothing":** the Runtime writes down what is on neither list it was given, prepared or not. What grows has to be compared with the files' list (`gameShaders --check`)
+- **Play and setup** (ticket 73): its question whether something is missing has to count a list that isn't made yet, and `GameCombinations.stamp` among what it knows a state by
+- **MSAA takes twice as many.** The list holds each scene draw with one sample as well as with several, as ticket 70's rule does; whether the game draws the former under MSAA isn't known

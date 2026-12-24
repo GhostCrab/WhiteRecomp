@@ -41,7 +41,7 @@ class ShaderNeedsTest {
                 return false;
             }
         };
-        assertEquals(new OptionsTable.ShaderSettings("turnip", "fxaa4"), new OptionsTable(1, 1).shaderSettings(config));
+        assertEquals(new OptionsTable.ShaderSettings("turnip", "fxaa4", false), new OptionsTable(1, 1).shaderSettings(config));
         file[0] = "XRC_VK_DRIVER=system\nXRC_FXAA=0\nXRC_GAME_ARGS=-MSAA=2\n";
         assertEquals("system", new OptionsTable(1, 1).shaderSettings(config).driver());
     }

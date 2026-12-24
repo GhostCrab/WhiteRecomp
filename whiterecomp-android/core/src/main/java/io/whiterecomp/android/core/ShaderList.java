@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core;
 
+import java.io.DataInputStream;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -12,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * A list of shader combinations as the Runtime keeps it: {@code vk_pipelist.bin}, what the game has needed on this device, and the
@@ -57,6 +63,38 @@ public final class ShaderList {
         }
         if (at < file.length) list.broken++; // (cut short: the game ended, or the file was copied, in the middle of it)
         return Optional.of(list);
+    }
+
+    /**
+     * Gives each record of the list in {@code in} to {@code each}, one at a time, for a list too large to hold twice. A record that isn't
+     * one, or cut short, is passed over. For the lists the App writes itself: a header in the middle isn't looked for, as {@link #read} does.
+     *
+     * @return false when it is no list of this version
+     */
+    static boolean each(InputStream in, Consumer<ByteBuffer> each) throws IOException {
+        DataInputStream data = new DataInputStream(in);
+        byte[] header = new byte[HEADER];
+        try {
+            data.readFully(header);
+        } catch (EOFException e) {
+            return false;
+        }
+        if (!headerAt(header, 0)) return false;
+        while (true) {
+            ByteBuffer record = ByteBuffer.wrap(new byte[RECORD]).order(ByteOrder.LITTLE_ENDIAN);
+            try {
+                data.readFully(record.array());
+            } catch (EOFException e) {
+                return true;
+            }
+            if (valid(record)) each.accept(record);
+        }
+    }
+
+    /** The whole file into {@code out}, a record at a time. */
+    public void write(OutputStream out) throws IOException {
+        out.write(ByteBuffer.allocate(HEADER).order(ByteOrder.LITTLE_ENDIAN).put(MARK).putInt(KEY).array());
+        for (ByteBuffer record : records) out.write(record.array());
     }
 
     private static boolean headerAt(byte[] file, int at) {
@@ -112,6 +150,11 @@ public final class ShaderList {
     /** The records, each 272 bytes, little-endian, in the list's order. */
     Set<ByteBuffer> records() {
         return records;
+    }
+
+    /** Of a file of that many bytes, the header and the whole records. */
+    static long wholeLength(long length) {
+        return length < HEADER ? length : HEADER + (length - HEADER) / RECORD * RECORD;
     }
 
     /** Puts one record behind the others, unless it is there. */

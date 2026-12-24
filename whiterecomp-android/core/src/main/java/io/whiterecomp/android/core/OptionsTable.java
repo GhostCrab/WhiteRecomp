@@ -414,13 +414,15 @@ public final class OptionsTable {
     }
 
     /**
-     * The settings that say which combinations the next game needs: the driver ("turnip" or "system") and the anti-aliasing, as Play will set them.
+     * The settings that say which combinations the next game needs: the driver ("turnip" or "system"), the anti-aliasing and interlaced 3D, as
+     * Play will set them.
      */
-    public record ShaderSettings(String driver, String antiAliasing) {}
+    public record ShaderSettings(String driver, String antiAliasing, boolean interlaced) {}
 
     public ShaderSettings shaderSettings(ConfigFile file) throws IOException {
         RuntimeConfig config = new RuntimeConfig(file.read());
-        return new ShaderSettings(DRIVER.in(config).id(), ANTI_ALIASING.in(config).id());
+        String interlace = config.get("XRC_INTERLACE");
+        return new ShaderSettings(DRIVER.in(config).id(), ANTI_ALIASING.in(config).id(), interlace != null && OptionLines.flag(interlace).equals("1"));
     }
 
     /**

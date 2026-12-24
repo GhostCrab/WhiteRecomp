@@ -102,3 +102,7 @@ The `PCAP` block (which pixel shader for which case) wasn't decoded: every pixel
 - **The effects' states are in `effects`, apart from the models',** so that 74 can leave them out
 
 **What isn't built:** nothing on the device uses `ModelCombinations`; the program's passes aren't made; a Mod's models aren't read over the game's
+
+### 2026-12-24: checked against play outside the recorded lists (ticket 74)
+
+The first check of the files' list by play that had no part in finding the rule: the owner on the Thor Max, in a place nobody had recorded, with 58 combinations beyond the starter list of then. **All 28 draws of models are in the files' list, 12 of the 27 effects, none of the 3 of the program's own.** So the models hold, and the effects are about as far as said above. The 58 are in the starter list now

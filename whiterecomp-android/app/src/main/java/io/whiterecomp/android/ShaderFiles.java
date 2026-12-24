@@ -6,6 +6,8 @@ import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
 import io.whiterecomp.android.core.DeviceMetrics;
+import io.whiterecomp.android.core.GameCombinations;
+import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.KeptLog;
 import io.whiterecomp.android.core.OptionsTable;
@@ -17,8 +19,10 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.zip.CRC32;
 
 /**
@@ -161,10 +165,31 @@ final class ShaderFiles {
         }, "shader-sweep").start();
     }
 
-    /** What the options need of what is known so far. */
+    /**
+     * What the options need of what is known so far: the starter list, what the device has learned, and the list from the game's files once
+     * that is made. Reads the lists alone, no archive of the game's.
+     */
     static List<ShaderList.Combination> needed(Context c, String antiAliasing) throws IOException {
         Shaders.placeStarter(c);
-        return ShaderNeeds.of(antiAliasing, Shaders.list(c, ShaderList.STARTER), Shaders.list(c, ShaderList.OWN));
+        Optional<GameCombinations> game = combinations(c);
+        ShaderList files = game.isPresent() ? game.get().list(ShaderNeeds.samples(antiAliasing), settings(c).interlaced()) : new ShaderList();
+        return ShaderNeeds.of(antiAliasing, Shaders.list(c, ShaderList.STARTER), Shaders.list(c, ShaderList.OWN), files);
+    }
+
+    /** The list from the game's files; empty while the game isn't there. No Mod brings models yet. */
+    static Optional<GameCombinations> combinations(Context c) {
+        GameFiles game = GameFiles.look(new DeviceStorage(c));
+        if (game.state() != GameFiles.State.THERE) return Optional.empty();
+        return Optional.of(new GameCombinations(folder(c).toPath(), Paths.get(game.folder()), ""));
+    }
+
+    /**
+     * Whether the game's files have yet to be read for their list, or read again, as they have changed: a preparing does that first, so there
+     * is something to prepare even when all that is known is ready. Asks the files' lists and sizes alone; a few milliseconds.
+     */
+    static boolean listWanted(Context c) throws IOException {
+        Optional<GameCombinations> game = combinations(c);
+        return game.isPresent() && !game.get().current();
     }
 
     /** Whether the Built game library can compile without playing; false with none. Looked at once for each library. */
