@@ -101,3 +101,15 @@
 - **The option is behind Advanced,** as the first page is the owner's own choice of options
 - **A `ff13.cfg` that already names another second list, or none, keeps it**
 - **A list with broken records gives its good ones; one of another version is refused whole**
+
+### 2026-12-23: open decisions settled
+
+**The owner decided** ("yes to all" to the agent's suggestions)
+
+1. **"Appears when it is" stays the default** (confirmed: the App already does that), until shaders are compiled before play. What waiting costs in a battle hasn't been measured
+2. **The option's wording stays** (confirmed)
+3. **`CLAUDE.md` names the starter list** as the second exception of the check for forbidden files (new, done with this entry)
+
+**Decided without asking**
+
+- **The default isn't put on a later ticket.** Ticket 71 brings the Shaders page, where this choice goes, and its walk shows whether anything is left to wait for

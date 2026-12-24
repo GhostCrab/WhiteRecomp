@@ -18,7 +18,7 @@ WhiteRecomp builds a native port of FINAL FANTASY XIII on the player's machine f
 
 Everything else (`whiterecomp-android/`, `GLOSSARY.md`, `.scratch/`, `CLAUDE.md`, `CODING_STANDARDS.md`, `scripts/`, `.githooks/`, `.github/workflows/checks.yml`, `.github/workflows/toolchain-kit.yml`, `docs/`, `.recomp.json`, `.claude/`, `.gitignore`, `.gitattributes`, `assets/`) is the fork's own. Upstream syncs rewrite the mirrored files wholesale, so local edits to them conflict on every sync and must be offered upstream to last. Upstream has never taken a pull request and has no license for its own code: changes go to it as an issue on `ps4star/WhiteRecomp` with the patch attached.
 
-The game's translated C code ships only inside the launcher executables. `scripts/check-no-sources.sh` refuses C sources, `bundle.bin` and game files in git's index (it runs in `scripts/check.sh`). The one exception is the App's own C files under `whiterecomp-android/`: the check lets them through when their first line is `// SPDX-License-Identifier: GPL-3.0-or-later`.
+The game's translated C code ships only inside the launcher executables. `scripts/check-no-sources.sh` refuses C sources, `bundle.bin` and game files in git's index (it runs in `scripts/check.sh`). Two exceptions: the App's own C files under `whiterecomp-android/`, which the check lets through when their first line is `// SPDX-License-Identifier: GPL-3.0-or-later`, and the App's starter list of shader combinations (`whiterecomp-android/app/src/main/assets/starter-list.bin`), which holds hashes and drawing settings and passes as whole records alone.
 
 ## Working constraints
 
