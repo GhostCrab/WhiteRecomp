@@ -56,6 +56,8 @@ hook() {
 	check "the other boosters' switches press theirs, once a press" case_passes boosters
 	check "a line and a speed changed in the Dock count while the game runs" case_passes changed
 	check "a speed changed there as the game starts waits for its button too" case_passes picked_early
+	check "the App is told of a press for the Metrics display once, and not while the Dock is open" case_passes metrics
+	check "a name the hook doesn't know is passed over" case_passes unknown
 	clean_up
 	trap - EXIT # (the other parts have one of their own)
 }

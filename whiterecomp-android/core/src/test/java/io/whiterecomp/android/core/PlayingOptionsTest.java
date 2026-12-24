@@ -192,6 +192,48 @@ class PlayingOptionsTest {
         assertEquals("Off", shown("Max gil"));
     }
 
+    /** Presses the metrics' button once; gives what the game was told, after a look at what the file and the page say. */
+    private List<String> step() throws IOException {
+        told.clear();
+        playing.stepMetrics();
+        return List.copyOf(told);
+    }
+
+    @Test
+    void eachPressOfTheMetricsButtonIsKeptAndShownAsIfPickedOnThePage() throws IOException {
+        assertEquals(List.of("metrics MINIMAL"), step());
+        assertEquals("Minimal", shown("Show"));
+        assertEquals(STARTED + "WHITERECOMP_METRICS=minimal\n", file.text);
+        assertEquals(List.of("metrics NORMAL"), step());
+        assertEquals("Normal", shown("Show"));
+        assertEquals(List.of("metrics FULL"), step());
+        assertEquals("Full", shown("Show"));
+        assertEquals(List.of("metrics OFF"), step());
+        assertEquals("Off", shown("Show"));
+        assertEquals(STARTED + "WHITERECOMP_METRICS=off\n", file.text);
+    }
+
+    @Test
+    void aPressGoesOnFromWhatWasPickedOnThePage() throws IOException {
+        pick("Show", "Normal");
+        assertEquals(List.of("metrics FULL"), step());
+    }
+
+    /** Also from a level that isn't a step, such as Custom (ticket 49), which goes to off. */
+    @Test
+    void fromEveryLevelThePressGoesOneOn() {
+        for (MetricsDisplay.Level level : MetricsDisplay.Level.values()) {
+            MetricsDisplay.Level next;
+            switch (level) {
+                case OFF: next = MetricsDisplay.Level.MINIMAL; break;
+                case MINIMAL: next = MetricsDisplay.Level.NORMAL; break;
+                case NORMAL: next = MetricsDisplay.Level.FULL; break;
+                default: next = MetricsDisplay.Level.OFF;
+            }
+            assertEquals(next, level.next(), level.label);
+        }
+    }
+
     // ---- only while playing
 
     @Test

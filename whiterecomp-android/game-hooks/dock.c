@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The game's side of the Dock (ticket 13): linked into the game by the Build (device-checks/game_build.sh, or the App's own
 // Build later). The Dock itself is the App's (app/.../DockDrawer.java), a window over the game's. This file opens it, keeps the
-// controller from the game meanwhile, and does what the Dock is asked: hold the game, quit. Its options are options.c's and its frame numbers frames.c's, which this file starts.
+// controller from the game meanwhile, and does what the Dock is asked: hold the game, quit. It also tells the App of a press for
+// the Metrics display, for buttons.c. Its options are options.c's and its frame numbers frames.c's, which this file starts.
 //
 // The stub loader (app/src/main/jni/game_loader.c) calls whiterecomp_dock_start before the game starts. From then on:
 //   - Every way into the Runtime's menu goes through xrc_menu_show: Start + Select (or XRC_MENU_COMBO's pair) from
@@ -64,7 +65,8 @@ void __real_AAudioStreamBuilder_setDataCallback(AAudioStreamBuilder *builder, AA
 void __wrap_AAudioStreamBuilder_setDataCallback(AAudioStreamBuilder *builder, AAudioStream_dataCallback callback, void *data);
 
 enum { BUTTONS = 15, SELECT = 4, START = 6 }; // (the Runtime's numbering, SDL's)
-int whiterecomp_dock_takes(unsigned char btn[BUTTONS], long long now_ms); // (for buttons.c)
+int whiterecomp_dock_takes(unsigned char btn[BUTTONS], long long now_ms); // (for buttons.c, as the next)
+void whiterecomp_metrics_pressed(void);
 int whiterecomp_options_start(JNIEnv *env, jclass activity); // (options.c's, as the next)
 void whiterecomp_options_frame(void);
 long long whiterecomp_played_100ns(void); // (for frames.c, whose the next two are)
@@ -113,26 +115,47 @@ int whiterecomp_dock_takes(unsigned char btn[BUTTONS], long long now_ms) {
 // ---- the App's side: GameActivity
 static jobject activity;
 static jmethodID open_dock; // openDock(boolean byTouch, boolean axesHeld)
+static jmethodID step_metrics; // stepMetrics(); NULL in an App that has none
 static int edge, swipe; // (px: how near the edge a finger has to go down, and how far it has to move)
 
-static void ask_for_dock(int by_touch) {
+// A call into GameActivity from whichever of the game's threads is here. NULL: no way to; else called() follows the call
+static JNIEnv *calling(int *attached) {
 	JNIEnv *env = NULL;
-	int attached = 0;
-	if (atomic_exchange(&dock_open, 1)) return; // (asked for already)
-	if ((*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) {
-		if ((*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK) {
-			atomic_store(&dock_open, 0);
-			return;
-		}
-		attached = 1;
-	}
-	(*env)->CallVoidMethod(env, activity, open_dock, (jboolean)(by_touch != 0), (jboolean)(atomic_load(&axes_held) != 0));
-	if ((*env)->ExceptionCheck(env)) {
+	*attached = 0;
+	if ((*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) == JNI_OK) return env;
+	if ((*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK) return NULL;
+	*attached = 1;
+	return env;
+}
+static int called(JNIEnv *env, int attached) { // 0: the call threw
+	int threw = (*env)->ExceptionCheck(env);
+	if (threw) {
 		(*env)->ExceptionDescribe(env);
 		(*env)->ExceptionClear(env);
-		atomic_store(&dock_open, 0);
 	}
 	if (attached) (*vm)->DetachCurrentThread(vm);
+	return !threw;
+}
+
+static void ask_for_dock(int by_touch) {
+	int attached;
+	if (atomic_exchange(&dock_open, 1)) return; // (asked for already)
+	JNIEnv *env = calling(&attached);
+	if (env == NULL) {
+		atomic_store(&dock_open, 0);
+		return;
+	}
+	(*env)->CallVoidMethod(env, activity, open_dock, (jboolean)(by_touch != 0), (jboolean)(atomic_load(&axes_held) != 0));
+	if (!called(env, attached)) atomic_store(&dock_open, 0);
+}
+
+void whiterecomp_metrics_pressed(void) {
+	int attached;
+	if (vm == NULL || step_metrics == NULL) return;
+	JNIEnv *env = calling(&attached);
+	if (env == NULL) return;
+	(*env)->CallVoidMethod(env, activity, step_metrics);
+	called(env, attached);
 }
 
 // ---- the ways into the Runtime's menu
@@ -391,6 +414,10 @@ void whiterecomp_dock_start(ANativeActivity *from) {
 	int ok = open_dock != NULL && (*env)->RegisterNatives(env, game_activity, methods, sizeof methods / sizeof methods[0]) == JNI_OK;
 	if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env); // (left pending, the next JNI call would abort)
 	ok = ok && whiterecomp_options_start(env, game_activity);
+	if (ok) {
+		step_metrics = (*env)->GetMethodID(env, game_activity, "stepMetrics", "()V");
+		if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+	}
 	if (ok) whiterecomp_frames_start(env, game_activity); // (an App that doesn't know it has the Dock all the same)
 	(*env)->DeleteLocalRef(env, game_activity);
 	if (!ok) return; // (an App without the Dock, or without its options: the menu opens as before)

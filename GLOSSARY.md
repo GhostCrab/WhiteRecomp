@@ -69,7 +69,7 @@ A **Save** that differs between the device and Steam where neither is simply the
 _Avoid_: collision, mismatch
 
 **Operation**:
-Something a controller's button does in the game: one of the game's own (Accept, Map), turbo, or a booster's switch. Each has one button or none, and a button has one operation at most.
+Something a controller's button does in the game: one of the game's own (Accept, Map), turbo, a booster's switch, or the **App**'s own, such as stepping through the **Metrics display**'s levels. Each has one button or none, and a button has one operation at most.
 _Avoid_: action (Home's next action), function, binding, command (the game's battle commands)
 
 **Dock**:
