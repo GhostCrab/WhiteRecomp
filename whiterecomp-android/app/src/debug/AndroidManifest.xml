@@ -20,5 +20,10 @@
             android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+        <!-- (what holds up the screen's thread, in the log: SlowWork.java) -->
+        <provider
+            android:name=".SlowWork"
+            android:authorities="${applicationId}.slowwork"
+            android:exported="false" />
     </application>
 </manifest>

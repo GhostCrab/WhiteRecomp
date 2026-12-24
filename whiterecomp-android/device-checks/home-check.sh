@@ -4,9 +4,9 @@
 # controller keys and taps (both reach the Launcher's Views, though not the game), judged by what the screen shows.
 #   1. installs the debug APK (built first) and opens it as its icon does: Home's next action is Play, and no game starts
 #      by itself. The device needs the game files and a game library (game-start-check.sh puts them there)
-#   2. by controller: D-pad, A, B and L1/R1 through Home, Builds, Settings and back. Where a press moves the focus, exactly
+#   2. by controller: D-pad, A, B and L1/R1 through Home, Builds, Settings and back, but never into Saves, which would ask Steam. Where a press moves the focus, exactly
 #      one control has it, whole on the screen
-#   3. by touch: Builds, Settings, a tab and Back by taps
+#   3. by touch: Builds, Settings, a tab and Back by taps; and through all of these pages no file has held up the screen (SlowWork.java)
 #   4. Home's other states, and the step of setup each button leads to, by touch and by controller: the library moved aside (Build), an empty game folder
 #      (Download), none (Set up). The game folder is renamed and the library moved within its own storage, never copied
 #      or deleted, and both come back at the end, also when the run is cut short. After a run whose device went away,
@@ -140,7 +140,9 @@ pages() {
 	key DPAD_DOWN; check "down: Storage has the focus" focus_is "Storage"; check "Options is still the one shown" picked_is "Options"
 	key BUTTON_A; check "A picks Storage" picked_is "Storage"
 	key BUTTON_R1; check "R1: Steam" picked_is "Steam"
-	key BUTTON_R1 BUTTON_R1 BUTTON_R1 BUTTON_R1; check "R1 four more times: Help" picked_is "Help"; check "with the focus there" focus_is "Help"
+	# (past Saves by the focus alone, which picks nothing: opened, that tab asks Steam for the owner's list. It did on 2026-12-24)
+	key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; need "down four times: Help has the focus" focus_is "Help"; check "Steam is still the one shown" picked_is "Steam"
+	key BUTTON_A; check "A picks Help" picked_is "Help"; check "with the focus there" focus_is "Help"
 	shot settings-help
 	key BUTTON_B; check "B goes back to Home, on Settings" focus_is "Settings"
 
@@ -150,6 +152,7 @@ pages() {
 	check "and is picked" picked_is "Steam"
 	check "Back can be tapped" press "Back"
 	check "it goes back to Home" screen_has "Ready to play."
+	check "no file held up the screen on the way through the pages" screen_not_held_up
 
 }
 states() {

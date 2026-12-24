@@ -35,11 +35,11 @@ These come from the owner and override default instincts:
 This fork builds a standalone Android App for FINAL FANTASY XIII on top of the untouched upstream release. Before designing or reviewing App work, read:
 - `GLOSSARY.md`: the project's terms (Build, Bundle, Runtime, Dock, …)
 - `docs/adr/`: decisions on record (bundle fetched on the device, hooks before patches, the toolchain kit)
-- `docs/upstream-touchpoints.md`: every upstream internal the App relies on; start here for how upstream's Android build works
-- `docs/android-constraints.md`: Android platform rules the design must respect
-- `.scratch/whiterecomp-android/`: the spec (`spec.md`) and tickets (`issues/`)
+- `.scratch/<feature>/`: the feature's spec (`spec.md`) and tickets (`issues/`)
 
-When planning or reordering tickets, read `docs/milestone-0-report.md`: what is still unproven, and v1's tickets in order.
+Two ledgers, a table row for each fact, long: grep them for your topic, and read one whole only to add to it or for a new Upstream release:
+- `docs/upstream-touchpoints.md`: every upstream internal the App relies on; also how upstream's Android build works
+- `docs/android-constraints.md`: Android platform rules the design must respect, with what was seen on the handhelds
 
 ## Checks
 

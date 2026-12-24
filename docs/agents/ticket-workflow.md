@@ -51,11 +51,13 @@ It also sets an hourly wake-up (`CronCreate`, recurring; it fires only while the
 - **Test-only tickets come last,** when the others are closed, with anything wider than a short try: a long play-through, going through every option, the full `scripts/check.sh`. That happens once (the owner, ticket 40: "those full tests take forever"). Until then such work goes into its ticket as "to do at the end of the spec".
 - **A merge that isn't a fast-forward is committed with `git merge --no-commit`, then `git commit`,** so that the commit hook builds and tests the result: two branches can each add the same function and merge without a conflict into code that no longer builds.
 - **The last round on a handheld covers what changed since each ticket's own try,** in ten minutes at most. With the cost, it is the only device work after the review.
+- **An answer that closes a gate is read before it is taken,** above all a "no": the orchestrator looks in the ticket for the routes that weren't tried (run-brief.md, "shows its evidence") and sends the same agent back for those.
 - The foundation ticket's notes list the shared helpers it provides, so the parallel tickets reuse them rather than each writing its own.
 
 **On the PC**
 
-- Every heavy job goes through `scripts/pc-lock.sh <ticket> <command>`, whose header says what counts as heavy.
+- Every heavy job goes through `scripts/pc-lock.sh <ticket> <command>`, whose header says what counts as heavy: a walk for screenshots doesn't. When it says that a job has run for 10 minutes, look whether that one still works.
+- `scripts/leftovers.sh --all` lists what still runs in any worktree. The orchestrator runs it before it removes one, and after a usage limit.
 - Scripts, logs and pictures of the work go into the worktree's own `.tmp/`.
 - Source code stays as it is meant: a fault put in to see a test fail goes into a copy of the file in `.tmp/`. One was left in the Sync's code for a while (ticket 31).
 

@@ -21,7 +21,7 @@ The owner is away: decide, and go on. The orchestrator hands out tickets, handhe
 - **Known ways run without you:** loading a Save, walking to a known fight and quitting are steps of one `play.sh` call, which waits for its own signs. Look at pictures at the end of it, or where the way isn't known yet, and put many checks into one game session.
 - Reserved for the owner: anything that reaches Steam (the Saves tab asks for their list), a sign-in, a purchase, a download from Nexus, a restart, an uninstall or clear of the App, and their own `com.whiterecomp.ff13`.
 - The screen: a tap at a place read from a screenshot is quicker than `press`. `run-as` with `logcat` raises a dialog and hangs.
-- After stopping a long script, look for its leftover bash process, and stop your own before the next.
+- After stopping a long script, `scripts/leftovers.sh` shows what is left of it: end that before the next.
 - Leave the App and the game closed, `ff13.cfg` as it was, and the newest Build in place, made by the App itself (Builds, "Build again"; seconds when only hooks changed): Home calls a library that was copied in out of date.
 - Unreachable: `adb connect` again over some minutes, then go on with what needs no device, and say so.
 
@@ -30,12 +30,15 @@ The owner is away: decide, and go on. The orchestrator hands out tickets, handhe
 - Call the Skill tool with `mattpocock-skills:tdd`, then follow step 2 of the ticket workflow with these changes: the orchestrator has the whole branch reviewed at the end, so read your own staged diff once against ticket, spec and CODING_STANDARDS.md; the grilling, the retro and the push are the orchestrator's too. Work alone, without subagents.
 - What spec, ticket, glossary and notes leave open: choose what is easiest to undo, and list it in the ticket under **Decided without asking**, or under **Open decisions (owner)** when it changes what a Player sees.
 - Stuck after two different attempts: write down in the ticket what you tried, commit what is sound, leave the ticket open, report.
+- **"It can't be done" is a finding like any other: it shows its evidence.** List every route that the ticket, the brief or your own notes name, each with what came of it. A route marked "not begun" means that the ticket isn't finished. Ticket 70 first answered that the game's files don't hold the drawing settings, with the route that found them on its list as not begun.
+- **A claim is tried by a test.** For each claim that the ticket or the orchestrator names ("a cut costs one batch at most"), write the JVM test that breaks it if it can: the sequence of kills, presses and changes in between. The ticket names the test beside the claim, or says "unchecked". Five of eight claims that every agent had been given broke at the review of the shaders' spec, and mending them took an hour.
 - What you find beyond the ticket is written down, not built.
 - A ticked item says how it was proved. What no device has shown is called unseen. What needs the owner stays unticked, with the reason.
 
 ## Finishing
 
 1. Merge INTEGRATION into your branch, with the tests passing on the result.
-2. Commit through the lock, in the background: `bash scripts/pc-lock.sh TICKET git commit -F FILE`, with a message in the style of `git log` and the Co-Authored-By line of your own instructions.
-3. `Status: resolved` when every item is ticked, or what is left waits for the owner or for the end of the spec and says so.
-4. Report in at most 25 lines: the commit, what works, what is open and why, helpers a later ticket should reuse, open decisions, screenshots, the state the handheld is in.
+2. End what you left running: `bash scripts/leftovers.sh` lists it, and says "nothing runs there" when you are done.
+3. Commit through the lock, in the background: `bash scripts/pc-lock.sh TICKET git commit -F FILE`, with a message in the style of `git log` and the Co-Authored-By line of your own instructions.
+4. `Status: resolved` when every item is ticked, or what is left waits for the owner or for the end of the spec and says so.
+5. Report in at most 25 lines: the commit, what works, what is open and why, helpers a later ticket should reuse, open decisions, screenshots, the state the handheld is in.

@@ -66,58 +66,78 @@ flunk() { fail=1; [[ "$failed_steps" == *"  $current"$'\n'* ]] || failed_steps+=
 # (captured before grep reads it: under pipefail, grep -q exiting at its first match would fail the git it cut off)
 staged_files=$([[ $staged == 1 ]] && git diff --cached --name-only)
 
-step "no forbidden files"
-sh scripts/check-no-sources.sh || flunk
-if said=$(bash scripts/check-no-sources-test.sh 2>&1); then echo "ok, and it refuses what it should"; else printf '%s\n' "$said"; flunk; fi
+# (the three steps that every commit waits for, seconds each and none needing another: begun here at once, judged at their places below)
+aside=$(mktemp -d)
+trap 'rm -rf "$aside"' EXIT
+declare -A began
+begin() { "$1" > "$aside/$1" 2>&1 & began[$1]=$!; }
+judge() { local passed=0; wait "${began[$1]}" || passed=1; cat "$aside/$1"; [[ $passed == 0 ]] || flunk; }
 
-if [[ $staged == 1 ]]; then
-	step "the commit's address is GitHub's private one"
-	bash scripts/check-author.sh || flunk
-fi
+forbidden_files() {
+	local said ok=0
+	sh scripts/check-no-sources.sh || ok=1
+	if said=$(bash scripts/check-no-sources-test.sh 2>&1); then echo "ok, and it refuses what it should"; else printf '%s\n' "$said"; ok=1; fi
+	return "$ok"
+}
 
 agent_docs() { git ls-files --cached --others --exclude-standard -- CLAUDE.md CODING_STANDARDS.md GLOSSARY.md 'docs/**.md' "$@"; }
 
-step "relative links in agent docs resolve"
-broken=""
-while IFS= read -r doc; do
-	dir=$(dirname "$doc")
-	while IFS= read -r target; do
-		target=${target%%#*}
-		[[ -z "$target" || "$target" =~ ^[a-z]+: ]] && continue
-		[[ -e "$dir/$target" ]] || broken+="$doc -> $target"$'\n'
-	done < <(grep -o '](\([^)]*\))' "$doc" | sed -E 's/^\]\((.*)\)$/\1/')
-done < <(agent_docs '.scratch/**.md')
-if [[ -n "$broken" ]]; then
-	echo "broken links (fix the doc that points at a moved or deleted file):"; printf '%s' "$broken"; flunk
-else
+links_resolve() {
+	local broken="" doc dir target
+	while IFS= read -r doc; do
+		dir=$(dirname "$doc")
+		while IFS= read -r target; do
+			target=${target%%#*}
+			[[ -z "$target" || "$target" =~ ^[a-z]+: ]] && continue
+			[[ -e "$dir/$target" ]] || broken+="$doc -> $target"$'\n'
+		done < <(grep -o '](\([^)]*\))' "$doc" | sed -E 's/^\]\((.*)\)$/\1/')
+	done < <(agent_docs '.scratch/**.md')
+	if [[ -n "$broken" ]]; then
+		echo "broken links (fix the doc that points at a moved or deleted file):"; printf '%s' "$broken"; return 1
+	fi
 	echo "ok"
-fi
+}
 
-step "paths named in agent docs exist"
 # A backticked path (ending in / or a source extension) resolves from the repo root, from the doc's folder, or as the
 # tail of a tracked file's path. Named but not expected to exist here: paths in Upstream's private ff13decomp2
 # project (launcher/...), folders inside the Bundle (gen/, runtime/, include/, pgo/, cross/...), a multi-context repo's
 # map and an issue map.
-all_files=$(git ls-files --cached --others --exclude-standard)
-named_only='^(launcher/|(gen|runtime|include|pgo|cross)/|GLOSSARY-MAP\.md$|map\.md$)'
-stale=""
-while IFS= read -r doc; do
-	dir=$(dirname "$doc")
-	while IFS= read -r p; do
-		[[ "$p" =~ $named_only || -e "$p" || -e "$dir/$p" ]] && continue
-		git check-ignore -q -- "$p" && continue # ignored (built or local files): absent from a fresh clone
-		grep -qF -- "/$p" <<<"$all_files" && continue
-		stale+="$doc: $p"$'\n'
-	done < <(grep -o '`[^` ]*`' "$doc" | tr -d '`' \
-		| grep -E '(/$|\.(odin|java|md|sh|yml|json|txt|py|c|h)$)' \
-		| grep -v -E '^(/|\.[a-z]+$|[a-z]+:)|[*<%]' | sort -u)
-done < <(agent_docs)
-if [[ -n "$stale" ]]; then
-	echo "paths that no longer exist (update the doc that names a moved or deleted file; a path on the device or in an"
-	echo "APK isn't a repo path: write it with a placeholder, e.g. \`<app folder>/game_dir.txt\`):"; printf '%s' "$stale"; flunk
-else
+# (the files' names in a file, not a here-string: Git Bash stands still for good at one just over 64 KB, and they were 48 KB in 2026)
+paths_exist() {
+	local all_files=$aside/all-files stale="" doc dir p
+	git ls-files --cached --others --exclude-standard > "$all_files"
+	local named_only='^(launcher/|(gen|runtime|include|pgo|cross)/|GLOSSARY-MAP\.md$|map\.md$)'
+	while IFS= read -r doc; do
+		dir=$(dirname "$doc")
+		while IFS= read -r p; do
+			[[ "$p" =~ $named_only || -e "$p" || -e "$dir/$p" ]] && continue
+			git check-ignore -q -- "$p" && continue # ignored (built or local files): absent from a fresh clone
+			grep -qF -- "/$p" "$all_files" && continue
+			stale+="$doc: $p"$'\n'
+		done < <(grep -o '`[^` ]*`' "$doc" | tr -d '`' \
+			| grep -E '(/$|\.(odin|java|md|sh|yml|json|txt|py|c|h)$)' \
+			| grep -v -E '^(/|\.[a-z]+$|[a-z]+:)|[*<%]' | sort -u)
+	done < <(agent_docs)
+	if [[ -n "$stale" ]]; then
+		echo "paths that no longer exist (update the doc that names a moved or deleted file; a path on the device or in an"
+		echo "APK isn't a repo path: write it with a placeholder, e.g. \`<app folder>/game_dir.txt\`):"; printf '%s' "$stale"; return 1
+	fi
 	echo "ok"
+}
+
+begin forbidden_files
+begin links_resolve
+begin paths_exist
+step "no forbidden files"
+judge forbidden_files
+if [[ $staged == 1 ]]; then
+	step "the commit's address is GitHub's private one"
+	bash scripts/check-author.sh || flunk
 fi
+step "relative links in agent docs resolve"
+judge links_resolve
+step "paths named in agent docs exist"
+judge paths_exist
 
 if [[ $staged == 1 ]] && ! grep -qE '^\.github/workflows/|^\.githooks/|\.sh$|device-checks/test/stubs/' <<<"$staged_files"; then
 	printf '\n== linters: skipped (no staged workflow or shell script)\n'

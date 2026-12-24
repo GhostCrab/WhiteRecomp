@@ -43,6 +43,7 @@
 #   - own_state_aside(), own_state_back(): what a check with an ff13.cfg of its own (write_cfg, cfg_is, cfg_has) does first and last
 #   - open_options(), page_up(), page_down(), scroll_to(), press_below(), shows(): Settings' Options tab, and what is on the screen of it
 #   - shot(), red_at(): a screenshot into the check's CACHE folder, and one point of the screen
+#   - screen_not_held_up(): how long the App's own screen thread waited for files, by what the debug APK has Android log (SlowWork.java)
 #   - no_crash_logged(): a failed log read counts as a failed check, never as "no crash"
 #   - only_expected_refusals(): a device whose SELinux is permissive (the Nova) logs what Android's rules refuse an app
 #     and lets it happen, so "it ran" doesn't show that another device allows it (docs/android-constraints.md)
@@ -309,8 +310,11 @@ screen_shows() { # screen_shows <text>: somewhere in a View's text of the App's,
 	done
 	return 1
 }
-press() { press_node "content-desc=\"$1\"" 'clickable="true"' "$1" "${2:-}"; } # press <name> [long]: a tap, or a long press, on the
-	# control of that name (the Launcher's controls carry it as their description)
+press() { # press <name> [long]: a tap, or a long press, on the control of that name (the Launcher's controls carry it as their description)
+	# (that tab asks Steam for the owner's list, which is theirs to do: SAVES_OK=1 where they agreed)
+	[[ "$1" != Saves || "${SAVES_OK:-}" == 1 ]] || { echo "      (Saves isn't pressed: it asks Steam)"; return 1; }
+	press_node "content-desc=\"$1\"" 'clickable="true"' "$1" "${2:-}"
+}
 press_starting() { press_node "content-desc=\"$1" 'clickable="true"' "$1"; } # press_starting <start of the name>
 tap_text() { press_node "text=\"$1\"" "" "$1"; } # tap_text <text>: where that text stands, on any app's screen
 on_screen() { # what is on the screen now, read afresh: each text, then each control to press by its name
@@ -693,6 +697,18 @@ sound_stopped() { # silent for the last 2 s, and there was a sound in the 8 s be
 sound_goes_on_whole() { # a sound within the last 2 s, and one silence before it at most in the last 4: the pause's own
 	sound_history | awk 'NR == 1 { now = $1; next } { last = $1 } now - $1 < 4 && $2 == "new" { gaps++ } END { exit !(NR > 1 && now - last < 2 && gaps <= 1) }' \
 		|| { echo "      (silent, or it broke off:)"; sound_history | tail -5 | indent; return 1; }
+}
+screen_not_held_up() { # screen_not_held_up [MS]: since the log was cleared, no file held up the screen's thread for that long (200). It names where.
+	# On the Nova with the whole Shader pack the most was 50 ms (2026-12-24); the lists once read there as Play was pressed took 500 to 1100
+	local log
+	log=$(adb logcat -d -s 'StrictMode:*' | tr -d '\r') || return 1
+	contains "$log" "policy violation" || { echo "      (the log has nothing of the detector: not a debug APK, or the log was cleared since)"; return 1; }
+	# (piped: Git Bash stands still at a here-string just over 64 KB, which this log can be)
+	printf '%s\n' "$log" | awk -v most="${1:-200}" '
+		/policy violation; ~duration=/ { split($0, d, "duration="); ms = d[2] + 0; slow = ms >= most; next }
+		slow && /at io\.whiterecomp/ { sub(/.*at io\.whiterecomp\.android\./, ""); print "      (" ms " ms: " $0 ")"; slow = 0; n++ }
+		slow && !/\tat / { print "      (" ms " ms, not in our code)"; slow = 0; n++ }
+		END { exit n > 0 }'
 }
 touch_at() { adb shell input swipe "$1" "$2" "$1" "$2" 150; } # (held 150 ms: a tap can fall between two of the game's looks)
 game_process_up() { [[ "$(app_pid :game)" == [0-9]* ]]; }
