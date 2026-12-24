@@ -17,11 +17,12 @@ The owner is away: decide, and go on. The orchestrator hands out tickets, handhe
 - NOVA'S ADDRESS and THOR MAX'S ADDRESS, with the state of each one's automatic Sync. That switch is the owner's. Where it is on, the real App stays closed, and the test App (`-PtestApp`) does the work.
 - The scripts are pinned by `device.env`. Raw adb: `ANDROID_ADB_SERVER_PORT=5038 ADB_MDNS_AUTO_CONNECT=0 "$ADB" -s ADDRESS`. For a step by hand, the shared helpers hold the rules: `bash -c '. device-checks/adb.sh; wake'`, and `install_app`, `open_app`, `pad_press` the same way.
 - Before your first step and after your last: `bash device-checks/saves-state.sh compare RUN/saves-NAME`. A difference that isn't yours is the owner's: stop on that handheld, find out what it was, report it at once.
-- The owner's Saves are loaded, never written. A test Save is a copy under a number nobody uses there, removed afterwards by its full name from the game's save folder and from `WhiteRecomp Saves`.
+- The owner's Saves are loaded, never written. A test Save goes on and off with `device-checks/test-save.sh put FILE` and `back`, which also puts the achievements and options back. Its removal is agreed to by the owner; one that `back` leaves in place is reported.
+- **Known ways run without you:** loading a Save, walking to a known fight and quitting are steps of one `play.sh` call, which waits for its own signs. Look at pictures at the end of it, or where the way isn't known yet, and put many checks into one game session.
 - Reserved for the owner: anything that reaches Steam (the Saves tab asks for their list), a sign-in, a purchase, a download from Nexus, a restart, an uninstall or clear of the App, and their own `com.whiterecomp.ff13`.
 - The screen: a tap at a place read from a screenshot is quicker than `press`. `run-as` with `logcat` raises a dialog and hangs.
 - After stopping a long script, look for its leftover bash process, and stop your own before the next.
-- Leave the App and the game closed, the newest Build in place, and `ff13.cfg` as it was.
+- Leave the App and the game closed, `ff13.cfg` as it was, and the newest Build in place, made by the App itself (Builds, "Build again"; seconds when only hooks changed): Home calls a library that was copied in out of date.
 - Unreachable: `adb connect` again over some minutes, then go on with what needs no device, and say so.
 
 ## Building and deciding

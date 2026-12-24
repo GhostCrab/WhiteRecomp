@@ -43,6 +43,8 @@ When a spec's tickets are built side by side (`/implement-spec`), each ticket ge
 
 **Before anyone starts,** the orchestrator runs `device-checks/saves-state.sh take <folder outside the repo>` for each handheld, copies [run-brief.md](run-brief.md) to a folder outside the repo, fills in its placeholders and this run's own rules, and has every agent read that copy and this section first.
 
+It also sets an hourly wake-up (`CronCreate`, recurring; it fires only while the session is idle), because a usage limit ends every agent and nothing else resumes the run: one stood still from 3:20 to 6:44, with a game open in a battle. Its prompt names the skill and its argument as the owner gave them, and says: "Continue this run where it stands: resume the agents that a limit cut off, with SendMessage, after looking at their worktrees and handhelds. Nothing to resume: end the turn. The run is finished: delete this wake-up and start nothing else." The orchestrator deletes it (`CronDelete`) before its closing summary.
+
 **Order**
 
 - **Code first, device after.** An agent commits its code with the ticket still open, so that it can be merged and the next tickets can build on it. Its short try on a handheld is a second commit.
@@ -59,7 +61,7 @@ When a spec's tickets are built side by side (`/implement-spec`), each ticket ge
 
 **On a handheld**
 
-- One agent for each at a time. With a handheld each, a worktree names its own: `scripts/worktree.sh ticket-NN <base> --device <its Wi-Fi address>` pins every device script in it to that one, through an adb server the others never see. Give long scripts a `CACHE` folder of their own.
+- One agent for each at a time. **A hook's own test (`--hook`) is the exception:** it runs beside another agent's work without asking, since it takes a minute, uses a scratch folder of its own and opens neither App nor game. Only a measurement of frames keeps it off (`pc-lock.sh` is held then). With a handheld each, a worktree names its own: `scripts/worktree.sh ticket-NN <base> --device <its Wi-Fi address>` pins every device script in it to that one, through an adb server the others never see. Give long scripts a `CACHE` folder of their own.
 - `device-checks/saves-state.sh compare` before the first step there and after the last. What differs and is nobody's in the run is the owner's: they pick their handhelds up in the middle of a run. Stop there, find out what it was, and tell them.
 - Raw `adb` commands follow the scripts' rule too: with the automatic Sync on, the real App stays closed. Made-up data is shown in the test App (`-PtestApp`), and the game is never started in it, since it would use the owner's Shared save folder.
 

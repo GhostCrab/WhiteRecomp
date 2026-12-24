@@ -15,11 +15,10 @@
 # It prints a line a stretch (the Runtime's 5 s windows, the processor time of the App's own threads in the game's process and the
 # graphics chip's mean load), then the mean of each and how far the stretches without it are apart by themselves. What that means is
 # for a person to say.
-# companion: SAVE goes into the Shared save folder as ff13-12.dat and is loaded. Both that folder and the game's are asked for the
-# name first: a copy there that is SAVE (by its SHA-1) is used and left, any other file of that name ends the run. What the run
-# itself put there is removed afterwards; the game's achievements file is put back. The game runs at speed 1.5x, for which the walk to the battle is timed. The Companion is switched by the Dock's "Hide second screen" and "Show second
-# screen", and the game's screen is otherwise the same in both. A picture of the second screen in the battle is kept, to see which page
-# was up.
+# companion: SAVE is put on the device as ff13-12.dat and taken off again by test-save.sh, which refuses where there is one already.
+# The game runs at speed 1.5x, for which the walk to the battle is timed. The Companion is switched by the Dock's "Hide second screen"
+# and "Show second screen", and the game's screen is otherwise the same in both. A picture of the second screen in the battle is kept,
+# to see which page was up.
 # Env: PAIRS (default 3), SECONDS_EACH (default 20), LINES_ADDED (lines of ff13.cfg over these, between commas:
 # WHITERECOMP_METRICS_STYLE=pill), OUT (the picture; default ${TMPDIR:-/tmp}/whiterecomp-companion.png). ANDROID_SERIAL and ADB: see
 # adb.sh.
@@ -30,8 +29,6 @@ PAIRS=${PAIRS:-3}
 SECONDS_EACH=${SECONDS_EACH:-20}
 OUT=${OUT:-${TMPDIR:-/tmp}/whiterecomp-companion.png}
 NUMBER=12 # (the test copy's: no save of the owner's has it)
-COPY="/sdcard/WhiteRecomp Saves/ff13-$NUMBER.dat"
-ACHIEVEMENTS=$SAVES_DIR/../xrc_achievements.txt
 GAME=XRC_RESOLUTION=4096x3072,XRC_FRAME_STATS_S=5,XRC_BOOST=0,WHITERECOMP_BUTTONS=metrics=k101,WHITERECOMP_METRICS=off
 WIDE_GAME=XRC_RESOLUTION=4608x2592,XRC_FRAME_STATS_S=5,XRC_BOOST=0,XRC_BOOST_SPEED=1.5,WHITERECOMP_METRICS=off,WHITERECOMP_SECOND_SCREEN=1
 
@@ -109,60 +106,20 @@ judge() { # judge WITH NAME: of the stretches on its input, "off" against those 
 			printf "      the App'"'"'s threads: %.1f%% of one core without it, %.1f%% with it\n", work["off"] / runs["off"] / seconds / 10, work[with] / runs[with] / seconds / 10
 			if (idle) print "      the graphics chip was not the limit all the time" }' seconds="$SECONDS_EACH"
 }
-achievements_keep() { # into $kept on the PC, or nothing where there is none
-	local there
-	there=$(adb shell "run-as $PKG sh -c 'test -f $ACHIEVEMENTS && echo there || echo none'" | tr -d '\r')
-	[[ "$there" == there || "$there" == none ]] || return 1
-	[[ "$there" == none ]] || adb exec-out "run-as $PKG cat $ACHIEVEMENTS" > "$kept/achievements"
-}
-copy_there() { # copy_there SHA1 COMMAND: "none", "same" (a file with that SHA-1) or "other", for what COMMAND says of a folder;
-	# fails when the device says nothing clear. COMMAND prints "none" or sha1sum's line
-	local said
-	said=$(adb shell "$2" < /dev/null | tr -d '\r')
-	case $said in
-		none) echo none ;;
-		"$1 "*) echo same ;;
-		*) [[ "$said" =~ ^[0-9a-f]{40}\  ]] && echo other || return 1 ;;
-	esac
-}
-copy_in() { # copy_in SAVE: the test copy in the Shared save folder, as the newest; sets what is this run's to remove
-	local want shared game
-	want=$(sha1sum < "$1" | cut -d' ' -f1)
-	shared=$(copy_there "$want" "if test -e '$COPY'; then sha1sum '$COPY'; else echo none; fi") || { echo "the device doesn't say what is in the Shared save folder"; return 1; }
-	game=$(copy_there "$want" "run-as $PKG sh -c 'if test -e $SAVES_DIR/ff13-$NUMBER.dat; then sha1sum $SAVES_DIR/ff13-$NUMBER.dat; else echo none; fi'") ||
-		{ echo "the device doesn't say what is in the game's save folder"; return 1; }
-	[[ $shared != other && $game != other ]] || { echo "there is another ff13-$NUMBER.dat on the device already"; return 1; }
-	[[ $game != none ]] || ours_game=1 # (the game takes the Shared folder's copy into its own)
-	if [[ $shared == none ]]; then
-		ours_shared=1
-		adb push "$(host_path "$1")" "$COPY" > /dev/null || return 1
-	fi
-	adb shell "touch '$COPY'" # (the newest is the first of the game's list; push keeps the PC's time)
-}
-companion_back() { # the test copy out of where this run put it, and the achievements file as it was
-	[[ -z "$ours_shared" ]] || adb shell "rm -f '$COPY'" || echo "NOT REMOVED: $COPY"
-	[[ -z "$ours_game" ]] || adb shell "run-as $PKG rm -f $SAVES_DIR/ff13-$NUMBER.dat" || echo "NOT REMOVED: ff13-$NUMBER.dat in the game's folder"
-	if [[ -f "$kept/achievements" ]]; then
-		adb shell "run-as $PKG sh -c 'cat > $ACHIEVEMENTS'" < "$kept/achievements" || { echo "NOT PUT BACK: $kept/achievements"; return; }
-	else
-		adb shell "run-as $PKG rm -f $ACHIEVEMENTS" || true
-	fi
-	rm -rf "$kept"
-}
 put_back() {
 	pc_unlock
 	# (by the Dock: a game that is killed is one that Home reports as closed by Android)
 	no_game_running || bash device-checks/play.sh quit || true
 	adb shell am force-stop "$PKG" || true
 	cfg_back || true
-	[[ -z "$kept" ]] || companion_back
+	[[ -z "$ours" ]] || NUMBER=$NUMBER bash device-checks/test-save.sh back
 }
 
 # (the run is one function, read whole before it starts, and the call ends the file with exit on its line: an
 # edit to this file during a run can't change what the running copy does next)
 main() {
 	local said turns=$METRICS_TURNS with=full name=Full save=${2:-} lines
-	kept="" ours_shared="" ours_game=""
+	ours=""
 	case ${1:-} in
 		"")
 			nova_only
@@ -179,9 +136,8 @@ main() {
 	if [[ $with == full ]]; then
 		need "the game stands in the field" bash device-checks/play.sh "start:$GAME${LINES_ADDED:+,$LINES_ADDED}" load wait:8
 	else
-		kept=$(mktemp -d)
-		need "the achievements file is kept" achievements_keep
-		need "the test copy is on the device" copy_in "$save"
+		need "the test copy is on the device" env NUMBER="$NUMBER" bash device-checks/test-save.sh put "$save"
+		ours=1
 		lines=$WIDE_GAME${LINES_ADDED:+,$LINES_ADDED}
 		need "the game stands in a battle" bash device-checks/play.sh "start:$lines" "load:$NUMBER" fight wait:8
 		adb exec-out "screencap -p -d \$(dumpsys SurfaceFlinger --display-id | sed -n '2s/^Display \([0-9]*\).*/\1/p')" > "$OUT"

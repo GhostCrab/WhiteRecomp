@@ -569,7 +569,7 @@ at() { set -- $(tail -c +$((17 + ($2 * 1920 + $1) * 4)) $f | head -c 3 | od -An 
 tap_button() { sendevent $e 1 $1 1; sendevent $e 0 0 0; sleep 0.1; sendevent $e 1 $1 0; sendevent $e 0 0 0; }
 now() { cut -d" " -f1 /proc/uptime; }
 white() { at $1 $2; [ $r -gt 180 ]; }
-minimap() { at $1 $2; [ $r -le 14 ] && [ $b -ge 14 ] && [ $b -le 80 ] && [ $b -ge $((r + 8)) ] && [ $b -ge $((g - 2)) ]; }
+minimap() { at $1 $2; [ $r -le 30 ] && [ $b -ge 14 ] && [ $b -le 80 ] && [ $b -ge $((r + 8)) ] && [ $b -ge $((g - 2)) ]; }
 line() { at 60 $1; [ $r -gt 100 ] || return 1; at 600 $1; [ $r -gt 100 ] || return 1; at 1860 $1; [ $r -gt 100 ]; }
 screen() {
 	if minimap 1450 190 && minimap 1520 220 && minimap 1700 220; then echo field; return; fi
@@ -585,7 +585,7 @@ screen() {
 	echo other
 }'
 # shellcheck disable=SC2016
-WIDE_LOAD='start=$(now); last=; pressed=0; wait=1; seen=
+WIDE_LOAD='start=$(now); last=; pressed=0; wait=1; seen=; left=
 while [ $SECONDS -lt 90 ]; do
 	look; is=$(screen)
 	[ "$is" = "$last" ] || { echo "@at $is $(now)"; }
@@ -599,6 +599,9 @@ while [ $SECONDS -lt 90 ]; do
 		[ $is = title ] || seen=1
 		tap_button 304; pressed=$SECONDS; wait=3
 	fi
+	# (the loading page goes some three seconds before the field is there)
+	if [ $is = chapter ] && [ -n "$seen" ]; then left=$SECONDS; fi
+	[ -z "$left" ] || [ $((SECONDS - left)) -lt 20 ] || break
 	last=$is
 done
 echo "@start $start"; rm -f $f; exit 1
@@ -615,7 +618,7 @@ load_wide() { # from the game's start to the field on a 1920x1080 screen; prints
 $WIDE_LOAD" | tr -d '\r') || result=1
 	awk '$1 == "@start" { s = $2; next } $1 == "@at" { n++; what[n] = $2; t[n] = $3 }
 		END { for (i = 1; i <= n; i++) printf "      %5.1f s  %s\n", t[i] - s, what[i] }' <<<"$said"
-	[[ $result == 0 && "$said" == *"@at field"* ]] || { echo "      (the field doesn't come up)"; return 1; }
+	[[ $result == 0 && "$said" == *"@at field"* ]] || { echo "      (the field isn't seen: it goes by the minimap, which a Metrics display at Normal or Full at the top right covers)"; return 1; }
 }
 # (the chapter 7 test copy, from the field where it loads: the soldiers in front, then the paradigm Solidarity, where nobody does
 # damage and the Medic heals, so the battle stands until someone acts. The walk is timed, at game speed 1.5x)
@@ -651,14 +654,14 @@ load_newest_save() { # load_newest_save [NUMBER, refused unless that save is the
 	sleep 1 # (the list slides in)
 	pad_press 304; sleep 1; pad_press 304 # (which save, and Yes)
 	for _ in $(seq 20); do on_the_field && return 0; sleep 1; pad_press 304 0.1; done
-	echo "      (the field doesn't come up)"
+	echo "      (the field isn't seen: it goes by the minimap, which a Metrics display at Normal or Full at the top right covers)"
 	return 1
 }
-on_the_field() { # the minimap's inside, at three places: a dark blue green with next to no red, which nothing round it has
+on_the_field() { # the minimap's inside, at three places: a dark blue green with little red, also where a line of its grid runs, which nothing round it has
 	local colours
 	colours=$(adb exec-out 'f=/data/local/tmp/whiterecomp-point; screencap > $f
 		for place in "982 200" "1114 186" "1138 150"; do set -- $place; tail -c +$(( 16 + ($2 * 1280 + $1) * 4 + 1 )) $f | head -c 3; done; rm -f $f' | od -An -tu1 -w3)
-	awk '$1 <= 14 && $3 >= 18 && $3 <= 80 && $3 >= $2 - 2 { n++ } END { exit n != 3 }' <<<"$colours"
+	awk '$1 <= 30 && $3 >= 18 && $3 >= $1 + 8 && $3 <= 80 && $3 >= $2 - 2 { n++ } END { exit n != 3 }' <<<"$colours"
 }
 dock_turned() { adb logcat -d -s 'WhiteRecomp:*' | tr -d '\r' | grep -E 'the Dock is (open|closed)$' | tail -1 || true; } # the log's last line of that, with its time
 quit_from_dock() { # the Dock opened, down to Quit game, and down to Quit in its question

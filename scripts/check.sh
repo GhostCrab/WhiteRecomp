@@ -19,9 +19,9 @@
 #      fork-owned workflows (macos-launcher.yml is Upstream's, mirrored), shellcheck on scripts/, .githooks/ and the
 #      App's device checks (their test and its stubs too)
 #   4. every device check run from the PC ends in `main "$@"; exit` (its run one function, so an edit during a run
-#      can't change what the running copy does next), none takes a failed adb for "not on the device" or for "nothing found", none installs the App over a running game, those that press
+#      can't change what the running copy does next), none takes a failed adb for "not on the device" or for "nothing found", none installs the App over a running game or sends a file through adb shell's input, those that press
 #      fixed places run on the Nova alone, the on-device Build's flags hold every flag Upstream's Odin
-#      sources give an Android Build
+#      sources give an Android Build, no hook touches the game's memory but by its checked reader
 #      (whiterecomp-android/device-checks/on-device-build.sh --flags-only: an Upstream sync that changes one fails
 #      here), the App's options have or name as left out every key Upstream's launcher writes for the game (cfg_game_lines),
 #      the core and the buttons' hook name the same operations, and the device checks' scripts run end to end against a fake device
@@ -183,6 +183,15 @@ else
 	echo "ok"
 fi
 
+step "device checks send files by adb push"
+# (through adb shell's standard input Windows drops a \r before a \n: the owner's options came back with a byte less)
+piped=$(grep -nE '\badb shell .*[^<]< *["$]' whiterecomp-android/device-checks/*.sh | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true)
+if [[ -n "$piped" ]]; then
+	echo "a file sent through adb shell's standard input (adb push it to /data/local/tmp, then cat it into place):"; printf '%s\n' "$piped"; flunk
+else
+	echo "ok"
+fi
+
 step "device checks install through install_app"
 # (it refuses while a game runs, which an install would end with whatever its player hasn't saved: the owner plays on the same handhelds)
 installs=$(grep -nE '\badb install\b' whiterecomp-android/device-checks/*.sh | grep -vE '^[^:]*/adb\.sh:|^[^:]*:[0-9]+:[[:space:]]*#' || true)
@@ -218,6 +227,17 @@ for f in whiterecomp-android/device-checks/*.sh; do
 done
 if [[ -n "$anywhere" ]]; then
 	echo "device checks that use fixed places without nova_only (adb.sh):"; printf '%s' "$anywhere"; flunk
+else
+	echo "ok"
+fi
+
+step "hooks reach the game's memory by its checked reader"
+# (a wrong address read directly ends the game, and a write could spoil a Save. Allowed: the reader itself, take(), and clearing a
+# block of our own from xrc_alloc: the names scratch and iterator)
+direct=$(grep -nE '\bxrc_mem\b' whiterecomp-android/game-hooks/*.c | grep -vE '^[^:]*:[0-9]+:[[:space:]]*//' |
+	grep -vE ':extern unsigned char \*xrc_mem;|ssize_t in = write\(pipe_end\[1\], xrc_mem \+ addr, n\);|memset\(xrc_mem \+ (scratch|iterator), 0, 32\);' || true)
+if [[ -n "$direct" ]]; then
+	echo "the game's memory used directly (use game_state.c's take, word or follow; CODING_STANDARDS.md):"; printf '%s\n' "$direct"; flunk
 else
 	echo "ok"
 fi
