@@ -15,7 +15,10 @@
 # then none in the other order), so more than that is decided by a second time with ORDER=BAAB and the first one's output in EARLIER. The device's own ff13.cfg, the App's own library and what the App knows
 # of the last game are moved aside and come back at the end, also when the run is cut short.
 #
-#   device-checks/frames-check.sh      (from whiterecomp-android/; in the background: about 2 minutes a run, 8 for the four)
+# What can be switched in a running game is measured in half the time by display-cost.sh.
+#
+#   device-checks/frames-check.sh      (from whiterecomp-android/; in the background: about 2 minutes a run, 8 for the four). It takes
+#                                      scripts/pc-lock.sh itself, for one run at a time: start it without
 # Env: ORDER (default ABBA), SECONDS_EACH (default 60, in windows of 10), A and B (other libraries, by their paths on the
 # device), CFG_LINES (lines of ff13.cfg to add, between spaces; they count over the check's own lines of the same key),
 # A_LINES and B_LINES (lines for those runs alone, between spaces; over all of these), EARLIER (a file with the output of a run before, of the same two libraries,
@@ -120,7 +123,12 @@ main() {
 	library_back # (what a cut-off run left aside)
 	own_state_aside
 	library_aside
-	for (( i = 0; i < ${#ORDER}; i++ )); do echo "== run $((i + 1)) of ${#ORDER}: ${ORDER:i:1}"; one_run "${ORDER:i:1}"; done
+	for (( i = 0; i < ${#ORDER}; i++ )); do
+		echo "== run $((i + 1)) of ${#ORDER}: ${ORDER:i:1}"
+		pc_lock
+		one_run "${ORDER:i:1}"
+		pc_unlock
+	done
 	echo "== together"
 	{ earlier_runs; echo "$RUNS"; } | together
 	check_result

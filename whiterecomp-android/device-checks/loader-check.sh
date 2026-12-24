@@ -102,7 +102,7 @@ main() {
 	mkdir -p "$CACHE"
 	echo "== build and install"
 	./gradlew -q :app:assembleDebug
-	adb install -r app/build/outputs/apk/debug/app-debug.apk > /dev/null
+	install_app
 	check "installed as $PKG" adb shell pm path "$PKG"
 
 	trap put_back EXIT

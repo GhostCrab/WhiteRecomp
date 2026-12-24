@@ -34,7 +34,7 @@ main() {
 	if game_process_up; then echo "the game is running on the device: close it first"; exit 1; fi
 	echo "== build and install"
 	./gradlew -q :app:assembleDebug
-	adb install -r app/build/outputs/apk/debug/app-debug.apk > /dev/null
+	install_app
 	trap own_state_back EXIT
 	own_state_aside
 	case $part in

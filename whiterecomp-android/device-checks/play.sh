@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Plays the game running on the Nova with nobody at it: each argument is a step, done in order. It presses the Runtime's
-# on-screen buttons, or with pad: the Nova's own controller, and it knows only the Nova's 1280x960 screen. The step start starts the game.
+# Plays the game running on a handheld with nobody at it: each argument is a step, done in order. It presses the Runtime's on-screen
+# buttons, or with pad: the handheld's own controller. The on-screen buttons and load know only the Nova's 1280x960 screen; every other
+# step works on the Thor Max too. The step start starts the game.
 #
 #   device-checks/play.sh START wait:4 A wait:5 shot      (from whiterecomp-android/)
 #   device-checks/play.sh start:XRC_BOOST=0 load dock options advanced down:12 pad:A shot log:'whiterecomp: options' quit
@@ -95,7 +96,12 @@ PY
 main() {
 	local step a lines shots=()
 	[[ $# -gt 0 ]] || { sed -n '/^# Steps:/,/^set /p' device-checks/play.sh; exit 2; }
-	nova_only
+	for step in "$@"; do
+		case $step in A | B | X | Y | L[12] | R[12] | START | SELECT | load)
+			nova_only
+			break ;;
+		esac
+	done
 	[[ "$1" == start* ]] || game_process_up || { echo "the game isn't running (the step start starts it)"; exit 1; }
 	work=$(mktemp -d)
 	trap 'rm -rf "$work"' EXIT

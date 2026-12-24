@@ -344,7 +344,7 @@ main() {
 	echo "== build and install"
 	(( build_apk == 0 )) || ./gradlew -q :app:assembleDebug
 	judge_manifest "$APK"
-	adb install -r "$(host_path "$APK")" > /dev/null
+	install_app "$APK"
 	check "installed as $PKG" adb shell pm path "$PKG"
 
 	echo "== the App's folder"

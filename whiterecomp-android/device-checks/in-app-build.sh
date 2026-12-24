@@ -70,7 +70,7 @@ main() {
 	local sources todo started process policy page ended log peak=0 rss
 	./gradlew -q :app:assembleDebug
 	if game_process_up; then echo "the game is running on the device: close it first"; exit 1; fi
-	adb install -r app/build/outputs/apk/debug/app-debug.apk > /dev/null
+	install_app
 	had_build=$(in_app "if test -e build; then echo there; else echo none; fi")
 	trap put_back EXIT
 	library_aside; last_game_aside; objects_aside

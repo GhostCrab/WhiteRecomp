@@ -11,6 +11,12 @@
 #                     would fail the adb it cut off and turn the match into a failure
 #   - open_app():     wakes the screen, dismisses a swipe lock and goes Home first; a sleeping or locked device shows
 #                     no App, and one opened straight over a just-woken screen can't be read by UI dumps
+#                     The App is stopped before the screen wakes: one left open on its Saves page asks Steam for its list whenever it
+#                     comes to the front, which a mere waking did (the Metrics run)
+#   - wake():         the screen woken by hand, for a look or a tap, with Home in front for the same reason
+#   - install_app():  the debug APK installed, never while a game runs: that would end it, with whatever its player hasn't saved
+#   - pc_lock(), pc_unlock(): scripts/pc-lock.sh held for a part of a script: a check that held it for all of its 9 minutes kept finished
+#                     work from being committed (the Metrics run)
 #   - other_screens_home(): a UI dump waits for a moment in which no screen changes. On the Thor Max a Settings page left open on
 #                     the second screen changed twice a second: every dump took 12 s and failed (ticket 09)
 #   - read_screen():  retries the UI dump; one taken while the lock screen animates away has no window to read. A dump takes
@@ -88,11 +94,11 @@ device_agreed() { # the Nova or the Thor Max, which are free to use (CLAUDE.md),
 	echo "adb $1 refused: $model is neither the Nova nor the Thor Max. Ask the owner first, then set DEVICE_OK=1" >&2
 	return 1
 }
-nova_only() { # for a check that presses or looks at fixed places, or uses the built-in controller: ends the script on any other device
+nova_only() { # for a check that presses or looks at fixed places: ends the script on any other device
 	local size
 	size=$(adb shell "wm size; cat /proc/bus/input/devices" | tr -d '\r')
 	[[ "$size" == *960x1280* || "$size" == *1280x960* ]] && contains "$size" 'Name="Xbox Wireless Controller"' && return 0
-	echo "this check knows only the Nova: its 1280x960 screen and its built-in controller"
+	echo "this check knows only the Nova: its 1280x960 screen"
 	exit 1
 }
 app_sync() { # whether the App's automatic Sync is on, by its own record (files/save-sync.txt): "on", "off", or "not known" without a clear answer
@@ -211,16 +217,33 @@ other_screens_home() { # every screen but the first shows its own home page; wha
 	adb shell 'for screen in $(dumpsys window displays | sed -n "s/.*Display: mDisplayId=\([1-9][0-9]*\).*/\1/p"); do
 		am start --display $screen -a android.intent.action.MAIN -c android.intent.category.SECONDARY_HOME; done' > /dev/null
 }
+wake() { adb shell "input keyevent KEYCODE_HOME; sleep 1; input keyevent KEYCODE_WAKEUP"; }
+install_app() { # install_app [APK]
+	no_game_running || { echo "not installed: a game is running there, or the device doesn't answer" >&2; return 1; }
+	adb shell input keyevent KEYCODE_HOME
+	adb install -r "$(host_path "${1:-app/build/outputs/apk/debug/app-debug.apk}")" > /dev/null
+}
+pc_lock() { # until pc_unlock, or the script's end however it comes: the lock's holder reads from this script, and ends with it
+	local held
+	coproc PC_LOCK { exec bash "$(git rev-parse --show-toplevel)/scripts/pc-lock.sh" "${0##*/}" sh -c 'echo held; cat > /dev/null'; }
+	read -r held <&"${PC_LOCK[0]}" && [[ "$held" == held ]]
+}
+pc_unlock() {
+	local holder=${PC_LOCK_PID:-} in=${PC_LOCK[1]:-}
+	[[ -n "$holder" && -n "$in" ]] || return 0
+	exec {in}>&-
+	wait "$holder" 2> /dev/null || true
+}
 open_app() { # open the App the way its icon does, from a stopped state, with a cleared log, on a woken screen
 	SCREEN=""
 	no_real_sync
+	adb shell am force-stop "$PKG"
 	adb shell input keyevent KEYCODE_WAKEUP
 	adb shell wm dismiss-keyguard # (a swipe lock only: a PIN or pattern lock stays, and unlocked() says so)
 	# (Home before the launch: an App opened straight over a just-woken screen gives every UI dump "null root node",
 	# for a minute and more, on the Nova)
 	adb shell input keyevent KEYCODE_HOME
 	other_screens_home
-	adb shell am force-stop "$PKG"
 	clear_log
 	tap_icon
 }
@@ -472,10 +495,10 @@ hook_test_passes() { # hook_test_passes FOLDER/PROGRAM [CASE]: it ends in "ok"; 
 	out=$(adb shell "cd ${1%/*} && ./${1##*/} ${2:-} 2>&1" | tr -d '\r' || true)
 	[[ "$(tail -1 <<<"$out")" == ok ]] || { grep -v '^whiterecomp: ' <<<"$out" | indent; return 1; }
 }
-on_pad() { # on_pad COMMANDS: on the device, with $e the Nova's built-in controller
+on_pad() { # on_pad COMMANDS: on the device, with $e its built-in controller, which has the same name on the Nova and the Thor Max
 	adb shell "e=/dev/input/\$(grep -A4 'Name=\"Xbox Wireless Controller\"' /proc/bus/input/devices | grep -o 'event[0-9]*' | head -1); test -c \$e && { $1 }"
 }
-pad_events() { # pad_events CODE:DOWN|SECONDS...: buttons of the Nova's built-in controller put down (1) and let go (0), by their
+pad_events() { # pad_events CODE:DOWN|SECONDS...: buttons of the built-in controller put down (1) and let go (0), by their
 	# numbers in Linux's input-event-codes.h (310 is LB), and waits between them
 	local step steps=""
 	for step in "$@"; do
@@ -484,7 +507,7 @@ pad_events() { # pad_events CODE:DOWN|SECONDS...: buttons of the Nova's built-in
 	on_pad "$steps"
 }
 pad_press() { pad_events "$1:1" "${2:-0.15}" "$1:0" 0.15; } # pad_press CODE [SECONDS held]
-pad_dpad() { # pad_dpad UP|DOWN|LEFT|RIGHT [SECONDS held]: the Nova's D-pad is an axis to the kernel, -1 or 1. (Its device also names
+pad_dpad() { # pad_dpad UP|DOWN|LEFT|RIGHT [SECONDS held]: the D-pad is an axis to the kernel, -1 or 1. (The Nova's device also names
 	# buttons for it, which Android has no key code for: presses of those did nothing, ticket 13)
 	local axis=17 value=1
 	case $1 in LEFT | RIGHT) axis=16 ;; esac

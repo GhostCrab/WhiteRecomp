@@ -8,8 +8,9 @@ Tickets under `.scratch/<feature>/issues/` are worked one per session in a fixed
       - **What only play shows is the owner's.** On a device, the agent starts the game, loads a test save, works its menus and runs fixed checks. An acceptance item that needs more (reaching a place, winning a battle, earning something) moves to ticket 09, the owner's list, when the ticket is started, and Comments say so.
       - **A request of the owner's that comes in while you build** goes into this ticket when it belongs to its screen or module: build it, and list it in Comments under what was built. Otherwise write it up at once as a ticket of its own, or as an item of the later ticket it belongs to, with what you found out, and put its questions to the owner in the same message.
       - **The owner sees a changed screen first.** As soon as a screen the Player meets works on a device, send the owner a screenshot with its wording and buttons, before the reviews. Go on with the rest while they look.
-   2. Get the tests of what changed passing: `./gradlew -q :core:test :app:assembleDebug` from `whiterecomp-android/`, and a hook's own `--hook` test. Then stage everything for the review. `scripts/check.sh --staged`, about 5 minutes, runs once, by the commit hook in item 5, after the review's fixes. CI runs the rest: the full script is for a change that `--staged` skips and CI can't show.
-      - **On the device, try the change and stop** (the owner, ticket 13: a ticket took 20 minutes to build and an hour to test). Use what the ticket built, by hand or with `play.sh` (its header has steps for starting with other options, for the Dock's options and for the log), for about five minutes in all. An acceptance item that needs a longer measurement gets it once.
+   2. Get the tests of what changed passing: `./gradlew -q :core:test :app:assembleDebug` from `whiterecomp-android/`, and a hook's own `--hook` test. Then stage everything for the review. `scripts/check.sh --staged` runs once, by the commit hook in item 5, after the review's fixes. CI runs the rest: the full script is for a change that `--staged` skips and CI can't show.
+      - **On the device, try the change and stop** (the owner, ticket 13: a ticket took 20 minutes to build and an hour to test). Use what the ticket built, by hand or with `play.sh` (its header has steps for starting with other options, for the Dock's options and for the log), for about five minutes in all.
+      - **A cost in frames is measured once per spec,** when its other tickets are closed, on what is merged, at the most demanding setting: that covers the lighter ones. Again only when the result could change a decision. `display-cost.sh` for what can be switched in a running game (4 minutes), `frames-check.sh` for two Builds (8).
       - **The device check scripts are for a release, a new Upstream release, or when the owner asks** (`whiterecomp-android/device-checks/run.sh`). When a ticket changes what a script presses or reads, update the script and say in Comments that it hasn't been run. Write a new script only for what `run.sh` should cover from then on.
    3. Run the `mattpocock-skills:code-review` skill against `git diff --cached HEAD`, with the ticket as its spec:
       - Give the Spec reviewer the "Open decisions settled" sections of the resolved tickets this one builds on, as decisions already made.
@@ -20,7 +21,7 @@ Tickets under `.scratch/<feature>/issues/` are worked one per session in a fixed
       - **Release notes**: what reaching Players changes (new Android permissions, a changed pinned **Upstream** release or **Toolchain kit**, storage layout changes or migrations, new network endpoints), and for each new failure whether it fails closed or exposes something
       - every **open decision** (judgement calls the ticket or spec left unsettled, deviations, follow-ups)
       - **Decided without asking**: one line per decision you settled yourself, on the behaviour it gives
-   5. Set `Status: resolved` and commit, in the background: the commit hook takes about 5 minutes.
+   5. Set `Status: resolved` and commit, in the background: the commit hook takes seconds for notes alone, some two minutes for code.
    - **A ticket proved by a GitHub workflow run** (a workflow started by hand runs only from main on GitHub): after the review, commit and push the code, then ask the owner before starting the run if it publishes anything (a release). Write the Comments from the run's results and resolve in a second commit. This step then has two commits.
 3. **Grill open decisions.** Start this step yourself as soon as step 2 commits.
    - Run the `grilling` and `domain-modeling` skills on the open decisions that belong to the owner (CLAUDE.md, "Working constraints"). Update `GLOSSARY.md`, ADRs, the spec and later tickets as answers land.
@@ -34,19 +35,20 @@ Tickets under `.scratch/<feature>/issues/` are worked one per session in a fixed
    - State whether the work is ready to release, from the Release notes and any device checks still open.
    - Name the next frontier ticket (its blockers all `resolved`, and not itself in the `backlog`) and give the owner the exact commands: `/clear`, then `/implement <path>`.
 
-Commit directly on `main`, one commit per step, unless the owner names another branch. The pre-commit hook runs `scripts/check.sh --staged`; fix what it reports rather than bypassing it. Push to `origin` after every commit (the owner's standing rule), then follow its CI run in the background (`gh run watch <id> --exit-status`, about 5 minutes). Work is done when it's committed, pushed and **green**: a red run is fixed before the next step.
+Commit directly on `main`, one commit per step, unless the owner names another branch. The pre-commit hook runs `scripts/check.sh --staged`; fix what it reports rather than bypassing it. Push to `origin` after every commit (the owner's standing rule), then follow its CI run in the background (`gh run watch <id> --exit-status`, about 10 minutes). Work is done when it's committed, pushed and **green**: a red run is fixed before the next step.
 
 ## Several tickets at once
 
 When a spec's tickets are built side by side (`/implement-spec`), each ticket gets its own worktree from `scripts/worktree.sh <branch> <integration branch>`. The script needs no isolation support from the agent harness. One agent, the orchestrator, hands out tickets and handhelds and merges.
 
-**Before anyone starts,** the orchestrator runs `device-checks/saves-state.sh take <folder outside the repo>` for each handheld, and gives every agent this section.
+**Before anyone starts,** the orchestrator runs `device-checks/saves-state.sh take <folder outside the repo>` for each handheld, copies [run-brief.md](run-brief.md) to a folder outside the repo, fills in its placeholders and this run's own rules, and has every agent read that copy and this section first.
 
 **Order**
 
 - **Code first, device after.** An agent commits its code with the ticket still open, so that it can be merged and the next tickets can build on it. Its short try on a handheld is a second commit.
 - **Test-only tickets come last,** when the others are closed, with anything wider than a short try: a long play-through, going through every option, the full `scripts/check.sh`. That happens once (the owner, ticket 40: "those full tests take forever"). Until then such work goes into its ticket as "to do at the end of the spec".
 - **A merge that isn't a fast-forward is committed with `git merge --no-commit`, then `git commit`,** so that the commit hook builds and tests the result: two branches can each add the same function and merge without a conflict into code that no longer builds.
+- **The last round on a handheld covers what changed since each ticket's own try,** in ten minutes at most. With the cost, it is the only device work after the review.
 - The foundation ticket's notes list the shared helpers it provides, so the parallel tickets reuse them rather than each writing its own.
 
 **On the PC**

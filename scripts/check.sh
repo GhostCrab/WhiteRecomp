@@ -19,7 +19,7 @@
 #      fork-owned workflows (macos-launcher.yml is Upstream's, mirrored), shellcheck on scripts/, .githooks/ and the
 #      App's device checks (their test and its stubs too)
 #   4. every device check run from the PC ends in `main "$@"; exit` (its run one function, so an edit during a run
-#      can't change what the running copy does next), none takes a failed adb for "not on the device" or for "nothing found", those that press
+#      can't change what the running copy does next), none takes a failed adb for "not on the device" or for "nothing found", none installs the App over a running game, those that press
 #      fixed places run on the Nova alone, the on-device Build's flags hold every flag Upstream's Odin
 #      sources give an Android Build
 #      (whiterecomp-android/device-checks/on-device-build.sh --flags-only: an Upstream sync that changes one fails
@@ -183,17 +183,26 @@ else
 	echo "ok"
 fi
 
+step "device checks install through install_app"
+# (it refuses while a game runs, which an install would end with whatever its player hasn't saved: the owner plays on the same handhelds)
+installs=$(grep -nE '\badb install\b' whiterecomp-android/device-checks/*.sh | grep -vE '^[^:]*/adb\.sh:|^[^:]*:[0-9]+:[[:space:]]*#' || true)
+if [[ -n "$installs" ]]; then
+	echo "an install that doesn't look for a running game (use adb.sh's install_app):"; printf '%s\n' "$installs"; flunk
+else
+	echo "ok"
+fi
+
 step "device checks at fixed places run on the Nova alone"
 # (they would press beside the buttons of another screen, and FAIL for nothing: the Thor Max is free to use since ticket 13)
 anywhere=""
-# (adb.sh's helpers that need its screen or its controller: those with a place of their own in them, and those that call
+# (adb.sh's helpers that need its screen: those with a place of their own in them, and those that call
 # them. A typed list of names went stale as two were renamed: ticket 25)
 novas_helpers=$(awk '
 	/^[a-z_0-9]+\(\) \{/ { name = $1; sub(/\(.*/, "", name); names[++n] = name; body[name] = "" }
 	name != "" { line = $0; sub(/(^|[ \t;])# .*/, "", line); body[name] = body[name] "\n" line }
 	/^\}/ || /^[a-z_0-9]+\(\) \{.*\}( #.*)?$/ { name = "" }
 	END {
-		for (i = 1; i <= n; i++) if (body[names[i]] ~ /input (swipe|tap) [0-9]|Xbox Wireless Controller|1280/ || names[i] == "touch_at") nova[names[i]] = 1
+		for (i = 1; i <= n; i++) if (body[names[i]] ~ /input (swipe|tap) [0-9]|1280/ || names[i] == "touch_at") nova[names[i]] = 1
 		do {
 			more = 0
 			for (i = 1; i <= n; i++) for (h in nova)
@@ -201,14 +210,14 @@ novas_helpers=$(awk '
 		} while (more)
 		for (h in nova) print h
 	}' whiterecomp-android/device-checks/adb.sh | sort | paste -sd'|')
-if [[ "$novas_helpers" != *pad_press* || "$novas_helpers" != *touch_at* ]]; then echo "adb.sh's helpers can't be told apart any more: $novas_helpers"; flunk; fi
+if [[ "$novas_helpers" != *red_at* || "$novas_helpers" != *touch_at* ]]; then echo "adb.sh's helpers can't be told apart any more: $novas_helpers"; flunk; fi
 for f in whiterecomp-android/device-checks/*.sh; do
 	[[ "${f##*/}" != adb.sh ]] || continue
 	grep -qE '^[[:space:]]*([^#[:space:]].*)?\b('"$novas_helpers"')\b' "$f" || continue
 	grep -qE '^[[:space:]]*nova_only$' "$f" || anywhere+="$f"$'\n'
 done
 if [[ -n "$anywhere" ]]; then
-	echo "device checks that use fixed places or the Nova's controller without nova_only (adb.sh):"; printf '%s' "$anywhere"; flunk
+	echo "device checks that use fixed places without nova_only (adb.sh):"; printf '%s' "$anywhere"; flunk
 else
 	echo "ok"
 fi

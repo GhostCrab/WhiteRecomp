@@ -4,7 +4,8 @@
 #   scripts/pc-lock.sh <who> <command...>     waits for its turn, runs the command, passes its exit code on
 #
 # Heavy: ./gradlew, scripts/check.sh, git commit (its hook runs check.sh --staged), an NDK compile, a device check script, and
-# whatever is timed on a handheld: a busy PC makes adb time out and spoils the figure.
+# whatever is timed on a handheld: a busy PC makes adb time out and spoils the figure. frames-check.sh and display-cost.sh take it
+# themselves, for the parts that need it (adb.sh's pc_lock): start those two without.
 # The lock is a folder in the clone's own .git, which all worktrees share. One whose holder has died is taken over. Called inside
 # a job that holds it, it runs the command at once: a script that queued itself again hung every agent for ten minutes once.
 set -uo pipefail

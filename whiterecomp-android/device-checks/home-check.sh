@@ -98,7 +98,7 @@ main() {
 	echo "== build and install"
 	./gradlew -q :app:assembleDebug
 	if game_process_up; then echo "the game is running on the device: close it first"; exit 1; fi
-	adb install -r app/build/outputs/apk/debug/app-debug.apk > /dev/null
+	install_app
 	trap put_back EXIT
 	place_back; find_place; game_folder_back; library_back # (what a cut-off run left aside)
 	last_game_aside
