@@ -98,7 +98,7 @@ public final class MetricsDisplay {
     /**
      * One row of an item as it is shown.
      *
-     * @param label empty for the graph, as is its value, and for the driver, whose name says what it is
+     * @param label empty for the graph, as is its value; the driver's is its name, which says what it is, with no value
      * @param bars the graph's, the oldest first; empty for every other item
      */
     public record Entry(Item item, String label, String value, State state, List<Bar> bars) {}
@@ -163,7 +163,7 @@ public final class MetricsDisplay {
                     addMemory(entries, readings.gameMemory(), readings.memory());
                     break;
                 case DRIVER:
-                    if (readings.driver() != null) add(entries, item, "", readings.driver(), State.FINE);
+                    if (readings.driver() != null) entries.add(new Entry(item, readings.driver(), "", State.FINE, Collections.emptyList()));
                     break;
                 default:
                     throw new AssertionError(item);

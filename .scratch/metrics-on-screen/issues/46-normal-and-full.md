@@ -28,7 +28,7 @@
 
 **Built**
 - Core: `MetricsDisplay` has the levels Normal and Full, the eleven items and their states. A `Choice` says its `items()` and what `readings()` they need; `MetricsDisplay.Feed` says when what is read and keeps the rates (ticket 48 and 49 change `Choice`, not the feed). `DeviceMetrics` has the new readings (`Gpu`, the game's memory, the driver, Android's low-memory flag) and settles units for the Dock and the display alike. The Dock's lines are as they were.
-- Shell: `DeviceReadings` reads what it is asked for and no more, for the Dock and the display. `MetricsOverlay` asks a feed. `MetricsView` is untouched.
+- Shell: `DeviceReadings` reads what it is asked for and no more, for the Dock and the display. `MetricsOverlay` asks a feed. `MetricsView` needed nothing for the new rows: ticket 45's look draws them.
 - The option "Show" has Normal and Full; its sentence now says "The frame rate and the device's numbers over the game, at the top right."
 - Debug APK: the preview takes `--es level normal` and `full`, with a warm battery (warning), memory getting full (warning) and a hot processor (bad).
 - JVM tests (`MetricsDisplayTest`, seam 1) cover the levels, missing readings, each limit, the 1% low, the rates and the driver's line. Written before the code but first run after it, so none was seen to fail. `:core:test` and the debug Java compile pass. Nothing was seen on a device.
@@ -49,7 +49,7 @@
 
 **Open decisions (owner)**
 - With the device's own driver the driver's row says "The device's own", as the option does. The device doesn't name that driver in a form worth showing.
-- The driver's row has no label, as in the spec's sketch. The plain view puts it at the right.
+- The driver's row is its name alone, as in the spec's sketch, at the left with the labels.
 - The width only grows while a game runs, so after Full a lower level keeps Full's width until the game ends.
 
 **Decided without asking**

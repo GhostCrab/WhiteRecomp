@@ -100,6 +100,13 @@ class MetricsDisplayTest {
     }
 
     @Test
+    void theDriversNameIsALabelWithNoValueSoThatItStandsWithTheOthers() {
+        Entry driver = entry(Item.DRIVER, new Device().readings());
+        assertEquals("Turnip", driver.label());
+        assertEquals("", driver.value());
+    }
+
+    @Test
     void whatADeviceDoesntGiveIsLeftOutItemByItem() {
         Device device = new Device();
         device.frames = null;
