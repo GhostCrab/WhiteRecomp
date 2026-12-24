@@ -39,7 +39,7 @@ class PlayingOptionsTest {
 
         @Override
         public void showMetrics(MetricsDisplay.Choice choice) {
-            told.add("metrics " + choice.level());
+            told.add("metrics " + choice.level() + (choice.style() == MetricsDisplay.Style.PILL ? " pill" : ""));
         }
 
         @Override
@@ -88,6 +88,16 @@ class PlayingOptionsTest {
         assertTrue(file.text.contains("WHITERECOMP_METRICS=minimal\n"));
         assertEquals(List.of("metrics OFF"), pick("Show", "Off"));
         assertFalse(waits("Show", "Minimal"));
+    }
+
+    @Test
+    void theMetricsStyleIsATableUntilAPillIsPickedAndTakesEffectAtOnce() throws IOException {
+        assertEquals("Table", shown("Style"));
+        pick("Show", "Normal");
+        assertEquals(List.of("metrics NORMAL pill"), pick("Style", "Pill"));
+        assertTrue(file.text.contains("WHITERECOMP_METRICS_STYLE=pill\n"));
+        assertEquals(List.of("metrics NORMAL"), pick("Style", "Table"));
+        assertFalse(waits("Style", "Pill"));
     }
 
     // ---- at once, or at the next start

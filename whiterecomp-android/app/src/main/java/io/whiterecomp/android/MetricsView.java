@@ -8,18 +8,22 @@ import android.graphics.Typeface;
 import android.view.View;
 import io.whiterecomp.android.core.MetricsDisplay;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * The Metrics display itself: the core's items (MetricsDisplay) on a dark see-through ground, a row each, and the graph. It decides
- * nothing about what is shown; it draws what {@link #show} is given, and draws again only when that is something else. It is a
+ * The Metrics display itself: the core's items (MetricsDisplay) on a dark see-through ground, as a table, a row each and the graph,
+ * or as a pill, one line of them. It decides nothing about what is shown; it draws what {@link #show} is given (of a pill's line
+ * that is too wide, what MetricsDisplay.fitting keeps of it), and draws again only when that is something else. It is a
  * plain View with no window of its own, so it can be shown anywhere; over the game it is MetricsOverlay's.
  *
  * <p>The look: the frame rate is large, every other row small, its label quiet and its value bright. What is fine stays calm, the
  * graph too, in a deep blue; only what isn't takes a strong color. Color is never the only sign: a late frame's bar is higher, and a
  * number that isn't fine has a mark before its label, half as high as the text for a warning, as high for a bad one.
  *
- * <p>Its width only grows while it lives, so that a changing number doesn't make it jitter. Over the game it is drawn four times a
+ * <p>Its width only grows while it lives, so that a changing number doesn't make it jitter; in the pill each item's does, one that
+ * warns aside, so that the line is as narrow again once the warning is over. Over the game it is drawn four times a
  * second, so drawing makes no objects: the graph's bars are laid out once, in {@link #show}.
  */
 final class MetricsView extends View {
@@ -37,6 +41,13 @@ final class MetricsView extends View {
     private static final float BAR = 1; // (neighbouring frames share one: a frame alone would be too thin to see)
     private static final float MARK = 2.5f;
     private static final float NARROWEST = 120;
+    // The pill's, beside those.
+    private static final float PILL_HIGH = 26;
+    private static final float PILL_SIDE = 12;
+    private static final float PILL_BETWEEN = 12; // (two items)
+    private static final float PILL_WORD = 4; // (an item's number and the word before or after it)
+    private static final float PILL_GRAPH = 64; // (wide)
+    private static final float PILL_GRAPH_HIGH = 16;
 
     // The colors, beside the App's own (res/values/colors.xml). On this ground over pure white, a label has a contrast of 4.8, a
     // value of 9.7, a warning of 6.5 and a bad one of 3.8.
@@ -57,7 +68,12 @@ final class MetricsView extends View {
     private final float[][] bars = new float[STATES][]; // (for each state its bars as upright lines, from the graph's own top)
     private final int[] barCount = new int[STATES];
     private List<MetricsDisplay.Entry> entries = Collections.emptyList();
-    private int width;
+    private MetricsDisplay.Style style = MetricsDisplay.Style.TABLE;
+    private int width; // (the table's)
+    private final Map<MetricsDisplay.Item, Integer> widths = new EnumMap<>(MetricsDisplay.Item.class); // (each item's in the pill, while fine)
+    private List<MetricsDisplay.Entry> line = Collections.emptyList(); // (what of the pill's items there is room for)
+    private int[] lefts = new int[0]; // (where each of them begins)
+    private int pillWidth;
 
     MetricsView(Context context) {
         super(context);
@@ -83,20 +99,63 @@ final class MetricsView extends View {
         return paint;
     }
 
-    void show(List<MetricsDisplay.Entry> now) {
-        if (now.equals(entries)) return;
-        int before = height(entries), wide = width;
+    void show(MetricsDisplay.Style as, List<MetricsDisplay.Entry> now) {
+        if (as == style && now.equals(entries)) return;
+        int wide = measuredWide(), high = measuredHigh();
+        style = as;
         entries = now;
-        for (MetricsDisplay.Entry entry : now) {
+        if (as == MetricsDisplay.Style.PILL) layOutPill();
+        else layOutTable();
+        if (wide != measuredWide() || high != measuredHigh()) requestLayout();
+        invalidate();
+    }
+
+    private void layOutTable() {
+        for (MetricsDisplay.Entry entry : entries) {
             if (entry.item() == MetricsDisplay.Item.GRAPH) continue;
             value.setTextSize(textSize(entry));
             width = Math.max(width, (int) Math.ceil(label.measureText(entry.label()) + BETWEEN * unit + value.measureText(entry.value()) + 2 * side));
         }
-        for (MetricsDisplay.Entry entry : now) {
-            if (entry.item() == MetricsDisplay.Item.GRAPH) layOutBars(entry.bars());
+        for (MetricsDisplay.Entry entry : entries) {
+            if (entry.item() == MetricsDisplay.Item.GRAPH) layOutBars(entry.bars(), width - side, width - 2 * side, GRAPH);
         }
-        if (before != height(now) || wide != width) requestLayout();
-        invalidate();
+    }
+
+    private void layOutPill() {
+        value.setTextSize(TEXT * unit);
+        int end = Math.round(PILL_SIDE * unit), between = Math.round(PILL_BETWEEN * unit);
+        int room = (int) (MetricsDisplay.PILL_WIDEST * getResources().getDisplayMetrics().widthPixels) - 2 * end;
+        line = MetricsDisplay.fitting(entries, this::wideInThePill, between, room);
+        if (lefts.length < line.size()) lefts = new int[line.size()];
+        int x = end;
+        for (int i = 0; i < line.size(); i++) {
+            MetricsDisplay.Entry entry = line.get(i);
+            int wide = wideInThePill(entry);
+            lefts[i] = x;
+            if (entry.item() == MetricsDisplay.Item.GRAPH) layOutBars(entry.bars(), x + wide, wide, PILL_GRAPH_HIGH);
+            x += wide + between;
+        }
+        pillWidth = line.isEmpty() ? 0 : x - between + end;
+    }
+
+    private int wideInThePill(MetricsDisplay.Entry entry) {
+        if (entry.item() == MetricsDisplay.Item.GRAPH) return Math.round(PILL_GRAPH * unit);
+        float words = value.measureText(entry.value());
+        if (!entry.label().isEmpty()) words += label.measureText(entry.label()) + PILL_WORD * unit;
+        if (!entry.unit().isEmpty()) words += PILL_WORD * unit + label.measureText(entry.unit());
+        int wide = (int) Math.ceil(words);
+        if (entry.state() == MetricsDisplay.State.FINE) return widths.merge(entry.item(), wide, Math::max);
+        return Math.max(wide, widths.getOrDefault(entry.item(), 0));
+    }
+
+    private int measuredWide() {
+        if (entries.isEmpty()) return 0;
+        return style == MetricsDisplay.Style.PILL ? pillWidth : width;
+    }
+
+    private int measuredHigh() {
+        if (entries.isEmpty()) return 0;
+        return style == MetricsDisplay.Style.PILL ? Math.round(PILL_HIGH * unit) : height(entries);
     }
 
     private static boolean head(MetricsDisplay.Entry entry) {
@@ -112,22 +171,26 @@ final class MetricsView extends View {
     }
 
     private int height(List<MetricsDisplay.Entry> of) {
-        if (of.isEmpty()) return 0;
         float height = 2 * END * unit;
         for (MetricsDisplay.Entry entry : of) height += height(entry);
         return Math.round(height);
     }
 
-    /** The newest frame at the right edge. Neighbours share a bar (the core's columns), as wide as {@link #BAR}. */
-    private void layOutBars(List<MetricsDisplay.Bar> frames) {
-        int room = Math.min(GRAPH_FRAMES, Math.max(1, (width - 2 * side) / bar));
+    /**
+     * The newest frame at the right edge. Neighbours share a bar (the core's columns), as wide as {@link #BAR}.
+     *
+     * @param right where the graph ends, {@code wide} how wide it is
+     * @param tall how high, in dp
+     */
+    private void layOutBars(List<MetricsDisplay.Bar> frames, int right, int wide, float tall) {
+        int room = Math.min(GRAPH_FRAMES, Math.max(1, wide / bar));
         List<MetricsDisplay.Bar> columns = MetricsDisplay.columns(frames, Math.max(1, Math.round((float) frames.size() * room / GRAPH_FRAMES)));
         for (int state = 0; state < STATES; state++) {
             barCount[state] = 0;
             if (bars[state] == null || bars[state].length < 4 * room) bars[state] = new float[4 * room];
         }
-        int high = Math.round(GRAPH * unit);
-        float x = width - side - (columns.size() - 0.5f) * bar;
+        int high = Math.round(tall * unit);
+        float x = right - (columns.size() - 0.5f) * bar;
         for (MetricsDisplay.Bar column : columns) {
             int state = column.state().ordinal(), at = 4 * barCount[state]++;
             bars[state][at] = bars[state][at + 2] = x;
@@ -139,14 +202,19 @@ final class MetricsView extends View {
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
-        setMeasuredDimension(entries.isEmpty() ? 0 : width, height(entries));
+        setMeasuredDimension(measuredWide(), measuredHigh());
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         if (entries.isEmpty()) return;
         shape.setColor(ground);
-        canvas.drawRoundRect(0, 0, getWidth(), getHeight(), ROUND * unit, ROUND * unit, shape);
+        float round = style == MetricsDisplay.Style.PILL ? getHeight() / 2f : ROUND * unit;
+        canvas.drawRoundRect(0, 0, getWidth(), getHeight(), round, round, shape);
+        if (style == MetricsDisplay.Style.PILL) {
+            drawPill(canvas);
+            return;
+        }
         float top = END * unit;
         for (int i = 0; i < entries.size(); i++) {
             MetricsDisplay.Entry entry = entries.get(i);
@@ -162,9 +230,36 @@ final class MetricsView extends View {
         value.setTextSize(size);
         value.setColor(color(entry.state(), bright));
         canvas.drawText(entry.value(), getWidth() - side, baseline, value);
-        if (entry.state() == MetricsDisplay.State.FINE) return;
-        float high = CAPITAL * TEXT * unit * (entry.state() == MetricsDisplay.State.BAD ? 1 : 0.5f), left = (side - MARK * unit) / 2;
-        shape.setColor(value.getColor());
+        drawMark(canvas, entry.state(), (side - MARK * unit) / 2, baseline);
+    }
+
+    private void drawPill(Canvas canvas) {
+        float baseline = Math.round((getHeight() + CAPITAL * TEXT * unit) / 2);
+        value.setTextSize(TEXT * unit);
+        for (int i = 0; i < line.size(); i++) {
+            MetricsDisplay.Entry entry = line.get(i);
+            float x = lefts[i];
+            if (entry.item() == MetricsDisplay.Item.GRAPH) {
+                drawGraph(canvas, Math.round((getHeight() - PILL_GRAPH_HIGH * unit) / 2));
+                continue;
+            }
+            drawMark(canvas, entry.state(), x - (PILL_BETWEEN + MARK) * unit / 2, baseline);
+            if (!entry.label().isEmpty()) {
+                canvas.drawText(entry.label(), x, baseline, label);
+                x += label.measureText(entry.label()) + PILL_WORD * unit;
+            }
+            x += value.measureText(entry.value()); // (a value is drawn leftwards from its end)
+            value.setColor(color(entry.state(), bright));
+            canvas.drawText(entry.value(), x, baseline, value);
+            if (!entry.unit().isEmpty()) canvas.drawText(entry.unit(), x + PILL_WORD * unit, baseline, label);
+        }
+    }
+
+    /** The mark of a number that isn't fine, half as high as the text for a warning, as high for a bad one. */
+    private void drawMark(Canvas canvas, MetricsDisplay.State state, float left, float baseline) {
+        if (state == MetricsDisplay.State.FINE) return;
+        float high = CAPITAL * TEXT * unit * (state == MetricsDisplay.State.BAD ? 1 : 0.5f);
+        shape.setColor(color(state, bright));
         canvas.drawRect(left, baseline - high, left + MARK * unit, baseline, shape);
     }
 

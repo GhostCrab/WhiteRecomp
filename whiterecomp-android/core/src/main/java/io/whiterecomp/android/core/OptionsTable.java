@@ -76,6 +76,10 @@ public final class OptionsTable {
     static final Option METRICS_SHOW = keyed(Group.METRICS, false, "Show", "The frame rate and the device's numbers over the game, at the top right.", "WHITERECOMP_METRICS",
             text -> text, MetricsDisplay.Level.OFF.id,
             Arrays.stream(MetricsDisplay.Level.values()).map(level -> new Value(level.id, level.label)).collect(Collectors.toList()));
+    /** How it looks, kept like {@link #METRICS_SHOW}. */
+    static final Option METRICS_STYLE = keyed(Group.METRICS, false, "Style", "A table of rows, or one short line.", "WHITERECOMP_METRICS_STYLE",
+            text -> text, MetricsDisplay.Style.TABLE.id,
+            Arrays.stream(MetricsDisplay.Style.values()).map(style -> new Value(style.id, style.label)).collect(Collectors.toList()));
     /** The Runtime's second, read-only list of shader combinations (ShaderList.java). */
     private static final String STARTER_LIST = "XRC_VK_PLIST_SEED";
 
@@ -141,6 +145,7 @@ public final class OptionsTable {
                         new Value("italian", "Italian"), new Value("spanish", "Spanish"), new Value("tchinese", "Traditional Chinese")), Takes.AT_THE_NEXT_START, false));
 
         all.add(METRICS_SHOW);
+        all.add(METRICS_STYLE);
 
         Collections.addAll(all,
                 percent(Group.SCREEN, "HUD size", "The battle display, menus and button prompts.", "XRC_GUI_SCALE", 50, 200),

@@ -18,6 +18,7 @@ import io.whiterecomp.android.core.MetricsDisplay.Entry;
 import io.whiterecomp.android.core.MetricsDisplay.Item;
 import io.whiterecomp.android.core.MetricsDisplay.Level;
 import io.whiterecomp.android.core.MetricsDisplay.State;
+import io.whiterecomp.android.core.MetricsDisplay.Style;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -285,10 +286,6 @@ class MetricsDisplayTest {
         }
     }
 
-    private static List<String> words(List<Entry> entries) {
-        return entries.stream().map(e -> e.item() == Item.GRAPH ? "graph" : (e.label() + " " + e.value()).trim()).collect(Collectors.toList());
-    }
-
     @Test
     void onlyWhatTheLevelShowsIsRead() {
         Asked minimal = new Asked();
@@ -332,6 +329,163 @@ class MetricsDisplayTest {
         assertEquals(List.of(), new MetricsDisplay.Feed(new Choice(Level.OFF), off).next());
         assertEquals(0, off.histories);
         assertEquals(List.of(), off.reads);
+    }
+
+    private static final Choice PILL_MINIMAL = new Choice(Style.PILL, Level.MINIMAL);
+    private static final Choice PILL_NORMAL = new Choice(Style.PILL, Level.NORMAL);
+    private static final Choice PILL_FULL = new Choice(Style.PILL, Level.FULL);
+
+    private static List<String> words(List<Entry> entries) {
+        return entries.stream().map(e -> e.item() == Item.GRAPH ? "graph" : (e.label() + " " + e.value() + " " + e.unit()).trim()).collect(Collectors.toList());
+    }
+
+    @Test
+    void thePillsLevelsAreAShortLineInTheSketchsOrder() {
+        Readings readings = new Device().readings();
+        long[] intervals = steady(200, 16_700);
+        assertEquals(List.of("60 FPS"), words(MetricsDisplay.entries(PILL_MINIMAL, readings, intervals)));
+        assertEquals(List.of("60 FPS", "68 °C"), words(MetricsDisplay.entries(PILL_NORMAL, readings, intervals)));
+        // (the memory is the device's alone)
+        assertEquals(List.of("60 FPS", "graph", "1% low 60", "68 °C", "81%", "7.4 W", "10.0 GB"), words(MetricsDisplay.entries(PILL_FULL, readings, intervals)));
+        assertEquals(List.of(), MetricsDisplay.entries(new Choice(Style.PILL, Level.OFF), readings, intervals));
+    }
+
+    @Test
+    void thePillHasNoShortFormForSomeItems() {
+        assertEquals(List.of(Item.FPS, Item.GRAPH, Item.LOW, Item.TEMPERATURE, Item.BATTERY, Item.POWER, Item.MEMORY), Style.PILL.items());
+        assertEquals(Arrays.asList(Item.values()), Style.TABLE.items());
+    }
+
+    private static List<String> pill(Device device) {
+        return MetricsDisplay.entries(PILL_MINIMAL, device.readings(), null).stream()
+                .map(e -> (e.value() + " " + e.unit()).trim() + (e.state() == State.FINE ? "" : " " + e.state())).collect(Collectors.toList());
+    }
+
+    @Test
+    void thePillShowsAWarningAtALevelThatLeavesTheItemOut() {
+        Device device = new Device();
+        assertEquals(List.of("60 FPS"), pill(device));
+        device.sensors = List.of(70_000);
+        assertEquals(List.of("60 FPS", "70 °C WARNING"), pill(device));
+        device.sensors = List.of(50_000);
+        device.battery = new Battery(81, 450, 4000, 1_850_000, false);
+        assertEquals(List.of("60 FPS", "45 °C · 81% BAD"), pill(device));
+        device.battery = new Battery(81, 300, 4000, 1_850_000, false);
+        device.memory = new Memory(100 * GIB, 15 * GIB);
+        assertEquals(List.of("60 FPS", "85.0 GB WARNING"), pill(device));
+        device.sensors = List.of(81_000);
+        device.battery = new Battery(81, 420, 4000, 1_850_000, false);
+        assertEquals(List.of("60 FPS", "81 °C BAD", "42 °C · 81% WARNING", "85.0 GB WARNING"), pill(device));
+    }
+
+    /** The pill's line after each of these readings in turn, each knowing the one before. */
+    private static <T> List<String> after(Device device, java.util.function.BiConsumer<Device, T> set, List<T> values) {
+        List<Entry> shown = List.of();
+        List<String> states = new ArrayList<>();
+        for (T value : values) {
+            set.accept(device, value);
+            shown = MetricsDisplay.entries(PILL_MINIMAL, device.readings(), null, shown);
+            states.add(shown.size() == 1 ? "gone" : shown.get(1).state().name());
+        }
+        return states;
+    }
+
+    @Test
+    void aPillsWarningGoesOnlyWhenItIsClearlyOver() {
+        // (the chip: three degrees under the limit it came at)
+        assertEquals(List.of("gone", "WARNING", "WARNING", "WARNING", "gone", "gone"),
+                after(new Device(), (d, t) -> d.sensors = List.of(t), List.of(69_000, 70_000, 69_000, 67_000, 66_000, 69_000)));
+        assertEquals(List.of("BAD", "BAD", "WARNING", "WARNING", "gone"),
+                after(new Device(), (d, t) -> d.sensors = List.of(t), List.of(80_000, 77_000, 76_000, 67_000, 66_000)));
+        // (the battery: one degree)
+        assertEquals(List.of("WARNING", "WARNING", "gone", "BAD", "BAD", "WARNING"),
+                after(new Device(), (d, t) -> d.battery = new Battery(81, t, 4000, 1_850_000, false), List.of(420, 410, 400, 450, 440, 430)));
+        // (the memory: two hundredths of it)
+        assertEquals(List.of("gone", "WARNING", "WARNING", "gone", "gone"),
+                after(new Device(), (d, used) -> d.memory = new Memory(100 * GIB, (100 - used) * GIB), List.of(84, 85, 83, 82, 84)));
+    }
+
+    @Test
+    void theTableTakesNoNoticeOfWhatItShowedBefore() {
+        Device device = new Device();
+        device.sensors = List.of(70_000);
+        List<Entry> warm = MetricsDisplay.entries(NORMAL, device.readings(), null);
+        device.sensors = List.of(69_000);
+        assertEquals(MetricsDisplay.entries(NORMAL, device.readings(), null), MetricsDisplay.entries(NORMAL, device.readings(), null, warm));
+    }
+
+    @Test
+    void thePillLeavesPowerOutWithAChargerIn() {
+        Device device = new Device();
+        device.battery = new Battery(81, 300, 4000, 1_850_000, true);
+        assertEquals(List.of("60 FPS", "68 °C", "81%", "10.0 GB"), words(MetricsDisplay.entries(PILL_FULL, device.readings(), null)));
+    }
+
+    @Test
+    void thePillLeavesOutWhatADeviceDoesntGive() {
+        Device device = new Device();
+        device.sensors = List.of();
+        device.battery = null;
+        device.memory = null;
+        assertEquals(List.of("60 FPS"), words(MetricsDisplay.entries(PILL_FULL, device.readings(), null)));
+    }
+
+    @Test
+    void thePillReadsWhatItWarnsOfAtEveryLevel() {
+        Asked minimal = new Asked();
+        new MetricsDisplay.Feed(PILL_MINIMAL, minimal).next();
+        assertEquals(List.of(EnumSet.of(Reading.FRAMES, Reading.TEMPERATURE, Reading.BATTERY, Reading.MEMORY)), minimal.reads);
+        Asked full = new Asked();
+        new MetricsDisplay.Feed(PILL_FULL, full).next();
+        assertEquals(List.of(EnumSet.of(Reading.FRAMES, Reading.TEMPERATURE, Reading.BATTERY, Reading.POWER, Reading.MEMORY)), full.reads);
+    }
+
+    @Test
+    void theFeedHoldsAPillsWarningAndKeepsTheLinesOrder() {
+        Asked source = new Asked();
+        source.device.sensors = List.of(70_000);
+        MetricsDisplay.Feed feed = new MetricsDisplay.Feed(PILL_FULL, source);
+        List<String> line = List.of("60 FPS", "graph", "1% low 60", "70 °C", "81%", "7.4 W", "10.0 GB");
+        assertEquals(line, words(feed.next()));
+        assertEquals(line, words(feed.next()));
+        source.device.sensors = List.of(69_000);
+        List<Entry> last = null;
+        for (int tick = 2; tick <= 8; tick++) last = feed.next(); // (the temperature is read again at the ninth)
+        assertEquals("69 °C", words(last).get(3));
+        assertEquals(State.WARNING, last.get(3).state());
+    }
+
+    /** Each item as wide as 10, with 1 between two. */
+    private static List<Item> fitting(List<Entry> line, int room) {
+        return items(MetricsDisplay.fitting(line, entry -> 10, 1, room));
+    }
+
+    @Test
+    void aLineThatIsTooWideLosesItsItemsFromTheEnd() {
+        List<Entry> line = MetricsDisplay.entries(PILL_FULL, new Device().readings(), steady(200, 16_700));
+        assertEquals(items(line), fitting(line, 76));
+        assertEquals(List.of(Item.FPS, Item.GRAPH, Item.LOW, Item.TEMPERATURE, Item.BATTERY, Item.POWER), fitting(line, 75));
+        assertEquals(List.of(Item.FPS, Item.GRAPH), fitting(line, 21));
+        // (the frame rate stays, whatever the room)
+        assertEquals(List.of(Item.FPS), fitting(line, 0));
+    }
+
+    @Test
+    void aWarningGivesWayAfterAllThatIsFineAndABadNumberLast() {
+        Device device = new Device();
+        device.sensors = List.of(70_000);
+        device.battery = new Battery(81, 450, 4000, 1_850_000, false);
+        device.memory = new Memory(100 * GIB, 15 * GIB);
+        List<Entry> line = MetricsDisplay.entries(PILL_FULL, device.readings(), steady(200, 16_700));
+        assertEquals(List.of(Item.FPS, Item.TEMPERATURE, Item.BATTERY, Item.MEMORY), fitting(line, 43));
+        assertEquals(List.of(Item.FPS, Item.TEMPERATURE, Item.BATTERY), fitting(line, 42));
+        assertEquals(List.of(Item.FPS, Item.BATTERY), fitting(line, 31));
+    }
+
+    @Test
+    void theStyleIsReadFromTheFileAndAnUnknownOneIsTheTable() throws Exception {
+        assertEquals(PILL_NORMAL, MetricsDisplay.choice(new OptionsTableTest.FakeConfig("WHITERECOMP_METRICS=normal\nWHITERECOMP_METRICS_STYLE=pill\n")));
+        assertEquals(NORMAL, MetricsDisplay.choice(new OptionsTableTest.FakeConfig("WHITERECOMP_METRICS=normal\nWHITERECOMP_METRICS_STYLE=round\n")));
     }
 
     @Test
