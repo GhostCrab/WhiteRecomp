@@ -83,7 +83,7 @@ final class SetupPage implements Page {
                 break;
             }
             case SHADERS:
-                firstFocus = ShaderStepPart.show(card, "The last step of setup. You can use other apps meanwhile, but this is much faster with WhiteRecomp in front.", "Skip", () -> {
+                firstFocus = ShaderStepPart.show(card, "The game is Built. This is the last step of setup.", BuildPane.SHADERS_HELP, "Skip", () -> {
                     ShaderFiles.skip(a);
                     changed.run();
                 }, () -> {

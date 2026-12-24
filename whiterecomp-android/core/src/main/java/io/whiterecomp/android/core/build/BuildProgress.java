@@ -49,11 +49,20 @@ public record BuildProgress(Step step, int compiled, int units, int percent, lon
         switch (step) {
             case PREPARE: return "Getting ready\u2026";
             case LINK: return percent + (percent < 90 ? " %, putting the game together. This is the longest step." : " %, putting the game together\u2026");
-            default: return percent + " %, " + compiled + " of " + units + " files" + (secondsLeft < 0 ? "" : ", " + timeLeft());
+            default: return percent + " %, " + compiled + " of " + units + " files" + (timeLeft().isEmpty() ? "" : ", " + timeLeft());
         }
     }
 
-    private String timeLeft() {
+    /** What is being done, for the page, which has the share and the time left in places of their own. */
+    public String work() {
+        if (paused || step == Step.PREPARE) return line();
+        if (step == Step.LINK) return percent < 90 ? "Putting the game together. This is the longest step." : "Putting the game together\u2026";
+        return compiled + " of " + units + " files";
+    }
+
+    /** Empty while nothing can be said. */
+    public String timeLeft() {
+        if (paused || step != Step.COMPILE || secondsLeft < 0) return "";
         return secondsLeft < 60 ? "less than a minute left" : "about " + (secondsLeft + 30) / 60 + " min left";
     }
 }

@@ -2,6 +2,7 @@
 package io.whiterecomp.android;
 
 import android.app.Activity;
+import android.graphics.drawable.GradientDrawable;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -29,7 +30,7 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 /**
- * Settings' Shaders tab: for each driver that has a Shader pack, and for the one in use, how many combinations are ready of those known so far, its
+ * Settings' Shaders tab: a card for the driver in use and for the other one once it has a Shader pack: how many combinations are ready of those known so far, its
  * size, when and for what it was made, "Prepare now", "Rebuild" and "Purge", and what was left out; below them the option "Something that isn't
  * ready". While shaders are being prepared, how far that is (the core's ShaderPack and ShaderPreparation, run by ShaderService).
  */
@@ -80,14 +81,14 @@ final class ShadersPane implements TabbedPage.Content {
         }
     }
 
-    /** What a block says, gathered on a thread: a disk cache is tens of thousands of files, and the note of a whole game's large. */
-    private record Block(String driver, boolean inUse, ShaderPack.Standing standing, boolean listWanted, long size, String line, String earlier, String leftOut) {}
+    /** What a driver's card says, gathered on a thread: a disk cache is tens of thousands of files, and the note of a whole game's large. */
+    private record Block(String driver, boolean inUse, ShaderPack.Standing standing, boolean listWanted, long size, String about, String earlier, String leftOut) {}
 
     private void showPacks(LinearLayout pane, File shared) throws IOException {
         if (!said.isEmpty()) Ui.below(pane, Ui.warning(activity, said), 12);
         OptionsTable.ShaderSettings settings = ShaderFiles.settings(activity);
-        TextView looking = Ui.below(pane, Ui.body(activity, "Looking at the packs\u2026"), 22);
-        LinearLayout blocks = Ui.below(pane, Ui.column(activity), 0);
+        LinearLayout blocks = Ui.below(pane, Ui.column(activity), 16);
+        TextView looking = Ui.below(blocks, Ui.body(activity, "Looking at the packs\u2026"), 0);
         showWait(pane, shared);
         String focused = focus;
         new Thread(() -> {
@@ -101,7 +102,7 @@ final class ShadersPane implements TabbedPage.Content {
                 Block second = look(other, needed, listWanted, false);
                 if (second.size() > 0) found.add(second);
                 activity.runOnUiThread(() -> {
-                    pane.removeView(looking);
+                    blocks.removeView(looking);
                     focus = focused;
                     for (Block block : found) showBlock(pane, blocks, block);
                     focus = "";
@@ -118,38 +119,47 @@ final class ShadersPane implements TabbedPage.Content {
         pack.look();
         ShaderPack.Standing now = pack.standing(ShaderNeeds.forDriver(driver, needed));
         long size = pack.size();
-        StringBuilder line = new StringBuilder(String.format(Locale.US, "%,d of the %,d combinations known so far are prepared", now.ready(), now.known()));
-        if (size > 0) line.append(". ").append(size(size));
+        StringBuilder about = new StringBuilder();
+        if (size > 0) about.append(size(size));
         if (pack.madeAt() > 0) {
-            line.append(", made ").append(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US).format(Instant.ofEpochMilli(pack.madeAt()).atZone(ZoneId.systemDefault())));
+            about.append(", made ").append(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US).format(Instant.ofEpochMilli(pack.madeAt()).atZone(ZoneId.systemDefault())));
         }
-        line.append(". For ").append(ShaderFiles.version(activity, driver).label());
-        if (!pack.options().isEmpty()) line.append(", anti-aliasing ").append(pack.options().stream().map(ShadersPane::antiAliasing).collect(Collectors.joining(" and ")));
-        line.append('.');
-        if (listWanted) line.append(" Preparing reads your game's files first and finds more.");
-        if (pack.usesOldCache()) line.append(" What was compiled before stays in use until this pack is made.");
+        if (!pack.options().isEmpty()) about.append(", anti-aliasing ").append(pack.options().stream().map(ShadersPane::antiAliasing).collect(Collectors.joining(" and ")));
+        about.append(size > 0 ? "\n" : "").append(ShaderFiles.version(activity, driver).label());
+        if (listWanted) about.append("\nPreparing reads your game's files first and finds more.");
+        if (pack.usesOldCache()) about.append("\nWhat was compiled before stays in use until this pack is made.");
         Optional<ShaderPack> earlier = pack.earlier();
-        return new Block(driver, inUse, now, listWanted, size, line.toString(), earlier.map(ShaderPack::label).orElse(""), names(pack));
+        return new Block(driver, inUse, now, listWanted, size, about.toString(), earlier.map(ShaderPack::label).orElse(""), names(pack));
     }
 
+    /** A driver's card, under a heading that says whether the game uses it. */
     private void showBlock(LinearLayout pane, LinearLayout blocks, Block block) {
         String driver = block.driver();
         ShaderPack.Standing now = block.standing();
-        ShaderProgressPart.Meter meter = new ShaderProgressPart.Meter(blocks, blocks.getChildCount() == 0 ? 0 : 22);
-        String name = driver.equals(ShaderPack.TURNIP) ? "Turnip" : "The device's own driver";
         boolean toDo = now.missing().size() > 0 || block.listWanted();
-        meter.show(toDo && now.ready() == now.known() && now.ready() > 0 ? "Not complete yet" : standing(now), name + (block.inUse() ? ", in use" : ""), now.ready(), now.known());
-        meter.line.setText(block.line());
+        Ui.below(blocks, Ui.section(activity, block.inUse() ? "The driver in use" : "The other driver"), 18);
+        LinearLayout card = Ui.below(blocks, Ui.column(activity), 6);
+        GradientDrawable ground = Ui.round(activity.getColor(R.color.background), Ui.dp(activity, 14));
+        ground.setStroke(Ui.dp(activity, 1), activity.getColor(R.color.card_edge));
+        card.setBackground(ground);
+        int pad = Ui.dp(activity, 14);
+        card.setPadding(pad, pad, pad, pad);
+        ProgressMeter meter = new ProgressMeter(card, 0);
+        // (a share of the few known before the game's files were read would promise too much)
+        String standing = block.listWanted() && now.ready() > 0 ? "Not complete yet" : standing(now);
+        meter.show(driver.equals(ShaderPack.TURNIP) ? "Turnip" : "The device's own", standing, now.ready(), now.known());
+        meter.line.setText(String.format(Locale.US, "%,d of the %,d combinations known so far", now.ready(), now.known()));
+        Ui.below(card, Ui.text(activity, block.about(), 13, R.color.text_quiet, 400), 4);
         if (!block.earlier().isEmpty()) {
-            Ui.below(blocks, Ui.body(activity, "The pack of an earlier driver version (" + block.earlier() + ") stays until this one is done."), 8);
+            Ui.below(card, Ui.text(activity, "The pack of an earlier version (" + block.earlier() + ") stays until this one is done.", 13, R.color.text_quiet, 400), 4);
         }
         int notTaken = now.leftOut() + now.refused();
         if (notTaken > 0) {
             String rest = toDo ? "" : " The rest is ready.";
-            Ui.below(blocks, Ui.fact(activity, String.format(Locale.US, "%,d left out", notTaken), "This driver can't take them." + rest + block.leftOut()), 14);
+            Ui.below(card, Ui.fact(activity, String.format(Locale.US, "%,d left out", notTaken), "This driver can't take them." + rest + block.leftOut()), 14);
         }
         if (toDo) {
-            focusIf("prepare " + driver, Ui.below(blocks, Ui.control(activity, R.drawable.ic_build, "Prepare now", block.inUse() ? Ui.Kind.PRIMARY : Ui.Kind.TONAL, () -> {
+            focusIf("prepare " + driver, Ui.below(card, Ui.control(activity, R.drawable.ic_build, "Prepare now", block.inUse() ? Ui.Kind.PRIMARY : Ui.Kind.TONAL, () -> {
                 Notifications.ask(activity);
                 ShaderService.run(activity, driver);
                 changed.run();
@@ -159,12 +169,12 @@ final class ShadersPane implements TabbedPage.Content {
         LinearLayout both = new LinearLayout(activity);
         LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         View rebuild = Ui.control(activity, 0, "Rebuild", Ui.Kind.TONAL, () -> askRebuild(pane, driver));
-        View purge = Ui.control(activity, 0, "Purge", Ui.Kind.TONAL, () -> askPurge(pane, driver, block.size()));
+        View purge = Ui.control(activity, 0, "Purge", Ui.Kind.TONAL, () -> askPurge(pane, block));
         both.addView(rebuild, half);
         LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(half);
         second.leftMargin = Ui.dp(activity, 10);
         both.addView(purge, second);
-        Ui.below(blocks, both, 10);
+        Ui.below(card, both, toDo ? 10 : 14);
         focusIf("rebuild " + driver, rebuild);
     }
 
@@ -174,8 +184,8 @@ final class ShadersPane implements TabbedPage.Content {
 
     private void askRebuild(LinearLayout pane, String driver) {
         // (the focus is on leaving it: a second press of A must not delete a pack)
-        ConfirmDialog.showUnasked(activity, "Rebuild the pack for " + name(driver) + "?",
-                "It is deleted and made again from your game's files, which takes a while. The lists of combinations stay.", "Rebuild", "Cancel", () -> {
+        ConfirmDialog.showUnasked(activity, "Rebuild the shaders for " + name(driver) + "?",
+                "The pack is deleted and made again from your game's files. That can take some minutes, with the progress shown. What this device has learned stays.", "Rebuild", "Cancel", () -> {
                     Notifications.ask(activity);
                     try {
                         said = ShaderService.rebuild(activity, driver);
@@ -188,12 +198,14 @@ final class ShadersPane implements TabbedPage.Content {
                 });
     }
 
-    private void askPurge(LinearLayout pane, String driver, long size) {
-        ConfirmDialog.showUnasked(activity, "Purge the pack for " + name(driver) + "?",
-                "What was prepared for it is deleted. The lists of combinations stay.", "Purge", "Cancel", () -> {
+    private void askPurge(LinearLayout pane, Block block) {
+        String driver = block.driver();
+        String again = block.inUse() ? "Play offers to make it again." : "Play offers to make it again once you pick that driver.";
+        ConfirmDialog.showUnasked(activity, "Purge the shaders for " + name(driver) + "?",
+                "The pack is deleted, which frees " + size(block.size()) + ". " + again + " What this device has learned stays.", "Purge", "Cancel", () -> {
                     try {
                         said = !ShaderFiles.purge(activity, driver) ? "Not while the game runs or shaders are being prepared."
-                                : "Purged: that gives " + size(size) + ". Play will offer to make it again.";
+                                : "Purged: " + size(block.size()) + " is free again. " + again;
                     } catch (IOException e) {
                         Log.w(LauncherActivity.TAG, "shaders: the pack can't be deleted", e);
                         said = "The pack can't be deleted: " + e.getMessage();
@@ -215,6 +227,7 @@ final class ShadersPane implements TabbedPage.Content {
         OptionsTable table = OptionsPane.table(activity);
         Option option = table.shaderWaitOption();
         Option.Value now = table.read(file).get(option);
+        Ui.below(pane, Ui.section(activity, "While you play"), 18);
         focusIf("wait", Ui.below(pane, Ui.row(activity, option.label(), option.note(), now.label(), () -> {
             try {
                 table.choose(file, option, option.values().get(option.values().indexOf(now) == 0 ? 1 : 0));
@@ -223,7 +236,7 @@ final class ShadersPane implements TabbedPage.Content {
                 said = "The choice can't be written: " + e.getMessage();
             }
             redraw(pane, "wait");
-        }), 22));
+        }), 6));
     }
 
     private static String name(String driver) {

@@ -12,8 +12,8 @@ class HomeTest {
     @Test
     void shadersThatWaitAreSaidUnderPlayAlone() {
         Home play = new Home(Home.Action.PLAY, "Ready to play.");
-        assertEquals("Ready to play. Shaders wait to be prepared: Settings, Shaders.", play.shadersWait().line());
-        assertEquals("Ready to play. Shaders are being prepared.", play.shadersBeingPrepared().line());
+        assertEquals("Ready to play. Some shaders aren't prepared yet: Settings, Shaders.", play.shadersWait().line());
+        assertEquals("Ready to play. Shaders are being prepared: Play shows how far they are.", play.shadersBeingPrepared().line());
         assertEquals(Home.Action.PLAY, play.shadersWait().next());
         Home build = new Home(Home.Action.BUILD, "The Build is running.");
         assertEquals(build, build.shadersWait());

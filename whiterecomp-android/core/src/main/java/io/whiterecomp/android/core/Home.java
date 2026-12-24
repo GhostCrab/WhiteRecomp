@@ -49,11 +49,11 @@ public record Home(Action next, String line, List<String> log, SyncNeed saves) {
 
     /** The same, saying that the Player skipped shaders that are still to be prepared (ShaderTurn), and where to do it. */
     public Home shadersWait() {
-        return saying("Shaders wait to be prepared: Settings, Shaders.");
+        return saying("Some shaders aren't prepared yet: Settings, Shaders.");
     }
 
     public Home shadersBeingPrepared() {
-        return saying("Shaders are being prepared.");
+        return saying("Shaders are being prepared: Play shows how far they are.");
     }
 
     private Home saying(String more) {

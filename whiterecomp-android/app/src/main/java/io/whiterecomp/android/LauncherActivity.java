@@ -375,7 +375,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     }
 
     private List<TabbedPage.Tab> builds() {
-        return List.of(new TabbedPage.Tab("Now", build::show), new TabbedPage.Tab("History", new BuildHistoryPane(this)));
+        return List.of(new TabbedPage.Tab("Now", build::showWithSteps), new TabbedPage.Tab("History", new BuildHistoryPane(this)));
     }
 
     private void picked(int tab) {

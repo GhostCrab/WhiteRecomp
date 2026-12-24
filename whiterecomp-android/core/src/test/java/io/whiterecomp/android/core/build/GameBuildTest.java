@@ -216,4 +216,16 @@ class GameBuildTest {
         assertEquals("Paused: the battery is low. It goes on once a charger is plugged in.",
                 new BuildProgress(BuildProgress.Step.COMPILE, 132, 300, 44, 190, true).line());
     }
+
+    @Test
+    void howFarItIsForAPageWithABar() {
+        BuildProgress compiling = new BuildProgress(BuildProgress.Step.COMPILE, 132, 300, 44, 190, false);
+        assertEquals("132 of 300 files", compiling.work());
+        assertEquals("about 3 min left", compiling.timeLeft());
+        assertEquals("", new BuildProgress(BuildProgress.Step.COMPILE, 1, 300, 2, -1, false).timeLeft());
+        BuildProgress paused = new BuildProgress(BuildProgress.Step.COMPILE, 132, 300, 44, 190, true);
+        assertEquals(paused.line(), paused.work());
+        assertEquals("", paused.timeLeft());
+        assertEquals("Putting the game together. This is the longest step.", new BuildProgress(BuildProgress.Step.LINK, 300, 300, 60, 100, false).work());
+    }
 }

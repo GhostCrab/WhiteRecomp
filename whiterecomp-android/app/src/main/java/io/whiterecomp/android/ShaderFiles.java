@@ -211,7 +211,8 @@ final class ShaderFiles {
     private static synchronized String lists(Context c) throws IOException {
         if (starter == null) {
             Shaders.placeStarter(c);
-            starter = "starter=" + Shaders.list(c, ShaderList.STARTER).size();
+            // (by its size: reading the list took 50 ms on the Nova, on the screen's thread)
+            starter = "starter=" + new File(shared(c), ShaderList.STARTER).length();
         }
         Optional<GameCombinations> game = combinations(c);
         // (in one line, as ShaderTurn keeps it)
