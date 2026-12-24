@@ -3,6 +3,7 @@ package io.whiterecomp.android;
 
 import android.content.Context;
 import android.view.View;
+import io.whiterecomp.android.core.Companion;
 
 /**
  * One page of the Companion, above the bar (CompanionView). Each page is a file of its own, over a core class that decides what is
@@ -10,6 +11,9 @@ import android.view.View;
  * All methods are for the main thread.
  */
 interface CompanionPageView {
+    /** Which page it is: the core says which one is up, and the tabs stand in that enum's order. */
+    Companion.Page page();
+
     /** Its word on the tab. */
     String title();
 

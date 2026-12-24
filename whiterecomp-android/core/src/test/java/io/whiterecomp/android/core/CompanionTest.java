@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.whiterecomp.android.core.Companion.Bar;
 import io.whiterecomp.android.core.Companion.DockEntry;
+import io.whiterecomp.android.core.Companion.Page;
 import io.whiterecomp.android.core.Companion.Screen;
 import java.util.ArrayList;
 import java.util.List;
@@ -245,6 +246,47 @@ class CompanionTest {
         companion.tapSpeed();
         assertFalse(companion.bar().turbo());
         assertEquals(List.of(), game.asked);
+    }
+
+    // ---- which page is up
+
+    private Companion with(Companion.Page... pages) {
+        Companion companion = up();
+        companion.pages(List.of(pages));
+        return companion;
+    }
+
+    @Test
+    void thePartyPageIsUpByItselfElseTheFirstThereIs() {
+        assertEquals(Page.PARTY, with(Page.PARTY, Page.ACTIONS).page());
+        assertEquals(Page.ACTIONS, with(Page.METRICS, Page.ACTIONS).page(), "the first in the tabs' order");
+        assertEquals(null, with().page());
+    }
+
+    @Test
+    void aPagePickedByHandStaysOverHomeAndHide() {
+        Companion companion = with(Page.PARTY, Page.ACTIONS);
+        companion.pick(Page.ACTIONS);
+        companion.front(false);
+        companion.front(true);
+        companion.hide();
+        companion.show();
+        assertEquals(Page.ACTIONS, companion.page());
+    }
+
+    @Test
+    void aPageThatIsNotThereCannotBePicked() {
+        Companion companion = with(Page.PARTY, Page.ACTIONS);
+        companion.pick(Page.METRICS);
+        assertEquals(Page.PARTY, companion.page());
+    }
+
+    @Test
+    void aPageIsShownOnlyWhileTheCompanionIsUp() {
+        Companion companion = with(Page.METRICS);
+        assertTrue(companion.shows(Page.METRICS));
+        companion.hide();
+        assertFalse(companion.shows(Page.METRICS));
     }
 
     // ---- which screen is the second one

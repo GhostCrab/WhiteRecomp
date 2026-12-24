@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core;
 
+import java.util.Collection;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The Companion on a device's second screen: whether it is up, what the bar under its pages shows, and what a tap on that
@@ -12,6 +15,9 @@ import java.util.Optional;
  * <p>It is up while the option is on, there is a second screen ({@link #secondScreen}), the game is in front and draws, and
  * the Player hasn't hidden it. Whatever ends that switches turbo off: it never presses while its switch can't be seen. The
  * game speed stays, as it is the game's own.
+ *
+ * <p>Which of its pages is up is chosen here too: the one picked by its tab, which stays picked for as long as the game runs,
+ * else the party's page, else the first there is.
  *
  * <p>Turbo presses while the Dock isn't open. The Build's own hook presses (game-hooks/buttons.c), as if turbo's button were
  * held; that button works by itself as before.
@@ -37,6 +43,9 @@ public final class Companion {
     /** A display that is part of the device: Android's Display.TYPE_INTERNAL. TVs, cast and simulated displays have others. */
     public static final int INTERNAL = 1;
 
+    /** The pages, in the tabs' order. */
+    public enum Page { BATTLE, PARTY, ACTIONS, METRICS }
+
     /** What the Dock's first page offers: nothing on a device with one screen or with the option off. */
     public enum DockEntry { NONE, SHOW, HIDE }
 
@@ -59,6 +68,8 @@ public final class Companion {
     private boolean dockOpen;
     private boolean turbo; // (switched on)
     private boolean pressing; // (what the game was last told)
+    private final Set<Page> pages = EnumSet.noneOf(Page.class);
+    private Page picked; // (by its tab; null: none yet)
 
     public Companion(Game game, boolean optionOn) {
         this.game = game;
@@ -117,6 +128,19 @@ public final class Companion {
         settle();
     }
 
+    /** The pages there are, which have a tab each. */
+    public void pages(Collection<Page> there) {
+        pages.clear();
+        pages.addAll(there);
+    }
+
+    /** A tab. */
+    public void pick(Page page) {
+        if (!pages.contains(page)) return;
+        picked = page;
+        settle();
+    }
+
     public void tapTurbo() {
         if (!up() || game.speed() == null) return;
         turbo = !turbo;
@@ -132,6 +156,18 @@ public final class Companion {
     /** Whether its window is to be on the second screen. */
     public boolean up() {
         return optionOn && screenThere && inFront && drawn && !hidden;
+    }
+
+    /** The page that is up, or will be once the Companion is; null when there is none. */
+    public Page page() {
+        if (picked != null && pages.contains(picked)) return picked;
+        if (pages.contains(Page.PARTY)) return Page.PARTY;
+        return pages.stream().findFirst().orElse(null);
+    }
+
+    /** Whether that page is on the second screen now: nothing is read for one that isn't. */
+    public boolean shows(Page page) {
+        return up() && page() == page;
     }
 
     public DockEntry dockEntry() {

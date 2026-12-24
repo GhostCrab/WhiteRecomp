@@ -10,16 +10,25 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import io.whiterecomp.android.core.Companion;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
- * What is on the second screen: the page above, and under every page the bar with the turbo switch, the speed switch and "Hide".
- * It draws what the core says ({@link Companion.Bar}) and passes taps on; its measures and colors are CompanionStyle's. Made
+ * What is on the second screen: a tab for each page, the page that is up below them, and under every page the bar with the turbo switch, the speed switch and "Hide".
+ * It draws what the core says ({@link Companion.Bar}, the page that is up) and passes taps on; its measures and colors are CompanionStyle's. Made
  * for touch alone: nothing in it takes the focus.
  */
 final class CompanionView extends LinearLayout {
-    /** A finger on one of the bar's three. */
+    private static final int TAB_HEIGHT_DP = 56;
+
+    /** A finger on a tab, or on one of the bar's three. */
     interface Taps {
+        void pick(Companion.Page page);
+
         void turbo();
 
         void speed();
@@ -29,7 +38,12 @@ final class CompanionView extends LinearLayout {
 
     private final Switch turbo;
     private final Switch speed;
-    private final CompanionPageView up; // (the page that is up; null: there is none)
+    private final List<CompanionPageView> pages;
+    private final List<Switch> tabs = new ArrayList<>(); // (one for each of those, in their order)
+    private final FrameLayout page;
+    private final Map<CompanionPageView, View> views = new HashMap<>(); // (each made when it is first up)
+    private CompanionPageView up; // (the page that is up; null: there is none)
+    private boolean onScreen;
 
     CompanionView(Context c, Taps taps, List<CompanionPageView> pages) {
         super(c);
@@ -37,11 +51,18 @@ final class CompanionView extends LinearLayout {
         setBackgroundColor(c.getColor(CompanionStyle.GROUND));
         int margin = Ui.dp(c, CompanionStyle.MARGIN_DP);
         setPadding(margin, margin, margin, margin);
-        FrameLayout page = new FrameLayout(c);
-        // (the first: the tabs that pick another come with ticket 53)
-        up = pages.isEmpty() ? null : pages.get(0);
-        if (up != null) page.addView(up.view(c));
-        addView(page, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        this.pages = pages.stream().sorted(Comparator.comparing(CompanionPageView::page)).collect(Collectors.toList());
+        LinearLayout row = new LinearLayout(c);
+        for (CompanionPageView one : this.pages) {
+            Switch tab = new Switch(c, one.title(), () -> taps.pick(one.page()));
+            row.addView(tab, place(c, 0, 1, tabs.isEmpty() ? 0 : CompanionStyle.GAP_DP));
+            tabs.add(tab);
+        }
+        if (!tabs.isEmpty()) addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, TAB_HEIGHT_DP)));
+        page = new FrameLayout(c);
+        LayoutParams rest = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+        rest.topMargin = rest.bottomMargin = Ui.dp(c, CompanionStyle.GAP_DP);
+        addView(page, rest);
 
         LinearLayout bar = new LinearLayout(c);
         turbo = new Switch(c, "TURBO", taps::turbo);
@@ -62,6 +83,7 @@ final class CompanionView extends LinearLayout {
 
     /** The window came on the screen, or left it. */
     void shown(boolean on) {
+        onScreen = on;
         if (up != null) up.shown(on);
     }
 
@@ -70,10 +92,24 @@ final class CompanionView extends LinearLayout {
         if (up != null) up.update();
     }
 
-    void update(Companion.Bar bar) {
+    void update(Companion.Bar bar, Companion.Page now) {
+        select(now);
         String note = bar.switches() ? "" : "Needs a new Build";
         turbo.show(bar.turbo(), bar.switches() ? bar.turbo() ? "On" : "Off" : "", note);
         speed.show(bar.fast(), bar.speed(), note);
+    }
+
+    private void select(Companion.Page now) {
+        for (int i = 0; i < pages.size(); i++) tabs.get(i).show(pages.get(i).page() == now, "", "");
+        CompanionPageView next = pages.stream().filter(one -> one.page() == now).findFirst().orElse(null);
+        if (next == up) return;
+        if (up != null && onScreen) up.shown(false);
+        page.removeAllViews();
+        up = next;
+        if (up == null) return;
+        page.addView(views.computeIfAbsent(up, one -> one.view(getContext())));
+        if (onScreen) up.shown(true);
+        up.update();
     }
 
     /** A name, what it stands at below, and lit while on. */

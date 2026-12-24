@@ -15,13 +15,15 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
 
 /**
  * In the debug APK alone: the Companion with a made-up game, so that its look can be judged on a device without the game or a
  * second screen. It is the Companion's own view and core (CompanionView, Companion).
  *
  * <pre>
- * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.CompanionPreviewActivity [--ez turbo true] [--ei speed 400] [--ez oldbuild true] [--es save companion.png] [--ei dpi 320] [--ez second true]
+ * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.CompanionPreviewActivity [--es page actions] [--ez turbo true] [--ei speed 400] [--ez oldbuild true] [--es save companion.png] [--ei dpi 320] [--ez second true]
  * </pre>
  *
  * (without {@code .test} for the App itself). It fills this screen, and takes taps. With {@code save} it also draws itself at
@@ -58,6 +60,9 @@ public final class CompanionPreviewActivity extends Activity {
             }
         }, true);
         List<CompanionPageView> pages = Collections.emptyList(); // (a page with made-up contents: add it here)
+        companion.pages(pages.stream().map(CompanionPageView::page).collect(Collectors.toList()));
+        String page = getIntent().getStringExtra("page");
+        if (page != null) companion.pick(Companion.Page.valueOf(page.toUpperCase(Locale.ROOT)));
         boolean window = getIntent().getBooleanExtra("second", false);
         if (window) {
             second = new CompanionScreen(this, companion, () -> true, pages, () -> {}, true);
@@ -84,15 +89,21 @@ public final class CompanionPreviewActivity extends Activity {
         CompanionView[] made = new CompanionView[1];
         made[0] = new CompanionView(context, new CompanionView.Taps() {
             @Override
+            public void pick(Companion.Page page) {
+                companion.pick(page);
+                made[0].update(companion.bar(), companion.page());
+            }
+
+            @Override
             public void turbo() {
                 companion.tapTurbo();
-                made[0].update(companion.bar());
+                made[0].update(companion.bar(), companion.page());
             }
 
             @Override
             public void speed() {
                 companion.tapSpeed();
-                made[0].update(companion.bar());
+                made[0].update(companion.bar(), companion.page());
             }
 
             @Override
@@ -100,7 +111,7 @@ public final class CompanionPreviewActivity extends Activity {
                 finish();
             }
         }, pages);
-        made[0].update(companion.bar());
+        made[0].update(companion.bar(), companion.page());
         return made[0];
     }
 

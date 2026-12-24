@@ -16,6 +16,7 @@ import io.whiterecomp.android.core.Companion;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 
 /**
  * The Companion's window on the device's second screen: there while the core's Companion says so, and gone with it. It is
@@ -56,6 +57,7 @@ final class CompanionScreen implements DisplayManager.DisplayListener {
         this.pages = pages;
         this.changed = changed;
         this.anyDisplay = anyDisplay;
+        companion.pages(pages.stream().map(CompanionPageView::page).collect(Collectors.toList()));
         displays = activity.getSystemService(DisplayManager.class);
         displays.registerDisplayListener(this, main);
         look();
@@ -105,7 +107,7 @@ final class CompanionScreen implements DisplayManager.DisplayListener {
         Display on = companion.up() ? find() : null;
         if (window != null && (on == null || window.getDisplay().getDisplayId() != on.getDisplayId() || !window.isShowing())) remove();
         if (window == null && on != null) add(on);
-        if (view != null) view.update(companion.bar());
+        if (view != null) view.update(companion.bar(), companion.page());
     }
 
     void destroy() {
@@ -125,7 +127,7 @@ final class CompanionScreen implements DisplayManager.DisplayListener {
             } else if (window != null && !window.isShowing()) { // (Android takes it away when its display changes)
                 sync();
             } else if (view != null) {
-                view.update(companion.bar());
+                view.update(companion.bar(), companion.page());
                 view.tick();
             }
             main.postDelayed(this, TICK_MS);
@@ -173,6 +175,13 @@ final class CompanionScreen implements DisplayManager.DisplayListener {
     }
 
     private final CompanionView.Taps taps = new CompanionView.Taps() {
+        @Override
+        public void pick(Companion.Page page) {
+            companion.pick(page);
+            sync();
+            changed.run();
+        }
+
         @Override
         public void turbo() {
             companion.tapTurbo();
