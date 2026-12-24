@@ -68,6 +68,7 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     protected void onCreate(Bundle saved) {
         marks = new GameRunFile(getFilesDir());
         asked = GameRun.parse(marks.read()).mayStart();
+        ShaderFiles.request(this).delete(); // (a request left over would make this game one that only compiles: game-hooks/prepare.c)
         marks.add(asked ? GameRun.started(Process.myPid(), System.currentTimeMillis()) : GameRun.BROUGHT_BACK);
         if (asked) saves = SaveSyncService.watch(this);
         super.onCreate(saved); // (runs the stub loader, and through it the game's own startup)

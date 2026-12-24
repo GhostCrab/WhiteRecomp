@@ -140,7 +140,7 @@ pages() {
 	key DPAD_DOWN; check "down: Storage has the focus" focus_is "Storage"; check "Options is still the one shown" picked_is "Options"
 	key BUTTON_A; check "A picks Storage" picked_is "Storage"
 	key BUTTON_R1; check "R1: Steam" picked_is "Steam"
-	key BUTTON_R1 BUTTON_R1 BUTTON_R1; check "R1 three more times: Help" picked_is "Help"; check "with the focus there" focus_is "Help"
+	key BUTTON_R1 BUTTON_R1 BUTTON_R1 BUTTON_R1; check "R1 four more times: Help" picked_is "Help"; check "with the focus there" focus_is "Help"
 	shot settings-help
 	key BUTTON_B; check "B goes back to Home, on Settings" focus_is "Settings"
 

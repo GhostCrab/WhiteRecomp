@@ -254,12 +254,12 @@ public final class DownloadService extends WorkService {
 
         @Override
         public boolean gameRuns() {
-            return GameProcess.runsOrStarts(DownloadService.this);
+            return GameProcess.runsOrStarts(DownloadService.this) || ShaderService.running();
         }
 
         @Override
         public boolean unlessGameRuns(GameDownload.Change change) throws IOException {
-            return GameProcess.unlessRuns(DownloadService.this, change);
+            return !ShaderService.running() && GameProcess.unlessRuns(DownloadService.this, change);
         }
 
         @Override

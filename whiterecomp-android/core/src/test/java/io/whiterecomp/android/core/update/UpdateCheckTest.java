@@ -124,9 +124,10 @@ class UpdateCheckTest {
 
     @Test
     void nothingIsInstalledOverARunningGameOrOtherWork() {
-        assertEquals("", UpdateCheck.whyNotInstall(false, false));
-        assertTrue(UpdateCheck.whyNotInstall(true, false).contains("game"));
-        assertTrue(UpdateCheck.whyNotInstall(false, true).contains("Build"));
-        assertTrue(UpdateCheck.whyNotInstall(true, true).contains("game"));
+        assertEquals("", UpdateCheck.whyNotInstall(false, false, false));
+        assertTrue(UpdateCheck.whyNotInstall(true, false, false).contains("game"));
+        assertTrue(UpdateCheck.whyNotInstall(false, false, true).contains("Build"));
+        assertTrue(UpdateCheck.whyNotInstall(true, true, true).contains("game"));
+        assertTrue(UpdateCheck.whyNotInstall(false, true, true).contains("Shaders"));
     }
 }

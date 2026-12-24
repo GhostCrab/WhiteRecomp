@@ -13,6 +13,21 @@ final class MadeUpShaderList {
 
     private MadeUpShaderList() {}
 
+    /** One combination for each {vertex, pixel, samples}; another of the same two is told apart by a fourth number. */
+    static byte[] combining(long[]... combinations) {
+        ByteBuffer b = ByteBuffer.allocate(HEADER + RECORD * combinations.length).order(ByteOrder.LITTLE_ENDIAN);
+        byte[] one = of(0);
+        b.put(one, 0, HEADER);
+        for (long[] c : combinations) {
+            int at = b.position();
+            b.put(one, HEADER, RECORD);
+            b.putLong(at, c[0]).putLong(at + 8, c[1]);
+            b.put(at + 16 + 17, (byte) c[2]);
+            b.put(at + 16 + 9, (byte) (c.length > 3 ? c[3] : 0)); // (culling)
+        }
+        return b.array();
+    }
+
     /** One combination for each number, no two numbers the same one. */
     static byte[] of(int... numbers) {
         ByteBuffer b = ByteBuffer.allocate(HEADER + RECORD * numbers.length).order(ByteOrder.LITTLE_ENDIAN);

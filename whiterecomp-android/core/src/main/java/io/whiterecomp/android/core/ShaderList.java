@@ -4,8 +4,11 @@ package io.whiterecomp.android.core;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -76,6 +79,33 @@ public final class ShaderList {
         int before = records.size();
         records.addAll(other.records);
         return records.size() - before;
+    }
+
+    /** One combination: the two shaders' hashes, the samples of anti-aliasing it draws with (0 or 1: none) and the record itself. */
+    public record Combination(long vertex, long pixel, int samples, ByteBuffer record) {}
+
+    /** All of them, in the file's order. */
+    public List<Combination> combinations() {
+        List<Combination> all = new ArrayList<>(records.size());
+        for (ByteBuffer r : records) all.add(new Combination(r.getLong(0), r.getLong(8), r.get(HASHES + 17) & 0xff, r));
+        return all;
+    }
+
+    /** A list of those, in that order. */
+    public static ShaderList of(Collection<Combination> some) {
+        ShaderList list = new ShaderList();
+        for (Combination c : some) list.records.add(c.record());
+        return list;
+    }
+
+    public boolean contains(Combination c) {
+        return records.contains(c.record());
+    }
+
+    /** The records alone, as they follow a file's header. */
+    byte[] records() {
+        byte[] whole = bytes();
+        return Arrays.copyOfRange(whole, HEADER, whole.length);
     }
 
     /** The whole file. */

@@ -408,6 +408,16 @@ public final class OptionsTable {
     }
 
     /**
+     * The settings that say which combinations the next game needs: the driver ("turnip" or "system") and the anti-aliasing, as Play will set them.
+     */
+    public record ShaderSettings(String driver, String antiAliasing) {}
+
+    public ShaderSettings shaderSettings(ConfigFile file) throws IOException {
+        RuntimeConfig config = new RuntimeConfig(file.read());
+        return new ShaderSettings(DRIVER.in(config).id(), ANTI_ALIASING.in(config).id());
+    }
+
+    /**
      * Called when the Player presses Play, before the game starts (app/.../LauncherActivity.java): writes the defaults
      * that aren't the game's own while the file doesn't name them, the starter list's name among them, and makes the two halves of anti-aliasing agree, which
      * the game's menu leaves apart. Every other option's default is what the game does by itself.

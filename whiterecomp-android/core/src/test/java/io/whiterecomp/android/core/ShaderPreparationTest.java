@@ -1,0 +1,399 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android.core;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ShaderPreparationTest {
+    @TempDir Path folder;
+
+    /** The device, the game's files and the game's library that compiles, all made up. A shader's "code" is its hash. */
+    private final class Fake implements ShaderPreparation.Device, ShaderPreparation.Source, ShaderPreparation.Compiler {
+        String busy;
+        int lowFor; // (looks at the battery that say low)
+        long free = Long.MAX_VALUE;
+        long cacheSize;
+        String driverVersion = "a";
+        long clock;
+        boolean stop;
+        int stopAfterBatches = -1;
+        boolean unreadable;
+        final Set<Long> notInTheFiles = new HashSet<>();
+        final Set<Long> crashes = new HashSet<>(); // (pixel shaders that end the process)
+        final Set<Long> refuses = new HashSet<>();
+        ShaderPreparation.End crashAs = ShaderPreparation.End.CRASHED;
+        int noMemory; // (processes that Android ends before their first batch is done)
+        boolean hangs;
+        int notInFront;
+        boolean hurried;
+        int saveEvery; // (0: the library saves after each batch and says nothing more)
+        int starts;
+        int reads;
+        final List<Long> compiled = new ArrayList<>(); // (pixel shaders, each time)
+        final List<ShaderPreparation.Progress> shown = new ArrayList<>();
+
+        @Override public String busy() { return busy; }
+        @Override public boolean batteryLow() { return lowFor-- > 0; }
+        @Override public long freeBytes() { return free; }
+        @Override public long cacheSize() { return cacheSize; }
+        @Override public byte[] cacheHead() {
+            if (cacheSize == 0) return new byte[0];
+            ByteBuffer head = ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN).putInt(32).putInt(1);
+            head.put(16, (byte) driverVersion.charAt(0));
+            return head.array();
+        }
+        @Override public long now() { return clock; }
+        @Override public long wallClock() { return 1000 + clock; }
+        @Override public void pause(long millis) { clock += millis; }
+        @Override public boolean stopped() { return stop; }
+        @Override public boolean hurried() { return hurried; }
+
+        @Override
+        public boolean read(Set<Long> vertex, Set<Long> pixel, Consumer<GameShaders.Shader> sink, GameShaders.Progress progress) {
+            reads++;
+            for (long hash : vertex) give(hash, false, sink);
+            for (long hash : pixel) give(hash, true, sink);
+            return !unreadable;
+        }
+
+        private void give(long hash, boolean pixel, Consumer<GameShaders.Shader> sink) {
+            if (!notInTheFiles.contains(hash)) sink.accept(new GameShaders.Shader(hash, pixel, ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(hash).array()));
+        }
+
+        @Override
+        public ShaderPreparation.Session start(ShaderList todo) {
+            if (notInFront-- > 0) return null;
+            starts++;
+            return new Process(todo);
+        }
+
+        /** Reads the stream as the hook does. */
+        private final class Process implements ShaderPreparation.Session {
+            final ShaderList todo;
+            final List<Long> batch = new ArrayList<>();
+            boolean alive = true;
+            String state = "starting";
+            long batches, saved, made, failed;
+            ShaderPreparation.End end;
+
+            Process(ShaderList todo) {
+                this.todo = todo;
+            }
+
+            @Override
+            public void send(byte[] bytes) throws IOException {
+                if (!alive) throw new IOException("gone");
+                if (bytes.length == 8 && bytes[0] == 'W') {
+                    state = "compiling";
+                    return;
+                }
+                ByteBuffer record = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+                int type = record.getInt();
+                if (type == 2) batch.add(record.getLong(8));
+                if (type == 3) batch();
+                if (type == 4) {
+                    saved = batches;
+                    state = "done";
+                    alive = false;
+                }
+            }
+
+            private void batch() {
+                if (noMemory > 0) {
+                    noMemory--;
+                    die(ShaderPreparation.End.NO_MEMORY);
+                    return;
+                }
+                if (hangs) {
+                    hangs = false;
+                    return;
+                }
+                for (long p : batch) {
+                    if (crashes.contains(p)) {
+                        die(crashAs);
+                        return;
+                    }
+                }
+                for (ShaderList.Combination c : todo.combinations()) {
+                    if (!batch.contains(c.pixel())) continue;
+                    compiled.add(c.pixel());
+                    if (refuses.contains(c.pixel())) failed++;
+                    else made++;
+                }
+                batch.clear();
+                batches++;
+                if (saveEvery > 0 && batches % saveEvery == 0) saved = batches;
+                cacheSize = 1000 + 100 * compiled.size();
+                if (stopAfterBatches == batches) stop = true;
+            }
+
+            private void die(ShaderPreparation.End how) {
+                alive = false;
+                end = how;
+            }
+
+            @Override public PrepareStatus status() {
+                return new PrepareStatus(state, "", 0, 0, batches, saveEvery == 0 ? batches : saved, made, failed);
+            }
+            @Override public boolean alive() { return alive; }
+            @Override public ShaderPreparation.End end() { return end == null ? ShaderPreparation.End.UNKNOWN : end; }
+            @Override public void kill() { alive = false; }
+        }
+    }
+
+    private final Fake fake = new Fake();
+
+    /** A combination for each pixel shader 1 to n, with one vertex shader. */
+    private static List<ShaderList.Combination> needed(int n) {
+        long[][] all = new long[n][];
+        for (int i = 0; i < n; i++) all[i] = new long[] {999_999, i + 1, 1};
+        return ShaderList.read(MadeUpShaderList.combining(all)).orElseThrow().combinations();
+    }
+
+    private ShaderPreparation.Result run(List<ShaderList.Combination> needed) throws Exception {
+        return new ShaderPreparation(fake, fake, fake, ShaderPack.open(folder), "turnip", needed, fake.shown::add).run();
+    }
+
+    private ShaderPack.Standing standing(List<ShaderList.Combination> needed) {
+        return ShaderPack.open(folder).standing(needed);
+    }
+
+    @Test
+    void makesAllThatIsMissingAndThenOnlyWhatIsNew() throws Exception {
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(400)).kind());
+        assertEquals(400, standing(needed(400)).ready());
+        assertEquals(1, fake.starts);
+
+        fake.compiled.clear();
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(401)).kind());
+        assertEquals(List.of(401L), fake.compiled);
+
+        fake.starts = 0;
+        fake.reads = 0;
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(401)).kind());
+        assertEquals(0, fake.starts + fake.reads);
+    }
+
+    @Test
+    void stoppedInTheMiddleTheNextTimeGoesOnFromTheLastBatch() throws Exception {
+        fake.stopAfterBatches = 1;
+        assertEquals(ShaderPreparation.Kind.STOPPED, run(needed(400)).kind());
+        assertEquals(ShaderPreparation.BATCH, standing(needed(400)).ready());
+
+        fake.stop = false;
+        fake.stopAfterBatches = -1;
+        fake.compiled.clear();
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(400)).kind());
+        assertEquals(400 - ShaderPreparation.BATCH, fake.compiled.size());
+    }
+
+    @Test
+    void theShaderThatEndsTheProcessIsFoundByHalvingAndLeftOutForGood() throws Exception {
+        fake.crashes.add(137L);
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(400)).kind());
+        ShaderPack pack = ShaderPack.open(folder);
+        assertEquals(Set.of(137L), pack.leftOut());
+        assertEquals(399, pack.standing(needed(400)).ready());
+        assertEquals(1, pack.standing(needed(400)).leftOut());
+        assertTrue(fake.starts < 15, "starts: " + fake.starts);
+        assertTrue(pack.suspects().isEmpty());
+
+        fake.starts = 0;
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(400)).kind());
+        assertEquals(0, fake.starts);
+    }
+
+    @Test
+    void severalThatEndTheProcessAreEachFound() throws Exception {
+        fake.crashes.addAll(List.of(1L, 2L, 399L));
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(400)).kind());
+        assertEquals(Set.of(1L, 2L, 399L), ShaderPack.open(folder).leftOut());
+        assertEquals(397, standing(needed(400)).ready());
+    }
+
+    @Test
+    void halvingGoesOnAfterTheAppWasEnded() throws Exception {
+        fake.crashes.add(137L);
+        fake.stopAfterBatches = 1;
+        run(needed(400));
+        assertEquals(Set.of(), ShaderPack.open(folder).leftOut());
+        assertTrue(!ShaderPack.open(folder).suspects().isEmpty());
+        fake.stop = false;
+        fake.stopAfterBatches = -1;
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(400)).kind());
+        assertEquals(Set.of(137L), ShaderPack.open(folder).leftOut());
+    }
+
+    @Test
+    void aProcessAndroidEndsForMemoryIsStartedAgainAndNoShaderIsBlamed() throws Exception {
+        fake.noMemory = 2;
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(400)).kind());
+        assertEquals(Set.of(), ShaderPack.open(folder).leftOut());
+        assertEquals(400, standing(needed(400)).ready());
+    }
+
+    @Test
+    void memoryThatNeverLastsEndsInASentence() throws Exception {
+        fake.noMemory = 1000;
+        ShaderPreparation.Result result = run(needed(400));
+        assertEquals(ShaderPreparation.Kind.PROBLEM, result.kind());
+        assertTrue(result.problem().contains("memory"), result.problem());
+        assertEquals(Set.of(), ShaderPack.open(folder).leftOut());
+    }
+
+    @Test
+    void anEndNobodyCanNameIsBlamedOnlyAfterThreeTimes() throws Exception {
+        fake.crashes.add(3L);
+        fake.crashAs = ShaderPreparation.End.UNKNOWN;
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(4)).kind());
+        assertEquals(Set.of(3L), ShaderPack.open(folder).leftOut());
+    }
+
+    @Test
+    void aProcessThatHangsIsEnded() throws Exception {
+        fake.hangs = true;
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(10)).kind());
+        assertTrue(fake.clock >= ShaderPreparation.HANG_MILLIS);
+    }
+
+    @Test
+    void whatTheDriverRefusesIsCountedAndNotTriedAgain() throws Exception {
+        fake.refuses.add(5L);
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(10)).kind());
+        assertEquals(1, standing(needed(10)).refused());
+        assertEquals(9, standing(needed(10)).ready());
+        fake.starts = 0;
+        run(needed(10));
+        assertEquals(0, fake.starts);
+    }
+
+    @Test
+    void anotherDriverVersionMakesAllAgainAndTriesTheLeftOutOnceMore() throws Exception {
+        fake.crashes.add(5L);
+        run(needed(10));
+        fake.crashes.clear();
+        fake.driverVersion = "b";
+        fake.compiled.clear();
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(10)).kind());
+        assertEquals(10, fake.compiled.size());
+        assertEquals(Set.of(), ShaderPack.open(folder).leftOut());
+    }
+
+    @Test
+    void aCacheThatIsGoneMakesAllAgain() throws Exception {
+        run(needed(10));
+        fake.cacheSize = 0;
+        fake.compiled.clear();
+        run(needed(10));
+        assertEquals(10, fake.compiled.size());
+    }
+
+    @Test
+    void tooLittleSpaceIsSaidBeforeAnythingStarts() throws Exception {
+        fake.free = 1000;
+        ShaderPreparation.Result result = run(needed(10));
+        assertEquals(ShaderPreparation.Kind.PROBLEM, result.kind());
+        assertTrue(result.problem().startsWith("Not enough free space"), result.problem());
+        assertEquals(0, fake.starts + fake.reads);
+    }
+
+    @Test
+    void aLowBatteryIsWaitedOut() throws Exception {
+        fake.lowFor = 3;
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(10)).kind());
+        assertEquals(ShaderPreparation.Stage.PAUSED, fake.shown.get(0).stage());
+        assertTrue(fake.clock >= 6000);
+    }
+
+    @Test
+    void nothingRunsBesideAGame() throws Exception {
+        fake.busy = "Quit the game first.";
+        ShaderPreparation.Result result = run(needed(10));
+        assertEquals(new ShaderPreparation.Result(ShaderPreparation.Kind.PROBLEM, "Quit the game first."), result);
+        assertEquals(0, fake.starts);
+    }
+
+    @Test
+    void waitsUntilTheAppMayStartTheProcess() throws Exception {
+        fake.notInFront = 3;
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(10)).kind());
+        assertTrue(fake.shown.stream().anyMatch(p -> p.stage() == ShaderPreparation.Stage.WAITING));
+    }
+
+    @Test
+    void shadersThatAreNotInTheGamesFilesArentCounted() throws Exception {
+        fake.notInTheFiles.add(2L);
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(10)).kind());
+        assertEquals(9, standing(needed(10)).known());
+        assertEquals(9, standing(needed(10)).ready());
+    }
+
+    @Test
+    void aFileThatCantBeReadHidesNoShader() throws Exception {
+        fake.notInTheFiles.add(2L);
+        fake.unreadable = true;
+        assertEquals(ShaderPreparation.Kind.PROBLEM, run(needed(10)).kind());
+        assertEquals(10, standing(needed(10)).known());
+    }
+
+    @Test
+    void whatTheLibraryHasCompiledButNotSavedCountsAsMissing() throws Exception {
+        fake.saveEvery = 3;
+        fake.stopAfterBatches = 2;
+        fake.hurried = true;
+        run(needed(400));
+        assertEquals(0, standing(needed(400)).ready());
+        fake.hurried = false;
+        fake.stop = false;
+        fake.stopAfterBatches = -1;
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(400)).kind());
+        assertEquals(400, standing(needed(400)).ready());
+    }
+
+    @Test
+    void stoppedByThePlayerTheLibraryIsGivenTheTimeToSave() throws Exception {
+        fake.saveEvery = 100;
+        fake.stopAfterBatches = 2;
+        assertEquals(ShaderPreparation.Kind.STOPPED, run(needed(400)).kind());
+        assertEquals(2 * ShaderPreparation.BATCH, standing(needed(400)).ready());
+    }
+
+    @Test
+    void aFreshDeviceWithNoListAndNoCacheOfItsOwnPreparesAllThatCanBeKnown() throws Exception {
+        ShaderList starter = ShaderList.read(MadeUpShaderList.combining(new long[] {1, 2, 1}, new long[] {1, 3, 1})).orElseThrow();
+        List<ShaderList.Combination> needed = ShaderNeeds.of("fxaa4", starter, new ShaderList());
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed).kind());
+        assertEquals(2, standing(needed).ready());
+    }
+
+    @Test
+    void tensOfThousandsGoInBatchesThatGrow() throws Exception {
+        List<ShaderList.Combination> all = needed(37_000);
+        assertEquals(ShaderPreparation.Kind.DONE, run(all).kind());
+        assertEquals(37_000, standing(all).ready());
+        long batches = fake.shown.stream().filter(p -> p.stage() == ShaderPreparation.Stage.COMPILING).count();
+        assertTrue(batches < 150, "batches: " + batches);
+    }
+
+    @Test
+    void androidsRecordOfAnEnd() {
+        assertEquals(ShaderPreparation.End.CRASHED, ShaderPreparation.end(5, 11));
+        assertEquals(ShaderPreparation.End.CRASHED, ShaderPreparation.end(1, 3));
+        assertEquals(ShaderPreparation.End.CRASHED, ShaderPreparation.end(2, 11));
+        assertEquals(ShaderPreparation.End.NO_MEMORY, ShaderPreparation.end(2, 9));
+        assertEquals(ShaderPreparation.End.NO_MEMORY, ShaderPreparation.end(3, 0));
+        assertEquals(ShaderPreparation.End.UNKNOWN, ShaderPreparation.end(10, 0));
+    }
+}

@@ -24,6 +24,9 @@ public record LauncherPage(Kind kind, int tab) {
     /** Settings, on its Updates tab. */
     public static final LauncherPage UPDATES = new LauncherPage(Kind.SETTINGS, 4);
 
+    /** Settings, on its Shaders tab. */
+    public static final LauncherPage SHADERS = new LauncherPage(Kind.SETTINGS, 5);
+
     /** Builds, on its Now tab: how the last Build went. */
     public static final LauncherPage BUILD_NOW = new LauncherPage(Kind.BUILDS, 0);
 
@@ -46,9 +49,10 @@ public record LauncherPage(Kind kind, int tab) {
 
     /**
      * Whether the page is drawn anew when the Launcher comes forward: one that lists places for the game, since a card may have been put
-     * in, or the Saves, since the game may have written one.
+     * in, or the Saves, since the game may have written one,
+     * or the shaders, since preparing them may have gone on.
      */
     public boolean isReadAgainInFront() {
-        return kind == Kind.SETUP || equals(STORAGE) || equals(SAVES);
+        return kind == Kind.SETUP || equals(STORAGE) || equals(SAVES) || equals(SHADERS);
     }
 }

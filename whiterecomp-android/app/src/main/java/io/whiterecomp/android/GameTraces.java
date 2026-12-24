@@ -6,8 +6,8 @@ import android.app.ApplicationExitInfo;
 import android.content.Context;
 import android.os.Build;
 import android.util.Log;
+import io.whiterecomp.android.core.KeptLog;
 import io.whiterecomp.android.core.LastGame;
-import io.whiterecomp.android.core.LogReport;
 import java.io.File;
 import java.io.IOException;
 import java.util.Optional;
@@ -20,7 +20,7 @@ final class GameTraces implements LastGame.Traces {
     /** @param shared the App's folder on shared storage; null when Android can't give it now */
     GameTraces(Context context, File shared) {
         this.context = context;
-        log = shared == null ? null : new File(shared, LogReport.GAME_LOG);
+        log = shared == null ? null : KeptLog.gameLog(shared.toPath()).toFile();
     }
 
     @Override
@@ -56,7 +56,7 @@ final class GameTraces implements LastGame.Traces {
 
     @Override
     public long logWrittenAt() {
-        return log != null && log.isFile() ? log.lastModified() : -1;
+        return log != null && log.length() > 0 ? log.lastModified() : -1; // (empty: kept aside where there was none)
     }
 
     @Override

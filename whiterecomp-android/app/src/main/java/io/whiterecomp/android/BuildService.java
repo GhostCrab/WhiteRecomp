@@ -91,7 +91,7 @@ public final class BuildService extends WorkService {
 
     /** The Player asks for a Build. */
     static synchronized void begin(Context context) throws IOException {
-        if (running(context)) return;
+        if (running(context) || ShaderService.running()) return; // (never beside the preparing of shaders: the Builds page says so)
         takenUp = 0;
         GameBuild.want(files(context));
         if (PrepareService.step(context).done()) start(context);
@@ -112,13 +112,21 @@ public final class BuildService extends WorkService {
         }
     }
 
+    /** By whether a charger is there: a device held at a charge limit says that it discharges while it is plugged in (ticket 04). */
+    static boolean batteryLow(Context context) {
+        Intent last = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)); // (Android keeps the last one)
+        if (last == null || last.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) return false;
+        int level = last.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        return level >= 0 && level * 100 <= LOW_BATTERY * last.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+    }
+
     static void cancel(Context context) {
         if (running(context)) context.startService(new Intent(context, BuildService.class).setAction(CANCEL));
     }
 
     /** Goes on with a Build that isn't over. True when something began. */
     static synchronized boolean continueUnfinished(Context context) {
-        if (!GameBuild.wanted(files(context)) || running(context) || PrepareService.status().running() || takenUp >= TAKEN_UP) return false;
+        if (!GameBuild.wanted(files(context)) || running(context) || PrepareService.status().running() || ShaderService.running() || takenUp >= TAKEN_UP) return false;
         if (PrepareService.step(context).done()) {
             takenUp++;
             start(context);
@@ -293,13 +301,9 @@ public final class BuildService extends WorkService {
             return storage.freeBytes(folder.toString());
         }
 
-        /** By whether a charger is there: a device held at a charge limit says that it discharges while it is plugged in (ticket 04). */
         @Override
         public boolean batteryLow() {
-            Intent last = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)); // (Android keeps the last one)
-            if (last == null || last.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) return false;
-            int level = last.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-            return level >= 0 && level * 100 <= LOW_BATTERY * last.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+            return BuildService.batteryLow(BuildService.this);
         }
 
         @Override

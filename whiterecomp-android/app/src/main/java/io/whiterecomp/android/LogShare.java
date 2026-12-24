@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.util.Log;
 import io.whiterecomp.android.core.BadGame;
+import io.whiterecomp.android.core.KeptLog;
 import io.whiterecomp.android.core.LastGame;
 import io.whiterecomp.android.core.LogReport;
 import io.whiterecomp.android.core.LogText;
@@ -89,7 +90,9 @@ final class LogShare {
     }
 
     private static LogText.File gameLog(Context c) {
-        return new LogFile(new File(c.getExternalFilesDir(null), LogReport.GAME_LOG)); // (with shared storage away, a file that isn't there)
+        File shared = c.getExternalFilesDir(null);
+        // (with shared storage away, a file that isn't there)
+        return new LogFile(shared == null ? new File(LogReport.GAME_LOG) : KeptLog.gameLog(shared.toPath()).toFile());
     }
 
     private record BadGameFile(File file) implements BadGame.Store {

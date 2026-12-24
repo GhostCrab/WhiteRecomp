@@ -161,7 +161,7 @@ final class Updates {
 
     /** Why an update can't be installed now; empty when it can. */
     static String whyNotInstall(Context context) {
-        return UpdateCheck.whyNotInstall(GameProcess.running(context), works(context));
+        return UpdateCheck.whyNotInstall(GameProcess.running(context), ShaderService.running(), works(context));
     }
 
     /** Whether any work of the App's runs that goes on without a page: a service, in whichever process, or a sync of the saves. */

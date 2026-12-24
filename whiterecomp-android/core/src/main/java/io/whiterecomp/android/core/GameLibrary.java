@@ -25,7 +25,28 @@ public final class GameLibrary {
     /** The game library's place inside the private folder (Upstream names it {@code libmain.so}). */
     public static final String PATH = "game/libmain.so";
 
+    /** The hook's entry (game-hooks/prepare.c), which a game library Built before it lacks. */
+    private static final byte[] PREPARES = "whiterecomp_prepare_start".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+
     private GameLibrary() {}
+
+    /**
+     * Whether the library can compile shaders without the game being played: it names the hook's entry among what it exports. An older one would
+     * simply play, so it is never started for that. Read as a stream: the library is large.
+     */
+    public static boolean prepares(java.nio.file.Path library) throws java.io.IOException {
+        try (java.io.InputStream in = java.nio.file.Files.newInputStream(library)) {
+            byte[] part = new byte[65536];
+            int matched = 0;
+            for (int n; (n = in.read(part)) >= 0;) {
+                for (int i = 0; i < n; i++) {
+                    if (part[i] != PREPARES[matched]) matched = 0; // (no start of the name lies inside it: it has no second "whi")
+                    if (part[i] == PREPARES[matched] && ++matched == PREPARES.length) return true;
+                }
+            }
+        }
+        return false;
+    }
 
     /** The game library's absolute path when there is one to start, else empty ("no game built yet"). */
     public static Optional<String> find(PrivateFolder folder) {

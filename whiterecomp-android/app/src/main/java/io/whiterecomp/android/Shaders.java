@@ -23,13 +23,18 @@ final class Shaders {
     static void prepareForPlay(Context c) {
         try {
             DeviceStorage.write(count(c), ""); // (none is better than an earlier game's, should the rest fail)
-            File starter = file(c, ShaderList.STARTER);
-            byte[] brought = brought(c);
-            if (!Arrays.equals(brought, bytes(starter))) DeviceStorage.write(starter, brought);
+            placeStarter(c);
             DeviceStorage.write(count(c), ShaderCount.atPlay(list(c, ShaderList.OWN), list(c, ShaderList.STARTER)));
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "the starter list can't be put in place", e);
         }
+    }
+
+    /** This App's starter list, into the folder where the Runtime reads it. */
+    static void placeStarter(Context c) throws IOException {
+        File starter = file(c, ShaderList.STARTER);
+        byte[] brought = brought(c);
+        if (!Arrays.equals(brought, bytes(starter))) DeviceStorage.write(starter, brought);
     }
 
     /** What the shared log says about them. A list that can't be read doesn't keep the logs from being shared. */
@@ -42,7 +47,7 @@ final class Shaders {
     }
 
     /** An empty one when there is none, or one of another version. */
-    private static ShaderList list(Context c, String name) throws IOException {
+    static ShaderList list(Context c, String name) throws IOException {
         return ShaderList.read(bytes(file(c, name))).orElseGet(ShaderList::new);
     }
 

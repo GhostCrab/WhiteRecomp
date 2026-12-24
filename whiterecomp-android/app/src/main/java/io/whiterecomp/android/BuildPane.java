@@ -45,6 +45,7 @@ final class BuildPane {
     /** Fills {@code pane}. Gives the control for the controller's focus; null while there is none. */
     View show(LinearLayout pane) {
         if (BuildService.running(activity)) return showRunning(pane);
+        if (ShaderService.running()) return showWaitsForShaders(pane);
         Path files = BuildService.files(activity);
         boolean wanted = GameBuild.wanted(files);
         if (PrepareService.status().running() || wanted && !PrepareService.step(activity).done()) return prepare.show(pane);
@@ -53,6 +54,15 @@ final class BuildPane {
         if (result == Result.FAILED) return showFailed(pane, last.get());
         if (wanted || result == Result.CANCELLED) return showCutShort(pane, result == Result.CANCELLED);
         return showIdle(pane);
+    }
+
+    private View showWaitsForShaders(LinearLayout pane) {
+        Ui.below(pane, Ui.heading(activity, "Shaders are being prepared"), 0);
+        Ui.below(pane, Ui.body(activity, "A Build waits until that is over. What is prepared is kept if you stop it."), 6);
+        return Ui.below(pane, Ui.control(activity, 0, "Stop preparing", Ui.Kind.TONAL, () -> {
+            ShaderService.stopAndWait();
+            changed.run();
+        }), 14);
     }
 
     private Optional<BuildHistory.Entry> last() {

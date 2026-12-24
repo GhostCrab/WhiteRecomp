@@ -161,6 +161,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         looksLeft = LOOKS;
         savesLookedAt = false;
         BuildService.takeNoticeAway(this);
+        if (!ShaderService.running()) ShaderFiles.restoreLog(this); // (of a preparing that the App didn't see the end of)
         boolean moving = MoveService.continueUnfinished(this);
         DownloadService.continueUnfinished(this);
         Updates.checkNowAndThen(this, this::newerAppFound);
@@ -304,6 +305,8 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 new TabbedPage.Tab("Saves", saves),
                 // (its place in the list: LauncherPage.UPDATES)
                 new TabbedPage.Tab("Updates", updates),
+                // (its place in the list: LauncherPage.SHADERS)
+                new TabbedPage.Tab("Shaders", new ShadersPane(this, this::lookAnew, this::open)),
                 new TabbedPage.Tab("Help", new HelpPane(this, storage)));
     }
 
@@ -387,6 +390,14 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             home = now;
             logNextAction();
             show(LauncherPage.Kind.HOME);
+        } else if (action == Home.Action.PLAY && ShaderService.running()) {
+            // (the focus is on leaving it as it is: A again must not stop it by mistake)
+            ConfirmDialog.showUnasked(this, "Shaders are being prepared", "The game can't run beside that. What is prepared so far is kept.", "Stop and play",
+                    "Keep preparing", () -> {
+                        ShaderService.stopAndWait();
+                        waitsLeft = 50;
+                        play(false);
+                    });
         } else if (action == Home.Action.PLAY) {
             waitsLeft = 50; // (5 s: a process that hangs as it ends doesn't make the button do nothing for good)
             play(false);
@@ -416,6 +427,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 logNextAction();
                 return;
             }
+            ShaderFiles.restoreLog(this); // (kept for this game, a preparing's log would come back over its own)
             prepareOptions();
             Shaders.prepareForPlay(this);
             // (its ending may have become known only now: pressed right after a crash)

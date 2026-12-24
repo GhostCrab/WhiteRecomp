@@ -120,6 +120,33 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- (in the Launcher's process: the preparing of shaders, which starts the process below) -->
+        <service
+            android:name=".ShaderService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- (the game's library in the mode that only compiles shaders, in a process and a task of its own: ShaderGameActivity says more. The
+             service beside it is bound while it runs) -->
+        <activity
+            android:name=".ShaderGameActivity"
+            android:process=":shaders"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.shaders"
+            android:excludeFromRecents="true"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="gameloader" />
+        </activity>
+        <service
+            android:name=".ShaderKeepService"
+            android:process=":shaders"
+            android:exported="false" />
+
         <!-- (between the Launcher and the game, so that a crash of the game doesn't close the Launcher: its class says why) -->
         <activity
             android:name=".UnderGameActivity"
