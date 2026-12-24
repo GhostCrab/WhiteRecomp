@@ -106,6 +106,8 @@ flag_sets() {
 	link_flags="$link_flags,--wrap=xrc_vk_window_lost,--wrap=xrc_vk_window_new,--wrap=xrc_bench_time,--wrap=xrc_bench_on,--wrap=AAudioStreamBuilder_setDataCallback"
 	# (nor this: the originals that Upstream's overrides ask for, of which hooks/game_state.c takes two)
 	link_flags="$link_flags -Wl,--wrap=xrc_translation_of"
+	# (nor these: the graphics started, the way the Runtime looks Vulkan up and the Saves' sync at the start, sent to hooks/prepare.c)
+	link_flags="$link_flags -Wl,--wrap=d3_be_init,--wrap=dlsym,--wrap=host_steam_cloud_sync"
 	# (not Upstream's: one linker thread. The kit's ld.lld, threaded, aborted in 2 of 26 links of the same objects on
 	# the Nova, in realloc: "Pointer tag ... was truncated", a corrupted heap pointer. With --threads=1 it linked 20 of
 	# 20, the same library byte for byte, in 1.7 s)

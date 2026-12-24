@@ -20,6 +20,7 @@
 
 typedef void (*Native_Activity_Entry)(ANativeActivity *activity, void *saved_state, size_t saved_state_size);
 typedef void (*Dock_Start)(ANativeActivity *activity);
+typedef void (*Prepare_Start)(const char *files);
 
 // The game library's path from GameActivity.gameLibraryPath() (the core's GameLibrary decides it), malloc'd; NULL
 // when there is none. activity->clazz is the GameActivity object itself (the NDK's name for it is historical).
@@ -96,6 +97,9 @@ JNIEXPORT void ANativeActivity_onCreate(ANativeActivity *activity, void *saved_s
 	}
 	__android_log_print(ANDROID_LOG_INFO, TAG, "starting the game library %s", path);
 	free(path);
+	// (game-hooks/prepare.c: with a request in the App's private folder, the game only compiles shaders)
+	Prepare_Start prepare_start = (Prepare_Start)dlsym(game, "whiterecomp_prepare_start");
+	if (prepare_start != NULL) prepare_start(activity->internalDataPath);
 	// (the Build's own hook, game-hooks/dock.c: it opens the Dock. A library Built without it, or the checks' stand-in, has none)
 	Dock_Start dock_start = (Dock_Start)dlsym(game, "whiterecomp_dock_start");
 	if (dock_start != NULL) dock_start(activity);
