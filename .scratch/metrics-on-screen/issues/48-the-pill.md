@@ -76,3 +76,7 @@ In the field the pill at Full is 805 px wide (63 %), nothing cut off (`06-48-nov
 
 **Open decisions (owner)**
 - Those above (the sentence for "Style", "RAM" and the two signs, numbers left out at large sizes), and the look by the screenshots.
+
+### 2026-12-23: open decisions settled
+
+The owner's answers, all confirmed: "RAM" and the two signs, the sentence for "Style", and that a large pill leaves out what doesn't fit.

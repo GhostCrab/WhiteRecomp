@@ -25,7 +25,7 @@ import java.util.function.Function;
 
 /**
  * The Metrics display over the running game: a window of its own in the place picked, with a MetricsView in it, and a thread that asks
- * the core's feed (MetricsFeed) for what it is to show four times a second. It takes no touch and no focus, so the game,
+ * the core's feed (MetricsFeed) for what it is to show, twelve times a second with the graph. It takes no touch and no focus, so the game,
  * its on-screen buttons and the swipe that opens the Dock work under it. It is a panel of the game's window, which Android puts
  * over that and under every window the Activity adds by itself, the Dock's among them (DockDrawer). Being the Activity's, it
  * goes with it on Home and comes back with it.
@@ -190,7 +190,7 @@ final class MetricsOverlay {
                     List<MetricsDisplay.Entry> now = entries;
                     main.post(() -> fill(thread, now));
                 }
-                handler.postDelayed(this, MetricsFeed.TICK_MS);
+                handler.postDelayed(this, feed.waitMs());
             }
         });
     }

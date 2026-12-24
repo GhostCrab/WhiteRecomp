@@ -137,3 +137,7 @@ The one further Full run gave 45.8 and is left out of the means. **Full costs ab
 
 **Open decisions (owner)**
 - Full costs about 0.2 % of the frame rate where the graphics chip is the limit.
+
+### 2026-12-23: open decisions settled
+
+The owner's answers, all confirmed: a warning from 100 °C and bad from 108 °C on every device; "Driver" as the row's label, "The device's own" for the device's own driver; the width begins anew with another level; the top right stays the default place, also over the minimap; the 0.2 % that Full costs.

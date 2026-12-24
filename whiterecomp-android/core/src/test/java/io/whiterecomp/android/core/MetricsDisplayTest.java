@@ -315,6 +315,13 @@ class MetricsDisplayTest {
         assertEquals(List.of(EnumSet.allOf(Reading.class)), full.reads);
     }
 
+    /** What a feed says once those milliseconds are over, asked each time it wants to be. */
+    private static List<Entry> after(int ms, MetricsFeed feed) {
+        List<Entry> last = null;
+        for (int waited = 0; waited < ms; waited += feed.waitMs()) last = feed.next();
+        return last;
+    }
+
     @Test
     void numbersChangeTwiceASecondTheSlowOnesEveryTwoAndTheGraphWithEveryTick() {
         Asked source = new Asked();
@@ -323,20 +330,39 @@ class MetricsDisplayTest {
         source.device.frames = new Frames(30, 1_000_000, 34_000, 9_000);
         source.device.sensors = List.of(81_000);
         source.intervals = steady(300, 33_300);
-        List<Entry> second = feed.next(); // (250 ms: the graph alone)
+        List<Entry> second = after(400, feed); // (the graph alone)
         assertEquals(words(first), words(second));
         assertEquals(300, second.get(1).bars().size());
         assertEquals(1, source.reads.size());
-        List<Entry> third = feed.next(); // (500 ms: the numbers, without temperature and battery)
+        List<Entry> third = after(100, feed); // (half a second: the numbers, without temperature and battery)
         assertEquals("FPS 30", words(third).get(0));
         assertEquals("1% low 30", words(third).get(2));
         assertEquals("Temp 68 °C", words(third).get(6));
         assertEquals("Power 7.4 W", words(third).get(7));
         assertEquals("Battery 81%", words(third).get(8));
         assertEquals(false, source.reads.get(1).contains(Reading.TEMPERATURE) || source.reads.get(1).contains(Reading.BATTERY));
-        for (int tick = 3; tick < 8; tick++) assertEquals("Temp 68 °C", words(feed.next()).get(6));
-        assertEquals("Temp 81 °C", words(feed.next()).get(6)); // (2000 ms)
-        assertEquals(9, source.histories);
+        assertEquals("Temp 68 °C", words(after(1300, feed)).get(6));
+        assertEquals("Temp 81 °C", words(after(100, feed)).get(6)); // (two seconds)
+        assertEquals(5, source.reads.size());
+    }
+
+    @Test
+    void theGraphMovesTwelveTimesASecond() {
+        Asked source = new Asked();
+        after(1000, new MetricsFeed(FULL, source));
+        assertEquals(12, source.histories, 1);
+        assertEquals(2, source.reads.size(), 1);
+    }
+
+    @Test
+    void withoutTheGraphNothingIsAskedForBetweenTheNumbers() {
+        Asked source = new Asked();
+        MetricsFeed feed = new MetricsFeed(own(Style.TABLE, Item.LOW, Item.TEMPERATURE), source);
+        after(4000, feed);
+        assertEquals(8, source.reads.size(), 1);
+        assertEquals(source.reads.size(), source.histories);
+        assertEquals(2, source.reads.stream().filter(read -> read.contains(Reading.TEMPERATURE)).count(), 1);
+        assertEquals("1% low 60", words(feed.next()).get(0));
     }
 
     @Test
@@ -346,7 +372,7 @@ class MetricsDisplayTest {
         feed.next();
         feed.next();
         source.failing = true;
-        assertThrows(IllegalStateException.class, feed::next); // (the numbers' turn)
+        assertThrows(IllegalStateException.class, feed::next);
         source.failing = false;
         source.device.sensors = List.of(81_000);
         assertEquals("Temp 81 °C", words(feed.next()).get(6)); // (a slow one, read again at once)
@@ -403,7 +429,11 @@ class MetricsDisplayTest {
     }
 
     private static List<String> pill(Device device) {
-        return MetricsDisplay.entries(PILL_MINIMAL, device.readings(), null).stream()
+        return pill(PILL_MINIMAL, device);
+    }
+
+    private static List<String> pill(Choice choice, Device device) {
+        return MetricsDisplay.entries(choice, device.readings(), null).stream()
                 .map(e -> (e.value() + " " + e.unit()).trim() + (e.state() == State.FINE ? "" : " " + e.state())).collect(Collectors.toList());
     }
 
@@ -496,7 +526,7 @@ class MetricsDisplayTest {
         assertEquals(line, words(feed.next()));
         source.device.sensors = List.of(99_000);
         List<Entry> last = null;
-        for (int tick = 2; tick <= 8; tick++) last = feed.next(); // (the temperature is read again at the ninth)
+        last = after(2000, feed); // (the temperature is read again)
         assertEquals("99 °C", words(last).get(3));
         assertEquals(State.WARNING, last.get(3).state());
     }
@@ -705,17 +735,18 @@ class MetricsDisplayTest {
         assertEquals(List.of("Frame 16.7 ms", "Temp 68 °C", "Driver Turnip"),
                 said(own(Style.TABLE, Item.DRIVER, Item.TEMPERATURE, Item.FRAME_TIME), new Device().readings()));
         assertEquals(List.of(), said(own(Style.TABLE), new Device().readings()));
-        // (nothing to show: no window over the game. A pill still has its warnings to say)
-        assertFalse(own(Style.TABLE).shown());
-        assertTrue(own(Style.PILL).shown());
+        assertFalse(own(Style.TABLE).shown()); // (nothing to show: no window over the game)
+        assertFalse(own(Style.PILL).shown());
     }
 
     @Test
-    void customsPillHasNoFormForSomeItemsAndStillWarns() {
+    void customsPillHasNoFormForSomeItemsAndWarnsOnlyOfItsOwn() {
         Device device = new Device();
         assertEquals(List.of("81%"), words(MetricsDisplay.entries(own(Style.PILL, Item.GPU, Item.CPU, Item.BATTERY, Item.DRIVER), device.readings(), null)));
         device.sensors = List.of(100_000);
-        assertEquals(List.of("100 °C", "81%"), words(MetricsDisplay.entries(own(Style.PILL, Item.BATTERY), device.readings(), null)));
+        assertEquals(List.of("81%"), words(MetricsDisplay.entries(own(Style.PILL, Item.BATTERY), device.readings(), null)));
+        assertEquals(List.of("100 °C WARNING"), pill(own(Style.PILL, Item.TEMPERATURE), device));
+        assertEquals(EnumSet.of(Reading.BATTERY), own(Style.PILL, Item.BATTERY).readings());
     }
 
     @Test

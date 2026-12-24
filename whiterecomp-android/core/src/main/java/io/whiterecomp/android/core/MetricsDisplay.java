@@ -89,7 +89,7 @@ public final class MetricsDisplay {
 
     private static final List<Item> PILL_ORDER = Collections.unmodifiableList(
             Arrays.asList(Item.FPS, Item.GRAPH, Item.LOW, Item.TEMPERATURE, Item.BATTERY, Item.POWER, Item.MEMORY));
-    /** What the pill shows at any level once it isn't fine. */
+    /** What the pill shows at any fixed level once it isn't fine. */
     private static final Set<Item> WARNS = Collections.unmodifiableSet(EnumSet.of(Item.TEMPERATURE, Item.BATTERY, Item.MEMORY));
 
     /** How much of it the Player picked (the option "Show", OptionsTable). */
@@ -191,9 +191,14 @@ public final class MetricsDisplay {
             this(style, level, Place.TOP_RIGHT, 100, OWN_BY_DEFAULT);
         }
 
-        /** Not with a table that Custom has emptied; a pill still has its warnings then. */
+        /** Not when Custom has been emptied. */
         public boolean shown() {
-            return level != Level.OFF && (style == Style.PILL || !items().isEmpty());
+            return level != Level.OFF && !items().isEmpty();
+        }
+
+        /** Whether that item comes by itself once it isn't fine: in the pill, but not in Custom, where what is off stays off. */
+        boolean warnsOf(Item item) {
+            return style == Style.PILL && shown() && level != Level.CUSTOM && WARNS.contains(item);
         }
 
         /** Those of the level, or Custom's own as far as the style has them, in the order shown. A pill's warnings come beside them. */
@@ -206,10 +211,10 @@ public final class MetricsDisplay {
         public Set<Reading> readings() {
             Set<Reading> readings = EnumSet.noneOf(Reading.class);
             for (Item item : items()) Collections.addAll(readings, item.reads);
-            if (style == Style.PILL && shown()) {
-                for (Item item : WARNS) Collections.addAll(readings, item.reads);
-                readings.remove(Reading.GAME_MEMORY); // (the pill has the device's memory alone)
+            for (Item item : WARNS) {
+                if (warnsOf(item)) Collections.addAll(readings, item.reads);
             }
+            if (style == Style.PILL) readings.remove(Reading.GAME_MEMORY); // (the pill has the device's memory alone)
             return readings;
         }
     }
@@ -280,7 +285,7 @@ public final class MetricsDisplay {
         long[] kept = MetricsGraph.frames(intervals);
         for (Item item : choice.style().items()) {
             boolean picked = choice.items().contains(item);
-            if (!picked && !(pill && WARNS.contains(item))) continue;
+            if (!picked && !choice.warnsOf(item)) continue;
             State held = !pill ? State.FINE : before.stream().filter(e -> e.item() == item).map(Entry::state).findFirst().orElse(State.FINE);
             List<Entry> of = new ArrayList<>(2);
             switch (item) {
@@ -291,7 +296,7 @@ public final class MetricsDisplay {
                     else add(of, item, "FPS", fps, State.FINE);
                     break;
                 case GRAPH:
-                    if (kept.length > 0) of.add(new Entry(item, "", "", "", State.FINE, MetricsGraph.bars(kept)));
+                    of.addAll(graph(intervals));
                     break;
                 case LOW:
                     if (kept.length >= ENOUGH) add(of, item, "1% low", Long.toString(Math.round(onePercentLow(kept))), State.FINE);
@@ -331,6 +336,13 @@ public final class MetricsDisplay {
             }
         }
         return Collections.unmodifiableList(entries);
+    }
+
+    /** The graph alone, for between two readings of the numbers; empty when there are no frames to show. */
+    static List<Entry> graph(long[] intervals) {
+        long[] kept = MetricsGraph.frames(intervals);
+        if (kept.length == 0) return Collections.emptyList();
+        return Collections.singletonList(new Entry(Item.GRAPH, "", "", "", State.FINE, MetricsGraph.bars(kept)));
     }
 
     /** What the options page shows of that choice, with made-up numbers. */

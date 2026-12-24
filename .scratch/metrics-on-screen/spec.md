@@ -61,7 +61,7 @@ PILL Full     ( 60 FPS ▂▂▅▂  1% low 52   68 °C   81 %  7.4 W   9.8 GB )
 8. As a Player, I want the memory the game uses and what the device has left, so that I know when it gets tight.
 9. As a Player, I want the graphics driver's name, so that I can tell which one I'm comparing.
 10. As a Player, I want a number that goes bad to change its color, so that I notice it without reading.
-11. As a Player with the pill, I want temperature, battery or memory to appear when one of them reaches a warning, even at a level that leaves it out, so that a short line still warns me.
+11. As a Player with the pill, I want temperature, battery or memory to appear when one of them reaches a warning, even at a level that leaves it out, so that a short line still warns me. In Custom, what I switched off stays off (the owner, 2026-12-23).
 12. As a Player, I want an item my device doesn't give left out, so that I never read a wrong or an empty number.
 13. As a Player whose game stands still, I want the frame rate to fall rather than keep its last good number, so that the display tells the truth.
 
@@ -136,7 +136,7 @@ PILL Full     ( 60 FPS ▂▂▅▂  1% low 52   68 °C   81 %  7.4 W   9.8 GB )
   1. **A window of its own over the game,** as the Dock is one, that takes neither touches nor the focus. It is simple and all in the App. peanuts-native left this way because a second picture that changes all the time cost a game frames when the graphics chip was the limit
   2. **In the game's own picture,** by a fork-owned hook: the App paints the text into a small bitmap when it changes, and the hook puts it into each frame before it is shown. It costs one small draw. The Runtime puts its own notes and touch controls there, but by functions that can't be wrapped from outside, so the hook would have to go in where the Runtime gets its Vulkan functions
 - **The first ticket builds the window and measures it** at Full with the graph, in a scene where the graphics chip is the limit, against the display switched off. If the two differ by no more than two runs without it do, the window stays. If not, the hook is built. Both take the same content from the core, so nothing else changes.
-- **How often:** numbers twice a second, the slow ones (temperature, battery) every two seconds. The graph has every frame in it, and moves at least four times a second in a window, with each frame when drawn by the hook. It is redrawn only when something changed.
+- **How often:** numbers twice a second, the slow ones (temperature, battery) every two seconds. The graph has every frame in it, and moves twelve times a second in a window (the owner, 2026-12-23; four times at first), with each frame when drawn by the hook. It is redrawn only when something changed.
 - **It stands clear** of rounded corners and cutouts, and its width only grows while a game runs. The text lies on a dark, see-through ground.
 - **It lies under the Dock,** and over the picture's black bars where there are any. The Runtime's short notes come at the top left, which is why that isn't the default place.
 - **Off means off:** no window, no thread, nothing read. The game's side writes down each frame's time as it does now.
@@ -188,7 +188,7 @@ PILL Full     ( 60 FPS ▂▂▅▂  1% low 52   68 °C   81 %  7.4 W   9.8 GB )
 3. From Custom, the button goes to off and then through the fixed levels. Custom is picked again on the page
 4. CPU shows clocks, not a cap in percent; the GPU's time for a frame is left out
 5. On at the top right as a table when first switched on
-6. In a window, the graph moves about four times a second, not with every frame. If that looks poor, the other way of drawing is worth building for it alone
+6. In a window, the graph moves twelve times a second, not with every frame. If that looks poor, the other way of drawing is worth building for it alone
 
 **Found out for this, on 2026-12-23.** As the App's user, over adb, both handhelds gave the graphics chip's load, clock and highest clock (an Adreno 740, up to 680 MHz) from the kernel's files. Neither device enforces Android's strict rules, so another device may refuse them, and then the item is left out. Whether the App itself reads them the same way is to be seen in the first ticket.
 

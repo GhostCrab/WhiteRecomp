@@ -110,3 +110,9 @@ The App of dd4bd1c, the real game, 1920x1080, the automatic Sync off (asked befo
 
 **Open decisions (owner)**
 - The sample and the look, by the screenshots.
+
+### 2026-12-23: open decisions settled
+
+The owner's answers:
+- In Custom, an item that is switched off stays off: the pill's warnings come by themselves at the fixed levels alone. New work, done here (`MetricsDisplay.Choice.warnsOf`), with JVM tests; not seen on a handheld yet. Custom's pill with nothing switched on shows nothing, as the table does.
+- The sample, no sample while the display is off, the names and sentences, and the six places. Confirmed.

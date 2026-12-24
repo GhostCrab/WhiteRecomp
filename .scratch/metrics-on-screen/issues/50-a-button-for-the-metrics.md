@@ -61,3 +61,7 @@ With ticket 48 and ticket 45's device part merged in (14bfd7e).
 - Afterwards: the App's own library, record and `ff13.cfg` as before, the Saves compare as before, the App closed.
 
 Custom, not there yet at the time, is covered by ticket 49's test since the merge.
+
+### 2026-12-23: open decisions settled
+
+The owner's answers, confirmed: the group "The app", the sentence under the Operation, and the question before all buttons are put back.

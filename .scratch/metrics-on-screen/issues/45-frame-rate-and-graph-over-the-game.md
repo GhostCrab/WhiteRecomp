@@ -139,3 +139,11 @@ The graph at a steady 60 fps in the field is calm: three screenshots ten seconds
 **Open decisions (owner)** (all that is left; the last item above stays unticked for it)
 - Whether the graph looks smooth enough on the handheld, moving four times a second. If not, ticket 47 is reopened.
 - Whether either handheld's corners are rounded in a way Android doesn't name: a screenshot can't show it. The display stands 8 dp in from them.
+
+### 2026-12-23: open decisions settled
+
+The owner's answers:
+- The graph "could stand to be a little smoother, maybe 3x as many updates". New work, done here: it moves twelve times a second (`MetricsFeed`), with the frames' real times, which the game's hook keeps anyway. Between two readings of the numbers only the graph is made anew, and without a graph nothing is asked for between them. JVM tests, seen to fail first. **Not seen or measured on a handheld yet**: the owner was playing on both. The box above stays open until they have seen it.
+- A freeze of more than a second stays out of the graph. Confirmed.
+- The look, the place of "Show" and the whole-number frame rate. Confirmed.
+- The Metrics display's options are behind "Metrics" on the Dock's first page (commit d3a547a). New work, done.
