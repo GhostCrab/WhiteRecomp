@@ -10,17 +10,17 @@
 
 **Status:** ready-for-agent
 
-- [ ] The options page has the group "Metrics on screen" with off and Minimal. It is off by default, takes effect at once in a running game, and is kept for the next one in a line of the fork's own that the **Runtime** passes over
+- [x] The options page has the group "Metrics on screen" with off and Minimal. It is off by default, takes effect at once in a running game, and is kept for the next one in a line of the fork's own that the **Runtime** passes over
 - [ ] At the top right, on a dark see-through ground, clear of rounded corners and cutouts: the frame rate, and under it the graph over the last frames, 512 at most
-- [ ] The frame rate is the Dock's: over the last second by the game's clock, falling when the game stands still. It agrees with the Runtime's own log lines within 0.5 fps in one stretch of play
-- [ ] A bar longer than 1.15 times the middle frame time is a warning, from twice on it is bad, each with its color. A pause in the Dock is no frame and leaves the numbers as they were
-- [ ] The core decides what is shown, in which order and in which state; the shell only draws it. It is made so that more items, the pill and a second screen can use it
-- [ ] The display takes no touches and no focus: the game, its on-screen buttons and the swipe that opens the Dock work under it. The Dock lies over it
-- [ ] It is gone on Home, back with the game, and never over another app or the Launcher
-- [ ] Off means no window, no thread and nothing read
-- [ ] With a game Built before this, the frame rate is there without the graph, and Home says that the **Build** is out of date
-- [ ] **The cost,** with the graph moving four times a second in a window of its own, in a scene where the graphics chip is the limit, against the display switched off, by the frames check there is, in both orders. Within what two runs without it differ by, the window stays; else ticket 47 is needed. The figures are in Comments
-- [ ] JVM tests for the content and the states; the hook's own test has the frame times with a pause in them; the ledger has its row
+- [x] The frame rate is the Dock's: over the last second by the game's clock, falling when the game stands still. It agrees with the Runtime's own log lines within 0.5 fps in one stretch of play
+- [x] A bar longer than 1.15 times the middle frame time is a warning, from twice on it is bad, each with its color. A pause in the Dock is no frame and leaves the numbers as they were
+- [x] The core decides what is shown, in which order and in which state; the shell only draws it. It is made so that more items, the pill and a second screen can use it
+- [x] The display takes no touches and no focus: the game, its on-screen buttons and the swipe that opens the Dock work under it. The Dock lies over it
+- [x] It is gone on Home, back with the game, and never over another app or the Launcher
+- [x] Off means no window, no thread and nothing read
+- [x] With a game Built before this, the frame rate is there without the graph, and Home says that the **Build** is out of date
+- [x] **The cost,** with the graph moving four times a second in a window of its own, in a scene where the graphics chip is the limit, against the display switched off, by the frames check there is, in both orders. Within what two runs without it differ by, the window stays; else ticket 47 is needed. The figures are in Comments
+- [x] JVM tests for the content and the states; the hook's own test has the frame times with a pause in them; the ledger has its row
 - [ ] The owner gets a screenshot, and is asked whether the graph looks smooth enough on the handheld. If not, ticket 47 is built for that alone
 
 ## Comments
@@ -75,3 +75,38 @@ Judged on the Thor Max (1920x1080) in the test App's preview, with made-up numbe
 - The look itself, by the screenshots.
 
 **The real App asked Steam for its list twice on the Thor Max, by this work.** It lay open on its Saves page there, which asks each time it comes to the front: once when the screen was woken (19:24), once when a new test App was installed over the open one (19:26). Both only looked; the Saves, the options and the Sync's switch compared as before. Press Home before waking the screen, and before installing or uninstalling the app in front; with that it didn't happen again.
+
+### 2026-12-23: the device part, on the Nova
+
+With the plain view (before the look). Saves loaded, never written.
+
+**The cost.** `frames-check.sh`, standing in the field with the newest save, `XRC_RESOLUTION=4096x3072` so that the graphics chip is the limit (GPU 99 % at 680 MHz, about 45.8 fps under the 60 fps cap; at 3200x2400 it was 92 % and still 59.9 fps). One game library in all runs, only the line `WHITERECOMP_METRICS=minimal` differs (A off, B on). ABBA then BAAB, 60 s a run, judged together:
+
+| | fps | frames over 20 ms a run |
+|---|---|---|
+| A, off (4 runs: 45.7, 45.9, 45.8, 45.9) | 45.82 | 2234 |
+| B, Minimal (4 runs: 45.8, 45.8, 45.9, 45.8) | 45.83 | 2160 |
+
+Difference +0.00 fps, where the runs without it differ by 0.20; -74 slow frames, where they differ by 77. **The window stays; ticket 47 is not needed for Minimal** (ticket 46 measures Full). Through the eight runs the battery went from 30 to 36 °C and the graphics chip from 70 to 76 °C, at 680 MHz throughout, main thread 70 to 72 %, on the charger, fan mode 4, performance mode 1. No run was over 34 ms. Android composed both layers in the display hardware, so the window costs no graphics chip work to put on top: `dumpsys SurfaceFlinger` had the game's layer as DEVICE with the display on (its own layer DEVICE too, `usesClientComposition=false`) and DEVICE with it off. What the figures don't cover: that the display was up is in the App's log for one of the four B runs only (logcat had dropped the others' lines; the script says of each run now whether the window is there, and a short BA pair afterwards had it in B and not in A, both at 46.0 fps), the look's drawing, Full's eleven rows, a composition with more layers, and the Thor Max.
+
+**The frame rate beside the Runtime's log** (at the resolution above, one stretch): the Dock's figure, which is the display's calculation with one decimal, read 14 times over 32 s: 45.9 to 46.2, then 45.3 to 45.4, while the log's 10 s lines said 46.0, 45.9, 45.9, 46.0, then 45.4, 45.4. The display showed "46" through the stretch before.
+
+**Seen**
+- The on-screen buttons work under it: R1, half under the display, lit while held on the covered part. A swipe from there opens the Dock (first part).
+- A pause of over 8 s in the Dock: its numbers stayed to the last digit; just after closing, the display said 60 with no tall bar.
+- Home: the window hidden (`mViewVisibility=0x8`), no "metrics" thread, the handheld's home screen clear. Back: both there again. The graph then had a short run of bad bars, from the first frames after the return.
+- Off in the Dock, and off from the start: no window, no "metrics" thread (`/proc/<pid>/task`).
+- A game Built before (`before.so`): "FPS 60" alone, no graph. Home says the Build is older (first part).
+
+**Still unticked**
+- "At the top right ... clear of rounded corners and cutouts": the top right, the ground, the frame rate and the graph were seen. The Nova names no rounded corner or cutout, so the standing clear of them is in the code alone.
+- The owner's screenshot and word on the graph.
+
+**Found beyond the ticket (not built)**
+- At the default place the display covers R1 of the on-screen buttons and the top of the minimap. The buttons still work.
+- At a steady 60 fps many bars are warnings: with the cap, frames often take over 19.2 ms while the next ones make it up.
+
+**Device check changes:** `frames-check.sh` can differ by lines of `ff13.cfg` (`A_LINES`, `B_LINES`, `CFG_LINES` now counts over its own lines), and prints each run's temperatures, GPU clock, whether the Metrics window is there, and the difference in fps.
+
+**With the look, afterwards:** the merged App was installed on the Nova and Built by the App (Builds, "Build again"), so library and record are current and Home says "Ready to play.". One screenshot in the field (`45-look-nova-in-game.png` in the run's folder). There, at a steady 60 fps, more than half of the graph's bars are the warning color: a bar stands for about five frames and takes the worst of them. Quit from the Dock left the Launcher with no display window and no game process, which settles the last of "never over another app or the Launcher".
+
