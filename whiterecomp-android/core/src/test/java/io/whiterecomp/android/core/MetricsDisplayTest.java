@@ -30,7 +30,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 class MetricsDisplayTest {
-    private static final Choice MINIMAL = new Choice(Level.MINIMAL);
+    private static final Choice MINIMAL = new Choice(Style.TABLE, Level.MINIMAL);
     private static final Frames SMOOTH = new Frames(60, 1_000_000, 17_000, 9_000);
 
     private static DeviceMetrics.Readings readings(Frames frames) {
@@ -59,8 +59,8 @@ class MetricsDisplayTest {
         return bars.stream().map(Bar::state).collect(Collectors.toList());
     }
 
-    private static final Choice NORMAL = new Choice(Level.NORMAL);
-    private static final Choice FULL = new Choice(Level.FULL);
+    private static final Choice NORMAL = new Choice(Style.TABLE, Level.NORMAL);
+    private static final Choice FULL = new Choice(Style.TABLE, Level.FULL);
     private static final long GIB = 1L << 30;
 
     /** A device that gives everything, with made-up numbers. */
@@ -326,7 +326,7 @@ class MetricsDisplayTest {
     @Test
     void offAsksTheDeviceAndTheGameNothing() {
         Asked off = new Asked();
-        assertEquals(List.of(), new MetricsDisplay.Feed(new Choice(Level.OFF), off).next());
+        assertEquals(List.of(), new MetricsDisplay.Feed(new Choice(Style.TABLE, Level.OFF), off).next());
         assertEquals(0, off.histories);
         assertEquals(List.of(), off.reads);
     }
@@ -499,7 +499,7 @@ class MetricsDisplayTest {
 
     @Test
     void offShowsNothing() {
-        assertEquals(List.of(), MetricsDisplay.entries(new Choice(Level.OFF), readings(SMOOTH), steady(60, 16_700)));
+        assertEquals(List.of(), MetricsDisplay.entries(new Choice(Style.TABLE, Level.OFF), readings(SMOOTH), steady(60, 16_700)));
     }
 
     @Test
@@ -585,9 +585,9 @@ class MetricsDisplayTest {
 
     @Test
     void theChoiceIsReadFromTheFileAndAnUnknownOneIsOff() throws Exception {
-        assertEquals(new Choice(Level.OFF), MetricsDisplay.choice(new OptionsTableTest.FakeConfig(null)));
-        assertEquals(new Choice(Level.MINIMAL), MetricsDisplay.choice(new OptionsTableTest.FakeConfig("WHITERECOMP_METRICS=minimal\n")));
-        assertEquals(new Choice(Level.OFF), MetricsDisplay.choice(new OptionsTableTest.FakeConfig("WHITERECOMP_METRICS=sideways\n")));
+        assertEquals(new Choice(Style.TABLE, Level.OFF), MetricsDisplay.choice(new OptionsTableTest.FakeConfig(null)));
+        assertEquals(new Choice(Style.TABLE, Level.MINIMAL), MetricsDisplay.choice(new OptionsTableTest.FakeConfig("WHITERECOMP_METRICS=minimal\n")));
+        assertEquals(new Choice(Style.TABLE, Level.OFF), MetricsDisplay.choice(new OptionsTableTest.FakeConfig("WHITERECOMP_METRICS=sideways\n")));
         assertEquals(NORMAL, MetricsDisplay.choice(new OptionsTableTest.FakeConfig("WHITERECOMP_METRICS=normal\n")));
         assertEquals(FULL, MetricsDisplay.choice(new OptionsTableTest.FakeConfig("WHITERECOMP_METRICS=full\n")));
     }

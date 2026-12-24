@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -200,6 +201,59 @@ class PlayingOptionsTest {
         assertEquals(Set.of("XRC_BOOST=0", "XRC_BOOST_SPEED=1", "XRC_BOOST_GIL=0"), Set.copyOf(pick("Boosters", "Off")));
         assertEquals("XRC_BOOST=0\nXRC_BOOST_SPEED=1\n", file.text);
         assertEquals("Off", shown("Max gil"));
+    }
+
+    /** Presses the metrics' button once; gives what the game was told, after a look at what the file and the page say. */
+    private List<String> step() throws IOException {
+        told.clear();
+        playing.stepMetrics();
+        return List.copyOf(told);
+    }
+
+    @Test
+    void eachPressOfTheMetricsButtonIsKeptAndShownAsIfPickedOnThePage() throws IOException {
+        assertEquals(List.of("metrics MINIMAL"), step());
+        assertEquals("Minimal", shown("Show"));
+        assertEquals(STARTED + "WHITERECOMP_METRICS=minimal\n", file.text);
+        assertEquals(List.of("metrics NORMAL"), step());
+        assertEquals("Normal", shown("Show"));
+        assertEquals(List.of("metrics FULL"), step());
+        assertEquals("Full", shown("Show"));
+        assertEquals(List.of("metrics OFF"), step());
+        assertEquals("Off", shown("Show"));
+        assertEquals(STARTED + "WHITERECOMP_METRICS=off\n", file.text);
+    }
+
+    @Test
+    void aPressGoesOnFromWhatWasPickedOnThePage() throws IOException {
+        pick("Show", "Normal");
+        assertEquals(List.of("metrics FULL"), step());
+    }
+
+    @Test
+    void aPressChangesTheLevelAndThePillStays() throws IOException {
+        pick("Style", "Pill");
+        for (String level : new String[] {"MINIMAL", "NORMAL", "FULL", "OFF", "MINIMAL"}) {
+            assertEquals(List.of("metrics " + level + " pill"), step());
+            assertEquals("Pill", shown("Style"));
+            assertTrue(file.text.contains("WHITERECOMP_METRICS_STYLE=pill\n"));
+            assertTrue(file.text.contains("WHITERECOMP_METRICS=" + level.toLowerCase(Locale.ROOT) + "\n"));
+        }
+    }
+
+    /** Also from a level that isn't a step, such as Custom (ticket 49), which goes to off. */
+    @Test
+    void fromEveryLevelThePressGoesOneOn() {
+        for (MetricsDisplay.Level level : MetricsDisplay.Level.values()) {
+            MetricsDisplay.Level next;
+            switch (level) {
+                case OFF: next = MetricsDisplay.Level.MINIMAL; break;
+                case MINIMAL: next = MetricsDisplay.Level.NORMAL; break;
+                case NORMAL: next = MetricsDisplay.Level.FULL; break;
+                default: next = MetricsDisplay.Level.OFF;
+            }
+            assertEquals(next, level.next(), level.label);
+        }
     }
 
     // ---- only while playing

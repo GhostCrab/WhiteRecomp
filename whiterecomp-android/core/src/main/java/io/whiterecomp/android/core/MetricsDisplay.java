@@ -94,6 +94,16 @@ public final class MetricsDisplay {
             this.pill = pill;
         }
 
+        /** What a press of the button makes of it (ButtonMap): one on through these, and to off from any other, as Custom is. */
+        Level next() {
+            switch (this) {
+                case OFF: return MINIMAL;
+                case MINIMAL: return NORMAL;
+                case NORMAL: return FULL;
+                default: return OFF;
+            }
+        }
+
         static Level of(String id) {
             return Arrays.stream(values()).filter(level -> level.id.equals(id)).findFirst().orElse(OFF);
         }
@@ -101,11 +111,6 @@ public final class MetricsDisplay {
 
     /** The Player's choice of what to see. */
     public record Choice(Style style, Level level) {
-        /** As a table. */
-        public Choice(Level level) {
-            this(Style.TABLE, level);
-        }
-
         public boolean shown() {
             return level != Level.OFF;
         }

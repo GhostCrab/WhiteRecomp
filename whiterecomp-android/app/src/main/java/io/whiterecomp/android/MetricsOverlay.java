@@ -37,7 +37,7 @@ final class MetricsOverlay {
     private final Function<MetricsDisplay.Choice, MetricsDisplay.Feed> feeds;
     private final Handler main = new Handler(Looper.getMainLooper());
 
-    private MetricsDisplay.Choice choice = new MetricsDisplay.Choice(MetricsDisplay.Level.OFF);
+    private MetricsDisplay.Choice choice = new MetricsDisplay.Choice(MetricsDisplay.Style.TABLE, MetricsDisplay.Level.OFF);
     private MetricsView view; // (null: off)
     private HandlerThread reader; // (null: nothing is read)
     private boolean inFront = true;

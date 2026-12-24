@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 
 /**
  * Which button of the controller does what in the game: the Launcher's Buttons page. It lists the operations, the game's
- * own and the App's (turbo, the boosters' switches), each with the one button that does it, or none. A button has one
+ * own and the App's (turbo, the boosters' switches, the Metrics display's step), each with the one button that does it, or none. A button has one
  * operation at most, so giving one that is in use swaps the two (the owner's rules, ticket 24).
  *
  * <p>Kept in {@code ff13.cfg} as {@code WHITERECOMP_BUTTONS=a=b,b=a,turbo_a=k98}: the operations whose button isn't the usual
@@ -100,7 +100,8 @@ public final class ButtonMap {
     public enum Group {
         GAME("The game"),
         TURBO("Turbo"),
-        BOOSTERS("Boosters");
+        BOOSTERS("Boosters"),
+        APP("The app");
 
         public final String label;
 
@@ -136,7 +137,8 @@ public final class ButtonMap {
             booster("gil", "Max gil on and off"),
             booster("cp", "Max CP on and off"),
             new Operation("cpx", Group.BOOSTERS, "CP multiplier", "Each press goes on: 1x, 2x, 4x, 8x.", null),
-            new Operation("drops", Group.BOOSTERS, "Item drops", "Each press goes on: normal, always common, always rare.", null)));
+            new Operation("drops", Group.BOOSTERS, "Item drops", "Each press goes on: normal, always common, always rare.", null),
+            new Operation("metrics", Group.APP, "Metrics on screen", "Each press goes on: off, Minimal, Normal, Full.", null)));
 
     private static Operation game(String id, String label) {
         Button usual = Button.usual(id);
