@@ -139,16 +139,28 @@ public final class ShaderPreparation {
             return total <= 0 ? 0 : (int) (done * 100 / total);
         }
 
-        /** In a line for the Player, on the page and in the notification, in the manner of a Build's (BuildProgress). */
+        /** In a line for the Player, in the notification, in the manner of a Build's (BuildProgress). */
         public String line() {
+            if (stage == Stage.READING) return step() + " " + percent() + " %";
+            if (stage != Stage.COMPILING) return step();
+            return percent() + " %, " + step() + (timeLeft().isEmpty() ? "" : ", " + timeLeft());
+        }
+
+        /** What is being done, for the page, which has the share and the time left in places of their own. */
+        public String step() {
             switch (stage) {
-                case READING: return "Reading the game's files\u2026 " + percent() + " %";
+                case READING: return "Reading the game's files first\u2026";
                 case STARTING: return "Starting\u2026";
                 case WAITING: return "Waiting: open WhiteRecomp to go on.";
                 case PAUSED: return "Paused: the battery is low. It goes on once a charger is plugged in.";
-                default: return String.format(Locale.US, "%d %%, %,d of %,d combinations", percent(), done, total) + (secondsLeft < 0 ? ""
-                        : secondsLeft < 60 ? ", less than a minute left" : ", about " + (secondsLeft + 30) / 60 + " min left");
+                default: return String.format(Locale.US, "%,d of %,d combinations", done, total);
             }
+        }
+
+        /** Empty while nothing can be said. */
+        public String timeLeft() {
+            if (stage != Stage.COMPILING || secondsLeft < 0) return "";
+            return secondsLeft < 60 ? "less than a minute left" : "about " + (secondsLeft + 30) / 60 + " min left";
         }
     }
 

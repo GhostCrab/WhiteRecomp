@@ -408,6 +408,18 @@ class ShaderPreparationTest {
         ShaderPreparation.Progress progress = new ShaderPreparation.Progress(ShaderPreparation.Stage.COMPILING, 12_000, 37_046, 250);
         assertEquals(32, progress.percent());
         assertEquals("32 %, 12,000 of 37,046 combinations, about 4 min left", progress.line());
+        assertEquals("12,000 of 37,046 combinations", progress.step());
+        assertEquals("about 4 min left", progress.timeLeft());
+    }
+
+    @Test
+    void theTimeLeftIsSaidOnceItIsKnownAndOnlyWhileItCompiles() {
+        assertEquals("0 %, 105 of 37,046 combinations", new ShaderPreparation.Progress(ShaderPreparation.Stage.COMPILING, 105, 37_046, -1).line());
+        assertEquals("99 %, 37,000 of 37,046 combinations, less than a minute left", new ShaderPreparation.Progress(ShaderPreparation.Stage.COMPILING, 37_000, 37_046, 20).line());
+        ShaderPreparation.Progress reading = new ShaderPreparation.Progress(ShaderPreparation.Stage.READING, 50, 200, -1);
+        assertEquals("Reading the game's files first\u2026 25 %", reading.line());
+        assertEquals("", reading.timeLeft());
+        assertEquals("Starting\u2026", new ShaderPreparation.Progress(ShaderPreparation.Stage.STARTING, 105, 37_046, -1).line());
     }
 
     @Test

@@ -21,8 +21,8 @@
 - [ ] It can't run beside the game, a Build or an update of the App, and each says so **Unseen on a device**
 - [ ] Afterwards, the walk of ticket 68 (`device-checks/shaders-walk.sh`) has nothing popping in and adds nothing to the device's list, also right after the App was started anew **To do on the Nova. On the Thor Max one Play to the field with the newest Save added nothing to the own list**
 - [x] JVM tests: what is missing, batches cut short, halving, space, battery. The hook has its own test, in seconds; the ledger has its rows (`ShaderPreparationTest` and its neighbours; the hook's test is ticket 69's)
-- [ ] A new Build is needed, and Home says so as it does today. With an old one the page says that too **Thor Max: Home said it, and "Build again" brought the hook. The page's sentence for an old Build is unseen**
-- [ ] The owner gets screenshots of the page and the progress **In the run's folder, 71-01 to 71-05**
+- [ ] A new Build is needed, and Home says so as it does today. With an old one the page says that too **Thor Max: Home said it, and "Build again" brought the hook. The page's sentence was seen with a made-up file in the library's place, not with a real old Build**
+- [x] The owner gets screenshots of the page and the progress (in the run's folder: 71-look-01 to 71-look-10, and 71-look-nova-* in the Nova's screen size)
 
 ## Comments
 
@@ -75,3 +75,18 @@
 **The left-out test was a made-up fault:** which shader was left out means nothing. Its pack was wiped afterwards.
 
 **Left on the Thor Max:** the newest App and a Build it made, the pack at 1,370 of 1,370, the device's own list new and empty (the one before was wiped, as the owner allows)
+
+### 2026-12-24: the look
+
+**What changed:** the page and its progress have one shape, so that nothing jumps when a preparing begins: a word at the left, one at the right, a bar with an edge, the count below. The heading is "Preparing shaders" while it runs, as the Build's page has "Building the game". What is left out is a row that the D-pad reaches.
+
+**Seen on the Thor Max,** by controller, in its own 1920x1080 and with its screen set to the Nova's 1280x960 at 320 dpi (put back afterwards): not prepared, reading, compiling, stopping, partly, ready, left out, an old Build, not enough space. Everything fits without scrolling. **Made up for the picture:** the left-out shaders (written into `pack.txt`), the old Build (a small file in the library's place), the sentence about the space (a build of the App that began with it). **Unseen:** the pause for the battery, the page without a game, the device's own driver, and the Nova itself.
+
+**Decided without asking**
+
+- **"Reading the game's files first..."**, since the bar runs once for the reading and then begins again for the compiling
+- **Three left-out shaders are named at most,** then "and 2 more"
+- **A sentence about what went wrong stands in place of the line that says what shaders are for**
+- **The count stays "combinations",** the glossary's word; "known so far" stands beside it whenever nothing runs
+
+**For ticket 73:** `ShaderProgressPart.show` brings its own heading and can follow other things on a page. `ShaderProgressPart.Meter` is the bar alone
