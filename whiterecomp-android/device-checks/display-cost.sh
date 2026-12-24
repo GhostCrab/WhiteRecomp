@@ -15,8 +15,9 @@
 # It prints a line a stretch (the Runtime's 5 s windows, the processor time of the App's own threads in the game's process and the
 # graphics chip's mean load), then the mean of each and how far the stretches without it are apart by themselves. What that means is
 # for a person to say.
-# companion: SAVE goes into the Shared save folder as ff13-12.dat (refused if there is one), is loaded, and is removed afterwards from
-# both folders; the game's achievements file is put back. The game runs at speed 1.5x, for which the walk to the battle is timed. The Companion is switched by the Dock's "Hide second screen" and "Show second
+# companion: SAVE goes into the Shared save folder as ff13-12.dat and is loaded. Both that folder and the game's are asked for the
+# name first: a copy there that is SAVE (by its SHA-1) is used and left, any other file of that name ends the run. What the run
+# itself put there is removed afterwards; the game's achievements file is put back. The game runs at speed 1.5x, for which the walk to the battle is timed. The Companion is switched by the Dock's "Hide second screen" and "Show second
 # screen", and the game's screen is otherwise the same in both. A picture of the second screen in the battle is kept, to see which page
 # was up.
 # Env: PAIRS (default 3), SECONDS_EACH (default 20), LINES_ADDED (lines of ff13.cfg over these, between commas:
@@ -71,12 +72,21 @@ done
 EOS
 )
 # (Start + Select opens the Dock, two down is "Hide second screen" or "Show second screen", A takes it and B closes the Dock. The
-# App's log says what the Companion did)
+# App's log says that the Dock is open, which the presses in it wait for, and what the Companion did)
 COMPANION_TURNS=$(cat <<'EOS'
 key() { sendevent $e 1 $1 $2; sendevent $e 0 0 0; }
 press() { key $1 1; sleep 0.1; key $1 0; sleep 0.3; }
 down() { sendevent $e 3 17 1; sendevent $e 0 0 0; sleep 0.1; sendevent $e 3 17 0; sendevent $e 0 0 0; sleep 0.3; }
-switch() { key 315 1; key 314 1; sleep 0.15; key 314 0; key 315 0; sleep 1; down; down; press 304; sleep 0.5; press 305; sleep 0.5; }
+dock() { logcat -d -s 'WhiteRecomp:*' | grep -E 'the Dock is (open|closed)$' | tail -1; }
+opened() { # opened LINE: the log has a line newer than LINE that says the Dock is open, within 10 s
+	for t in $(seq 20); do
+		now=$(dock)
+		[ "$now" = "$1" ] || [ "${now% is open}" = "$now" ] || return 0
+		sleep 0.5
+	done
+	return 1
+}
+switch() { before=$(dock); key 315 1; key 314 1; sleep 0.15; key 314 0; key 315 0; opened "$before" || return; down; down; press 304; sleep 0.5; press 305; sleep 0.5; }
 level() { logcat -d -s 'WhiteRecomp:*' | grep -oE 'the Companion is (up|off)' | tail -1 | sed 's/.* //'; }
 for i in $(seq $pairs); do
 	switch
@@ -105,8 +115,33 @@ achievements_keep() { # into $kept on the PC, or nothing where there is none
 	[[ "$there" == there || "$there" == none ]] || return 1
 	[[ "$there" == none ]] || adb exec-out "run-as $PKG cat $ACHIEVEMENTS" > "$kept/achievements"
 }
-companion_back() { # the test copy out of both folders, and the achievements file as it was
-	adb shell "rm -f '$COPY'; run-as $PKG rm -f $SAVES_DIR/ff13-$NUMBER.dat" || echo "NOT REMOVED: ff13-$NUMBER.dat"
+copy_there() { # copy_there SHA1 COMMAND: "none", "same" (a file with that SHA-1) or "other", for what COMMAND says of a folder;
+	# fails when the device says nothing clear. COMMAND prints "none" or sha1sum's line
+	local said
+	said=$(adb shell "$2" < /dev/null | tr -d '\r')
+	case $said in
+		none) echo none ;;
+		"$1 "*) echo same ;;
+		*) [[ "$said" =~ ^[0-9a-f]{40}\  ]] && echo other || return 1 ;;
+	esac
+}
+copy_in() { # copy_in SAVE: the test copy in the Shared save folder, as the newest; sets what is this run's to remove
+	local want shared game
+	want=$(sha1sum < "$1" | cut -d' ' -f1)
+	shared=$(copy_there "$want" "if test -e '$COPY'; then sha1sum '$COPY'; else echo none; fi") || { echo "the device doesn't say what is in the Shared save folder"; return 1; }
+	game=$(copy_there "$want" "run-as $PKG sh -c 'if test -e $SAVES_DIR/ff13-$NUMBER.dat; then sha1sum $SAVES_DIR/ff13-$NUMBER.dat; else echo none; fi'") ||
+		{ echo "the device doesn't say what is in the game's save folder"; return 1; }
+	[[ $shared != other && $game != other ]] || { echo "there is another ff13-$NUMBER.dat on the device already"; return 1; }
+	[[ $game != none ]] || ours_game=1 # (the game takes the Shared folder's copy into its own)
+	if [[ $shared == none ]]; then
+		ours_shared=1
+		adb push "$(host_path "$1")" "$COPY" > /dev/null || return 1
+	fi
+	adb shell "touch '$COPY'" # (the newest is the first of the game's list; push keeps the PC's time)
+}
+companion_back() { # the test copy out of where this run put it, and the achievements file as it was
+	[[ -z "$ours_shared" ]] || adb shell "rm -f '$COPY'" || echo "NOT REMOVED: $COPY"
+	[[ -z "$ours_game" ]] || adb shell "run-as $PKG rm -f $SAVES_DIR/ff13-$NUMBER.dat" || echo "NOT REMOVED: ff13-$NUMBER.dat in the game's folder"
 	if [[ -f "$kept/achievements" ]]; then
 		adb shell "run-as $PKG sh -c 'cat > $ACHIEVEMENTS'" < "$kept/achievements" || { echo "NOT PUT BACK: $kept/achievements"; return; }
 	else
@@ -127,7 +162,7 @@ put_back() {
 # edit to this file during a run can't change what the running copy does next)
 main() {
 	local said turns=$METRICS_TURNS with=full name=Full save=${2:-} lines
-	kept=""
+	kept="" ours_shared="" ours_game=""
 	case ${1:-} in
 		"")
 			nova_only
@@ -144,11 +179,9 @@ main() {
 	if [[ $with == full ]]; then
 		need "the game stands in the field" bash device-checks/play.sh "start:$GAME${LINES_ADDED:+,$LINES_ADDED}" load wait:8
 	else
-		[[ "$(on_device "$COPY")" == none ]] || { echo "there is a ff13-$NUMBER.dat on the device already"; exit 1; }
 		kept=$(mktemp -d)
 		need "the achievements file is kept" achievements_keep
-		adb push "$(host_path "$save")" "$COPY" > /dev/null
-		adb shell "touch '$COPY'" # (the newest is the first of the game's list; push keeps the PC's time)
+		need "the test copy is on the device" copy_in "$save"
 		lines=$WIDE_GAME${LINES_ADDED:+,$LINES_ADDED}
 		need "the game stands in a battle" bash device-checks/play.sh "start:$lines" "load:$NUMBER" fight wait:8
 		adb exec-out "screencap -p -d \$(dumpsys SurfaceFlinger --display-id | sed -n '2s/^Display \([0-9]*\).*/\1/p')" > "$OUT"

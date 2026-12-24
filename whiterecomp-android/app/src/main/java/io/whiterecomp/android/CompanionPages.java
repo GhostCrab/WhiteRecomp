@@ -12,8 +12,8 @@ final class CompanionPages {
 
     static List<CompanionPageView> of(GameActivity game) {
         return Arrays.asList(
-                new BattlePageView(game::readBattle, new BattlePage(), game::shiftParadigm),
-                new PartyPageView(game::readGame, new PartyPage()),
+                new BattlePageView(game::readBattle, game::held, new BattlePage(), game::shiftParadigm),
+                new PartyPageView(game::readGame, game::held, new PartyPage()),
                 new ActionsPage(game.quickActions(), game::companionChanged),
                 new CompanionMetricsPage(game::metricsFeed, game.metricsRule()));
     }

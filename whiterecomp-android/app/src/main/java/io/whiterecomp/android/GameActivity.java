@@ -106,12 +106,20 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     public Integer speed() {
         if (!hasSwitches) return null;
         try {
-            companionFilm(); // (a library that lacks the later methods counts as one without any)
+            needLaterHooks();
             return companionSpeed();
         } catch (UnsatisfiedLinkError e) { // (a game library Built without game-hooks/companion.c)
             hasSwitches = false;
             return null;
         }
+    }
+
+    /**
+     * Throws where the library lacks the methods that came after the first two switches: it counts as one without any, so that
+     * the Player is asked for a new Build once and not page by page. The film's sign is the one asked: it changes nothing.
+     */
+    private void needLaterHooks() {
+        companionFilm();
     }
 
     @Override

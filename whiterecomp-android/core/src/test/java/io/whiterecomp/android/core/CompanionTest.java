@@ -313,6 +313,36 @@ class CompanionTest {
     }
 
     @Test
+    void whileTheGameIsHeldTheBarOffersToResumeOnEveryPageButActions() {
+        Companion companion = up();
+        companion.pages(List.of(Page.values()));
+        assertFalse(companion.bar().held());
+        companion.tapPause();
+        for (Page page : Page.values()) {
+            companion.pick(page);
+            assertEquals(page != Page.ACTIONS, companion.bar().held(), page.name()); // (Actions has its own button)
+        }
+        game.held = false;
+        companion.pick(Page.PARTY);
+        assertFalse(companion.bar().held());
+        game.held = true; // (the Dock's Pause)
+        assertTrue(companion.bar().held());
+    }
+
+    @Test
+    void aTapOnTheBarsResumeGoesOnAndTurboIsAsItWas() {
+        Companion companion = up();
+        companion.tapTurbo();
+        companion.tapPause();
+        companion.tapResume();
+        assertFalse(companion.paused());
+        assertTrue(companion.bar().turbo());
+        assertEquals(List.of("turbo on", "hold", "turbo off", "go on", "turbo on"), game.asked);
+        companion.tapResume(); // (one that comes late never pauses)
+        assertFalse(companion.paused());
+    }
+
+    @Test
     void theDockOpenedAndClosedTakesThePauseBack() {
         Companion companion = up();
         Dock dock = dockOver();

@@ -240,8 +240,8 @@ final class ActionsPage implements CompanionPageView {
         }
     }
 
-    /** Pause, and while the game is held the way back in white. */
-    private static final class Pause extends LinearLayout {
+    /** Pause, and while the game is held the way back in white; the bar has that way back on the other pages (CompanionView). */
+    static final class Pause extends LinearLayout {
         private final ImageView sign;
         private final TextView name, more;
         private Boolean shown;

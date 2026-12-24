@@ -67,8 +67,17 @@ Judged on made-up pictures at 1240x1080 from the Nova's preview (`53-look-*.png`
 - **Dimmed** is as it was (black at 78 %). In the pictures a lit switch and the white Pause are the brightest things left, a dark grey. Whether a dark room bears that is the owner's to say; it is one number, `CompanionStyle.DIM`.
 - With a game Built before this: "Needs a new Build. In the Launcher, open Builds and pick “Build again”."
 
-**Open decisions (owner)**: that a held game isn't told on the other pages, where turbo still stands lit while it waits. Those words, in place of the ones listed above.
+**Open decisions (owner)**: those words, in place of the ones listed above. That a held game wasn't told on the other pages is changed since the review (below).
 
 ### 2026-12-24: tried on the Thor Max
 
 In a battle of chapter 7 and at the title. What the ticks above name was seen. Game-engine scenes (the arrival at Nautilus) stay lit, as expected. Unseen: a booster changed by its button or in the Dock, turbo while paused, the sound while paused.
+
+### 2026-12-24: after the review, a held game is told on every page
+
+Judged on made-up pictures at 1240x1080 from the Nova's preview; neither is seen over a running game.
+
+**Open decisions (owner)**, as a Player sees it now:
+
+- While the game is held, by the Companion's Pause or the Dock's, the bar under every page but Actions has one white block, "Game paused / Tap to resume", where the switches for turbo and speed stand. A tap goes on. "Hide" stays. The switches come back as they were: a turbo that was on is on again (`53-look-held-other-page.png`; JVM `CompanionTest`).
+- Party and Battle keep what they showed when the hold began. A page that wasn't being read then, as after a change of tab while held, says "The game is paused." and "It is shown when the game goes on." (`54-look-held.png`; JVM `PartyPageTest`, `BattlePageTest`; that the hook keeps the last read while no frame runs is by its code).

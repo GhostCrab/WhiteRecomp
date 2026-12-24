@@ -30,6 +30,21 @@ public record GameState(Kind kind, long seconds, long gil, List<Member> party, b
         GAME
     }
 
+    /**
+     * What a page says in place of the game's, where it has nothing of it to show; null where it has.
+     *
+     * @param held whether the game stands still (a Pause): then no frame runs, and nothing more can be read
+     */
+    String notice(boolean held) {
+        return switch (kind) {
+            case OLD_BUILD -> "Needs a new Build.";
+            case WAITING -> held ? "The game is paused." : ""; // (running, the answer is a tenth of a second away)
+            case OTHER_RELEASE -> "Not available in this Build.";
+            case NO_GAME -> "No game is loaded.";
+            case GAME -> null;
+        };
+    }
+
     /** @param number SEN 0, COM 1, RAV 2, SYN 3, SAB 4, MED 5; {@code name} empty when the game didn't give it */
     public record Role(int number, int level, String name) {}
 

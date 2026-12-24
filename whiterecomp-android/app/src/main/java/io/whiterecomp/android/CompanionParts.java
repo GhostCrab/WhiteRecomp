@@ -197,6 +197,7 @@ final class CompanionParts {
             case OLD_BUILD -> needsNewBuild(c);
             case NO_GAME -> empty(c, words, "Load a Save or begin a new game.");
             case OTHER_RELEASE -> empty(c, words, "The game plays on without this page.");
+            case WAITING -> words.isEmpty() ? empty(c, words) : empty(c, words, "It is shown when the game goes on."); // (words: held)
             default -> empty(c, words);
         };
     }

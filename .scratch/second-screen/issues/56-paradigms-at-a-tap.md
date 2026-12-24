@@ -124,3 +124,8 @@ Judged on made-up pictures at 1240x1080 from the Nova's preview (`56-look-*.png`
 - The deck and the members are still built apart; a shift only colors the cards anew, so a finger on one isn't lost.
 
 **Open decisions (owner)**: the short words on the blocks are English in every language (SEN, COM, ...), as before.
+
+### 2026-12-24: after the review
+
+- While the game is held the deck is greyed and a tap queues nothing (JVM `BattlePageTest`; unseen in a game).
+- `display-cost.sh companion` asks both save folders for the test copy's name and removes only what it put there, and its presses in the Dock wait for the log to say that it is open (both against stand-ins for adb and logcat on the PC; not run on the Thor Max).

@@ -44,21 +44,18 @@ public final class PartyPage {
     }
 
     public Shown show(GameState game) {
-        return switch (game.kind()) {
-            case OLD_BUILD -> notice("Needs a new Build.");
-            case WAITING -> notice("");
-            case OTHER_RELEASE -> notice("Not available in this Build.");
-            case NO_GAME -> {
-                alone = ALL; // (the next game begins with all of its party)
-                yield notice("No game is loaded.");
-            }
-            case GAME -> {
-                List<Card> cards = game.party().stream().map(PartyPage::card).collect(Collectors.toList());
-                Card one = cards.stream().filter(c -> c.record() == alone).findFirst().orElse(null);
-                if (one == null) alone = ALL;
-                yield new Shown("", playTime(game.seconds()), game.gil() < 0 ? "" : Long.toString(game.gil()), cards, one);
-            }
-        };
+        return show(game, false);
+    }
+
+    /** @param held whether the game stands still; what was read before stays as it is, since it is still true */
+    public Shown show(GameState game, boolean held) {
+        if (game.kind() == GameState.Kind.NO_GAME) alone = ALL; // (the next game begins with all of its party)
+        String why = game.notice(held);
+        if (why != null) return notice(why);
+        List<Card> cards = game.party().stream().map(PartyPage::card).collect(Collectors.toList());
+        Card one = cards.stream().filter(c -> c.record() == alone).findFirst().orElse(null);
+        if (one == null) alone = ALL;
+        return new Shown("", playTime(game.seconds()), game.gil() < 0 ? "" : Long.toString(game.gil()), cards, one);
     }
 
     private static Shown notice(String words) {

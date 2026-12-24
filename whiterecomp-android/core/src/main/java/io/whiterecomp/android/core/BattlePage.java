@@ -82,29 +82,30 @@ public final class BattlePage {
     }
 
     public Shown show(GameState game) {
-        return switch (game.kind()) {
-            case OLD_BUILD -> notice("Needs a new Build.");
-            case WAITING -> notice("");
-            case OTHER_RELEASE -> notice("Not available in this Build.");
-            case NO_GAME -> notice("No game is loaded.");
-            case GAME -> !game.battle() ? notice("No battle.") : new Shown("", game.units().stream()
-                    .sorted(Comparator.comparingInt(u -> u.place() < 0 ? Integer.MAX_VALUE : u.place()))
-                    .map(BattlePage::member).collect(Collectors.toList()), deck(game.deck()));
-        };
+        return show(game, false);
+    }
+
+    /** @param held whether the game stands still: no shift is allowed then, and what was read before stays */
+    public Shown show(GameState game, boolean held) {
+        String why = game.notice(held);
+        if (why != null) return notice(why);
+        if (!game.battle()) return notice("No battle.");
+        return new Shown("", game.units().stream().sorted(Comparator.comparingInt(u -> u.place() < 0 ? Integer.MAX_VALUE : u.place()))
+                .map(BattlePage::member).collect(Collectors.toList()), deck(game.deck(), held));
     }
 
     private static Shown notice(String words) {
         return new Shown(words, Collections.emptyList(), null);
     }
 
-    private static Deck deck(GameState.Deck deck) {
+    private static Deck deck(GameState.Deck deck, boolean held) {
         if (deck == null || deck.paradigms().isEmpty()) return null;
         List<Paradigm> paradigms = IntStream.range(0, deck.paradigms().size()).mapToObj(i -> {
             GameState.Paradigm one = deck.paradigms().get(i);
             return new Paradigm(one.name().isEmpty() ? "Paradigm " + (i + 1) : one.name(),
                     one.places().stream().map(p -> role(p.role(), p.name())).collect(Collectors.toList()), i == deck.active());
         }).collect(Collectors.toList());
-        return new Deck(paradigms, deck.allowed(), deck.battle(), deck.sign());
+        return new Deck(paradigms, deck.allowed() && !held, deck.battle(), deck.sign());
     }
 
     private static PartyPage.Role role(int number, String name) {

@@ -17,6 +17,7 @@ import io.whiterecomp.android.core.GameState;
 import io.whiterecomp.android.core.PartyPage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -48,6 +49,7 @@ final class BattlePageView implements CompanionPageView {
     private static final int PALE_AFTER_MS = 200, PALE_MS = 250, BACK_MS = 120;
 
     private final Supplier<GameState> game;
+    private final BooleanSupplier held;
     private final BattlePage page;
     private final Consumer<BattlePage.Shift> shift;
     private FrameLayout body;
@@ -59,8 +61,10 @@ final class BattlePageView implements CompanionPageView {
     /** A paradigm's card, and the block of each of its roles. */
     private record Entry(LinearLayout card, List<TextView> blocks) {}
 
-    BattlePageView(Supplier<GameState> game, BattlePage page, Consumer<BattlePage.Shift> shift) {
+    /** @param held whether the game stands still */
+    BattlePageView(Supplier<GameState> game, BooleanSupplier held, BattlePage page, Consumer<BattlePage.Shift> shift) {
         this.game = game;
+        this.held = held;
         this.page = page;
         this.shift = shift;
     }
@@ -100,7 +104,7 @@ final class BattlePageView implements CompanionPageView {
     public void update() {
         if (body == null) return;
         GameState state = game.get();
-        BattlePage.Shown now = page.show(state);
+        BattlePage.Shown now = page.show(state, held.getAsBoolean());
         if (now.equals(drawn)) return;
         Context c = body.getContext();
         if (!now.notice().isEmpty()) {

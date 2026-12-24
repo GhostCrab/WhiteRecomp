@@ -42,7 +42,7 @@ import java.util.stream.Collectors;
  * <pre>
  * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.CompanionPreviewActivity [--es page actions] [--ez film true] [--ez paused true] [--ez turbo true] [--ei speed 400] [--ez oldbuild true] [--es save companion.png] [--ei dpi 320] [--ez second true]
  *     [--ez calm true] [--ez nograph true] [--ez few true]
- *     [--es game none|release|oldbuild] [--ez six true] [--ei party 3] [--ez long true] [--ei member 14]
+ *     [--es game none|release|oldbuild|waiting] [--ez six true] [--ei party 3] [--ez long true] [--ei member 14]
  *     [--es cfg XRC_BOOST_SPEED=2.5,XRC_BOOST_DROPS=rare]
  *     [--ez battle true] [--ez down true] [--ez early true] [--ez pinned true] [--ei deck 8] [--ez refused true] [--ei refusedms 150] [--ei members 4]
  *     [--ez dock true]
@@ -268,10 +268,10 @@ public final class CompanionPreviewActivity extends Activity {
         boolean graph = !getIntent().getBooleanExtra("nograph", false);
         MetricsFeed.Source all = new MetricsPreviewActivity.MadeUp(() -> calm, graph);
         MetricsFeed.Source source = getIntent().getBooleanExtra("few", false) ? withoutSome(all) : all;
-        return Arrays.asList(new BattlePageView(this::madeUpBattle, new BattlePage(), shift -> {
+        return Arrays.asList(new BattlePageView(this::madeUpBattle, () -> held, new BattlePage(), shift -> {
             Log.i(LauncherActivity.TAG, "the preview's game: " + shift);
             active = shift.index();
-        }), new PartyPageView(this::madeUpGame, party), new ActionsPage(new QuickActions(companion, madeUpOptions()), this::redraw),
+        }), new PartyPageView(this::madeUpGame, () -> held, party), new ActionsPage(new QuickActions(companion, madeUpOptions()), this::redraw),
                 new CompanionMetricsPage(choice -> new MetricsFeed(choice, source), metrics));
     }
 
@@ -379,6 +379,12 @@ public final class CompanionPreviewActivity extends Activity {
             @Override
             public void speed() {
                 companion.tapSpeed();
+                show(made[0]);
+            }
+
+            @Override
+            public void resume() {
+                companion.tapResume();
                 show(made[0]);
             }
 

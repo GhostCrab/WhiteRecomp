@@ -303,6 +303,34 @@ static void asked_once(void) {
 	CHECK(side.lookups == lookups + 4); // (and is then left)
 }
 
+// more names than are kept: each battle below has 27 paradigms of its own, which the game is asked for and has no text for, so
+// that the party's go out. They are had again, and are then kept as before
+static void names_full(void) {
+	battle();
+	asker = whiterecomp_battle_ask;
+	for (u32 role = 0; role < 6u; role++) put(RECORD(14) + 0xc40u + 4u * role, 1u); // (a role whatever the deck: there is one then)
+	put(DECK + 0x40u, 8u);
+	for (u32 set = 0; set < 216u; set += 8u) {
+		for (u32 e = 0; e < 8u; e++) {
+			u32 n = set + e;
+			put(DECK + 0x44u + 12u * e, n / 36u);
+			put(DECK + 0x44u + 12u * e + 4u, n / 6u % 6u);
+			put(DECK + 0x44u + 12u * e + 8u, n % 6u);
+		}
+		read_once();
+	}
+	put(DECK + 0x40u, 2u); // (the battle's own two entries again, of two roles each: their names are new to what is kept)
+	for (u32 e = 0; e < 2u; e++) {
+		put(DECK + 0x44u + 12u * e, e + 1u);
+		put(DECK + 0x44u + 12u * e + 4u, e + 1u);
+		put(DECK + 0x44u + 12u * e + 8u, 0xffffffffu);
+	}
+	CHECK(strstr(read_once(), "Double Time\n") != NULL);
+	int lookups = side.lookups;
+	read_once();
+	CHECK(side.lookups == lookups);
+}
+
 static void no_name(void) {
 	side.no_text = 1;
 	SAYS(HEAD "member\t14\t10918\t\nrole\t1\t1\t\nrole\t2\t2\t\nrole\t3\t1\t\nequip\t\nequip\t\nmember\t17\t10918\t\nrole\t2\t2\t\nequip\t\n");
@@ -627,7 +655,7 @@ static void battle_sign(void) { // (the sign alone reads nothing)
 
 int main(int argc, char **argv) {
 	static const struct { const char *name; void (*run)(void); } cases[] = {
-		{"good", good}, {"unasked", nothing_asked}, {"names_once", asked_once}, {"no_name", no_name}, {"nowhere", nowhere},
+		{"good", good}, {"unasked", nothing_asked}, {"names_once", asked_once}, {"names_full", names_full}, {"no_name", no_name}, {"nowhere", nowhere},
 		{"half", half}, {"half_there", half_there}, {"release", other_release}, {"no_game", not_loaded},
 		{"battle", fight}, {"two_asks", each_page_its_own}, {"battle_over", battle_over}, {"battle_nowhere", battle_nowhere},
 		{"sign", battle_sign}, {"shift", shift}, {"shift_late", shift_late}, {"shift_twice", shift_twice},

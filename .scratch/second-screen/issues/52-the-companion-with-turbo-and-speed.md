@@ -136,3 +136,9 @@ With the App and a Build from 99dbed3 (the look and the metrics page, before 53 
 ### 2026-12-23: the Dock with five actions fits
 
 On the Thor Max "Quit game" was cut at the bottom. With five actions everything in the Dock stands a little closer (`DockDrawer.ROOMY_UP_TO`); the buttons are as high as before, and with four, as on the Nova, nothing changes. Seen on the Nova set to the Thor's 1920x1080 at 369 dpi for the picture (`52-look-dock-thor-size.png`), with seven lines of numbers; not on the Thor Max itself.
+
+### 2026-12-24: after the review
+
+- The option's line is "Your party, paradigms, turbo and more on the other screen while you play."
+- A window that fails after it is shown is taken away again (by the code; no such failure was made).
+- The ledger has a row for `WHITERECOMP_SECOND_SCREEN` and `WHITERECOMP_COMPANION_PIN`.

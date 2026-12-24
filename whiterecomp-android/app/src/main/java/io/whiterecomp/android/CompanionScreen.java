@@ -141,8 +141,9 @@ final class CompanionScreen implements DisplayManager.DisplayListener {
     };
 
     private void add(Display display) {
+        Presentation made = null;
         try {
-            Presentation made = new Presentation(activity, display, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen);
+            made = new Presentation(activity, display, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen);
             made.setCancelable(false);
             Window w = made.getWindow();
             w.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -155,6 +156,7 @@ final class CompanionScreen implements DisplayManager.DisplayListener {
             Log.i(LauncherActivity.TAG, "the Companion is up on display " + display.getDisplayId());
         } catch (RuntimeException e) { // (the game goes on without it)
             Log.w(LauncherActivity.TAG, "the Companion can't be shown", e);
+            if (made != null) dismiss(made); // (it may be on the screen already)
             window = null;
             view = null;
             companion.screen(false); // (no switch to be seen: turbo goes off, until the next look at the displays)
@@ -164,14 +166,18 @@ final class CompanionScreen implements DisplayManager.DisplayListener {
     private void remove() {
         if (window == null) return;
         view.shown(false);
-        try {
-            window.dismiss();
-        } catch (RuntimeException e) { // (its display is gone already)
-            Log.w(LauncherActivity.TAG, "the Companion's window can't be taken away", e);
-        }
+        dismiss(window);
         window = null;
         view = null;
         Log.i(LauncherActivity.TAG, "the Companion is off");
+    }
+
+    private static void dismiss(Presentation gone) {
+        try {
+            gone.dismiss();
+        } catch (RuntimeException e) { // (its display is gone already)
+            Log.w(LauncherActivity.TAG, "the Companion's window can't be taken away", e);
+        }
     }
 
     @SuppressWarnings("deprecation")
@@ -209,6 +215,13 @@ final class CompanionScreen implements DisplayManager.DisplayListener {
         public void speed() {
             companion.tapSpeed();
             said();
+        }
+
+        @Override
+        public void resume() {
+            companion.tapResume();
+            sync();
+            changed.run(); // (the Dock says "Pause" again)
         }
 
         @Override

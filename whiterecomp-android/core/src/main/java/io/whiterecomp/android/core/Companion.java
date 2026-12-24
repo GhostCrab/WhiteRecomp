@@ -25,6 +25,9 @@ import java.util.function.LongSupplier;
  * It is also taken back with whatever takes the Companion away for good (Hide, its screen, the option), so that no picture
  * stands still with nothing to say why. Home leaves it.
  *
+ * <p>A game held, by this Pause or the Dock's, is told on every page: the bar then offers to go on in place of its two
+ * switches, but on "Actions", whose own button says it. Turbo stays as it is underneath.
+ *
  * <p>While a film cutscene plays, the whole second screen is dimmed. A tap then wakes it for a few seconds and does nothing else.
  *
  * <p>Turbo presses while the Dock isn't open and the game isn't held. The Build's own hook presses (game-hooks/buttons.c), as if turbo's button were
@@ -95,8 +98,9 @@ public final class Companion {
      * @param turbo lit: Accept is being pressed, or will be once the Dock is closed
      * @param speed what the game runs at, as "1x" or "2.5x"; empty without switches
      * @param fast lit: faster than normal
+     * @param held the game stands still, and the bar says so and offers to go on, in place of the two switches
      */
-    public record Bar(boolean switches, boolean turbo, String speed, boolean fast) {}
+    public record Bar(boolean switches, boolean turbo, String speed, boolean fast, boolean held) {}
 
     private final Game game;
     private boolean optionOn;
@@ -230,6 +234,13 @@ public final class Companion {
         settle();
     }
 
+    /** The bar's "Game paused": the game goes on. Never a pause, should it have gone on already. */
+    public void tapResume() {
+        if (!takesTaps() || !game.held()) return;
+        game.holdGame(false);
+        settle();
+    }
+
     public void tapOptions() {
         if (takesTaps()) game.openOptions();
     }
@@ -303,8 +314,8 @@ public final class Companion {
     /** Read from the game each time, so that the speed switch never lies. */
     public Bar bar() {
         Integer speed = game.speed();
-        if (speed == null) return new Bar(false, false, "", false);
-        return new Bar(true, turbo, OptionLines.speed(Math.round(speed / 25f)) + "x", speed > 100);
+        if (speed == null) return new Bar(false, false, "", false, false);
+        return new Bar(true, turbo, OptionLines.speed(Math.round(speed / 25f)) + "x", speed > 100, game.held() && page() != Page.ACTIONS);
     }
 
     /** Takes a hold back that has nothing on the screen to say so any more; while the Dock is open it is the Dock's. */

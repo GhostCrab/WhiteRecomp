@@ -17,6 +17,7 @@ import io.whiterecomp.android.core.GameState;
 import io.whiterecomp.android.core.PartyPage;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -40,6 +41,7 @@ final class PartyPageView implements CompanionPageView {
     private static final float ALONE_NAME_SP = 28, ALONE_FEW_SP = 24;
 
     private final Supplier<GameState> game;
+    private final BooleanSupplier held;
     private final PartyPage page;
     private TextView time;
     private TextView gil;
@@ -48,8 +50,10 @@ final class PartyPageView implements CompanionPageView {
     private FrameLayout body;
     private PartyPage.Shown drawn; // (what the body shows; null: nothing yet)
 
-    PartyPageView(Supplier<GameState> game, PartyPage page) {
+    /** @param held whether the game stands still */
+    PartyPageView(Supplier<GameState> game, BooleanSupplier held, PartyPage page) {
         this.game = game;
+        this.held = held;
         this.page = page;
     }
 
@@ -92,7 +96,7 @@ final class PartyPageView implements CompanionPageView {
     public void update() {
         if (body == null) return;
         GameState state = game.get();
-        PartyPage.Shown now = page.show(state);
+        PartyPage.Shown now = page.show(state, held.getAsBoolean());
         show(timeName, time, now.playTime());
         show(gilName, gil, CompanionParts.grouped(now.gil()));
         if (drawn != null && drawn.notice().equals(now.notice()) && drawn.cards().equals(now.cards()) && Objects.equals(drawn.alone(), now.alone())) return;

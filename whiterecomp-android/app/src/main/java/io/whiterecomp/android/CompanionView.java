@@ -19,11 +19,12 @@ import java.util.stream.Collectors;
 
 /**
  * What is on the second screen: a tab for each page, the page that is up below them, and under every page the bar with the turbo
- * switch, the speed switch and "Hide". It draws what the core says ({@link Companion.Bar}, the page that is up) and passes taps
+ * switch, the speed switch and "Hide". While the game is held, the Actions page's white "Game paused" block stands in place of
+ * the two switches, where the core says so. It draws what the core says ({@link Companion.Bar}, the page that is up) and passes taps
  * on; its measures and colors are CompanionStyle's. Made for touch alone: nothing in it takes the focus.
  */
 final class CompanionView extends LinearLayout {
-    /** A finger on a tab, on the pin beside them, or on one of the bar's three. */
+    /** A finger on a tab, on the pin beside them, or on one of the bar's. */
     interface Taps {
         /** A finger came down anywhere here. @return true when that only woke the dimmed screen: the touch does nothing else */
         boolean touched();
@@ -36,11 +37,15 @@ final class CompanionView extends LinearLayout {
 
         void speed();
 
+        /** "Game paused": the game goes on. */
+        void resume();
+
         void hide();
     }
 
     private final Switch turbo;
     private final Switch speed;
+    private final ActionsPage.Pause resume; // (in their place while the game is held)
     private final List<CompanionPageView> pages;
     private final List<TextView> tabs = new ArrayList<>(); // (one for each of those, in their order)
     private final TextView pin;
@@ -78,9 +83,13 @@ final class CompanionView extends LinearLayout {
         LinearLayout bar = new LinearLayout(c);
         turbo = new Switch(c, "Turbo", taps::turbo);
         speed = new Switch(c, "Game speed", taps::speed);
+        resume = new ActionsPage.Pause(c, taps::resume);
+        resume.show(true);
+        resume.setVisibility(View.GONE);
         Switch hide = new Switch(c, "Hide", taps::hide);
         bar.addView(turbo, place(c, 0, 1, 0));
         bar.addView(speed, place(c, 0, 1, CompanionStyle.GAP_DP));
+        bar.addView(resume, place(c, 0, 2, 0));
         bar.addView(hide, place(c, Ui.dp(c, CompanionStyle.HIDE_WIDTH_DP), 0, CompanionStyle.GAP_DP));
         hide.show(false, "", "");
         addView(bar, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, CompanionStyle.BAR_HEIGHT_DP)));
@@ -123,6 +132,9 @@ final class CompanionView extends LinearLayout {
         String note = bar.switches() ? "" : "Needs a new Build";
         turbo.show(bar.turbo(), bar.switches() ? bar.turbo() ? "On" : "Off" : "", note);
         speed.show(bar.fast(), bar.speed(), note);
+        turbo.setVisibility(bar.held() ? View.GONE : View.VISIBLE);
+        speed.setVisibility(bar.held() ? View.GONE : View.VISIBLE);
+        resume.setVisibility(bar.held() ? View.VISIBLE : View.GONE);
     }
 
     private void select(Companion.Page now, boolean pinned) {

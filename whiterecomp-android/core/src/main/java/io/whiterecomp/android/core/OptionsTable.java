@@ -109,7 +109,7 @@ public final class OptionsTable {
      * Whether the Companion is shown on a second screen while the game runs (Companion.java). A line of the fork's own, which
      * the Runtime passes over. It is in the table of a device with a second screen alone.
      */
-    static final Option SECOND_SCREEN = keyed(Group.SCREEN, false, "Second screen", "Turbo and the game speed on the other screen while you play.",
+    static final Option SECOND_SCREEN = keyed(Group.SCREEN, false, "Second screen", "Your party, paradigms, turbo and more on the other screen while you play.",
             "WHITERECOMP_SECOND_SCREEN", OptionLines::flagUnlessZero, "1", Arrays.asList(new Value("0", "Off"), new Value("1", "On")));
 
     /** The Runtime's second, read-only list of shader combinations (ShaderList.java). */

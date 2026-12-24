@@ -35,6 +35,7 @@ hook() {
 	check "a loaded game gives its party, names, roles, equipment, gil and play time, and nothing is written" case_passes good
 	check "nothing is read unless the App asked, and nothing old is shown" case_passes unasked
 	check "a name is asked of the game once, and one that doesn't come is left" case_passes names_once
+	check "with more names than are kept, a new one takes the place of the one used longest ago" case_passes names_full
 	check "without a name the rest is there, and the name is asked again" case_passes no_name
 	check "a pointer to nowhere leaves its field empty" case_passes nowhere
 	check "a value that can't be right is left out" case_passes half

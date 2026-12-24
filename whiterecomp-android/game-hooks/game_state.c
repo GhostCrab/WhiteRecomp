@@ -151,26 +151,36 @@ static int release_here(void) {
 // ---- names
 
 // A name is asked of the game once and kept: the game's text lookup leaves a few bytes behind each time. One that doesn't come
-// is asked again a few times, a second apart, then left.
+// is asked again a few times, a second apart, then left. With all places taken, a new name has the one used longest ago, which
+// is far from any that a line is being written with.
 enum { NAMES = 192, TRIES = 5 };
 static struct Name {
 	char key[32], text[96];
 	int tries;
 	unsigned again; // (the frame from which it may be asked again)
+	unsigned used;  // (when it was last looked up, by the count of lookups)
 } names[NAMES];
 static int names_had;
+static unsigned name_uses;
 static unsigned frames; // (the main loop's logic calls so far)
 static u32 scratch;     // (32 bytes of the game's memory, for the id a function of the game's writes)
 
 static struct Name *name_at(const char *key) {
-	for (int i = 0; i < names_had; i++)
-		if (strcmp(names[i].key, key) == 0) return &names[i];
-	if (names_had == NAMES) return NULL;
-	struct Name *n = &names[names_had++];
+	struct Name *n = &names[0]; // (the one used longest ago, as the loop finds it)
+	for (int i = 0; i < names_had; i++) {
+		if (strcmp(names[i].key, key) == 0) {
+			names[i].used = ++name_uses;
+			return &names[i];
+		}
+		if (names[i].used < n->used) n = &names[i];
+	}
+	if (names_had < NAMES) n = &names[names_had++];
+	memset(n, 0, sizeof *n);
 	snprintf(n->key, sizeof n->key, "%s", key);
+	n->used = ++name_uses;
 	return n;
 }
-static int name_wanted(const struct Name *n) { return n && !n->text[0] && n->tries < TRIES && frames >= n->again; }
+static int name_wanted(const struct Name *n) { return !n->text[0] && n->tries < TRIES && frames >= n->again; }
 // the text of the id that stands at id_at (the game's: "$..."), by the function the game's screens use
 static void name_ask(XCtx *c, struct Name *n, u32 id_at) {
 	char id[32];
@@ -193,7 +203,7 @@ static const char *name_by_number(XCtx *c, char kind, u32 fn, u32 number) {
 		xrc_call_guest(c, fn, 2, args);
 		name_ask(c, n, scratch);
 	}
-	return n ? n->text : "";
+	return n->text;
 }
 static const char *character_name(XCtx *c, u32 character) { return name_by_number(c, 'c', 0x0090a200u, character); }
 static const char *role_name(XCtx *c, u32 role) { return name_by_number(c, 'r', 0x0090a1c0u, role); }
@@ -211,7 +221,7 @@ static const char *item_name(XCtx *c, u32 item) {
 	if (!text_at(id_at, id, sizeof id) || id[0] != '$') return "";
 	struct Name *n = name_at(id);
 	if (name_wanted(n)) name_ask(c, n, id_at);
-	return n ? n->text : "";
+	return n->text;
 }
 
 // ---- the lines
@@ -339,7 +349,7 @@ static const char *paradigm_name(XCtx *c, const u32 roles[3]) {
 		xrc_call_guest(c, 0x0090a130u, 4, args);
 		name_ask(c, n, scratch);
 	}
-	return n ? n->text : "";
+	return n->text;
 }
 
 static void deck_lines(XCtx *c, Lines *l, u32 manager) {

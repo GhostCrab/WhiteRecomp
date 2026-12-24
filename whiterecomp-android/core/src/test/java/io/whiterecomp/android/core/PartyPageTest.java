@@ -107,6 +107,16 @@ class PartyPageTest {
     }
 
     @Test
+    void whileTheGameIsHeldAPageThatWasNotReadSaysWhy() {
+        assertEquals(notice("The game is paused."), page.show(GameState.of(null), true));
+    }
+
+    @Test
+    void whileTheGameIsHeldWhatWasReadStays() {
+        assertEquals(shows(PARTY), page.show(GameState.of(PARTY.getBytes(StandardCharsets.ISO_8859_1)), true));
+    }
+
+    @Test
     void linesThatAreNotUnderstoodArePassedOver() {
         PartyPage.Shown shown = shows("state\tgame\nbattle\t1\t2\nrole\t1\t1\tbefore any member\nmember\tx\t1\tNobody\nmember\t17\t5\tVanille\n"
                 + "role\t9\t1\tNine\nrole\t1\nequip\ngil\tmany\n");

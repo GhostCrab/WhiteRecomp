@@ -179,4 +179,18 @@ class BattlePageTest {
         assertEquals(true, page.tap(shown, 1, now - 500).isPresent());
         assertEquals(Optional.empty(), page.tap(shown, 1, now - 501));
     }
+
+    @Test
+    void whileTheGameIsHeldTheDeckIsGreyedAndATapDoesNothing() {
+        String lines = BATTLE + "deck\t1\t4\t77\t0\t1\nparadigm\t1\t\t\t\t\t\tOne\nparadigm\t2\t\t\t\t\t\tTwo\n";
+        BattlePage.Shown held = page.show(GameState.of(lines.getBytes(StandardCharsets.ISO_8859_1)), true);
+        assertEquals(false, held.deck().allowed());
+        assertEquals(Optional.empty(), page.tap(held, 1, now));
+        assertEquals(true, page.tap(shows(lines), 1, now).isPresent()); // (and again once it goes on)
+    }
+
+    @Test
+    void whileTheGameIsHeldABattlePageThatWasNotReadSaysWhy() {
+        assertEquals(notice("The game is paused."), page.show(GameState.of(null), true));
+    }
 }

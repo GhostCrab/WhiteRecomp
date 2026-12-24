@@ -88,3 +88,8 @@ Judged on made-up pictures at 1240x1080 from the Nova's preview (`54-look-*.png`
 ### 2026-12-24: tried on the Thor Max
 
 Chapter 7, the copy of `steam/ff13-01.dat` and the Thor's own Save Data 03 (loaded, not written). Play time's high word is right (11:51, more than two wraps of the low word). After a battle at 1.5x the play time once read four hours more, which is Upstream's speed booster (ticket 52).
+
+### 2026-12-24: after the review
+
+- With all 192 places for names taken, a new name has the one used longest ago; before, later names stayed empty (hook test case `names_full`, all cases passed on the Nova).
+- The party's and the battle's notices are in one place (`GameState.notice`).
