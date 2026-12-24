@@ -10,17 +10,17 @@
 
 **Status:** ready-for-agent
 
-- [ ] Each driver has a folder of its own in the App's private storage, and the game is given the right one before each start. Playing with one never touches the other's
-- [ ] What was collected so far is taken over into the pack of the driver it was made with
-- [ ] A card for each pack: driver and version, size, ready out of known, when, and for which options
-- [ ] "Rebuild" asks once, then deletes and makes it again. "Purge" asks once, deletes, says how much space that gave and that Play will offer to make it again
-- [ ] The lists stay in both cases: the starter list and what the device has learned
-- [ ] A pack of another driver version, as a new Upstream release may bring, counts as not made. The old one is deleted once the new one is done
-- [ ] Anti-aliasing, and each option that ticket 69 found to matter, makes only what is missing, and what was made for the earlier choice stays
-- [ ] A new Build of the game, a move of its files and a repair leave the packs as they are
-- [ ] The game's start with a pack takes no longer than ticket 69 measured, and the frame rate is the same with it and without
-- [ ] JVM tests: another driver, another version, options there and back, purge, rebuild, taking over
-- [ ] Tried on the Thor Max: Turnip, the other driver, and back, with the walk each time. The owner gets a screenshot
+- [x] Each driver has a folder of its own in the App's private storage, and the game is given the right one before each start. Playing with one never touches the other's **Thor Max: Turnip, the device's driver and back; the game's log names the pack it was given; neither walk or preparing touched the other's files**
+- [x] What was collected so far is taken over into the pack of the driver it was made with **Thor Max: a cache file of the device's kind of before stayed in use until Turnip's pack was made, then went (file made up after a real header; the first try, with the real one, moved it into a file pack as the code then did). The device's driver's case: JVM tests**
+- [x] A card for each pack: driver and version, size, ready out of known, when, and for which options **Thor Max, screenshots 72-01, 72-04**
+- [x] "Rebuild" asks once, then deletes and makes it again. "Purge" asks once, deletes, says how much space that gave and that Play will offer to make it again **Thor Max: both ask with the focus on Cancel; Rebuild made Turnip's anew, Purge took the device's and said 14 MB**
+- [x] The lists stay in both cases: the starter list and what the device has learned **JVM tests; on the Thor Max the lists were empty or put aside, so it says little**
+- [x] A pack of another driver version, as a new Upstream release may bring, counts as not made. The old one is deleted once the new one is done **JVM tests alone: no second version on a device**
+- [x] Anti-aliasing, and each option that ticket 69 found to matter, makes only what is missing, and what was made for the earlier choice stays **JVM tests alone**
+- [ ] A new Build of the game, a move of its files and a repair leave the packs as they are **Nothing in them reaches `files/shaders`; unseen on a device**
+- [ ] The game's start with a pack takes no longer than ticket 69 measured, and the frame rate is the same with it and without **Not measured: the end of the run**
+- [x] JVM tests: another driver, another version, options there and back, purge, rebuild, taking over **`ShaderPreparationTest`, `ShaderPackTakeOverTest`**
+- [x] Tried on the Thor Max: Turnip, the other driver, and back, with the walk each time. The owner gets a screenshot **Turnip, the device's own, Turnip: the walk each time, the device's list grew by 0 each time (at the start of chapter 1, where the starter list covers it, so it shows no more than that)**
 
 ## Comments
 
@@ -71,3 +71,14 @@
 
 - **Taking over:** a Turnip cache file from before the packs can't become a disk cache. It stays where it was, in use, until Turnip's pack is made, then it goes; its note is dropped, so the count claims nothing of it. What the device has learned (the list) stays anyway, and the pack is made from it
 - The old cache is looked at once: what an older App writes beside the Runtime's files later is left to it
+
+### 2026-12-24: on the Thor Max
+
+- **A game library from before ticket 69 took `disk=`, said that it compiled 1,370 and wrote nothing,** and the old cache went with that "done". Now such a library counts as one that can't prepare (`GameLibrary.prepares` looks for `MESA_SHADER_CACHE_DISABLE`), and `ShaderPack.finished` deletes nothing while the disk cache holds nothing. "Build again" took a second
+- **Turnip:** 1,370 of 1,370 in 38 s (about 17 s of it reading the game's files), 1,615 files, 16 MB. A walk added 12 files to the folder, no file beside the Runtime's
+- **The device's own:** 1,356 of 1,370 in 33 s, 14 refused, 14 MB; a walk added 76 KB to its file
+- **Away from the App:** Home pressed while it compiled and the process killed (signal 9): the device's home stayed in front, no new process, "waiting"; back in the App it went on to the end
+- **Unseen:** the Nova's screen with two blocks (the second card lies below the edge on the Thor Max too, reached by scrolling: not tried by controller), the size's summing and a purge with the whole set's 50,000 files, the choice "Something that isn't ready" on this page, a change of driver from the Dock, a move or repair of the game's files
+- **Left on the Thor Max:** the newest App and Build, Turnip in use with its pack at 1,370, no pack of the device's driver (purged), no cache file beside the Runtime's, Saves and options as they were
+
+**Screenshots:** 72-01, 72-02, 72-04, 72-06, 72-08 in the run's folder

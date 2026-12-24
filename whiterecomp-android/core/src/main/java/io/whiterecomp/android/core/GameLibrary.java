@@ -25,14 +25,17 @@ public final class GameLibrary {
     /** The game library's place inside the private folder (Upstream names it {@code libmain.so}). */
     public static final String PATH = "game/libmain.so";
 
-    /** The hook's entry (game-hooks/prepare.c), which a game library Built before it lacks. */
-    private static final byte[] PREPARES = "whiterecomp_prepare_start".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+    /**
+     * A name that the preparing hook (game-hooks/prepare.c) has in it since it compiles into Turnip's disk cache. A game library Built before
+     * would take such a request, say that it compiled, and write nothing (seen on the Thor Max, ticket 72).
+     */
+    private static final byte[] PREPARES = "MESA_SHADER_CACHE_DISABLE".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
 
     private GameLibrary() {}
 
     /**
-     * Whether the library can compile shaders without the game being played: it names the hook's entry among what it exports. An older one would
-     * simply play, so it is never started for that. Read as a stream: the library is large.
+     * Whether the library can compile shaders without the game being played, into either driver's pack: it has the hook's name for that. An older
+     * one would simply play, or compile nothing that stays, so it is never started for that. Read as a stream: the library is large.
      */
     public static boolean prepares(java.nio.file.Path library) throws java.io.IOException {
         try (java.io.InputStream in = java.nio.file.Files.newInputStream(library)) {
@@ -40,7 +43,7 @@ public final class GameLibrary {
             int matched = 0;
             for (int n; (n = in.read(part)) >= 0;) {
                 for (int i = 0; i < n; i++) {
-                    if (part[i] != PREPARES[matched]) matched = 0; // (no start of the name lies inside it: it has no second "whi")
+                    if (part[i] != PREPARES[matched]) matched = 0; // (no start of the name lies inside it: it has one M)
                     if (part[i] == PREPARES[matched] && ++matched == PREPARES.length) return true;
                 }
             }

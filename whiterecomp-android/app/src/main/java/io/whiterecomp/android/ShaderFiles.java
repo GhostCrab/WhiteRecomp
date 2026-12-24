@@ -104,9 +104,11 @@ final class ShaderFiles {
      */
     static void givePack(Context c) {
         try {
-            for (Map.Entry<String, String> setting : pack(c, settings(c).driver()).gameSettings().entrySet()) {
+            Map<String, String> settings = pack(c, settings(c).driver()).gameSettings();
+            for (Map.Entry<String, String> setting : settings.entrySet()) {
                 Os.setenv(setting.getKey(), setting.getValue(), true);
             }
+            Log.i(LauncherActivity.TAG, "shaders: the game's pack: " + settings);
         } catch (IOException | ErrnoException e) {
             Log.w(LauncherActivity.TAG, "shaders: the game can't be given its pack", e);
         }

@@ -33,6 +33,7 @@ class ShaderPreparationTest {
         long free = Long.MAX_VALUE;
         Path cache; // (where the library was told to have the driver's cache)
         Path disk; // (or the folder of the driver's disk cache; null then)
+        boolean writesNothing;
         long cacheSize; // (what it wrote there last)
         String driverVersion = "a";
         long clock;
@@ -144,7 +145,8 @@ class ShaderPreparationTest {
                     alive = false;
                 }
                 cacheSize = 1000 + 100 * compiled.size();
-                if (disk == null) writeCache(cache, driverVersion, cacheSize);
+                if (writesNothing) cacheSize = 0;
+                else if (disk == null) writeCache(cache, driverVersion, cacheSize);
                 else writeCache(disk.resolve("batch-" + batches + "-" + compiled.size()), driverVersion, 100);
                 if (stopAfterBatches == batches) stop = true;
             }
@@ -516,6 +518,17 @@ class ShaderPreparationTest {
         assertFalse(Files.exists(old));
         assertFalse(pack().usesOldCache());
         assertEquals("-", pack().gameSettings().get("XRC_VK_PCACHE"));
+    }
+
+    @Test
+    void aLibraryThatWroteNothingTakesNoCacheAway() throws Exception {
+        use(ShaderPack.TURNIP, "turnip-1");
+        Path old = folder.resolve("vk_pipelines.bin");
+        writeCache(old, "1", 9000);
+        ShaderPack.takeOver(folder, old, ShaderPack.TURNIP, d -> version, d -> "");
+        fake.writesNothing = true;
+        run(needed(10));
+        assertTrue(Files.exists(old));
     }
 
     @Test

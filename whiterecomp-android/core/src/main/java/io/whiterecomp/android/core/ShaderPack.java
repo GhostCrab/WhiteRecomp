@@ -295,6 +295,8 @@ public final class ShaderPack {
      */
     public void finished(String antiAliasing) throws IOException {
         if (options.add(antiAliasing)) save();
+        // (a library that says it compiled and wrote nothing takes nothing away: one did, on the Thor Max)
+        if (disk && !hasFiles(folder.resolve(DISK))) return;
         deleteOldCache();
         for (Path other : otherVersions()) gone(driverFolder.getParent(), other);
         sweep(driverFolder.getParent());

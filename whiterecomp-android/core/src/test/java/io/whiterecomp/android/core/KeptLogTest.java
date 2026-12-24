@@ -42,7 +42,11 @@ class KeptLogTest {
         byte[] filler = new byte[70_000];
         Files.write(library, filler);
         assertFalse(GameLibrary.prepares(library));
-        byte[] name = "wwhiterecomp_prepare_start".getBytes();
+        byte[] older = "whiterecomp_prepare_start".getBytes(); // (the hook before it knew a disk cache)
+        System.arraycopy(older, 0, filler, 100, older.length);
+        Files.write(library, filler);
+        assertFalse(GameLibrary.prepares(library));
+        byte[] name = "MMESA_SHADER_CACHE_DISABLE".getBytes();
         System.arraycopy(name, 0, filler, 65_530, name.length); // (across the parts it is read in)
         Files.write(library, filler);
         assertTrue(GameLibrary.prepares(library));

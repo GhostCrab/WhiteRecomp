@@ -17,7 +17,7 @@
 # Env: CACHE (default ${TMPDIR:-/tmp}/whiterecomp-walk), WHITERECOMP_BUNDLE for --counters. ANDROID_SERIAL and ADB: see adb.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-. device-checks/adb.sh # (adb, nova_only, cfg_back, last_game_aside, no_game_running, host_path)
+. device-checks/adb.sh # (adb, cfg_back, last_game_aside, no_game_running, host_path)
 CACHE=${CACHE:-${TMPDIR:-/tmp}/whiterecomp-walk}
 FILES=/sdcard/Android/data/$PKG/files
 FILM=/sdcard/whiterecomp-walk.mp4
@@ -54,11 +54,10 @@ summary() { # summary LOG: from the counters' lines, if the game had them
 }
 main() {
 	local walk=1 name film grown
-	if [[ "${1:-}" == --counters ]]; then nova_only; no_game_running || { echo "a game is running"; exit 1; }; counters; exit; fi
+	if [[ "${1:-}" == --counters ]]; then no_game_running || { echo "a game is running"; exit 1; }; counters; exit; fi
 	if [[ "${1:-}" == --load ]]; then walk=0; shift; fi
 	name=${1:-}
 	[[ -n "$name" && "$name" != -* && $# -le 2 ]] || { sed -n '/^#   device-checks/,/^#   without/p' device-checks/shaders-walk.sh; exit 2; }
-	nova_only
 	no_real_sync
 	no_game_running || { echo "a game is running"; exit 1; }
 	mkdir -p "$CACHE"
