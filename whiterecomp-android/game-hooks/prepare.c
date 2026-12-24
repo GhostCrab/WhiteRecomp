@@ -15,6 +15,9 @@
 //                 at least, so that writing stays under a tenth of the time. The end writes it whatever the time
 //   keep=MB       the memory that must stay free (default 2000): with less at a batch's end, the cache is written and the process ends
 //                 with state=memory, for another to go on with what is left
+//   disk=FOLDER   the pack is the driver's own disk cache there (Mesa's, so Turnip only), which it reads as each pipeline is made and
+//                 holds only what was used: cache= is not written, and the process does not grow. Play needs the same folder's three
+//                 settings in ff13.cfg (MESA_SHADER_CACHE_DIR, MESA_SHADER_CACHE_DISABLE=false, MESA_SHADER_CACHE_MAX_SIZE=4G)
 //   cores=HEX     which cores the builders may use (default: all of them; "default": the Runtime's own choice)
 //   env.NAME=VALUE  a setting of the game's, as if ff13.cfg had it (the driver, XRC_VK_DRIVER)
 //
@@ -38,6 +41,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <malloc.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>
@@ -83,7 +87,7 @@ enum { VALUE = 1024 };
 static long long save_every_us = -1, saved_us, save_took_us;
 static long keep_kb = 2000 * 1024;
 static struct {
-	int on;
+	int on, disk;
 	char shaders[VALUE], list[VALUE], cache[VALUE], status[VALUE];
 	long long taken_ms;
 } request;
@@ -106,7 +110,12 @@ static void take_line(char *line) {
 	else if (!strcmp(line, "status")) snprintf(request.status, VALUE, "%s", value);
 	else if (!strcmp(line, "save")) save_every_us = atoll(value) * 1000000;
 	else if (!strcmp(line, "keep")) keep_kb = atol(value) * 1024;
-	else if (!strcmp(line, "cores")) {
+	else if (!strcmp(line, "disk")) {
+		request.disk = 1;
+		setenv("MESA_SHADER_CACHE_DIR", value, 1);
+		setenv("MESA_SHADER_CACHE_DISABLE", "false", 1); // (Android's builds of Mesa leave it off)
+		setenv("MESA_SHADER_CACHE_MAX_SIZE", "4G", 1);   // (1 GB without it, past which it drops the oldest)
+	} else if (!strcmp(line, "cores")) {
 		if (!strcmp(value, "default")) unsetenv("XRC_CPU_BG");
 		else setenv("XRC_CPU_BG", value, 1);
 	}
@@ -162,6 +171,7 @@ static struct {
 	PFN_vkDestroyPipelineCache destroy_cache;
 	PFN_vkDestroyPipeline destroy;
 	PFN_vkCreateShaderModule create_module;
+	PFN_vkDestroyShaderModule destroy_module;
 	VkDevice device;
 	VkPipelineCache cache, runtimes; // (the one that is filled, and the one the Runtime holds in its place)
 } vk;
@@ -193,6 +203,44 @@ static int of_the_game(VkShaderModule m) {
 	return is;
 }
 
+// The pixel shaders' modules of a batch. The Runtime lets them go only once its builders are idle, which it looks for only as it
+// draws, so here it never does and they would stay, some hundred MB for the whole game. They are destroyed at the batch's end;
+// should the Runtime ask for one after all, that is passed over
+static VkShaderModule *batch_modules, *gone_modules;
+static size_t nbatch, nbatch_cap, ngone, ngone_cap;
+
+static int is_fragment(const VkShaderModuleCreateInfo *info) { // (SPIR-V's OpEntryPoint, 15, with the model Fragment, 4)
+	const uint32_t *w = info->pCode, *end = w + info->codeSize / 4;
+	for (w += 5; w + 1 < end && (*w >> 16); w += *w >> 16)
+		if ((*w & 0xffff) == 15) return w[1] == 4;
+	return 0;
+}
+static void keep_handle(VkShaderModule **list, size_t *n, size_t *cap, VkShaderModule m) {
+	if (*n == *cap) {
+		VkShaderModule *grown = realloc(*list, (*cap ? *cap * 2 : 1024) * sizeof **list);
+		if (!grown) return;
+		*list = grown;
+		*cap = *cap ? *cap * 2 : 1024;
+	}
+	(*list)[(*n)++] = m;
+}
+static void destroy_batch_modules(void) {
+	if (!vk.destroy_module) return;
+	for (size_t i = 0; i < nbatch; i++) {
+		vk.destroy_module(vk.device, batch_modules[i], NULL);
+		keep_handle(&gone_modules, &ngone, &ngone_cap, batch_modules[i]);
+	}
+	nbatch = 0;
+}
+static void VKAPI_CALL seen_destroy_module(VkDevice device, VkShaderModule module, const VkAllocationCallbacks *alloc) {
+	for (size_t i = 0; i < ngone; i++)
+		if (gone_modules[i] == module) {
+			gone_modules[i] = gone_modules[--ngone];
+			return;
+		}
+	vk.destroy_module(device, module, alloc);
+}
+
 static VkResult VKAPI_CALL seen_create_module(VkDevice device, const VkShaderModuleCreateInfo *info, const VkAllocationCallbacks *alloc,
 		VkShaderModule *module) {
 	VkResult result = vk.create_module(device, info, alloc, module);
@@ -201,7 +249,11 @@ static VkResult VKAPI_CALL seen_create_module(VkDevice device, const VkShaderMod
 		int slot = module_slot((uint64_t)*module);
 		if (!modules[slot] && nmodules < MODULES / 2) modules[slot] = (uint64_t)*module, nmodules++;
 		pthread_mutex_unlock(&modules_lock);
+		if (is_fragment(info)) keep_handle(&batch_modules, &nbatch, &nbatch_cap, *module);
 	}
+	if (result >= 0) // (a handle used again is a new module)
+		for (size_t i = 0; i < ngone; i++)
+			if (gone_modules[i] == *module) gone_modules[i] = gone_modules[--ngone];
 	return result;
 }
 
@@ -209,7 +261,9 @@ static VkResult VKAPI_CALL seen_create(VkDevice device, VkPipelineCache cache, u
 		const VkAllocationCallbacks *alloc, VkPipeline *pipelines) {
 	atomic_fetch_add(&in_flight, 1);
 	long long from = now_us();
-	VkResult result = vk.create(device, cache == vk.runtimes && cache ? vk.cache : cache, n, info, alloc, pipelines);
+	// (with the disk cache, no cache of the game's: the driver's own holds what it compiled only as long as the pipeline lives)
+	VkPipelineCache into = cache != vk.runtimes || !cache ? cache : request.disk ? VK_NULL_HANDLE : vk.cache;
+	VkResult result = vk.create(device, into, n, info, alloc, pipelines);
 	long long to = now_us();
 	if (result >= 0 && vk.destroy && info->stageCount && of_the_game(info->pStages[0].module))
 		for (uint32_t i = 0; i < n; i++) {
@@ -253,10 +307,13 @@ static PFN_vkVoidFunction VKAPI_CALL seen_gdpa(VkDevice device, const char *name
 		vk.create = (PFN_vkCreateGraphicsPipelines)real;
 		return (PFN_vkVoidFunction)seen_create;
 	}
+	if (!strcmp(name, "vkDestroyShaderModule")) return (PFN_vkVoidFunction)seen_destroy_module;
 	if (!strcmp(name, "vkGetPipelineCacheData")) return (PFN_vkVoidFunction)seen_cache_data;
 	if (!strcmp(name, "vkCreateShaderModule")) {
 		vk.create_module = (PFN_vkCreateShaderModule)real;
 		vk.destroy = (PFN_vkDestroyPipeline)vk.gdpa(device, "vkDestroyPipeline");
+		vk.destroy_module = (PFN_vkDestroyShaderModule)vk.gdpa(device, "vkDestroyShaderModule");
+		vk.device = device;
 		return (PFN_vkVoidFunction)seen_create_module;
 	}
 	if (!strcmp(name, "vkCreatePipelineCache")) {
@@ -420,6 +477,10 @@ static int memory_is_short(void) {
 static int save_cache(void) {
 	static unsigned long long saved_made;
 	unsigned long long n = atomic_load(&made);
+	if (request.disk) {
+		usleep(1000000); // (the driver writes on a thread of its own: given a moment before a batch counts as saved, or the process ends)
+		return 1;
+	}
 	if (!vk.cache_data || !vk.cache) return 0;
 	if (n == saved_made && status.cache_bytes) return 1;
 	long long from = now_us();
@@ -534,6 +595,8 @@ static const char *run(const Backend *be) {
 				hand_free(&pixel[i]);
 			}
 			npixel = 0;
+			destroy_batch_modules();
+			mallopt(M_PURGE, 0); // (what the batch freed, back to Android)
 			status.batches++;
 			int short_of_memory = type == RECORD_BATCH && memory_is_short();
 			if (type == RECORD_END || short_of_memory || save_due()) {
