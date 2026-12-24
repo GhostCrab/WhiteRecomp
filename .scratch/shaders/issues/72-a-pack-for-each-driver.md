@@ -82,3 +82,13 @@
 - **Left on the Thor Max:** the newest App and Build, Turnip in use with its pack at 1,370, no pack of the device's driver (purged), no cache file beside the Runtime's, Saves and options as they were
 
 **Screenshots:** 72-01, 72-02, 72-04, 72-06, 72-08 in the run's folder
+
+### 2026-12-24: the look
+
+**What changed:** each driver has a card of its own, under "The driver in use" and "The other driver": its name and "Ready", "99 % ready" or "Not prepared yet" over the bar, the count, then size, date, anti-aliasing and version in small type, and "Rebuild" and "Purge". The choice "Something that isn't ready" stands below them under "While you play". The gap under the page's first sentence is there again.
+
+**The questions** say how much space a purge frees, when Play offers the pack again (at once, or once that driver is picked), and that what the device has learned stays.
+
+**Every page of the Launcher ends at the edge of Android's bars now** (`Ui.page`): what was scrolled away showed behind the clock and the gesture bar.
+
+**Seen on the Thor Max,** at 1920x1080 and with its screen set to the Nova's 1280x960 at 320 dpi: both cards, one with something left out, not prepared, both questions, after a purge of either. **Unseen:** the Nova itself, a pack of an earlier version, an old cache still in use.

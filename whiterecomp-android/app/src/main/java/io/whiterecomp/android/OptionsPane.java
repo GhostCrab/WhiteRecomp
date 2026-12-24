@@ -102,7 +102,7 @@ final class OptionsPane implements TabbedPage.Content {
 
     private static String note(Option option) {
         if (option.needsRebuild()) return option.note() + " Takes a new Build.";
-        return OptionsTable.preparesShaders(option) ? option.note() + " Shaders are prepared at the next start." : option.note();
+        return OptionsTable.preparesShaders(option) ? option.note() + " After a change, shaders are prepared before the game starts." : option.note();
     }
 
     @Override

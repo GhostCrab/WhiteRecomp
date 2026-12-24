@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -415,9 +416,14 @@ final class Ui {
         // (before Android 11 the window keeps its content clear of the bars by itself)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             a.getWindow().setDecorFitsSystemWindows(false);
+            // (what is scrolled away goes under the edge of the bars, not behind their icons)
+            Rect clear = new Rect();
+            scroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.setClipBounds(new Rect(0, clear.top, r - l, b - t - clear.bottom)));
             scroll.setOnApplyWindowInsetsListener((v, insets) -> {
                 Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                clear.set(i.left, i.top, i.right, i.bottom);
                 pad(a, v, i.left, i.top, i.right, i.bottom);
+                v.requestLayout();
                 return insets;
             });
         }

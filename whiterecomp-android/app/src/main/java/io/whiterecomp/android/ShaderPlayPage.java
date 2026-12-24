@@ -14,7 +14,8 @@ final class ShaderPlayPage implements Page {
         LinearLayout column = Ui.column(a);
         Ui.below(column, Ui.headerWithBack(a, "Before you play", back), 0);
         LinearLayout card = Ui.below(column, Ui.card(a), 12);
-        firstFocus = ShaderStepPart.show(card, "The game starts by itself once they are ready. It is much faster with WhiteRecomp in front; if you leave, it goes on and no game starts.", "Skip and play", skip, again, ended);
+        firstFocus = ShaderStepPart.show(card, "The game starts by itself when this is done.",
+                "Much quicker with WhiteRecomp open. If you leave, this goes on, but the game doesn't start by itself.", "Skip and play", skip, again, ended);
         view = Ui.page(a, column);
     }
 

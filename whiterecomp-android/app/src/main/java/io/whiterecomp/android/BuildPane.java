@@ -13,6 +13,7 @@ import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.Home;
 import io.whiterecomp.android.core.build.BuildHistory;
 import io.whiterecomp.android.core.build.BuildHistory.Result;
+import io.whiterecomp.android.core.build.BuildProgress;
 import io.whiterecomp.android.core.build.GameBuild;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -20,10 +21,12 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * The Build as it is now: setup's Build step, and the Builds page's Now tab. A way to begin, how far it is with its log and a way
+ * The Build as it is now, with the shaders that follow it: setup's Build step, and the Builds page's Now tab. A way to begin, how far it is with its log and a way
  * to cancel, or what went wrong with the compiler's own words and ways to try again and to share them.
  */
 final class BuildPane {
+    /** Under the progress of the shaders after a Build, here and in setup (SetupPage). */
+    static final String SHADERS_HELP = "You can use other apps, but it's much quicker with WhiteRecomp open.";
     private static final int LOG_HEIGHT = 170;
     /** Enough for what the compiler says about one file. */
     private static final int LOG_BYTES = 12_000;
@@ -42,6 +45,21 @@ final class BuildPane {
         this.changed = changed;
     }
 
+    /** For the Builds page: with the two steps of a Build over what is shown while one of them runs. Setup lists them among its own. */
+    void showWithSteps(LinearLayout pane) {
+        boolean building = BuildService.running(activity);
+        if (building || ShaderService.running()) Ui.below(pane, steps(building), 0);
+        show(pane);
+    }
+
+    private View steps(boolean building) {
+        LinearLayout steps = new LinearLayout(activity);
+        steps.addView(Ui.text(activity, building ? "Build" : "\u2713 Build", 13, building ? R.color.ice : R.color.text, building ? 700 : 500));
+        steps.addView(Ui.text(activity, "   \u203a   ", 13, R.color.text_quiet, 500));
+        steps.addView(Ui.text(activity, "Shaders", 13, building ? R.color.text_quiet : R.color.ice, building ? 500 : 700));
+        return steps;
+    }
+
     /** Fills {@code pane}. Gives the control for the controller's focus; null while there is none. */
     View show(LinearLayout pane) {
         if (BuildService.running(activity)) return showRunning(pane);
@@ -58,7 +76,7 @@ final class BuildPane {
 
     /** The step after the Build: its progress, which can be skipped. No other Build is begun beside it. */
     private View showShaders(LinearLayout pane) {
-        return ShaderStepPart.show(pane, "The game is Built. You can use other apps meanwhile, but this is much faster with WhiteRecomp in front.", "Skip", () -> {
+        return ShaderStepPart.show(pane, "", SHADERS_HELP, "Skip", () -> {
             ShaderFiles.skip(activity);
             changed.run();
         }, null, changed);
@@ -82,11 +100,16 @@ final class BuildPane {
     }
 
     private View showRunning(LinearLayout pane) {
-        Ui.below(pane, Ui.heading(activity, "Building the game"), 0);
-        TextView progress = Ui.below(pane, Ui.text(activity, "", 15, R.color.text, 600), 10);
+        Ui.below(pane, Ui.heading(activity, "Building the game"), 12);
+        ProgressMeter meter = new ProgressMeter(pane, 12);
         Path files = BuildService.files(activity);
-        Ui.keepUpToDate(progress, () -> BuildService.running(activity) ? GameBuild.progress(files).line() : null, changed);
-        Ui.below(pane, Ui.body(activity, "You can use other apps meanwhile, and the screen can go off."), 6);
+        Ui.keepUpToDate(meter.line, () -> {
+            if (!BuildService.running(activity)) return null;
+            BuildProgress now = GameBuild.progress(files);
+            meter.show(now.percent() + " %", now.timeLeft(), now.percent(), 100);
+            return now.work();
+        }, changed);
+        Ui.below(pane, Ui.body(activity, "You can use other apps meanwhile, and the screen can go off. The shaders follow once WhiteRecomp is open."), 12);
         View cancel = Ui.below(pane, Ui.control(activity, 0, "Cancel", Ui.Kind.TONAL, () -> BuildService.cancel(activity)), 14);
         ScrollView box = Ui.log(activity, "", "The Build's log");
         TextView log = (TextView) box.getChildAt(0);
@@ -130,7 +153,7 @@ final class BuildPane {
         boolean gameThere = home.get().next() == Home.Action.PLAY || home.get().next() == Home.Action.BUILD;
         if (!gameThere) Ui.below(pane, Ui.body(activity, "The game's own files aren't here yet: Home has the next step for them. The Build doesn't have to wait for that."), 6);
         Ui.below(pane, Ui.body(activity, (built ? "A new Build" : "The Build") + " takes about 6 minutes on a Snapdragon 8 Gen 2. "
-                + "You can use other apps meanwhile, and the screen can go off."), 6);
+                + "You can use other apps meanwhile, and the screen can go off. Shaders that are missing are prepared after it."), 6);
         return begin(pane, built ? "Build again" : "Build", gameThere && (!built || !outOfDate.isEmpty()));
     }
 

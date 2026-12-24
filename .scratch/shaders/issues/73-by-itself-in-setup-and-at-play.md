@@ -61,3 +61,14 @@
 
 - **The screen stays on during a Build** (the owner's decision): while the step before it, the Build, or a preparing of shaders is at work and the Launcher is in front, so that setup goes through to "Ready to play" with the handheld put down. Also for a preparing begun with "Prepare now" or at Play. Not while either waits for a charger. The power button works as ever. One place decides (the core's `ScreenOn`, `ScreenOnTest`); the progress part no longer keeps the screen on by itself
 - **Notifications are asked for at the first launch** (the owner's decision, in place of ticket 07's and 17's): the press that goes on from setup's Welcome step brings up Android's question, once, with a line there that says what they are for. A device set up without having been asked gets it at a press that starts a Build or a preparing, not at Play. The download no longer asks. `NotificationQuestion` (`NotificationQuestionTest`), `Notifications`
+
+### 2026-12-24: the look
+
+- **The Build has the shaders' bar,** `ProgressMeter`: share, time left, count. The share is the one it said in words before (`BuildProgress.percent`), nothing is made up. On the Builds page a line over both says "Build > Shaders", with a tick once the Build is done; setup has its list of steps for that
+- **At Play:** "The game starts by itself when this is done." stands right under the heading, then the bar with the time left, then that it is much quicker with WhiteRecomp open and that no game follows if the Player leaves. The row with the focus says "You can skip this" and still does nothing
+- **Home:** "Some shaders aren't prepared yet: Settings, Shaders." and "Shaders are being prepared: Play shows how far they are."
+- **Options:** "After a change, shaders are prepared before the game starts."
+
+**Seen on the Thor Max,** at 1920x1080 and with its screen set to the Nova's 1280x960 at 320 dpi: Play (A pressed twice, and once more later, skipped nothing), Builds, setup from the Build into the shaders, Home, Settings' options; at 1920x1080 alone the Dock's. **Made up for the picture:** the running Build at 44 % (a temporary build of the App). **Unseen:** the Nova itself, a long real Build with the bar, its last step, the pause for the battery.
+
+**For ticket 74:** no page says before the start how long the preparing takes. With the whole set it is about 11 minutes on the Nova, which belongs on setup's Welcome page ("Time") and beside "Prepare now".
