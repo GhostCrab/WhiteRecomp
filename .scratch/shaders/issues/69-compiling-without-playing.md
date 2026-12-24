@@ -115,3 +115,10 @@ Not seen: the first game after a restart of the handheld, when the files are not
 - The shader lists' SHA-1 comparison of the last item's "of before" was not done: the owner lifted the protection of the shader files (2026-12-24). The learned list was not touched except by the walks, which put it back
 
 **Left open:** the Thor Max's figures (both drivers' rates, the whole set once with Turnip), and the frame rate at the end of the run.
+
+### 2026-12-24: review fixes, and the Thor Max's figures
+
+- **The hook looks for the pinned release** (as `game_state.c` does) before it writes or calls anything, else the preparing ends with a sentence; the App offers none for a game library Built from another release of the Bundle. `check.sh` allows the direct write in `prepare.c` alone, and CODING_STANDARDS.md names the exception. `made=` and `failed=` count the pipelines of the game's shaders only. `prepare-check.sh --hook` passes on the Thor Max, with a case for another release
+- **Thor Max, Turnip, the whole set from a purged pack** (all cores, FXAA 4x): 46,525 of 46,525, 0 refused, 0 left out, 2 absent (the Runtime's own), 645 s in one process, about 18 s of it reading the shaders (about 74 a second). 444 MB, 50,711 files. Hottest zone 85 to 96 C (68 C before). The clock limit of cpu3 read 2.71 of 2.80 GHz from the first sample (22 s) to the last, cpu7's 3.19 of 3.19; cpu0's can't be read. Whether that limit is heat isn't known
+- **Thor Max, the device's own driver,** the first 78 s of compiling: 12,985 made (about 165 a second), a cache file of 55.5 MB (4.3 KB each), 164 refused, as on the Nova
+- Still unticked: the four background cores on the Thor Max, and the frame rate (left out by the owner)

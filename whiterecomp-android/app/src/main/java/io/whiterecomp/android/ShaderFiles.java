@@ -13,6 +13,7 @@ import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.KeptLog;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.Prepare;
+import io.whiterecomp.android.core.ShaderCount;
 import io.whiterecomp.android.core.ShaderList;
 import io.whiterecomp.android.core.ShaderNeeds;
 import io.whiterecomp.android.core.ShaderPack;
@@ -22,9 +23,13 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Paths;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import java.util.zip.CRC32;
 
 /**
@@ -39,6 +44,10 @@ final class ShaderFiles {
     private static boolean lookedCan;
     private static String turnipFile = ""; // (the Turnip driver last read: path, size and time)
     private static String turnipIs;
+    private static boolean takenOver; // (on the looks' thread)
+    private static volatile boolean logged; // (a look of this process has been logged)
+    private static final ExecutorService LOOKS = Executors.newSingleThreadExecutor(work -> new Thread(work, "shader-look"));
+    private static volatile ShaderTurn.Verdict known = ShaderTurn.Verdict.NOTHING; // (what the last look found)
     private static String starter; // (the starter list's length, said once in a process: an update of the App starts a new one)
 
     private ShaderFiles() {}
@@ -110,13 +119,14 @@ final class ShaderFiles {
      * A failure is logged, and the game starts with the cache beside its own files.
      */
     static void givePack(Context c) {
+        if (shared(c) == null) return;
         try {
             Map<String, String> settings = pack(c, settings(c).driver()).gameSettings();
             for (Map.Entry<String, String> setting : settings.entrySet()) {
                 Os.setenv(setting.getKey(), setting.getValue(), true);
             }
             Log.i(LauncherActivity.TAG, "shaders: the game's pack: " + settings);
-        } catch (IOException | ErrnoException e) {
+        } catch (IOException | ErrnoException | RuntimeException e) {
             Log.w(LauncherActivity.TAG, "shaders: the game can't be given its pack", e);
         }
     }
@@ -137,7 +147,7 @@ final class ShaderFiles {
             // (what the Runtime, or a preparing before the packs, was writing when it ended)
             new File(shared, ShaderPack.CACHE + ".tmp").delete();
             new File(shared, ShaderPack.CACHE + ".prepare.tmp").delete();
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             Log.w(LauncherActivity.TAG, "shaders: what was compiled before can't be taken over", e);
         }
     }
@@ -174,7 +184,8 @@ final class ShaderFiles {
      */
     static List<ShaderList.Combination> needed(Context c, String antiAliasing) throws IOException {
         Shaders.placeStarter(c);
-        return ShaderNeeds.of(antiAliasing, Shaders.list(c, ShaderList.STARTER), Shaders.list(c, ShaderList.OWN), fromFiles(c, antiAliasing));
+        return ShaderNeeds.of(antiAliasing, settings(c).interlaced(), Shaders.list(c, ShaderList.STARTER), Shaders.list(c, ShaderList.OWN),
+                fromFiles(c, antiAliasing));
     }
 
     /** The list from the game's files; empty while the game isn't there. No Mod brings models yet. */
@@ -232,10 +243,12 @@ final class ShaderFiles {
     static ShaderTurn.Verdict look(Context c) {
         long began = SystemClock.elapsedRealtime();
         ShaderTurn.Verdict verdict = ShaderTurn.Verdict.NOTHING;
+        boolean looked = false;
         try {
             if (shared(c) != null && ShaderService.busy(c) == null && GameFiles.look(new DeviceStorage(c)).state() == GameFiles.State.THERE) {
                 OptionsTable.ShaderSettings settings = settings(c);
                 ShaderTurn turn = turn(c, settings);
+                looked = turn != null;
                 if (turn != null) verdict = turn.look(new ShaderTurn.Facts() {
                     @Override
                     public boolean prepares() {
@@ -248,8 +261,15 @@ final class ShaderFiles {
                     }
 
                     @Override
+                    public String files() throws IOException {
+                        Optional<GameCombinations> game = combinations(c);
+                        return game.isPresent() ? game.get().files() : "";
+                    }
+
+                    @Override
                     public List<ShaderList.Combination> brought() throws IOException {
-                        List<ShaderList.Combination> brought = ShaderNeeds.of(settings.antiAliasing(), Shaders.list(c, ShaderList.STARTER), fromFiles(c, settings.antiAliasing()));
+                        List<ShaderList.Combination> brought = ShaderNeeds.of(settings.antiAliasing(), settings.interlaced(), Shaders.list(c, ShaderList.STARTER),
+                                fromFiles(c, settings.antiAliasing()));
                         return ShaderNeeds.forDriver(settings.driver(), brought);
                     }
 
@@ -262,30 +282,70 @@ final class ShaderFiles {
         } catch (IOException | RuntimeException e) {
             Log.w(LauncherActivity.TAG, "shaders: whether some are missing can't be told", e);
         }
-        Log.i(LauncherActivity.TAG, "shaders: looked: " + verdict + " in " + (SystemClock.elapsedRealtime() - began) + " ms");
+        long took = SystemClock.elapsedRealtime() - began;
+        // (the first of a process, one that finds something new and a slow one are logged: what Play waits for)
+        if (looked && (!logged || verdict != known) || took >= 200) Log.i(LauncherActivity.TAG, "shaders: looked: " + verdict + " in " + took + " ms");
+        if (looked) { // (with a game or a Build in the way, nothing is known anew)
+            known = verdict;
+            logged = true;
+        }
         return verdict;
     }
 
-    /** Stops a preparing and doesn't offer this state again. What is made stays. */
+    /**
+     * The same on a thread of its own, where the lists and packs that a change has it read hold nothing up, with what an earlier App left taken
+     * over first. One look after another.
+     *
+     * @param then told on that thread
+     */
+    static void lookAside(Context context, Consumer<ShaderTurn.Verdict> then) {
+        Context app = context.getApplicationContext();
+        LOOKS.execute(() -> {
+            if (!takenOver) { // (once in a process: it reads the last game's log)
+                takeOver(app);
+                takenOver = true;
+            }
+            then.accept(look(app));
+        });
+    }
+
+    /** What the last look found: whether something waits to be prepared, skipped or not, for Home's line. */
+    static boolean waiting() {
+        return known != ShaderTurn.Verdict.NOTHING;
+    }
+
+    /** Stops a preparing and doesn't offer this state again, also while something else is in the way of preparing. What is made stays. */
     static void skip(Context c) {
-        ShaderService.stopAndWait();
+        ShaderService.stopAndWait(c);
         try {
-            if (look(c) == ShaderTurn.Verdict.PREPARE) turn(c, settings(c)).skip();
-        } catch (IOException e) {
+            ShaderTurn turn = turn(c, settings(c));
+            if (turn == null) return;
+            turn.skip();
+            known = ShaderTurn.Verdict.SKIPPED;
+        } catch (IOException | RuntimeException e) {
             Log.w(LauncherActivity.TAG, "shaders: the skip can't be noted", e);
         }
     }
 
-    /** Whether the Player has skipped shaders that still wait, for Home's line. */
-    static boolean skipped(Context c) {
+    /** What the shared log says of each driver's pack: of the one in use, and of another that has made something. */
+    static String packs(Context c) {
+        StringBuilder all = new StringBuilder();
         try {
-            if (shared(c) == null || !ShaderTurn.anySkip(folder(c).toPath())) return false;
-            ShaderTurn turn = turn(c, settings(c));
-            return turn != null && turn.skipped();
-        } catch (IOException e) {
-            Log.w(LauncherActivity.TAG, "shaders: the skip can't be read", e);
-            return false;
+            if (shared(c) == null) return "";
+            OptionsTable.ShaderSettings settings = settings(c);
+            List<ShaderList.Combination> needed = needed(c, settings.antiAliasing());
+            for (String driver : ShaderPack.DRIVERS) {
+                ShaderPack pack = pack(c, driver);
+                pack.look();
+                if (pack.madeAt() == 0 && !driver.equals(settings.driver())) continue;
+                all.append('\n').append(ShaderCount.pack(driver, version(c, driver).label(), pack.standing(ShaderNeeds.forDriver(driver, needed)), pack.madeAt(),
+                        ZoneId.systemDefault()));
+            }
+        } catch (IOException | RuntimeException e) {
+            Log.w(LauncherActivity.TAG, "shaders: the packs can't be counted for the log", e);
+            all.append("\nShader packs: can't be counted (").append(e.getMessage()).append(").");
         }
+        return all.toString();
     }
 
     /** A preparing ran to its end: with the driver in use, no skip is left, and the next Play needn't look through the lists. */
@@ -304,10 +364,10 @@ final class ShaderFiles {
         String path = GameLibrary.find(new AppFolder(c.getFilesDir())).orElse(null);
         if (path == null) return false;
         File library = new File(path);
-        String now = path + " " + library.length() + " " + library.lastModified();
+        String now = path + " " + library.length() + " " + library.lastModified() + " " + release(c);
         if (!now.equals(looked)) {
             try {
-                lookedCan = GameLibrary.prepares(library.toPath());
+                lookedCan = GameLibrary.prepares(library.toPath(), release(c));
                 looked = now;
             } catch (IOException e) {
                 Log.w(LauncherActivity.TAG, "the game library can't be read", e);

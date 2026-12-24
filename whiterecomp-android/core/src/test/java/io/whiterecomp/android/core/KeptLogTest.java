@@ -39,16 +39,17 @@ class KeptLogTest {
     @Test
     void anOldLibraryIsToldFromOneThatCanCompile() throws IOException {
         Path library = folder.resolve("libmain.so");
+        String pinned = io.whiterecomp.android.core.upstream.UpstreamRelease.PINNED.tag();
         byte[] filler = new byte[70_000];
         Files.write(library, filler);
-        assertFalse(GameLibrary.prepares(library));
-        byte[] older = "whiterecomp_prepare_start".getBytes(); // (the hook before it knew a disk cache)
+        assertFalse(GameLibrary.prepares(library, pinned));
+        byte[] older = "MESA_SHADER_CACHE_DISABLE".getBytes(); // (a hook that didn't look for the release)
         System.arraycopy(older, 0, filler, 100, older.length);
         Files.write(library, filler);
-        assertFalse(GameLibrary.prepares(library));
-        byte[] name = "MMESA_SHADER_CACHE_DISABLE".getBytes();
-        System.arraycopy(name, 0, filler, 65_530, name.length); // (across the parts it is read in)
+        assertFalse(GameLibrary.prepares(library, pinned));
+        byte[] words = "sshaders: not the pinned release".getBytes();
+        System.arraycopy(words, 0, filler, 65_530, words.length); // (across the parts it is read in)
         Files.write(library, filler);
-        assertTrue(GameLibrary.prepares(library));
+        assertTrue(GameLibrary.prepares(library, pinned));
     }
 }

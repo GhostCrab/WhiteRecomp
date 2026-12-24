@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Compiling the game's shaders without playing it (ticket 69): linked into the game by the Build (device-checks/game_build.sh, or
-// the App's own Build later) and started by the stub loader (app/src/main/jni/game_loader.c) before the game. With a request file
+// Compiling the game's shaders without playing it (ticket 69): linked into the game by the Build (the App's own, or
+// device-checks/game_build.sh) and started by the stub loader (app/src/main/jni/game_loader.c) before the game. With a request file
 // in the App's private folder, the game starts as far as its graphics, never gets further, and compiles what it is given: nothing
 // of the game is drawn, heard or read from a Save. Without that file this changes nothing but the line that says how long the
 // graphics took to start.
@@ -16,8 +16,8 @@
 //   keep=MB       the memory that must stay free (default 2000): with less at a batch's end, the cache is written and the process ends
 //                 with state=memory, for another to go on with what is left
 //   disk=FOLDER   the pack is the driver's own disk cache there (Mesa's, so Turnip only), which it reads as each pipeline is made and
-//                 holds only what was used: cache= is not written, and the process does not grow. Play needs the same folder's three
-//                 settings in ff13.cfg (MESA_SHADER_CACHE_DIR, MESA_SHADER_CACHE_DISABLE=false, MESA_SHADER_CACHE_MAX_SIZE=4G)
+//                 holds only what was used: cache= is not written, and the process does not grow. The env. lines turn it on, and Play
+//                 gets the same settings in the game process's environment (the core's ShaderPack; ShaderFiles.givePack)
 //   cores=HEX     which cores the builders may use (default: all of them; "default": the Runtime's own choice)
 //   env.NAME=VALUE  a setting of the game's, as if ff13.cfg had it (the driver, XRC_VK_DRIVER)
 //
@@ -28,7 +28,9 @@
 //     if it is due (saved= says how many batches are on storage for good)
 //   4 the end (no bytes): as 3, and the status ends with state=done. A stream that ends without it is state=failed
 // The status's state is starting, compiling, done, failed (why= says why) or memory (above)
-// The vertex shaders come first: a listed combination is compiled once both its shaders are there.
+// A batch's vertex shaders come before its pixel shaders: a listed combination is compiled once both its shaders are there. made= and
+// failed= count the pipelines of the shaders handed over alone, so that the App can hold each batch against its list.
+// On a game that isn't the pinned release nothing is written or called: state=failed, why= says so.
 //
 // How it works: the Runtime begins every listed combination whose two shaders the game has loaded. So each shader is handed to it
 // as the game would draw with it, through the backend it draws by (d3_be), with instancing set so that it translates the shaders
@@ -36,7 +38,8 @@
 // how it looks the driver up: that is where the compiled ones are counted and the cache is found.
 // When the window goes (Home), a frame is handed over while this waits, as the game would, or the Runtime would end the game.
 // The Runtime's touchpoints: docs/upstream-touchpoints.md, "Preparing shaders". The layouts below are the Runtime's own records,
-// checked against its headers by device-checks/prepare-check.sh.
+// and those of its objects and device are checked against its headers by device-checks/prepare-check.sh (the order of its backend's
+// functions is not: it is looked at with a new release).
 #define VK_NO_PROTOTYPES
 #include <dlfcn.h>
 #include <errno.h>
@@ -74,6 +77,7 @@ int xrc_heap_free(uint32_t p);
 void xrc_exit_now(int code);
 void __real_host_steam_cloud_sync(const char *game_dir, const char *save_dir);
 void __wrap_host_steam_cloud_sync(const char *game_dir, const char *save_dir);
+int whiterecomp_release_here(void); // (game_state.c: whether the game is the pinned release, once its data is there)
 const Backend *__real_d3_be_init(void);
 const Backend *__wrap_d3_be_init(void);
 void *__real_dlsym(void *handle, const char *name);
@@ -110,12 +114,8 @@ static void take_line(char *line) {
 	else if (!strcmp(line, "status")) snprintf(request.status, VALUE, "%s", value);
 	else if (!strcmp(line, "save")) save_every_us = atoll(value) * 1000000;
 	else if (!strcmp(line, "keep")) keep_kb = atol(value) * 1024;
-	else if (!strcmp(line, "disk")) {
-		request.disk = 1;
-		setenv("MESA_SHADER_CACHE_DIR", value, 1);
-		setenv("MESA_SHADER_CACHE_DISABLE", "false", 1); // (Android's builds of Mesa leave it off)
-		setenv("MESA_SHADER_CACHE_MAX_SIZE", "4G", 1);   // (1 GB without it, past which it drops the oldest)
-	} else if (!strcmp(line, "cores")) {
+	else if (!strcmp(line, "disk")) request.disk = 1;
+	else if (!strcmp(line, "cores")) {
 		if (!strcmp(value, "default")) unsetenv("XRC_CPU_BG");
 		else setenv("XRC_CPU_BG", value, 1);
 	}
@@ -265,13 +265,15 @@ static VkResult VKAPI_CALL seen_create(VkDevice device, VkPipelineCache cache, u
 	VkPipelineCache into = cache != vk.runtimes || !cache ? cache : request.disk ? VK_NULL_HANDLE : vk.cache;
 	VkResult result = vk.create(device, into, n, info, alloc, pipelines);
 	long long to = now_us();
-	if (result >= 0 && vk.destroy && info->stageCount && of_the_game(info->pStages[0].module))
+	// (the Runtime's own passes make pipelines too, which are no combination of the list's)
+	int games = info->stageCount && of_the_game(info->pStages[0].module);
+	if (result >= 0 && vk.destroy && games)
 		for (uint32_t i = 0; i < n; i++) {
 			vk.destroy(device, pipelines[i], alloc);
 			pipelines[i] = VK_NULL_HANDLE;
 		}
 	atomic_fetch_add(&work_us, (unsigned long long)(to - from));
-	atomic_fetch_add(result < 0 ? &failed : &made, n);
+	if (games) atomic_fetch_add(result < 0 ? &failed : &made, n);
 	atomic_store(&last_done_us, (unsigned long long)to);
 	atomic_fetch_sub(&in_flight, 1);
 	return result;
@@ -539,6 +541,8 @@ static int stream_read(const Backend *be, int fd, void *to, size_t n) {
 enum { RECORD_VS = 1, RECORD_PS = 2, RECORD_BATCH = 3, RECORD_END = 4, MOST_BYTES = 1 << 20, MOST_VERTEX = 1024 };
 
 static const char NO_MEMORY_LEFT[] = "too little memory left";
+// (the App knows a game library that looks for the release by these words: the core's GameLibrary)
+static const char OTHER_RELEASE[] = "shaders: not the pinned release of the game";
 
 static const char *run(const Backend *be) {
 	static Handed vertex[MOST_VERTEX];
@@ -622,7 +626,8 @@ const Backend *__wrap_d3_be_init(void) {
 	status.graphics_ms = took;
 	status.start_ms = now_us() / 1000 - request.taken_ms;
 	const char *why = "no Vulkan device";
-	if (be) {
+	if (!whiterecomp_release_here()) why = OTHER_RELEASE; // (before anything of the game's memory is written or called)
+	else if (be) {
 		d3_be = be; // (the Runtime sets it on return; the draws need it now)
 		why = run(be);
 	}

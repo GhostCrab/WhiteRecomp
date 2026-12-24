@@ -27,11 +27,13 @@ import java.util.stream.Stream;
  * of the options needs no new reading. It is made again when the game's files or a Mod's models have changed, or the App brings a newer rule.
  *
  * <p>{@code list.txt} says what it was made from and is written last: a making that is cut off leaves a list that doesn't count. Whether it
- * counts is told from the files' lists and sizes alone, without reading the archives, so that Play can ask.
+ * counts is told from the files' lists and sizes alone, without reading the archives, so that Play can ask. The sum of those is kept in
+ * {@code seen.txt} with each file's size and time, and no file is read again while they are as they were.
  */
 public final class GameCombinations {
     /** Its place in ShaderPack's folder. */
     public static final String FOLDER = "list";
+    private static final String SEEN = "seen.txt";
     private static final String NOTE = "list.txt", MODELS = "models.bin", EFFECTS = "effects.bin";
 
     private final Path folder;
@@ -64,6 +66,11 @@ public final class GameCombinations {
         return note.equals(source) && Files.isRegularFile(folder.resolve(MODELS)) && Files.isRegularFile(folder.resolve(EFFECTS));
     }
 
+    /** What changes whenever the game's files do, or a Mod's models, or the rule that makes their list. */
+    public String files() throws IOException {
+        return source().replace('\n', ' ').trim();
+    }
+
     /**
      * What changes whenever the list that a preparing goes by does: with the game's files, a Mod's models and the rule, and when the list is
      * first made of them. As cheap as {@link #current}.
@@ -84,10 +91,15 @@ public final class GameCombinations {
         Files.createDirectories(folder);
         Files.deleteIfExists(folder.resolve(NOTE));
         GameShaders.Found found = GameShaders.read(game, sink::accept, progress);
+        // (putting the list together takes a while too: the progress is asked in between, which can end it)
+        Runnable goingOn = () -> progress.entries(1, 1);
+        goingOn.run();
         ModelCombinations rule = new ModelCombinations(found);
         ModelCombinations.Options none = new ModelCombinations.Options(false, false, false);
         keep(MODELS, rule.list(none));
+        goingOn.run();
         keep(EFFECTS, rule.effects(none));
+        goingOn.run();
         if (found.unreadable() > 0) return false;
         try (FileOutputStream out = new FileOutputStream(folder.resolve(NOTE + ".new").toFile())) {
             out.write(source.getBytes(StandardCharsets.UTF_8));
@@ -130,22 +142,17 @@ public final class GameCombinations {
 
     /**
      * What a list is made from. The archives' own lists name every entry with its place and sizes, so their sum tells a changed file apart;
-     * the archives themselves and the program go by their sizes. Times don't count: a move of the game's files gives new ones.
+     * the archives themselves and the program go by their sizes. Times don't count: a move of the game's files gives new ones, and only has the
+     * sum made again, which comes out the same.
      */
     private String source() throws IOException {
         Path sys = game.resolve("white_data/sys");
-        String voice = Files.isRegularFile(sys.resolve("filelistu.win32.bin")) ? "u" : "c"; // (as GameShaders picks them)
-        MessageDigest sum;
-        try {
-            sum = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new AssertionError(e); // (every Java has it)
-        }
-        sum.update(("program " + Files.size(game.resolve("white_data/prog/win/bin/ffxiiiimg.exe"))).getBytes(StandardCharsets.UTF_8));
+        String voice = GameShaders.voice(sys);
+        Path program = game.resolve(GameShaders.PROGRAM);
+        List<Path> lists = new ArrayList<>(), data = new ArrayList<>();
         for (String name : new String[] {"", "_scr"}) {
-            sum.update(Files.readAllBytes(sys.resolve("filelist" + name + voice + ".win32.bin")));
-            String data = "white_" + (name.isEmpty() ? "img" : "scr") + voice + ".win32.bin";
-            sum.update((data + " " + Files.size(sys.resolve(data))).getBytes(StandardCharsets.UTF_8));
+            lists.add(sys.resolve("filelist" + name + voice + ".win32.bin"));
+            data.add(sys.resolve("white_" + (name.isEmpty() ? "img" : "scr") + voice + ".win32.bin"));
         }
         List<String> zones = new ArrayList<>();
         Path zone = game.resolve("white_data/zone");
@@ -155,9 +162,60 @@ public final class GameCombinations {
             }
         }
         Collections.sort(zones);
-        sum.update(String.join("\n", zones).getBytes(StandardCharsets.UTF_8));
+
+        StringBuilder looks = new StringBuilder("program " + Files.size(program));
+        for (Path list : lists) looks.append(' ').append(Files.size(list)).append('@').append(Files.getLastModifiedTime(list).toMillis());
+        for (Path file : data) looks.append(' ').append(Files.size(file));
+        looks.append(' ').append(sum(String.join("\n", zones).getBytes(StandardCharsets.UTF_8)));
+        String files = seen(looks.toString());
+        if (files == null) {
+            MessageDigest sum = digest();
+            sum.update(("program " + Files.size(program)).getBytes(StandardCharsets.UTF_8));
+            for (int i = 0; i < lists.size(); i++) {
+                sum.update(Files.readAllBytes(lists.get(i)));
+                sum.update((data.get(i).getFileName() + " " + Files.size(data.get(i))).getBytes(StandardCharsets.UTF_8));
+            }
+            sum.update(String.join("\n", zones).getBytes(StandardCharsets.UTF_8));
+            files = hex(sum.digest());
+            see(looks.toString(), files);
+        }
+        return "rule=" + ModelCombinations.RULE + "\nmods=" + mods + "\nfiles=" + files + "\n";
+    }
+
+    /** The sum that went with those sizes and times; null when they are others. */
+    private String seen(String looks) throws IOException {
+        try {
+            List<String> lines = Files.readAllLines(folder.resolve(SEEN), StandardCharsets.UTF_8);
+            return lines.size() == 2 && lines.get(0).equals(looks) ? lines.get(1) : null;
+        } catch (NoSuchFileException e) {
+            return null;
+        }
+    }
+
+    private void see(String looks, String files) throws IOException {
+        synchronized (GameCombinations.class) {
+            Files.createDirectories(folder);
+            Path whole = folder.resolve(SEEN + ".new");
+            Files.write(whole, (looks + "\n" + files + "\n").getBytes(StandardCharsets.UTF_8));
+            Files.move(whole, folder.resolve(SEEN), StandardCopyOption.ATOMIC_MOVE);
+        }
+    }
+
+    private static MessageDigest digest() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new AssertionError(e); // (every Java has it)
+        }
+    }
+
+    private static String sum(byte[] bytes) {
+        return hex(digest().digest(bytes));
+    }
+
+    private static String hex(byte[] bytes) {
         StringBuilder hex = new StringBuilder();
-        for (byte b : sum.digest()) hex.append(String.format("%02x", b & 0xff));
-        return "rule=" + ModelCombinations.RULE + "\nmods=" + mods + "\nfiles=" + hex + "\n";
+        for (byte b : bytes) hex.append(String.format("%02x", b & 0xff));
+        return hex.toString();
     }
 }

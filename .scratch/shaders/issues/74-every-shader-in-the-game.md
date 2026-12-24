@@ -119,3 +119,8 @@ Anti-aliasing switched to MSAA 4x in the App's own options, then Play. **It did 
 | Play's look after a change that needs shaders (MSAA; interlaced) | 1.1 s, on the screen's thread |
 
 **What the hook says it made against what is noted:** in the two processes that ran to their end, exactly as many (15,541 and 50,218). In the two that were cut, more was made than noted (the batch in hand). So nothing was noted as made that the Runtime left out; whether it would be seen if the hook's count held pipelines of the Runtime's own as well isn't known. MSAA 8x wasn't tried
+
+### 2026-12-24: review fixes
+
+- See ticket 71's entry for how a shader is blamed and a short batch counted, ticket 73's for Play's look, ticket 70's for the interlaced ones
+- A preparing on a pack made before this looks once for the shaders that weren't in the files (22 s on the Nova), as they are now noted with the files they belong to

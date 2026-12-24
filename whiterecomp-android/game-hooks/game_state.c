@@ -88,6 +88,7 @@ void whiterecomp_state_start(JNIEnv *env, jclass activity);
 int whiterecomp_state_ask(char *out, size_t cap);
 int whiterecomp_battle_ask(char *out, size_t cap);
 void whiterecomp_shift_ask(int index, u32 sign, unsigned long long battle, long long at_ms);
+int whiterecomp_release_here(void); // (for prepare.c, which writes to the game's memory)
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "whiterecomp", __VA_ARGS__)
 
@@ -143,10 +144,12 @@ static int release_here(void) {
 	if (release_ok < 0) {
 		release_ok = word(0x0040003cu, &pe) && pe < 0x1000u && word(0x00400000u + pe + 8u, &stamp) && stamp == 0x545c8a57u &&
 		             take(0x010a4b50u, there, sizeof file) && memcmp(there, file, sizeof file) == 0;
-		if (!release_ok) LOG("state: not the pinned release of the game: the Companion shows nothing of it");
+		if (!release_ok) LOG("state: not the pinned release of the game: nothing of it is read, called or written");
 	}
 	return release_ok;
 }
+
+int whiterecomp_release_here(void) { return release_here(); }
 
 // ---- names
 

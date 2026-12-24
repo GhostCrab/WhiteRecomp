@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import io.whiterecomp.android.core.GameCombinations;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.LauncherPage;
@@ -117,6 +118,8 @@ final class ShadersPane implements TabbedPage.Content {
     private Block look(String driver, List<ShaderList.Combination> needed, boolean listWanted, boolean inUse) throws IOException {
         ShaderPack pack = ShaderFiles.pack(activity, driver);
         pack.look();
+        Optional<GameCombinations> game = ShaderFiles.combinations(activity);
+        if (game.isPresent()) pack.files(game.get().files());
         ShaderPack.Standing now = pack.standing(ShaderNeeds.forDriver(driver, needed));
         long size = pack.size();
         StringBuilder about = new StringBuilder();
@@ -206,7 +209,7 @@ final class ShadersPane implements TabbedPage.Content {
         ConfirmDialog.showUnasked(activity, "Purge the shaders for " + name(driver) + "?",
                 "The pack is deleted, which frees " + size(block.size()) + ". " + again + " What this device has learned stays.", "Purge", "Cancel", () -> {
                     try {
-                        said = !ShaderFiles.purge(activity, driver) ? "Not while the game runs or shaders are being prepared."
+                        said = !ShaderFiles.purge(activity, driver) ? ShaderService.NOT_NOW
                                 : "Purged: " + size(block.size()) + " is free again. " + again;
                     } catch (IOException e) {
                         Log.w(LauncherActivity.TAG, "shaders: the pack can't be deleted", e);
@@ -262,9 +265,11 @@ final class ShadersPane implements TabbedPage.Content {
 
     /** The shaders that ended the process, by the hashes a log has them by: a few, since a Player needs none of them. */
     private static String names(ShaderPack pack) {
-        int all = pack.leftOut().size();
+        List<Long> out = new ArrayList<>(pack.leftOut());
+        out.addAll(pack.leftOutVertex());
+        int all = out.size();
         if (all == 0) return "";
-        return (all == 1 ? " Shader " : " Shaders ") + pack.leftOut().stream().limit(NAMED).map(ShaderPack::hex).collect(Collectors.joining(", "))
+        return (all == 1 ? " Shader " : " Shaders ") + out.stream().limit(NAMED).map(ShaderPack::hex).collect(Collectors.joining(", "))
                 + (all > NAMED ? " and " + (all - NAMED) + " more" : "");
     }
 }

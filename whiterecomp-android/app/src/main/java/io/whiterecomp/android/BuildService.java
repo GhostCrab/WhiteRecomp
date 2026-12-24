@@ -95,7 +95,7 @@ public final class BuildService extends WorkService {
         if (running(context) || ShaderService.running()) return; // (never beside the preparing of shaders: the Builds page says so)
         takenUp = 0;
         try {
-            ShaderTurn.buildBegan(ShaderFiles.folder(context).toPath()); // (its next step is the shaders: the Launcher sees to that)
+            ShaderTurn.buildBegan(ShaderFiles.folder(context).toPath(), System.currentTimeMillis()); // (its next step is the shaders: the Launcher sees to that)
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "shaders: that they follow this Build can't be noted", e);
         }

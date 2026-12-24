@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -41,8 +42,12 @@ import java.util.stream.Stream;
  *
  * <p>With Turnip the compiled shaders are a folder of the driver's own disk cache (Mesa's, {@code disk/}), which it reads as each is needed and
  * adds to by itself, also in play: the note says what a preparing made, not all that is there. The device's own driver keeps the Runtime's one
- * cache file ({@code vk_pipelines.bin}). A Turnip cache file from before the packs can't become that folder: it stays where it was, in use,
- * until Turnip's pack is made ({@link #takeOver}).
+ * cache file ({@code vk_pipelines.bin}). A Turnip cache file from before the packs can't become that folder: it stays where it was, and the game
+ * reads it beside the folder, which has what the file lacks, until Turnip's pack is made ({@link #takeOver}).
+ *
+ * <p>What counts as made is only what the game's library says is on the storage, noted a batch at a time: with the device's own driver it writes
+ * its cache file as often as keeps that under a tenth of the time (every 5 s at least), so a batch there is some seconds of work, and what was
+ * compiled after the last writing is made again.
  *
  * <p>The lists of combinations (ShaderList) are no part of a pack: nothing here touches them.
  */
@@ -86,7 +91,12 @@ public final class ShaderPack {
     private final Set<Long> made = new HashSet<>(); // (a mark of each record in made.bin: the records of a whole game's take tens of MB)
     private boolean appendable; // (made.bin is a list: a batch is added at its end)
     private final Set<Long> leftOut = new LinkedHashSet<>(); // (pixel shaders that ended the process)
+    private final Set<Long> leftOutVertex = new LinkedHashSet<>(); // (vertex shaders that did, with all their combinations)
     private final Set<Long> absent = new LinkedHashSet<>(); // (shaders the lists name that aren't in the game's files)
+    private String absentFor = ""; // (and which files those were)
+    private final Set<Long> retried = new LinkedHashSet<>(); // (pixel shaders of a batch of which less was made than listed)
+    private final Set<Long> deferred = new LinkedHashSet<>(); // (pixel shaders that ended the process for memory: tried after the rest)
+    private long probe; // (the vertex shader that the first of the suspects is tried with alone, else 0)
     private final List<List<Long>> suspects = new ArrayList<>(); // (pixel shaders of a batch that ended the process, halved)
 
     private ShaderPack(Path driverFolder, Path folder, Version version) {
@@ -152,7 +162,12 @@ public final class ShaderPack {
             if (!option.isEmpty()) options.add(option);
         }
         leftOut.addAll(hashes(word(text, "left_out")));
+        leftOutVertex.addAll(hashes(word(text, "left_out_vertex")));
         absent.addAll(hashes(word(text, "absent")));
+        absentFor = word(text, "absent_for");
+        retried.addAll(hashes(word(text, "retried")));
+        deferred.addAll(hashes(word(text, "deferred")));
+        for (long hash : hashes(word(text, "probe"))) probe = hash;
         for (String group : word(text, "suspects").split(";")) {
             if (!group.isEmpty()) suspects.add(new ArrayList<>(hashes(group)));
         }
@@ -179,14 +194,19 @@ public final class ShaderPack {
      */
     public Map<String, String> gameSettings() throws IOException {
         Files.createDirectories(disk ? folder.resolve(DISK) : folder);
-        Path old = oldCache();
-        if (old != null && options.isEmpty()) return Collections.singletonMap("XRC_VK_PCACHE", old.toString()); // (until this pack is made)
         if (!disk) return Collections.singletonMap("XRC_VK_PCACHE", cacheFile().toString());
+        Map<String, String> settings = diskCache();
+        // (none of the Runtime's own, which would hold all of it in memory, but for the file from before the packs until this one is made)
+        settings.put("XRC_VK_PCACHE", usesOldCache() ? oldCache().toString() : "-");
+        return settings;
+    }
+
+    /** What turns Mesa's disk cache on in this pack's folder. */
+    private Map<String, String> diskCache() {
         Map<String, String> settings = new LinkedHashMap<>();
         settings.put("MESA_SHADER_CACHE_DIR", folder.resolve(DISK).toString());
         settings.put("MESA_SHADER_CACHE_DISABLE", "false"); // (Android's builds of Mesa leave it off)
         settings.put("MESA_SHADER_CACHE_MAX_SIZE", "4G"); // (1 GB without it, past which it drops the oldest)
-        settings.put("XRC_VK_PCACHE", "-"); // (none of the Runtime's own, which would hold all of it in memory)
         return settings;
     }
 
@@ -194,7 +214,10 @@ public final class ShaderPack {
     public Map<String, String> preparing() throws IOException {
         Map<String, String> lines = new LinkedHashMap<>();
         Files.createDirectories(disk ? folder.resolve(DISK) : folder);
-        if (disk) lines.put("disk", folder.resolve(DISK).toString());
+        if (disk) {
+            lines.put("disk", folder.resolve(DISK).toString());
+            diskCache().forEach((key, value) -> lines.put("env." + key, value));
+        }
         lines.put("cache", disk ? "-" : cacheFile().toString());
         return lines;
     }
@@ -246,6 +269,10 @@ public final class ShaderPack {
         if (!otherDriver && !cacheLost) return false;
         if (otherDriver) {
             leftOut.clear();
+            leftOutVertex.clear();
+            deferred.clear();
+            retried.clear();
+            probe = 0;
             suspects.clear();
             strikes = 0;
         }
@@ -322,7 +349,7 @@ public final class ShaderPack {
      */
     public void finished(String antiAliasing) throws IOException {
         if (options.add(antiAliasing)) save();
-        // (a library that says it compiled and wrote nothing takes nothing away: one did, on the Thor Max)
+        // (a library that says it compiled and wrote nothing takes nothing away)
         if (disk && !hasFiles(folder.resolve(DISK))) return;
         deleteOldCache();
         for (Path other : otherVersions()) gone(driverFolder.getParent(), other);
@@ -531,6 +558,59 @@ public final class ShaderPack {
         return leftOut;
     }
 
+    public Set<Long> leftOutVertex() {
+        return leftOutVertex;
+    }
+
+    public void leaveOutVertex(long vertex) throws IOException {
+        leftOutVertex.add(vertex);
+        save();
+    }
+
+    /**
+     * The shaders that weren't in the game's files are those of the files as they were: with others they are looked for again.
+     *
+     * @param stamp what changes with the files; empty when it isn't known
+     */
+    public void files(String stamp) {
+        if (stamp.isEmpty() || stamp.equals(absentFor)) return;
+        absent.clear();
+        absentFor = stamp;
+    }
+
+    public Set<Long> retried() {
+        return retried;
+    }
+
+    /** Less was made of a batch with these than listed: they are tried once more. */
+    public void retry(Collection<Long> pixels) throws IOException {
+        retried.addAll(pixels);
+        save();
+    }
+
+    public Set<Long> deferred() {
+        return deferred;
+    }
+
+    public void defer(long pixel) throws IOException {
+        deferred.add(pixel);
+        save();
+    }
+
+    public long probe() {
+        return probe;
+    }
+
+    /** Kept with the next {@link #halving}. */
+    public void probe(long vertex) {
+        probe = vertex;
+    }
+
+    /** Whether it is noted as made. */
+    public boolean isMade(ShaderList.Combination combination) {
+        return made.contains(mark(combination.record()));
+    }
+
     public Set<Long> absent() {
         return absent;
     }
@@ -570,8 +650,9 @@ public final class ShaderPack {
 
     public Standing standing(List<ShaderList.Combination> needed) {
         List<ShaderList.Combination> there = needed.stream().filter(c -> !absent.contains(c.vertex()) && !absent.contains(c.pixel())).collect(Collectors.toList());
-        List<ShaderList.Combination> out = there.stream().filter(c -> leftOut.contains(c.pixel())).collect(Collectors.toList());
-        List<ShaderList.Combination> missing = there.stream().filter(c -> !leftOut.contains(c.pixel()) && !made.contains(mark(c.record()))).collect(Collectors.toList());
+        Predicate<ShaderList.Combination> isLeftOut = c -> leftOut.contains(c.pixel()) || leftOutVertex.contains(c.vertex());
+        List<ShaderList.Combination> out = there.stream().filter(isLeftOut).collect(Collectors.toList());
+        List<ShaderList.Combination> missing = there.stream().filter(c -> !isLeftOut.test(c) && !isMade(c)).collect(Collectors.toList());
         int done = there.size() - out.size() - missing.size();
         return new Standing(Math.max(0, done - refused), there.size(), out.size(), Math.min(refused, done), ShaderList.of(missing));
     }
@@ -579,7 +660,9 @@ public final class ShaderPack {
     private void save() throws IOException {
         Files.createDirectories(folder);
         String text = "version=" + version + "\nlabel=" + label + "\noptions=" + String.join(",", options) + "\ncache=" + cache + "\ncache_bytes=" + cacheBytes + "\nmade_at=" + madeAt + "\nrefused=" + refused
-                + "\nstrikes=" + strikes + "\nleft_out=" + words(leftOut) + "\nabsent=" + words(absent) + "\nsuspects="
+                + "\nstrikes=" + strikes + "\nleft_out=" + words(leftOut) + "\nleft_out_vertex=" + words(leftOutVertex) + "\nabsent=" + words(absent)
+                + "\nabsent_for=" + absentFor + "\nretried=" + words(retried) + "\ndeferred=" + words(deferred) + "\nprobe="
+                + (probe == 0 ? "" : hex(probe)) + "\nsuspects="
                 + suspects.stream().map(ShaderPack::words).collect(Collectors.joining(";")) + "\n";
         write(folder.resolve("pack.txt"), text.getBytes(StandardCharsets.UTF_8));
     }

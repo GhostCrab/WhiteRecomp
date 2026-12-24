@@ -13,13 +13,15 @@ public final class ShaderNeeds {
 
     /**
      * @param antiAliasing the option's value ("off", "fxaa4", "msaa2", ...): a combination that multisamples is needed only with that MSAA
+     * @param interlaced the option "Interlaced 3D": the Runtime passes over an interlaced combination while it is off
      * @param sources in the order in which their combinations are to be compiled
      */
-    public static List<ShaderList.Combination> of(String antiAliasing, ShaderList... sources) {
+    public static List<ShaderList.Combination> of(String antiAliasing, boolean interlaced, ShaderList... sources) {
         int samples = samples(antiAliasing);
         ShaderList all = new ShaderList();
         for (ShaderList source : sources) all.add(source);
-        return all.combinations().stream().filter(c -> c.samples() <= 1 || c.samples() == samples).collect(Collectors.toList());
+        return all.combinations().stream().filter(c -> (c.samples() <= 1 || c.samples() == samples) && (interlaced || !c.interlaced()))
+                .collect(Collectors.toList());
     }
 
     /** The samples of MSAA that the option's value draws with; 1 for none. */

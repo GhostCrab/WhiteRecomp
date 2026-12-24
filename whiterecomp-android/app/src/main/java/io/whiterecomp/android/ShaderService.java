@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.SystemClock;
 import android.util.Log;
+import io.whiterecomp.android.core.GameCombinations;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameShaders;
 import io.whiterecomp.android.core.GameSource;
@@ -20,14 +21,17 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
- * Prepares the game's shaders (the core's ShaderPreparation) with the App out of sight and the screen off (WorkService). The Shaders page
+ * Prepares the game's shaders (the core's ShaderPreparation), going on with the App out of sight and the screen off (WorkService), though the
+ * compiling process is only started while the Player is in the Launcher. The Shaders page
  * starts it, as Play, setup and a Build do (ShaderStepPart), and each reads how far it is from {@link #status}. What ends it keeps what is
  * made: it goes on from there the next time.
  */
 public final class ShaderService extends WorkService {
+    static final String NOT_NOW = "Not while the game runs or shaders are being prepared.";
     private static final String STOP = "stop";
     private static final String DRIVER = "driver"; // (in the intent; without it, the one the game is set to)
 
@@ -78,7 +82,7 @@ public final class ShaderService extends WorkService {
     static String rebuild(Context context, String driver) throws IOException {
         String why = busy(context);
         if (why != null) return why;
-        if (!ShaderFiles.purge(context, driver)) return "Not while the game runs or shaders are being prepared.";
+        if (!ShaderFiles.purge(context, driver)) return NOT_NOW;
         run(context, driver);
         return "";
     }
@@ -100,11 +104,14 @@ public final class ShaderService extends WorkService {
         stopAsked = true;
     }
 
-    /** Waits until it has stopped, at most a few seconds. */
-    static void stopAndWait() {
+    /** Ends it and waits for that: a compiling process that doesn't stop by itself in a few seconds is ended. */
+    static void stopAndWait(Context context) {
         hurried = true;
         stopAsked = true;
-        for (long from = SystemClock.elapsedRealtime(); running() && SystemClock.elapsedRealtime() - from < 10_000;) SystemClock.sleep(50);
+        long from = SystemClock.elapsedRealtime();
+        while (running() && SystemClock.elapsedRealtime() - from < 3000) SystemClock.sleep(50);
+        if (running()) ShaderProcess.end(context);
+        while (running() && SystemClock.elapsedRealtime() - from < 8000) SystemClock.sleep(50);
     }
 
     public ShaderService() {
@@ -176,6 +183,12 @@ public final class ShaderService extends WorkService {
                 boolean whole = ShaderFiles.combinations(ShaderService.this).orElseThrow(() -> new IOException("the game's files are gone")).make(sink, progress);
                 Log.i(LauncherActivity.TAG, "shaders: the list from the game's files took " + (SystemClock.elapsedRealtime() - began) + " ms");
                 return whole;
+            }
+
+            @Override
+            public String files() throws IOException {
+                Optional<GameCombinations> game = ShaderFiles.combinations(ShaderService.this);
+                return game.isPresent() ? game.get().files() : "";
             }
 
             @Override

@@ -3,13 +3,14 @@
 package io.whiterecomp.android.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.whiterecomp.android.core.ShaderTurn.Verdict;
+import io.whiterecomp.android.core.build.BuildHistory;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -43,12 +44,12 @@ class ShaderTurnTest {
         @Override
         public List<ShaderList.Combination> brought() {
             asked++;
-            return ShaderNeeds.of(antiAliasing, list(brought));
+            return ShaderNeeds.of(antiAliasing, false, list(brought));
         }
 
         @Override
         public List<ShaderList.Combination> all() {
-            return ShaderNeeds.of(antiAliasing, list(brought), list(own));
+            return ShaderNeeds.of(antiAliasing, false, list(brought), list(own));
         }
     };
 
@@ -161,7 +162,6 @@ class ShaderTurnTest {
         turn().skip();
         asked = 0;
         assertEquals(Verdict.SKIPPED, look());
-        assertTrue(turn().skipped());
         assertEquals(0, asked);
         own = combinations(new long[] {1, 9, 1}); // (played meanwhile)
         antiAliasing = "fxaa2"; // (needs the same as before)
@@ -189,7 +189,6 @@ class ShaderTurnTest {
             assertEquals(Verdict.SKIPPED, look());
             change.run();
             assertEquals(Verdict.PREPARE, look());
-            assertFalse(turn().skipped());
             driver = ShaderPack.SYSTEM;
             version = "a";
             antiAliasing = "fxaa4";
@@ -213,7 +212,6 @@ class ShaderTurnTest {
         prepare();
         ShaderTurn.prepared(shaders);
         assertEquals(Verdict.NOTHING, look());
-        assertFalse(turn().skipped());
     }
 
     @Test
@@ -226,12 +224,28 @@ class ShaderTurnTest {
         assertEquals(Verdict.PREPARE, look());
     }
 
+    /** A Build's record: one that began at that time and ended so. */
+    private static Optional<BuildHistory.Entry> ended(long began, BuildHistory.Result result) {
+        return Optional.of(new BuildHistory.Entry(began, null, 0, 0, 0, Map.of(), result, ""));
+    }
+
     @Test
     void aBuildIsFollowedByTheShadersOnce() throws Exception {
-        assertFalse(ShaderTurn.followsBuild(shaders));
-        ShaderTurn.buildBegan(shaders);
-        assertTrue(ShaderTurn.followsBuild(shaders));
-        ShaderTurn.followed(shaders);
-        assertFalse(ShaderTurn.followsBuild(shaders));
+        assertEquals(ShaderTurn.AfterBuild.NONE, ShaderTurn.afterBuild(shaders, false, ended(5, BuildHistory.Result.DONE)));
+        ShaderTurn.buildBegan(shaders, 100);
+        assertEquals(ShaderTurn.AfterBuild.NONE, ShaderTurn.afterBuild(shaders, true, ended(50, BuildHistory.Result.DONE)));
+        assertEquals(ShaderTurn.AfterBuild.SHADERS, ShaderTurn.afterBuild(shaders, false, ended(101, BuildHistory.Result.DONE)));
+        assertEquals(ShaderTurn.AfterBuild.NONE, ShaderTurn.afterBuild(shaders, false, ended(101, BuildHistory.Result.DONE)));
+    }
+
+    /** Failed, cancelled, or never begun (a metered download declined, which leaves an earlier Build's record the newest). */
+    @Test
+    void aBuildThatEndsAnyOtherWayIsFollowedByNothingAndForgotten() throws Exception {
+        for (Optional<BuildHistory.Entry> last : List.of(ended(101, BuildHistory.Result.FAILED), ended(101, BuildHistory.Result.CANCELLED),
+                ended(50, BuildHistory.Result.DONE), Optional.<BuildHistory.Entry>empty())) {
+            ShaderTurn.buildBegan(shaders, 100);
+            assertEquals(ShaderTurn.AfterBuild.NOTHING, ShaderTurn.afterBuild(shaders, false, last));
+            assertEquals(ShaderTurn.AfterBuild.NONE, ShaderTurn.afterBuild(shaders, false, last));
+        }
     }
 }

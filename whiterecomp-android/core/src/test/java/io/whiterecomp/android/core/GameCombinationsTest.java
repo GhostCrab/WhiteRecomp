@@ -73,8 +73,8 @@ class GameCombinationsTest {
         assertEquals(2, interlaced.size());
         assertEquals(3, four.size()); // without, with four samples, and with coverage in place of the test
         assertEquals(3, combinations().list(8, false).size());
-        assertEquals(1, ShaderNeeds.of("off", four).size());
-        assertEquals(3, ShaderNeeds.of("msaa4", four).size());
+        assertEquals(1, ShaderNeeds.of("off", false, four).size());
+        assertEquals(3, ShaderNeeds.of("msaa4", false, four).size());
     }
 
     @Test
@@ -126,5 +126,38 @@ class GameCombinationsTest {
             // (the Player stopped it)
         }
         assertFalse(combinations().current());
+    }
+
+    /** After the reading too, while the list is put together and written: the game is to start. */
+    @Test
+    void stoppedWhileTheListIsPutTogetherNothingCountsAsMade() throws IOException {
+        write(0x812);
+        Path first = shaders().resolve(GameCombinations.FOLDER).resolve("models.bin");
+        try {
+            combinations().make(s -> {}, (done, of) -> {
+                if (Files.exists(first)) throw new ShaderPreparation.Stopped();
+            });
+        } catch (ShaderPreparation.Stopped e) {
+            // (stopped)
+        }
+        assertTrue(Files.exists(first));
+        assertFalse(combinations().current());
+    }
+
+    /** Play asks for it: with no file another, none is read again. */
+    @Test
+    void theStampReadsNoFileAgainWhileSizesAndTimesAreAsTheyWere() throws IOException {
+        write(0x812);
+        String before = combinations().stamp();
+        Path list = game().resolve("white_data/sys/filelistu.win32.bin");
+        if (!Files.exists(list)) list = game().resolve("white_data/sys/filelistc.win32.bin");
+        java.nio.file.attribute.FileTime time = Files.getLastModifiedTime(list);
+        byte[] bytes = Files.readAllBytes(list);
+        bytes[bytes.length - 1] ^= 1;
+        Files.write(list, bytes);
+        Files.setLastModifiedTime(list, time);
+        assertEquals(before, combinations().stamp());
+        Files.setLastModifiedTime(list, java.nio.file.attribute.FileTime.fromMillis(time.toMillis() + 5000));
+        assertNotEquals(before, combinations().stamp());
     }
 }

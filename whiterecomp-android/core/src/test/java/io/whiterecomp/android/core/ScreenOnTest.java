@@ -10,16 +10,18 @@ import org.junit.jupiter.api.Test;
 class ScreenOnTest {
     @Test
     void onWhileTheBuildOrWhatBelongsToItWorks() {
-        assertTrue(ScreenOn.stays(true, false, false, false, false));
-        assertTrue(ScreenOn.stays(false, true, false, false, false));
-        assertTrue(ScreenOn.stays(false, false, false, true, false));
+        assertTrue(ScreenOn.stays(true, false, false, false, null));
+        assertTrue(ScreenOn.stays(false, true, false, false, null));
+        assertTrue(ScreenOn.stays(false, false, false, true, null)); // (before it has anything to say)
+        assertTrue(ScreenOn.stays(false, false, false, true, ShaderPreparation.Stage.COMPILING));
     }
 
     @Test
-    void notWithNothingAtWorkNorWhileItWaitsForACharger() {
-        assertFalse(ScreenOn.stays(false, false, false, false, false));
-        assertFalse(ScreenOn.stays(false, true, true, false, false));
-        assertFalse(ScreenOn.stays(false, false, false, true, true));
-        assertFalse(ScreenOn.stays(false, false, true, false, true)); // (what an earlier run left says nothing)
+    void notWithNothingAtWorkNorWhileItWaits() {
+        assertFalse(ScreenOn.stays(false, false, false, false, null));
+        assertFalse(ScreenOn.stays(false, true, true, false, null));
+        assertFalse(ScreenOn.stays(false, false, false, true, ShaderPreparation.Stage.PAUSED));
+        assertFalse(ScreenOn.stays(false, false, false, true, ShaderPreparation.Stage.WAITING)); // (for the Player to come back)
+        assertFalse(ScreenOn.stays(false, false, false, false, ShaderPreparation.Stage.COMPILING)); // (what an earlier run left says nothing)
     }
 }

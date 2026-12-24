@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The preparing hook's test (game-hooks/prepare.c), run on a device by prepare-check.sh --hook. The Runtime's side (its graphics'
 // start, its backend, its guest memory, the Saves' sync) and the driver's are played by the second half of this file, compiled
-// apart with -DRUNTIME so that --wrap redirects the calls to the hook. A draw translates both shaders, and a shader translated
-// for the first time "begins" the combinations of the list it completes: here one for each pixel shader, made on a thread a
-// moment later, as the builders do. A shader whose first byte is 0xff makes the driver refuse. Each case is a run of its own,
+// apart with -DRUNTIME so that --wrap redirects the calls to the hook. A draw translates both shaders into modules of the driver's, and
+// a pixel shader translated for the first time "begins" the combinations of the list it completes: here one for each, made on a thread a
+// moment later, as the builders do, and beside the first one of the Runtime's own passes, which isn't counted. A shader whose first byte
+// is 0xff makes the driver refuse. Each case is a run of its own,
 // because the hook's mode ends the process. Prints "ok", or each failed line and "FAILED".
 #include <dlfcn.h>
 #include <pthread.h>
@@ -17,6 +18,7 @@
 #include <vulkan/vulkan.h>
 
 enum { OBJ_HOST = 88, OBJ_MEM = 76, DEV_VSO = 944, DEV_PSO = 952 };
+extern uint32_t arena_used;
 typedef struct {
 	void (*draw)(int method, const uint32_t *a);
 	void (*clear)(const uint32_t *a);
@@ -28,6 +30,7 @@ typedef struct {
 typedef struct {
 	int real_inits, syncs, presents, releases, exits;
 	int draws, translated_vs, translated_ps, pipelines;
+	int other_release; // (the game is to be another than the pinned one)
 	int bad_freq;
 } Seen;
 extern Seen seen;
@@ -35,6 +38,7 @@ extern const Backend backend;
 const Backend *d3_be_init(void);
 void host_steam_cloud_sync(const char *game_dir, const char *save_dir);
 void whiterecomp_prepare_start(const char *files);
+int whiterecomp_release_here(void); // (game_state.c's, stood in for here)
 extern const Backend *d3_be;
 PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance i, const char *name); // (the driver's, which the Runtime's side defines)
 
@@ -45,7 +49,7 @@ const Backend *d3_be;
 int d3_ocache;
 unsigned char arena[1 << 22];
 unsigned char *xrc_mem = arena;
-static uint32_t arena_used = 16;
+uint32_t arena_used = 16;
 uint32_t xrc_heap_alloc(uint32_t n, int zero) {
 	uint32_t at = arena_used;
 	arena_used += (n + 15) & ~15u;
@@ -55,7 +59,17 @@ uint32_t xrc_heap_alloc(uint32_t n, int zero) {
 }
 int xrc_heap_free(uint32_t p) { (void)p; return 1; }
 
+int whiterecomp_release_here(void) { return !seen.other_release; }
+
 // ---- the driver
+static uintptr_t modules_made = 100;
+static VkResult VKAPI_CALL create_module(VkDevice d, const VkShaderModuleCreateInfo *i, const VkAllocationCallbacks *a, VkShaderModule *m) {
+	(void)d, (void)i, (void)a;
+	*m = (VkShaderModule)++modules_made;
+	return VK_SUCCESS;
+}
+static void VKAPI_CALL destroy_module(VkDevice d, VkShaderModule m, const VkAllocationCallbacks *a) { (void)d, (void)m, (void)a; }
+static void VKAPI_CALL destroy_pipeline(VkDevice d, VkPipeline p, const VkAllocationCallbacks *a) { (void)d, (void)p, (void)a; }
 static VkResult VKAPI_CALL create_pipelines(VkDevice d, VkPipelineCache c, uint32_t n, const VkGraphicsPipelineCreateInfo *i,
 		const VkAllocationCallbacks *a, VkPipeline *p) {
 	(void)d, (void)c, (void)n, (void)a;
@@ -76,6 +90,9 @@ static VkResult VKAPI_CALL cache_data(VkDevice d, VkPipelineCache c, size_t *n, 
 static PFN_vkVoidFunction VKAPI_CALL gdpa(VkDevice d, const char *name) {
 	(void)d;
 	if (!strcmp(name, "vkCreateGraphicsPipelines")) return (PFN_vkVoidFunction)create_pipelines;
+	if (!strcmp(name, "vkCreateShaderModule")) return (PFN_vkVoidFunction)create_module;
+	if (!strcmp(name, "vkDestroyShaderModule")) return (PFN_vkVoidFunction)destroy_module;
+	if (!strcmp(name, "vkDestroyPipeline")) return (PFN_vkVoidFunction)destroy_pipeline;
 	if (!strcmp(name, "vkCreatePipelineCache")) return (PFN_vkVoidFunction)create_cache;
 	if (!strcmp(name, "vkGetPipelineCacheData")) return (PFN_vkVoidFunction)cache_data;
 	return NULL;
@@ -87,15 +104,33 @@ PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance i, const char *na
 }
 
 static PFN_vkCreateGraphicsPipelines made_by;
+static PFN_vkCreateShaderModule module_by;
 
 // ---- the backend
 static pthread_t builders[64];
 static int nbuilders;
+static struct {
+	VkShaderModule module;
+	int refused;
+} jobs[64];
+static VkShaderModule module_now(void) {
+	VkShaderModuleCreateInfo info = {.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+	VkShaderModule m;
+	module_by(0, &info, NULL, &m);
+	return m;
+}
 static void *builder(void *arg) {
-	VkGraphicsPipelineCreateInfo info = {.flags = arg ? 1u : 0u};
+	int at = (int)(intptr_t)arg;
+	VkPipelineShaderStageCreateInfo stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .module = jobs[at].module};
+	VkGraphicsPipelineCreateInfo info = {.flags = jobs[at].refused ? 1u : 0u, .stageCount = 1, .pStages = &stage};
 	VkPipeline p;
 	usleep(50000);
 	made_by(0, 0, 1, &info, NULL, &p);
+	if (at == 0) { // (a pass of the Runtime's own: its module wasn't made as a shader was handed over)
+		stage.module = (VkShaderModule)7;
+		info.flags = 0;
+		made_by(0, 0, 1, &info, NULL, &p);
+	}
 	return NULL;
 }
 static void draw(int method, const uint32_t *a) {
@@ -121,7 +156,10 @@ static void draw(int method, const uint32_t *a) {
 		memcpy(ps + OBJ_HOST, &host, sizeof host);
 		seen.translated_ps++;
 		memcpy(&mem, ps + OBJ_MEM, sizeof mem);
-		pthread_create(&builders[nbuilders++], NULL, builder, arena[mem] == 0xff ? (void *)1 : NULL);
+		jobs[nbuilders].module = module_now();
+		jobs[nbuilders].refused = arena[mem] == 0xff;
+		pthread_create(&builders[nbuilders], NULL, builder, (void *)(intptr_t)nbuilders);
+		nbuilders++;
 		seen.pipelines++;
 	}
 }
@@ -140,6 +178,7 @@ const Backend *d3_be_init(void) {
 	VkPipelineCache cache;
 	seen.real_inits++;
 	made_by = (PFN_vkCreateGraphicsPipelines)device_of(0, "vkCreateGraphicsPipelines");
+	module_by = (PFN_vkCreateShaderModule)device_of(0, "vkCreateShaderModule");
 	cache_maker = (PFN_vkCreatePipelineCache)device_of(0, "vkCreatePipelineCache");
 	VkPipelineCacheCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
 	cache_maker(0, &ci, NULL, &cache);
@@ -201,6 +240,12 @@ int check_after_exit(void) {
 	EXPECT(seen.exits == 1 && seen.real_inits == 1 && seen.bad_freq == 0);
 	EXPECT(seen.syncs == 0); // (no Save)
 	EXPECT(!getenv("XRC_VK_DRIVER") || !strcmp(getenv("XRC_VK_DRIVER"), "turnip"));
+	if (!strcmp(the_case, "release")) {
+		EXPECT(status_has("state=failed") && status_has("why=shaders: not the pinned release of the game"));
+		EXPECT(seen.draws == 0 && seen.translated_vs == 0 && arena_used == 16); // (nothing written, nothing called)
+		printf("%s\n", failures ? "FAILED" : "ok");
+		return failures != 0;
+	}
 	if (!strcmp(the_case, "cut")) {
 		EXPECT(status_has("state=failed"));
 		EXPECT(status_has("why=the stream ended early"));
@@ -234,6 +279,7 @@ int main(int argc, char **argv) {
 		return failures != 0;
 	}
 	write_stream(!strcmp(the_case, "cut"));
+	seen.other_release = !strcmp(the_case, "release");
 	static const char request[] = "shaders=stream\nlist=list\ncache=cache\nstatus=status\nenv.XRC_VK_DRIVER=turnip\nsave=0\nkeep=0\n";
 	put_file("shader-prepare.txt", request, sizeof request - 1);
 	whiterecomp_prepare_start(".");

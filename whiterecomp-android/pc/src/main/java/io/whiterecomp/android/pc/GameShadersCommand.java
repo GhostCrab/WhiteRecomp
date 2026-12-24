@@ -118,7 +118,7 @@ public final class GameShadersCommand {
             for (boolean interlaced : new boolean[] {false, true}) {
                 if (interlaced && antiAliasing.startsWith("msaa")) continue; // (not with MSAA, the option says)
                 start = System.nanoTime();
-                int size = ShaderNeeds.of(antiAliasing, kept.list(ShaderNeeds.samples(antiAliasing), interlaced)).size();
+                int size = ShaderNeeds.of(antiAliasing, interlaced, kept.list(ShaderNeeds.samples(antiAliasing), interlaced)).size();
                 System.out.printf("anti-aliasing %s%s: %d combinations, loaded in %.2f s%n", antiAliasing, interlaced ? ", interlaced 3D" : "", size,
                         (System.nanoTime() - start) / 1e9);
             }

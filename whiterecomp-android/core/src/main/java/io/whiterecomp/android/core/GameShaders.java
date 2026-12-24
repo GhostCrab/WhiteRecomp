@@ -64,7 +64,7 @@ public final class GameShaders {
         void entries(int done, int of);
     }
 
-    private static final String PROGRAM = "white_data/prog/win/bin/ffxiiiimg.exe";
+    static final String PROGRAM = "white_data/prog/win/bin/ffxiiiimg.exe";
     private static final Pattern ZONE_LIST = Pattern.compile("(?:.*/)?filelist_(z\\d+[a-z]?)\\.win32\\.bin(2?)");
 
     private final Sink sink;
@@ -111,6 +111,11 @@ public final class GameShaders {
         return h == 0 ? 1 : h;
     }
 
+    /** Which set of the game's archives this install has, by their names' letter. */
+    static String voice(Path sys) {
+        return Files.isRegularFile(sys.resolve("filelistu.win32.bin")) ? "u" : "c";
+    }
+
     private void all(Path game, Progress progress) throws IOException {
         Path file = game.resolve(PROGRAM);
         if (!Files.isRegularFile(file)) throw new FileNotFoundException("no game here: " + file);
@@ -119,7 +124,7 @@ public final class GameShaders {
         }
         Path sys = game.resolve("white_data/sys");
         // (the English lists, or the Japanese ones where a copy has only those: the same shaders)
-        String voice = Files.isRegularFile(sys.resolve("filelistu.win32.bin")) ? "u" : "c";
+        String voice = voice(sys);
         List<GameArchive> archives = new ArrayList<>();
         try {
             GameArchive first = GameArchive.open(sys.resolve("filelist" + voice + ".win32.bin"), sys.resolve("white_img" + voice + ".win32.bin"));

@@ -3,6 +3,8 @@
 package io.whiterecomp.android.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -23,6 +25,20 @@ class GameLibraryTest {
         public long fileSize(String relativePath) {
             return files.getOrDefault(relativePath, -1L);
         }
+    }
+
+    @org.junit.jupiter.api.io.TempDir java.nio.file.Path scratch;
+
+    @Test
+    void onlyABuildOfThePinnedReleaseCanPrepare() throws Exception {
+        java.nio.file.Path library = scratch.resolve("libmain.so");
+        java.nio.file.Files.writeString(library, "...shaders: not the pinned release...");
+        String pinned = io.whiterecomp.android.core.upstream.UpstreamRelease.PINNED.tag();
+        assertTrue(GameLibrary.prepares(library, pinned));
+        assertFalse(GameLibrary.prepares(library, "v0.0.0"));
+        assertFalse(GameLibrary.prepares(library, ""));
+        java.nio.file.Files.writeString(library, "...MESA_SHADER_CACHE_DISABLE..."); // (a hook that didn't look for the release)
+        assertFalse(GameLibrary.prepares(library, pinned));
     }
 
     @Test

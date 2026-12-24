@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -23,13 +24,17 @@ import java.util.stream.Collectors;
 /**
  * Compiles what is missing of the known combinations, without the game being played: reads the shaders they need out of the game's files, and
  * gives them to the game's library in a process of its own, batch by batch (game-hooks/prepare.c). After each batch the library has saved
- * the driver's cache, and this notes what is in it (ShaderPack), so that being cut short at any moment costs one batch at most.
+ * the driver's cache, and this notes what is in it (ShaderPack), so that being cut short at any moment costs what wasn't saved yet: a batch,
+ * or with the device's own driver some seconds of work (ShaderPack).
  *
  * <p>The list of what the game's files hold ({@link Needed}, GameCombinations) is made first where there is none, and every shader that is read
  * for it is kept for the compiling: one reading of the files does for both.
  *
  * <p>A batch that ends the process is tried again in halves until the one pixel shader is found, which is left out for this driver version.
- * A process that Android ends for its memory is started again without a word. Nothing runs beside a game, a Build or an update
+ * Where one of its vertex shaders has compiled in nothing yet, that is tried with another pixel shader first, and left out with all its
+ * combinations if it ends that process too. A process that Android ends for its memory is started again without a word; a shader that always
+ * ends it so is put behind all others, and left out only when nothing else is left to make. A batch of which the library made less than was
+ * listed is tried once more in halves, and what still isn't made counts as left out. Nothing runs beside a game, a Build or an update
  * ({@link Device#busy}).
  */
 public final class ShaderPreparation {
@@ -87,6 +92,11 @@ public final class ShaderPreparation {
          */
         default boolean read(Consumer<GameShaders.Shader> sink, GameShaders.Progress progress) throws IOException {
             return true;
+        }
+
+        /** What changes with the game's files; empty when it isn't known. Asked after {@link #read}. */
+        default String files() throws IOException {
+            return "";
         }
 
         /** In the order in which they are to be compiled. */
@@ -196,6 +206,7 @@ public final class ShaderPreparation {
     static final int BATCH = 150;
     /** What a reading for the list takes: the code of all the game's shaders, 80 MB, and the list, 15 MB. */
     static final long LIST_BYTES = 150_000_000;
+    private static final String NO_MEMORY = "Not enough memory to compile. Close other apps and try again.";
     private static final String UNREADABLE = "A file of the game couldn't be read. Check the game's files on the Storage page.";
     /** What stays free. */
     static final long SPARE_BYTES = 200_000_000;
@@ -217,6 +228,8 @@ public final class ShaderPreparation {
     private Code code; // (the shaders read so far)
     private boolean allRead; // (every shader of the game has been read: what isn't here isn't in the files)
     private int startStrikes;
+    private boolean deferredSinceSuccess; // (a shader was put behind the others for memory, and no batch has been made since)
+    private final Set<Long> proven = new HashSet<>(); // (vertex shaders that have compiled in this run)
     private long compileMillis;
     private long compiled;
 
@@ -251,6 +264,7 @@ public final class ShaderPreparation {
                 allRead = whole;
             }
             needed = needs.combinations();
+            pack.files(needs.files());
             while (true) {
                 if (device.stopped()) return stopped();
                 ShaderPack.Standing now = pack.standing(needed);
@@ -285,8 +299,12 @@ public final class ShaderPreparation {
     }
 
     private Result noSpace(long space) throws IOException {
-        return problem("Not enough free space. Preparing needs about " + StorageChoice.sizeRoundedUp(space) + " free; make some room and try again."
-                + (pack.earlier().isPresent() ? " Purge would delete the pack of the earlier driver version." : ""));
+        return problem(noSpaceSentence(space));
+    }
+
+    private String noSpaceSentence(long space) throws IOException {
+        return "Not enough free space. Preparing needs about " + StorageChoice.sizeRoundedUp(space) + " free; make some room and try again."
+                + (pack.earlier().isPresent() ? " Purge would delete the pack of the earlier driver version." : "");
     }
 
     /** A shader as it is read. */
@@ -336,6 +354,7 @@ public final class ShaderPreparation {
     private String compile(ShaderPack.Standing now) throws IOException, InterruptedException {
         List<ShaderList.Combination> missing = now.missing().combinations();
         List<List<ShaderList.Combination>> batches = batches(missing);
+        if (device.stopped()) throw new Stopped();
         shown.accept(new Progress(Stage.STARTING, now.ready(), now.known(), -1));
         Session session = compiler.start(ShaderList.of(batches.stream().flatMap(List::stream).collect(Collectors.toList())));
         if (session == null) {
@@ -344,15 +363,16 @@ public final class ShaderPreparation {
             return null;
         }
         try {
+            long madeBefore = 0;
             long failedBefore = 0;
             try {
                 session.send(PrepareStream.start());
-                Set<Long> vertex = missing.stream().map(ShaderList.Combination::vertex).collect(Collectors.toCollection(java.util.LinkedHashSet::new));
-                for (long v : vertex) session.send(PrepareStream.shader(code.get(v, false)));
             } catch (IOException gone) {
-                return startFailed(session);
+                PrepareStatus status = session.status();
+                return status != null && status.state().equals("failed") ? sentence(status.why()) : startFailed(session);
             }
             report(now, 0);
+            Set<Long> vertices = new HashSet<>(); // (those this process has)
             int sent = 0;
             int handled = 0; // (of the missing ones: counted here, as the whole list is too long to go through after every batch)
             ArrayDeque<Compiled> unsaved = new ArrayDeque<>(); // (compiled, and not yet on the storage for good)
@@ -364,8 +384,17 @@ public final class ShaderPreparation {
                 String why = device.busy();
                 if (why != null) return why;
                 waitForPower(() -> pack.standing(needed));
+                // (Mesa drops what it can't write without a word: nothing is begun that there mightn't be room for)
+                long room = SPARE_BYTES + pack.roomFor(batch.size());
+                if (device.freeBytes() < room) {
+                    finish(session, unsaved, sent);
+                    return noSpaceSentence(SPARE_BYTES + pack.roomFor(missing.size() - handled));
+                }
                 long began = device.now();
                 try {
+                    for (ShaderList.Combination c : batch) {
+                        if (vertices.add(c.vertex())) session.send(PrepareStream.shader(code.get(c.vertex(), false)));
+                    }
                     for (long p : pixels(batch)) session.send(PrepareStream.shader(code.get(p, true)));
                     session.send(PrepareStream.endOfBatch());
                 } catch (IOException gone) {
@@ -382,24 +411,44 @@ public final class ShaderPreparation {
                     // (the library saved what it had and ended: another goes on with the rest)
                     PrepareStatus last = session.status();
                     boolean compiledToo = last.batches() >= sent; // (else it ended before this batch)
-                    if (compiledToo) unsaved.add(new Compiled(batch, (int) (last.failed() - failedBefore)));
-                    note(unsaved, compiledToo ? sent : sent - 1, last.saved());
-                    return last.saved() > 0 || ++startStrikes < 3 ? null : "Not enough memory to compile. Close other apps and try again.";
+                    int noted = sent - 1;
+                    if (compiledToo) {
+                        int refused = refused(batch, last.made() - madeBefore, last.failed() - failedBefore);
+                        if (refused >= 0) {
+                            unsaved.add(new Compiled(batch, refused));
+                            noted = sent;
+                        }
+                    }
+                    note(unsaved, noted, last.saved());
+                    return last.saved() > 0 || ++startStrikes < 3 ? null : NO_MEMORY;
                 }
                 if (outcome.kind != OutcomeKind.MADE) {
                     PrepareStatus status = session.status();
                     if (sent == 1 && (status == null || status.state().equals("starting"))) return startFailed(session);
                     batchEnded(batch, outcome.end);
-                    return startStrikes >= 3 ? "Not enough memory to compile. Close other apps and try again." : null;
+                    return startStrikes >= 3 ? NO_MEMORY : null;
                 }
+                // (the storage filled while it was at work: what it says is made may not be there)
+                if (device.freeBytes() < SPARE_BYTES / 2) return noSpaceSentence(SPARE_BYTES + pack.roomFor(missing.size() - handled));
                 PrepareStatus status = session.status();
-                if (sent == 1 && status.made() + status.failed() == 0) return "The game's library compiled nothing. A new Build may help.";
-                unsaved.add(new Compiled(batch, (int) (status.failed() - failedBefore)));
+                if (sent == 1 && status.made() + status.failed() == 0 && pack.madeCount() == 0 && !pack.retried().containsAll(pixels(batch))) {
+                    return "The game's library compiled nothing. A new Build may help.";
+                }
+                int refused = refused(batch, status.made() - madeBefore, status.failed() - failedBefore);
+                if (refused < 0) {
+                    end(session, unsaved, sent - 1);
+                    return null;
+                }
+                madeBefore = status.made();
                 failedBefore = status.failed();
+                unsaved.add(new Compiled(batch, refused));
                 startStrikes = 0;
+                deferredSinceSuccess = false;
+                batch.forEach(c -> proven.add(c.vertex()));
                 compileMillis += device.now() - began;
                 compiled += batch.size();
                 if (!pack.suspects().isEmpty() && pack.suspects().get(0).equals(new ArrayList<>(pixels(batch)))) {
+                    pack.probe(0);
                     pack.halving(pack.suspects().subList(1, pack.suspects().size()), 0);
                 }
                 note(unsaved, sent, status.saved());
@@ -411,6 +460,44 @@ public final class ShaderPreparation {
         } finally {
             session.kill();
         }
+    }
+
+    /**
+     * How many of a compiled batch count as not taken: those the driver refused, and those the library passed over without a word (a
+     * combination it can't use, a shader it couldn't translate). The first time something is passed over, the batch isn't noted and its
+     * halves are put first, for another process to try once more: -1.
+     *
+     * @param made and {@code failed}: by the batch
+     */
+    private int refused(List<ShaderList.Combination> batch, long made, long failed) throws IOException {
+        long passedOver = Math.max(0, batch.size() - made - failed);
+        List<Long> pixels = new ArrayList<>(pixels(batch));
+        if (passedOver == 0 || pack.retried().containsAll(pixels)) return (int) (failed + passedOver);
+        List<List<Long>> groups = new ArrayList<>(pack.suspects());
+        if (!groups.isEmpty() && groups.get(0).equals(pixels)) groups.remove(0);
+        halve(groups, pixels);
+        pack.retry(pixels);
+        pack.probe(0);
+        pack.halving(groups, 0);
+        return -1;
+    }
+
+    /** Puts the group first, in halves where it can be halved. */
+    private static void halve(List<List<Long>> groups, List<Long> pixels) {
+        if (pixels.size() < 2) {
+            groups.add(0, pixels);
+            return;
+        }
+        groups.add(0, pixels.subList(pixels.size() / 2, pixels.size()));
+        groups.add(0, pixels.subList(0, pixels.size() / 2));
+    }
+
+    /** A status's reason as the Player reads it. */
+    private static String sentence(String why) {
+        if (why.contains("not the pinned release")) {
+            return "This isn't the release of the game that WhiteRecomp knows, so its shaders can't be prepared.";
+        }
+        return "The game's library couldn't compile: " + why + ".";
     }
 
     /**
@@ -478,11 +565,12 @@ public final class ShaderPreparation {
             if (status != null && status.state().equals("failed")) {
                 if (status.why().equals("no memory")) return new Outcome(OutcomeKind.ENDED, End.NO_MEMORY, "");
                 if (!status.why().equals("the stream ended early")) {
-                    return new Outcome(OutcomeKind.PROBLEM, null, "The game's library couldn't compile: " + status.why() + ".");
+                    return new Outcome(OutcomeKind.PROBLEM, null, sentence(status.why()));
                 }
                 return new Outcome(OutcomeKind.ENDED, End.UNKNOWN, "");
             }
-            if (!alive) return new Outcome(OutcomeKind.ENDED, session.end(), "");
+            // (a process that was ended because the Player wants it so says nothing against a shader)
+            if (!alive) return device.stopped() ? new Outcome(OutcomeKind.STOPPED, null, "") : new Outcome(OutcomeKind.ENDED, session.end(), "");
             if (device.stopped()) return new Outcome(OutcomeKind.STOPPED, null, "");
             if (status != null && !status.equals(last)) {
                 last = status;
@@ -497,8 +585,8 @@ public final class ShaderPreparation {
     }
 
     /**
-     * What to do about a batch whose process ended: a fault halves it, and a single shader that has ended two processes is left out. Memory gets
-     * a second try as it is first, and is never a shader's fault.
+     * What to do about a batch whose process ended: a fault halves it, and a single shader that has ended two processes is left out, unless one
+     * of its vertex shaders is still to be cleared. Memory gets a second try as it is first.
      */
     private void batchEnded(List<ShaderList.Combination> batch, End end) throws IOException {
         List<Long> pixels = new ArrayList<>(pixels(batch));
@@ -509,17 +597,65 @@ public final class ShaderPreparation {
         int split = end == End.CRASHED ? 1 : 2;
         int out = end == End.CRASHED ? 2 : 3;
         if (pixels.size() > 1 && strikes >= split) {
-            groups.add(0, pixels.subList(pixels.size() / 2, pixels.size()));
-            groups.add(0, pixels.subList(0, pixels.size() / 2));
+            halve(groups, pixels);
+            pack.probe(0);
             strikes = 0;
-        } else if (strikes >= out && end != End.NO_MEMORY) {
-            pack.leaveOut(pixels.get(0));
+        } else if (strikes < out) {
+            groups.add(0, pixels);
+        } else if (end == End.NO_MEMORY) {
+            strikes = 0;
+            forMemory(pixels.get(0), groups);
+        } else if (same && pack.probe() != 0) {
+            // (the vertex shader ended the process with another pixel shader too)
+            pack.leaveOutVertex(pack.probe());
+            pack.probe(0);
             strikes = 0;
         } else {
-            groups.add(0, pixels);
-            if (end == End.NO_MEMORY && strikes >= out) startStrikes = 3;
+            blame(batch, pixels.get(0), groups);
+            strikes = 0;
         }
         pack.halving(groups, strikes);
+    }
+
+    /** A pixel shader alone has ended two processes: it is left out, or first one of its vertex shaders is tried with another. */
+    private void blame(List<ShaderList.Combination> batch, long pixel, List<List<Long>> groups) throws IOException {
+        Set<Long> cleared = new HashSet<>(proven);
+        needed.stream().filter(pack::isMade).forEach(c -> cleared.add(c.vertex()));
+        long vertex = batch.stream().map(ShaderList.Combination::vertex).filter(v -> !cleared.contains(v)).findFirst().orElse(0L);
+        if (vertex == 0) {
+            pack.leaveOut(pixel);
+            return;
+        }
+        // (the other pixel shader is one that isn't under suspicion itself, where there is such a one)
+        Set<Long> suspected = groups.stream().flatMap(List::stream).collect(Collectors.toSet());
+        List<Long> others = pack.standing(needed).missing().combinations().stream().filter(c -> c.vertex() == vertex && c.pixel() != pixel)
+                .map(ShaderList.Combination::pixel).collect(Collectors.toList());
+        Long other = others.stream().filter(p -> !suspected.contains(p)).findFirst().orElse(others.isEmpty() ? null : others.get(0));
+        if (other == null) {
+            pack.leaveOutVertex(vertex);
+            return;
+        }
+        groups.add(0, Collections.singletonList(pixel));
+        groups.add(0, Collections.singletonList(other));
+        pack.probe(vertex);
+    }
+
+    /**
+     * A pixel shader alone has ended three processes for memory. It goes behind all others; when only such are left, and others have been
+     * made, it is left out. Two put behind with nothing made between them say that the memory is short, not that a shader needs too much.
+     */
+    private void forMemory(long pixel, List<List<Long>> groups) throws IOException {
+        boolean before = pack.deferred().contains(pixel);
+        boolean onlySuchLeft = pack.standing(needed).missing().combinations().stream().allMatch(c -> pack.deferred().contains(c.pixel()));
+        if (before && onlySuchLeft && pack.madeCount() > 0) {
+            pack.leaveOut(pixel);
+        } else if (before && onlySuchLeft || !before && deferredSinceSuccess) {
+            groups.add(0, Collections.singletonList(pixel));
+            startStrikes = 3;
+        } else {
+            pack.defer(pixel);
+            deferredSinceSuccess = true;
+        }
     }
 
     private static Set<Long> pixels(List<ShaderList.Combination> batch) {
@@ -527,20 +663,41 @@ public final class ShaderPreparation {
     }
 
     /**
-     * Those being halved first, each alone; then the rest, all of a pixel shader's together, {@link #BATCH} or more to a batch. A large cache
-     * takes long to save, so the batches grow with what is in it.
+     * Those being halved first, each alone; then the rest, all of a pixel shader's together, {@link #BATCH} or more to a batch; behind them
+     * those that ended a process for memory, each alone. A large cache takes long to save, so the batches grow with what is in it.
      */
     private List<List<ShaderList.Combination>> batches(List<ShaderList.Combination> missing) {
         Map<Long, List<ShaderList.Combination>> byPixel = new LinkedHashMap<>();
         for (ShaderList.Combination c : missing) byPixel.computeIfAbsent(c.pixel(), p -> new ArrayList<>()).add(c);
         List<List<ShaderList.Combination>> batches = new ArrayList<>();
+        long trial = pack.probe();
         for (List<Long> group : pack.suspects()) {
             List<ShaderList.Combination> batch = new ArrayList<>();
             for (long p : group) {
-                List<ShaderList.Combination> its = byPixel.remove(p);
-                if (its != null) batch.addAll(its);
+                List<ShaderList.Combination> its = byPixel.get(p);
+                if (its == null) continue;
+                long probe = trial;
+                if (probe != 0) {
+                    // (of the first alone, only what the vertex shader on trial draws with)
+                    List<ShaderList.Combination> tried = its.stream().filter(c -> c.vertex() == probe).collect(Collectors.toList());
+                    if (!tried.isEmpty()) {
+                        batch.addAll(tried);
+                        List<ShaderList.Combination> rest = its.stream().filter(c -> c.vertex() != probe).collect(Collectors.toList());
+                        byPixel.put(p, rest);
+                        if (rest.isEmpty()) byPixel.remove(p);
+                        continue;
+                    }
+                }
+                batch.addAll(its);
+                byPixel.remove(p);
             }
+            trial = 0;
             if (!batch.isEmpty()) batches.add(batch);
+        }
+        List<List<ShaderList.Combination>> last = new ArrayList<>();
+        for (long p : pack.deferred()) {
+            List<ShaderList.Combination> its = byPixel.remove(p);
+            if (its != null) last.add(its);
         }
         int before = pack.madeCount();
         List<ShaderList.Combination> batch = new ArrayList<>();
@@ -553,6 +710,7 @@ public final class ShaderPreparation {
             }
         }
         if (!batch.isEmpty()) batches.add(batch);
+        batches.addAll(last);
         return batches;
     }
 

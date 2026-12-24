@@ -36,6 +36,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Collections;
 import java.util.function.Consumer;
 
 /**
@@ -102,6 +103,9 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private final Runnable lookAtWork = this::keepScreenOn;
     private boolean savesLookedAt; // (since the Launcher came forward)
     private final Handler turns = new Handler(Looper.getMainLooper()); // (not cleared as the Launcher pauses)
+    private Object looking; // (the look at the shaders that Play waits for; null when it waits for none)
+    private Dialog lookingShown; // (what says so, once it has taken a moment)
+    private boolean afterBuild; // (the shaders after a Build are being looked for)
     /** How long Play waits for the saves before the game starts without them. */
     private static final long SYNC_MILLIS = 20_000;
     /** In an intent: the page to open, by its kind's name, and its tab. */
@@ -205,12 +209,12 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     /** Every second while the Launcher is in front: the screen stays on while the Build or the shaders are at work (the core's ScreenOn). */
     private void keepScreenOn() {
         // (a Build that has just ended is followed here at once: a moment with nothing at work would let the screen go off)
-        if (ShaderTurn.followsBuild(ShaderFiles.folder(this).toPath()) && !BuildService.running(this) && !GameBuild.wanted(BuildService.files(this))) lookAnew();
+        if (goOnFromTheBuild()) lookAnew();
         boolean build = BuildService.running(this);
         ShaderService.Status shaders = ShaderService.status();
-        boolean on = ScreenOn.stays(PrepareService.status().running() && !Metered.asks(Metered.What.PREPARE), build,
+        boolean on = ScreenOn.stays(PrepareService.status().running() && !Metered.asks(Metered.What.PREPARE) || afterBuild, build,
                 build && GameBuild.progress(BuildService.files(this)).paused(), shaders.running(),
-                shaders.progress() != null && shaders.progress().stage() == ShaderPreparation.Stage.PAUSED);
+                shaders.progress() == null ? null : shaders.progress().stage());
         if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         handler.removeCallbacks(lookAtWork);
@@ -230,6 +234,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         metered.leave();
         stopWaitingForSaves(); // (gone to another app: nothing starts by itself later)
+        stopLooking();
     }
 
     /** Also false with another App beside the Launcher on a second screen, while the Player is in that one. */
@@ -302,22 +307,38 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         goOnFromTheBuild();
         Home found = Home.look(storage, folder, folder.lastBuild(), BuildService.now(this), building, lastGame).with(SaveSync.of(this).need());
         if (ShaderService.running()) return found.shadersBeingPrepared();
-        return found.next() == Home.Action.PLAY && ShaderFiles.skipped(this) ? found.shadersWait() : found;
+        // (Play's look is begun here, so that it has seldom anything left to do when Play is pressed)
+        boolean waits = ShaderFiles.waiting();
+        ShaderFiles.lookAside(this, verdict -> handler.post(() -> {
+            if (inFront && ShaderFiles.waiting() != waits) lookAgain();
+        }));
+        return found.next() == Home.Action.PLAY && waits ? found.shadersWait() : found;
     }
 
-    /** A Build that was asked for is done: the shaders are its next step. Only from the screen, where the compiling can be started. */
-    private void goOnFromTheBuild() {
-        if (!inFront || building || PrepareService.status().running()) return;
+    /**
+     * A Build that was asked for is done: the shaders are its next step. Only from the screen, where the compiling can be started. One that
+     * ended in another way is followed by nothing.
+     *
+     * @return whether a Build's end was seen to, and the page may show something else now
+     */
+    private boolean goOnFromTheBuild() {
         Path shaders = ShaderFiles.folder(this).toPath();
-        if (!ShaderTurn.followsBuild(shaders) || GameBuild.wanted(BuildService.files(this))) return;
+        if (!inFront || !ShaderTurn.awaitsBuild(shaders)) return false;
+        if (GameBuild.wanted(BuildService.files(this)) || BuildService.running(this) || PrepareService.status().running()) return false;
         try {
-            if (BuildService.history(this).last().map(BuildHistory.Entry::result).orElse(null) != BuildHistory.Result.DONE) return;
-            ShaderTurn.followed(shaders);
+            if (ShaderTurn.afterBuild(shaders, false, BuildService.history(this).last()) != ShaderTurn.AfterBuild.SHADERS) return true;
         } catch (IOException e) {
             Log.w(TAG, "shaders: the step after the Build can't be taken", e);
-            return;
+            return false;
         }
-        if (!ShaderService.running() && ShaderFiles.look(this) == ShaderTurn.Verdict.PREPARE) ShaderService.run(this);
+        afterBuild = true;
+        ShaderFiles.lookAside(this, verdict -> turns.post(() -> {
+            afterBuild = false;
+            if (verdict != ShaderTurn.Verdict.PREPARE || !inFront || ShaderService.running()) return;
+            ShaderService.run(this);
+            lookAnew();
+        }));
+        return true;
     }
 
     private GameTraces traces() {
@@ -485,9 +506,17 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         }
         if (!running || leaving) { // (never under a running game, whose Dock writes ff13.cfg too)
             if (!synced && syncBeforePlay()) return;
+            // (the game never starts beside a preparing, also one that was skipped and hasn't ended yet)
+            if (ShaderService.running()) {
+                show(LauncherPage.SHADERS_AT_PLAY);
+                return;
+            }
+            if (ShaderProcess.running(this)) ShaderProcess.end(this);
             ShaderFiles.restoreLog(this); // (kept for this game, a preparing's log would come back over its own)
-            ShaderFiles.takeOver(this); // (done long ago, but for a Play right after the App's update)
-            if (!prepared && shadersFirst()) return;
+            if (!prepared) {
+                lookThenPlay();
+                return;
+            }
             GameProcess.starts();
             if (GameFiles.look(storage).state() != GameFiles.State.THERE) { // (a repair put the game aside since Play was pressed: DownloadService)
                 GameProcess.startsNot();
@@ -510,14 +539,35 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     // ---- the shaders that Play waits for
 
-    /** Whether the game has to wait: something is missing and wasn't skipped, or a preparing runs, which the game can't run beside. */
-    private boolean shadersFirst() {
-        if (!ShaderService.running()) {
-            if (ShaderFiles.look(this) != ShaderTurn.Verdict.PREPARE) return false;
-            ShaderService.run(this);
-        }
-        show(LauncherPage.SHADERS_AT_PLAY);
-        return true;
+    /**
+     * Play goes on once it is known whether something is missing: at once where nothing has changed, else after the look, which says that
+     * the press was taken. With something missing it waits for that to be prepared.
+     */
+    private void lookThenPlay() {
+        if (looking != null) return; // (pressed twice)
+        Object ticket = new Object();
+        looking = ticket;
+        handler.postDelayed(() -> {
+            if (looking != ticket) return;
+            lookingShown = ConfirmDialog.show(this, "Getting ready to play", "Looking at which shaders the game still needs.", Collections.emptyList());
+            lookingShown.setOnCancelListener(d -> stopLooking()); // (no game then)
+        }, 300);
+        ShaderFiles.lookAside(this, verdict -> turns.post(() -> {
+            if (looking != ticket) return;
+            stopLooking();
+            if (verdict == ShaderTurn.Verdict.PREPARE) {
+                ShaderService.run(this);
+                show(LauncherPage.SHADERS_AT_PLAY);
+            } else {
+                play(true, true);
+            }
+        }));
+    }
+
+    private void stopLooking() {
+        looking = null;
+        if (lookingShown != null) lookingShown.dismiss();
+        lookingShown = null;
     }
 
     private void prepareForPlayAgain() {
@@ -528,7 +578,16 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private void skipAndPlay() {
         ShaderFiles.skip(this);
         waitsLeft = 50;
-        play(true, true);
+        playOnceStopped();
+    }
+
+    private void playOnceStopped() {
+        if (shown.kind() != LauncherPage.Kind.SHADERS_AT_PLAY) return;
+        if (ShaderService.running()) {
+            turns.postDelayed(this::playOnceStopped, 200);
+        } else {
+            play(true, true);
+        }
     }
 
     /**

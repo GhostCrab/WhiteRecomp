@@ -114,3 +114,13 @@
 - For the look of the cards: no gap between the page's first sentence and the first card's bar; scrolled, the page runs under Android's status bar, and a button at the lower edge touches the gesture bar (the Launcher's pages in general)
 
 **Left on the Nova:** Turnip's pack at 1,370 of 1,370, a pack of the device's own driver at 1,356 (14 refused), the newest App and Build, Turnip in `ff13.cfg` as before, the learned list new and empty
+
+### 2026-12-24: review fixes
+
+- **Settled by the owner (2026-12-24, "screenshots look good"):** both open decisions above, the wording and a left-out shader named by its hash
+- A vertex shader that ends the process is found and left out with all its combinations; before a pixel shader is blamed, a vertex shader of it that has compiled in nothing is tried with another pixel shader
+- A shader that always ends the process for memory goes behind all others and is left out when nothing else is left and something has been made. Two put behind with no batch between end in "Not enough memory"
+- A batch of which less was made than listed is tried once more in halves; what still isn't made counts as left out
+- The free space is looked at before each batch (200 MB and the batch's) and after it (100 MB): short of it, the preparing ends with the sentence and the batch isn't noted
+- A batch is what is noted at once: with the device's own driver what came after the last save is made again (kept, as before)
+- What wasn't in the game's files is looked for again when they change

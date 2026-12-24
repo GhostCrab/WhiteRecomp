@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core;
 
+import io.whiterecomp.android.core.build.BuildHistory;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -8,6 +9,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Whether shaders are to be prepared before something goes on: the game at Play, or setup and a Build, whose next step they are. It
@@ -38,6 +40,11 @@ public final class ShaderTurn {
     public interface Facts {
         /** Whether the game library can compile without playing. */
         boolean prepares() throws IOException;
+
+        /** What changes with the game's files, which the shaders not found in them belong to; empty when it isn't known. */
+        default String files() throws IOException {
+            return "";
+        }
 
         /** Whether the list from the game's files has yet to be made: then there is something to prepare, whatever is ready. */
         default boolean listWanted() throws IOException {
@@ -94,6 +101,7 @@ public final class ShaderTurn {
         if (facts.listWanted()) return true;
         ShaderPack pack = ShaderPack.open(shaders, state.driver(), state.version());
         pack.look();
+        pack.files(facts.files());
         int samples = ShaderNeeds.samples(state.antiAliasing());
         boolean preparedFor = pack.options().stream().anyMatch(option -> ShaderNeeds.samples(option) == samples);
         return pack.standing(preparedFor ? facts.brought() : facts.all()).missing().size() > 0;
@@ -104,16 +112,6 @@ public final class ShaderTurn {
         keep(skipKey(), "");
     }
 
-    /** Whether any state is noted as skipped: asked first, as saying the present state takes more. */
-    public static boolean anySkip(Path shaders) throws IOException {
-        return !new ShaderTurn(shaders, null).word(SKIPPED).isEmpty();
-    }
-
-    /** Whether this state was skipped and shaders still wait, for Home's line. Reads the record alone. */
-    public boolean skipped() throws IOException {
-        return skipKey().equals(word(SKIPPED));
-    }
-
     /** A preparing for the state in use ran to its end: no skip is left of it. */
     public static void prepared(Path shaders) throws IOException {
         Files.deleteIfExists(shaders.resolve(FILE));
@@ -121,18 +119,48 @@ public final class ShaderTurn {
 
     // ---- the shaders as the step after a Build
 
-    /** A Build was asked for: once it is done, the shaders follow. */
-    public static void buildBegan(Path shaders) throws IOException {
+    /**
+     * A Build was asked for: once it is done, the shaders follow.
+     *
+     * @param now in milliseconds since 1970, which tells this Build's record from an earlier one's
+     */
+    public static void buildBegan(Path shaders, long now) throws IOException {
         Files.createDirectories(shaders);
-        Files.write(shaders.resolve(AFTER_BUILD), new byte[0]);
+        Files.write(shaders.resolve(AFTER_BUILD), Long.toString(now).getBytes(StandardCharsets.UTF_8));
     }
 
-    public static boolean followsBuild(Path shaders) {
+    /** Whether a Build's end is waited for. */
+    public static boolean awaitsBuild(Path shaders) {
         return Files.exists(shaders.resolve(AFTER_BUILD));
     }
 
-    public static void followed(Path shaders) throws IOException {
-        Files.deleteIfExists(shaders.resolve(AFTER_BUILD));
+    public enum AfterBuild {
+        /** No Build's end is waited for, or it isn't over: nothing has changed. */
+        NONE,
+        /** It is done: the shaders are next. */
+        SHADERS,
+        /** It is over in another way, and forgotten. */
+        NOTHING
+    }
+
+    /**
+     * Whether the Build that was asked for is over, and how. Once it says that it is, it is forgotten.
+     *
+     * @param atWork it is wanted, or it or the step before it runs
+     * @param last the newest record of a Build
+     */
+    public static AfterBuild afterBuild(Path shaders, boolean atWork, Optional<BuildHistory.Entry> last) throws IOException {
+        Path mark = shaders.resolve(AFTER_BUILD);
+        if (atWork || !Files.exists(mark)) return AfterBuild.NONE;
+        long asked;
+        try {
+            asked = Long.parseLong(new String(Files.readAllBytes(mark), StandardCharsets.UTF_8).trim());
+        } catch (NumberFormatException e) {
+            asked = Long.MAX_VALUE; // (no record is this one's)
+        }
+        Files.delete(mark);
+        boolean done = last.isPresent() && last.get().result() == BuildHistory.Result.DONE && last.get().began() >= asked;
+        return done ? AfterBuild.SHADERS : AfterBuild.NOTHING;
     }
 
     // ---- the record
@@ -149,6 +177,12 @@ public final class ShaderTurn {
     }
 
     private void keep(String skipped, String ready) throws IOException {
+        synchronized (ShaderTurn.class) { // (a press of Skip can come while a look is at work on another thread)
+            write(skipped, ready);
+        }
+    }
+
+    private void write(String skipped, String ready) throws IOException {
         Files.createDirectories(shaders);
         Path whole = shaders.resolve(FILE + ".new");
         Files.write(whole, (SKIPPED + skipped + "\n" + READY + ready + "\n").getBytes(StandardCharsets.UTF_8));

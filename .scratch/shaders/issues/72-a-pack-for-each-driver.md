@@ -94,3 +94,8 @@
 **Seen on the Thor Max,** at 1920x1080 and with its screen set to the Nova's 1280x960 at 320 dpi: both cards, one with something left out, not prepared, both questions, after a purge of either. **Unseen:** the Nova itself, a pack of an earlier version, an old cache still in use.
 
 **With ticket 74 merged in:** until the list from the game's files is made, a card with something ready says "Not complete yet" and no share of it, and "Preparing reads your game's files first and finds more." The bar still shows the share of those known by then, so it is nearly full there.
+
+### 2026-12-24: review fixes
+
+- **Settled by the owner (2026-12-24, "screenshots look good"):** the look and wording of the page
+- A Turnip cache from before the packs is read beside the pack's disk cache until the pack is made, so what a skipped or part pack holds is used

@@ -234,9 +234,9 @@ fi
 
 step "hooks reach the game's memory by its checked reader"
 # (a wrong address read directly ends the game, and a write could spoil a Save. Allowed: the reader itself, take(), and clearing a
-# block of our own from xrc_alloc: the names scratch and iterator; and prepare.c filling one with a shader, own_block)
+# block of our own from xrc_alloc: the names scratch and iterator; and prepare.c alone filling one with a shader, own_block)
 direct=$(grep -nE '\bxrc_mem\b' whiterecomp-android/game-hooks/*.c | grep -vE '^[^:]*:[0-9]+:[[:space:]]*//' |
-	grep -vE ':extern unsigned char \*xrc_mem;|memcpy\(xrc_mem \+ own_block, code, size\);|ssize_t in = write\(pipe_end\[1\], xrc_mem \+ addr, n\);|memset\(xrc_mem \+ (scratch|iterator), 0, 32\);' || true)
+	grep -vE ':extern unsigned char \*xrc_mem;|^whiterecomp-android/game-hooks/prepare\.c:[0-9]+:.*memcpy\(xrc_mem \+ own_block, code, size\);|ssize_t in = write\(pipe_end\[1\], xrc_mem \+ addr, n\);|memset\(xrc_mem \+ (scratch|iterator), 0, 32\);' || true)
 if [[ -n "$direct" ]]; then
 	echo "the game's memory used directly (use game_state.c's take, word or follow; CODING_STANDARDS.md):"; printf '%s\n' "$direct"; flunk
 else

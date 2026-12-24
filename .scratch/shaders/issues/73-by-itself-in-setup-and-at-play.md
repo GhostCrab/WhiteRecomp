@@ -72,3 +72,14 @@
 **Seen on the Thor Max,** at 1920x1080 and with its screen set to the Nova's 1280x960 at 320 dpi: Play (A pressed twice, and once more later, skipped nothing), Builds, setup from the Build into the shaders, Home, Settings' options; at 1920x1080 alone the Dock's. **Made up for the picture:** the running Build at 44 % (a temporary build of the App). **Unseen:** the Nova itself, a long real Build with the bar, its last step, the pause for the battery.
 
 **For ticket 74:** no page says before the start how long the preparing takes. With the whole set it is about 11 minutes on the Nova, which belongs on setup's Welcome page ("Time") and beside "Prepare now".
+
+### 2026-12-24: review fixes
+
+- **Settled by the owner (2026-12-24, "screenshots look good"):** the wording above. New, in the same voice and unseen: "Getting ready to play" / "Looking at which shaders the game still needs." with "Cancel", shown only when Play's look takes over 0.3 s
+- A Build that ends in any way but done is followed by nothing and forgotten (seen on the Thor Max: cancelled, then no page redrawn for 15 s, on Builds and on Home)
+- **Skip** ends a preparing that doesn't stop within 3 s, the list's making stops too, and the game never starts beside one. A skip is noted also while something else is in the way. Seen on the Thor Max by Skip on the Builds page, and by ending the App in the middle (3,880 noted, nothing blamed)
+- **Play's look** runs on a thread of its own, begun when the Launcher opens; the files' sum is made again only when a size or time changed. Nothing changed, a new process: 52 to 53 ms on the Nova with the whole set, 60 ms on the Thor Max; after a change 0.5 to 0.9 s, off the screen's thread
+- **Home** says that shaders wait whenever some do; the shared log has a line for each pack
+- **The screen** (Thor Max, its timeout at 15 s): on from a Build through its shaders to "Ready to play" (51 s, untouched), off within 16 s after. Waiting for the Player to come back no longer counts as work
+- **The notification question at setup's Welcome step stays unseen:** setup can't be reached without clearing the App's data. The core's `NotificationQuestionTest` covers when it is asked
+- "Skip and play" on the "Before you play" page was pressed as the preparing was ending: the game started with no compiling process beside it

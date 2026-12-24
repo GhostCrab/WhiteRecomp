@@ -120,13 +120,19 @@ public final class ShaderList {
         return records.size() - before;
     }
 
-    /** One combination: the two shaders' hashes, the samples of anti-aliasing it draws with (0 or 1: none) and the record itself. */
-    public record Combination(long vertex, long pixel, int samples, ByteBuffer record) {}
+    /**
+     * One combination: the two shaders' hashes, the samples of anti-aliasing it draws with (0 or 1: none), whether only interlaced 3D draws
+     * it (the interlaced variant of its pixel shader, or one that reads a field) and the record itself.
+     */
+    public record Combination(long vertex, long pixel, int samples, boolean interlaced, ByteBuffer record) {}
 
     /** All of them, in the file's order. */
     public List<Combination> combinations() {
         List<Combination> all = new ArrayList<>(records.size());
-        for (ByteBuffer r : records) all.add(new Combination(r.getLong(0), r.getLong(8), r.get(HASHES + 17) & 0xff, r));
+        for (ByteBuffer r : records) {
+            boolean interlaced = (r.get(HASHES + 19) & 2) != 0 || r.getShort(HASHES + 70) != 0; // (nz, and attr[0].pad2: vk_d3d9.c's KEY_FSM)
+            all.add(new Combination(r.getLong(0), r.getLong(8), r.get(HASHES + 17) & 0xff, interlaced, r));
+        }
         return all;
     }
 

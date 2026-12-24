@@ -96,6 +96,10 @@ _Avoid_: shader cache (the driver's file inside it), pipelines, shader build (a 
 What the graphics driver compiles: a vertex and a pixel shader together with the settings they draw with. The **Runtime** knows one by hashes, without any code.
 _Avoid_: pipeline (Vulkan's word, in the Runtime's code), shader (half of one)
 
+**List from the game's files**:
+All the **combinations** that the **App** can tell from the **Player**'s own game files, made on the device before the first preparing and again when the files change. With the **Starter list** and what the device has learned it says what a **Shader pack** is to hold.
+_Avoid_: complete list (it isn't: some shaders' settings can't be told from the files), full list
+
 **Starter list**:
 The **combinations** known so far, which the **App** brings along so that the **Runtime** compiles them as the game loads their shaders. It belongs to no graphics driver, and isn't a **Shader pack**: nothing in it is compiled.
 _Avoid_: seed list (the Runtime's word), shader list (alone: the device has one of its own)

@@ -64,6 +64,7 @@ main() {
 	check "without a request the game is as it was: the Saves' sync, the driver" hook_test_passes "$DIR/hook_test" off
 	check "with one, every shader is taken, its batches compiled and saved, no Save touched, and the process ends" hook_test_passes "$DIR/hook_test" all
 	check "a stream cut short ends as failed with its finished batches saved" hook_test_passes "$DIR/hook_test" cut
+	check "on another release of the game nothing is written or called, and the status says so" hook_test_passes "$DIR/hook_test" release
 	check_result
 }
 main "$@"; exit

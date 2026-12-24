@@ -51,4 +51,14 @@ class ShaderCountTest {
             assertEquals("Shader combinations: not counted for the last game.", ShaderCount.sentence(kept, list(MadeUpShaderList.of(1)), new ShaderList()));
         }
     }
+
+    @Test
+    void theLogSaysOfEachDriversPackWhichItIsForAndHowMuchOfItIsReady() {
+        ShaderPack.Standing now = new ShaderPack.Standing(40_000, 46_645, 12, 3, new ShaderList());
+        java.time.ZoneId utc = java.time.ZoneOffset.UTC;
+        assertEquals("Shader pack, Turnip (Turnip from release v0.0.43): 40,000 of 46,645 known ready, 15 left out, made 2026-12-24.",
+                ShaderCount.pack(ShaderPack.TURNIP, "Turnip from release v0.0.43", now, 1_798_113_600_000L, utc));
+        assertEquals("Shader pack, the device's own driver (Android 15): 0 of 1,370 known ready, 0 left out, not made.",
+                ShaderCount.pack(ShaderPack.SYSTEM, "Android 15", new ShaderPack.Standing(0, 1370, 0, 0, new ShaderList()), 0, utc));
+    }
 }

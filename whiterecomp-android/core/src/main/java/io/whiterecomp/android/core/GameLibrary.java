@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core;
 
+import io.whiterecomp.android.core.upstream.UpstreamRelease;
 import java.util.Optional;
 
 /**
@@ -26,24 +27,28 @@ public final class GameLibrary {
     public static final String PATH = "game/libmain.so";
 
     /**
-     * A name that the preparing hook (game-hooks/prepare.c) has in it since it compiles into Turnip's disk cache. A game library Built before
-     * would take such a request, say that it compiled, and write nothing (seen on the Thor Max, ticket 72).
+     * Words that the preparing hook (game-hooks/prepare.c) has in it since it looks for the pinned release of the game before it writes anything.
+     * A game library Built before is not asked to prepare: an older one still would compile nothing that stays, or go by no release.
      */
-    private static final byte[] PREPARES = "MESA_SHADER_CACHE_DISABLE".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+    private static final byte[] PREPARES = "shaders: not the pinned release".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
 
     private GameLibrary() {}
 
     /**
-     * Whether the library can compile shaders without the game being played, into either driver's pack: it has the hook's name for that. An older
-     * one would simply play, or compile nothing that stays, so it is never started for that. Read as a stream: the library is large.
+     * Whether the library can compile shaders without the game being played: it has the hook for that, and was Built from the release of the
+     * Bundle that the hook's numbers are for (UpstreamRelease.PINNED). An older one would simply play, or compile nothing that stays, so it is
+     * never started for that. Read as a stream: the library is large.
+     *
+     * @param builtFrom the release it was Built from, empty when that isn't known
      */
-    public static boolean prepares(java.nio.file.Path library) throws java.io.IOException {
+    public static boolean prepares(java.nio.file.Path library, String builtFrom) throws java.io.IOException {
+        if (!UpstreamRelease.PINNED.tag().equals(builtFrom)) return false;
         try (java.io.InputStream in = java.nio.file.Files.newInputStream(library)) {
             byte[] part = new byte[65536];
             int matched = 0;
             for (int n; (n = in.read(part)) >= 0;) {
                 for (int i = 0; i < n; i++) {
-                    if (part[i] != PREPARES[matched]) matched = 0; // (no start of the name lies inside it: it has one M)
+                    if (part[i] != PREPARES[matched]) matched = 0; // (the words stand by themselves in the library, so no start of them is looked for inside a part of them)
                     if (part[i] == PREPARES[matched] && ++matched == PREPARES.length) return true;
                 }
             }
