@@ -7,6 +7,7 @@ import android.os.FileObserver;
 import android.os.Process;
 import android.util.Log;
 import io.whiterecomp.android.core.Companion;
+import io.whiterecomp.android.core.GameState;
 import io.whiterecomp.android.core.DeviceMetrics;
 import io.whiterecomp.android.core.Dock;
 import io.whiterecomp.android.core.GameLibrary;
@@ -105,6 +106,15 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     @Override
     public void switchSpeed() {
         if (hasSwitches) companionSwitchSpeed();
+    }
+
+    /** For a page of the Companion that shows what the game is at: asked only while that page is up, so only then is it read. */
+    GameState readGame() {
+        try {
+            return GameState.of(companionGame());
+        } catch (UnsatisfiedLinkError e) { // (a game library Built without game-hooks/game_state.c)
+            return GameState.OLD_BUILD;
+        }
     }
 
     @Override
@@ -313,6 +323,9 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     private native int companionSpeed();
 
     private native void companionSwitchSpeed();
+
+    // (game-hooks/game_state.c has this one)
+    private native byte[] companionGame();
 
     @Override
     protected void onStart() {

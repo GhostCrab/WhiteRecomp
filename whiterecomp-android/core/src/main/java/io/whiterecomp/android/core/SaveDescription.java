@@ -4,8 +4,6 @@ package io.whiterecomp.android.core;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -23,8 +21,7 @@ import java.util.regex.Pattern;
  * Play Time: 004:12:09</pre>
  *
  * <p>It is in the language the game was in, and is shown as it is. Only the play time is taken apart, when it has that shape.
- * Its characters are those of the game's text (the header of launcher_src/ztr.odin): ASCII, Shift-JIS, and a row of the game's own
- * for the upper half of Windows-1252.
+ * Its characters are those of the game's text ({@code GameText}).
  *
  * @param chapter with its title; like the others empty when the Save doesn't say it or it can't be read
  * @param playTime to be shown: "Play time 4:12:09", or as the game wrote it when that has another shape
@@ -39,8 +36,6 @@ public record SaveDescription(String chapter, String place, String playTime) {
     private static final Pattern PLAY_TIME = Pattern.compile("(?:.*[^0-9])?([0-9]{3}):([0-5][0-9]):([0-5][0-9])");
     /** The same once it is to be shown. */
     private static final Pattern SHOWN = Pattern.compile("Play time ([0-9]+):([0-9]{2}):([0-9]{2})");
-    private static final Charset SHIFT_JIS = Charset.forName("windows-31j");
-    private static final Charset WINDOWS_1252 = Charset.forName("windows-1252");
 
     /** @param save its bytes, or at least the first 256 of them */
     public static SaveDescription of(byte[] save) {
@@ -51,7 +46,7 @@ public record SaveDescription(String chapter, String place, String playTime) {
         int start = FROM;
         for (int i = FROM; i <= end; i++) {
             if (i < end && save[i] != '\n') continue; // (never the second byte of a character: those begin at 0x40)
-            if (i > start) parts.add(text(Arrays.copyOfRange(save, start, i)));
+            if (i > start) parts.add(GameText.of(Arrays.copyOfRange(save, start, i)));
             start = i + 1;
         }
         String playTime = "";
@@ -100,40 +95,5 @@ public record SaveDescription(String chapter, String place, String playTime) {
         if (!known()) lines.set(0, "What is in it can't be read.");
         lines.removeIf(String::isEmpty);
         return String.join("\n", lines);
-    }
-
-    /** Empty when something in it is no character. */
-    private static String text(byte[] part) {
-        StringBuilder text = new StringBuilder();
-        for (int i = 0; i < part.length; i++) {
-            int b = part[i] & 0xff;
-            boolean two = b >= 0x81 && b <= 0x9f || b >= 0xe0;
-            if (!two) {
-                if (b >= 0x80) text.append(character(SHIFT_JIS, part[i]));
-                else if (b >= 0x20 && b != 0x7f) text.append((char) b); // (the others are the game's codes)
-                continue;
-            }
-            if (++i == part.length) return "";
-            if (b >= 0xf0) continue; // (a code too: the picture of a button, a number to fill in)
-            text.append(b == 0x85 ? latin(part[i] & 0xff) : character(SHIFT_JIS, part[i - 1], part[i]));
-        }
-        return text.indexOf("\ufffd") < 0 ? text.toString().trim() : "";
-    }
-
-    private static String latin(int second) {
-        if (second >= 0x40 && second <= 0x7e) return character(WINDOWS_1252, (byte) (second + 0x40));
-        if (second == 0x80) return character(WINDOWS_1252, (byte) 0xbf);
-        if (second >= 0x9f && second <= 0xde) return character(WINDOWS_1252, (byte) (second + 0x21));
-        return "\ufffd";
-    }
-
-    /** One character; U+FFFD for what is none. */
-    private static String character(Charset charset, byte... bytes) {
-        try {
-            String c = charset.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
-            return c.length() == 1 && !Character.isISOControl(c.charAt(0)) ? c : "\ufffd";
-        } catch (CharacterCodingException e) {
-            return "\ufffd";
-        }
     }
 }

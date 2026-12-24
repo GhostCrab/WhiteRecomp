@@ -73,6 +73,7 @@ void whiterecomp_options_frame(void);
 long long whiterecomp_played_100ns(void); // (for frames.c, whose the next two are)
 void whiterecomp_frames_start(JNIEnv *env, jclass activity);
 void whiterecomp_companion_start(JNIEnv *env, jclass activity); // (companion.c's)
+void whiterecomp_state_start(JNIEnv *env, jclass activity); // (game_state.c's)
 void whiterecomp_frames_frame(void);
 
 static JavaVM *vm; // (NULL: no Dock)
@@ -422,6 +423,7 @@ void whiterecomp_dock_start(ANativeActivity *from) {
 	}
 	if (ok) whiterecomp_frames_start(env, game_activity); // (an App that doesn't know it has the Dock all the same)
 	if (ok) whiterecomp_companion_start(env, game_activity); // (likewise)
+	if (ok) whiterecomp_state_start(env, game_activity); // (likewise)
 	(*env)->DeleteLocalRef(env, game_activity);
 	if (!ok) return; // (an App without the Dock, or without its options: the menu opens as before)
 	int32_t density = ACONFIGURATION_DENSITY_MEDIUM;

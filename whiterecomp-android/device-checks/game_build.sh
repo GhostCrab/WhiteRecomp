@@ -104,6 +104,8 @@ flag_sets() {
 	# (nor these: the ways into the Runtime's menu, its input, its window and its sound, sent to hooks/dock.c; xrc_android_frame for hooks/frames.c too)
 	link_flags="$link_flags -Wl,--wrap=xrc_menu_show,--wrap=xrc_menu_key,--wrap=AInputQueue_getEvent,--wrap=xrc_android_frame,--wrap=host_audio_queued_ms"
 	link_flags="$link_flags,--wrap=xrc_vk_window_lost,--wrap=xrc_vk_window_new,--wrap=xrc_bench_time,--wrap=xrc_bench_on,--wrap=AAudioStreamBuilder_setDataCallback"
+	# (nor this: the originals that Upstream's overrides ask for, of which hooks/game_state.c takes two)
+	link_flags="$link_flags -Wl,--wrap=xrc_translation_of"
 	# (not Upstream's: one linker thread. The kit's ld.lld, threaded, aborted in 2 of 26 links of the same objects on
 	# the Nova, in realloc: "Pointer tag ... was truncated", a corrupted heap pointer. With --threads=1 it linked 20 of
 	# 20, the same library byte for byte, in 1.7 s)

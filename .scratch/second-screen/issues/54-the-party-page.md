@@ -16,8 +16,58 @@
 - [ ] Names are the game's own, in the language it runs in. Each is asked for once and kept
 - [ ] At the title menu, and until a Save is loaded, the page says that no game is loaded. After another Save is loaded it shows that one
 - [ ] **The hook** reads on the game's own thread at a point once a frame, follows no pointer it hasn't checked, writes nothing, and leaves a snapshot that the App asks for ten times a second, for the page that is up alone. With the Companion hidden it reads nothing
-- [ ] It compares a few places of the game's code with the pinned Upstream release first. If they differ, the page says that it isn't available in this Build, and the game plays on
-- [ ] The hook's own test, in seconds, against a made-up memory: good data, a pointer to nowhere, a record that is half there, another release
-- [ ] JVM tests for the page: characters not met, a missing name, no game loaded
-- [ ] Every address and function used is in the touchpoints ledger, with what to check on a new release
+- [x] It compares a few places of the game's code with the pinned Upstream release first. If they differ, the page says that it isn't available in this Build, and the game plays on (by read-only data, as the code isn't in the game's memory: hook test case `release`, JVM `anotherReleaseOfTheGame`; not seen in a game)
+- [x] The hook's own test, in seconds, against a made-up memory: good data, a pointer to nowhere, a record that is half there, another release (`game-state-check.sh --hook`, all nine cases passed on the Nova, 2026-12-23)
+- [x] JVM tests for the page: characters not met, a missing name, no game loaded (`PartyPageTest`; who counts as not met is the hook's choice, its case `good`)
+- [x] Every address and function used is in the touchpoints ledger, with what to check on a new release (row "Companion: what it reads of the running game")
 - [ ] The owner gets a screenshot
+
+## Comments
+
+### 2026-12-23: the logic, with a plain look
+
+The ticket stays open: the hook has not run in a game. The try on the Thor Max comes later, once for several tickets.
+
+**Built**
+
+- Hook `game-hooks/game_state.c`, started by `dock.c`, linked with `-Wl,--wrap=xrc_translation_of` (game_build.sh, BuildPlanner). Seam 2: `device-checks/game_state_hook_test.c`, run by `game-state-check.sh --hook`; `scripts/check.sh` compiles it.
+- Core `GameState` (the hook's lines taken apart), `PartyPage` (what the page shows, and the tap that shows one character alone), `GameText` (the game's characters, taken out of `SaveDescription`). Seam 1: `PartyPageTest`.
+- App `PartyPageView`, `GameActivity.readGame`; the debug preview has the page with a made-up game.
+
+**Set aside:** the research's equipment and record layout is used as it is; ticket 51's "no name call for characters" is solved by the game's own 0090a200, found in the translated code and the program's name table (`$pc_000` and so on), and roles by 0090a1c0 (`$role_NN`). Item names come from the items' table as the Equipment screen reads it. All three are unseen in a game.
+
+**Seen on the Nova** (the test App's preview, 2026-12-23): two and six characters, one alone with equipment, no game; a tap shows a character alone and another goes back.
+
+**For tickets 55 and 56**
+
+- `read_if_wanted` is the one place: add the battle's lines beside `party_lines`; the core's `GameState` passes over lines it doesn't know. The queue of actions belongs in `frame_update`.
+- Reuse `take`, `word`, `follow`, `text_at` for every read, `name_ask` and `name_at` for any name (paradigms: 0090a130).
+- `GameActivity.readGame()` is one ask: two pages that ask share it, and the hook reads at most once between two asks.
+
+**Try on the Thor Max** (a new Build is needed)
+
+1. At the title menu the Party page says "No game is loaded." Load a copy of a later Save.
+2. Play time against the main menu's (menu 015:55:54, page 15:55:54). It must agree with a Save of more than 4 hours: that shows the high word at +2584.
+3. Gil against the main menu's.
+4. The cards against the main menu: the same characters, no one else, by their names.
+5. Each card's CP and roles with levels against the Crystarium.
+6. Tap a card: its equipment against the Equipment screen, weapon first. Change one piece there and see the page follow. Tap again for all.
+7. Open the Dock: the page keeps its numbers. Hide and show the Companion: the page fills again.
+8. If a way to the title is at hand (a game over), the page says "No game is loaded.", also with the title's list of Saves open. Load another Save: the page shows that one.
+9. `adb logcat -s whiterecomp` has "state: at the game's update" and no "not the pinned release"; `ff13.log` has no crash.
+
+**Release notes**: no new permission, Upstream release, kit, storage layout or endpoint. A new Build is needed for the page; without it the page says so. The Build links with one more `--wrap`. A bad address or another release fails closed: empty fields or an empty page, the game goes on.
+
+**Open decisions (owner)**
+
+- Equipment is behind a tap on a character's card, not on the card, for want of room.
+- The words: "Play time 12:18:14", "620 gil", "CP 10918", "Commando 1", "No game is loaded.", "Not available in this Build.", "Needs a new Build."
+
+**Decided without asking**
+
+- The characters shown are the party's members, as the game's menus show them; in a split party the others are not there.
+- Where the game gives no name, a character has its English name and a role a short word (SEN, COM, ...); an item without a name is left out.
+- A game counts as loaded when the title menu hasn't been up for half a second and the party has a member.
+- A name is asked for at most five times, a second apart.
+- The character shown alone stays through a change of page and Home, and goes back to all when that character leaves the party or the title is reached.
+

@@ -34,8 +34,8 @@
 #      Android lint doesn't check plain Java modules, and pc/ runs on the device too: device-checks/on-device-build.sh);
 #      then the debug APK's manifest (device-checks/game-start-check.sh --manifest-only: Vulkan 1.1 required, a game,
 #      VIBRATE, no storage permission but All files access, one copy of the game), and the fork's C files the Build links into the game, with
-#      the tests of the Turnip hook, the buttons' hook and the Dock's, compiled by the NDK (device-checks/turnip-hook-check.sh,
-#      device-checks/buttons-check.sh and device-checks/dock-check.sh, --compile-only)
+#      the tests of the Turnip hook, the buttons' hook, the Dock's and the Companion's reading of the game, compiled by the NDK (device-checks/turnip-hook-check.sh,
+#      device-checks/buttons-check.sh, device-checks/dock-check.sh and device-checks/game-state-check.sh, --compile-only)
 #   8. a release of the App could be made of this (scripts/check-release-apk.sh: its size, nothing of the debug APK or the Bundle in
 #      it), and that check refuses what it should (scripts/check-release-apk-test.sh). Not in the commit hook: it takes over a minute
 #
@@ -329,6 +329,7 @@ else
 			bash whiterecomp-android/device-checks/turnip-hook-check.sh --compile-only || flunk
 			bash whiterecomp-android/device-checks/buttons-check.sh --compile-only || flunk
 			bash whiterecomp-android/device-checks/dock-check.sh --compile-only || flunk
+			bash whiterecomp-android/device-checks/game-state-check.sh --compile-only || flunk
 			[[ $fail != "$failed_before" ]] || echo "$app_key" > "$app_passed"
 		else
 			flunk

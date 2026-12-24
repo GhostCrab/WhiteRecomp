@@ -12,11 +12,15 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.View;
 import io.whiterecomp.android.core.Companion;
+import io.whiterecomp.android.core.GameState;
 import io.whiterecomp.android.core.MetricsFeed;
 import io.whiterecomp.android.core.MetricsPage;
+import io.whiterecomp.android.core.PartyPage;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -29,6 +33,7 @@ import java.util.stream.Collectors;
  * <pre>
  * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.CompanionPreviewActivity [--es page actions] [--ez turbo true] [--ei speed 400] [--ez oldbuild true] [--es save companion.png] [--ei dpi 320] [--ez second true]
  *     [--ez calm true] [--ez nograph true]
+ *     [--es game none|release|oldbuild] [--ez six true] [--ei member 14]
  * </pre>
  *
  * (without {@code .test} for the App itself). It fills this screen, and takes taps. With {@code save} it also draws itself at
@@ -37,7 +42,9 @@ import java.util.stream.Collectors;
  * display that Android only simulates ({@code settings put global overlay_display_devices 1240x1080/320}). {@code speed} is in
  * hundredths, and {@code oldbuild} is a Build from before the Companion. The pages are CompanionPages' own, without a game: the
  * metrics page with the numbers of MetricsPreviewActivity, among them warnings without {@code calm}, and with {@code nograph}
- * as for a game Built before the graph.
+ * as for a game Built before the graph; the party page with a made-up game in the lines of the game's own hook
+ * (game-hooks/game_state.c): {@code game} for one of the states without a party, {@code six} for a party of six with every role,
+ * {@code member} for that record's card alone.
  */
 public final class CompanionPreviewActivity extends Activity {
     private static final int WIDTH = 1240, HEIGHT = 1080;
@@ -48,6 +55,7 @@ public final class CompanionPreviewActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final MetricsPage metrics = new MetricsPage(choice -> {}); // (there is no display to hide here)
     private CompanionView onScreen; // (null: the pages are in a window on the second screen)
+    private final PartyPage party = new PartyPage();
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -74,6 +82,8 @@ public final class CompanionPreviewActivity extends Activity {
                 metrics.upAndLit(upAndLit);
             }
         }, true);
+        int member = getIntent().getIntExtra("member", -1);
+        if (member >= 0) party.tap(member);
         List<CompanionPageView> pages = pages();
         companion.pages(pages.stream().map(CompanionPageView::page).collect(Collectors.toList()));
         String page = getIntent().getStringExtra("page");
@@ -105,8 +115,28 @@ public final class CompanionPreviewActivity extends Activity {
     private List<CompanionPageView> pages() {
         boolean calm = getIntent().getBooleanExtra("calm", false);
         boolean graph = !getIntent().getBooleanExtra("nograph", false);
-        return Collections.singletonList(new CompanionMetricsPage(
-                choice -> new MetricsFeed(choice, new MetricsPreviewActivity.MadeUp(() -> calm, graph)), metrics));
+        return Arrays.asList(new PartyPageView(this::madeUpGame, party),
+                new CompanionMetricsPage(choice -> new MetricsFeed(choice, new MetricsPreviewActivity.MadeUp(() -> calm, graph)), metrics));
+    }
+
+    /** The values of a game of chapter 8 as they were read on 2026-12-23 (ticket 51); the rest is made up. */
+    private GameState madeUpGame() {
+        String state = getIntent().getStringExtra("game");
+        if ("oldbuild".equals(state)) return GameState.OLD_BUILD;
+        if (state != null) return GameState.of(("state\t" + state + "\n").getBytes(StandardCharsets.US_ASCII));
+        StringBuilder lines = new StringBuilder("state\tgame\ntime\t44294\ngil\t620\n");
+        String[] names = {"Sazh", "Vanille", "Lightning", "Snow", "Fang", "Hope"};
+        int[] records = {14, 17, 13, 16, 9, 11};
+        String[] roles = {"Sentinel", "Commando", "Ravager", "Synergist", "Saboteur", "Medic"};
+        boolean six = getIntent().getBooleanExtra("six", false);
+        for (int i = 0; i < (six ? 6 : 2); i++) {
+            lines.append("member\t").append(records[i]).append("\t").append(six ? 999999 : 10918).append("\t").append(names[i]).append("\n");
+            for (int role = 0; role < 6; role++) {
+                if (six || role == 1 || role == 2) lines.append("role\t").append(role).append("\t").append(six ? 5 : role).append("\t").append(roles[role]).append("\n");
+            }
+            for (String item : new String[] {"Vega 42s", "Iron Bangle", "Black Belt"}) lines.append("equip\t").append(item).append("\n");
+        }
+        return GameState.of(lines.toString().getBytes(StandardCharsets.US_ASCII));
     }
 
     private CompanionView view(Context context, List<CompanionPageView> pages) {
