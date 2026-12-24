@@ -107,3 +107,6 @@ Difference +0.00 fps, where the runs without it differ by 0.20; -74 slow frames,
 - At a steady 60 fps many bars are warnings: with the cap, frames often take over 19.2 ms while the next ones make it up.
 
 **Device check changes:** `frames-check.sh` can differ by lines of `ff13.cfg` (`A_LINES`, `B_LINES`, `CFG_LINES` now counts over its own lines), and prints each run's temperatures, GPU clock, whether the Metrics window is there, and the difference in fps.
+
+**With the look, afterwards:** the merged App was installed on the Nova and Built by the App (Builds, "Build again"), so library and record are current and Home says "Ready to play.". One screenshot in the field (`45-look-nova-in-game.png` in the run's folder). There, at a steady 60 fps, more than half of the graph's bars are the warning color: a bar stands for about five frames and takes the worst of them. Quit from the Dock left the Launcher with no display window and no game process, which settles the last of "never over another app or the Launcher".
+
