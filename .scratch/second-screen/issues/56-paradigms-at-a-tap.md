@@ -33,7 +33,7 @@ The items below stand as written. Proved on the Thor Max; ticket 51's Comments h
 5. The game isn't paused: M+3c bit 8 clear. **The function doesn't refuse this.** Seen once; look at it again in this ticket's check
 6. The deck and the battle are the ones the tap was made on, and the tap is at most 0.5 s old by the wall clock: a game held by the Dock runs no frames, so a queued tap would wait through the pause
 
-**The call:** write the index as u32 at M+4dc (what the game's message handler 004c5f10 does before it calls), then `xrc_call_guest(ctx, 0x004e38d0, 1, &index)` with ctx->ecx = M. It returns 1, or 0 when refused. D+3c holds the new index at once, so the active mark follows the game's own state.
+**The call:** `xrc_call_guest(ctx, 0x004e38d0, 1, &index)` with ctx->ecx = M. The prototype first wrote the index at M+4dc itself, as the game's message handler 004c5f10 does. **We don't:** the owner's rule is that only the game's own functions write to the game's data. Try the call without that write first (untried in ticket 51). If the shift then isn't whole, have the game's handler do both, with its message built in memory of our own; if that doesn't hold up either, stop and write down what was seen. It returns 1, or 0 when refused. D+3c holds the new index at once, so the active mark follows the game's own state.
 
 **Greyed out** while 3, 4 or 5 doesn't hold. Nothing else was found that the game refuses: a shift, an attack, an Eidolon, its summoning and the battle's opening all take one.
 
