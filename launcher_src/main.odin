@@ -109,6 +109,7 @@ Tab :: enum {
 	Game_Options, // (draw_options: what the game reads from its .cfg as it starts)
 	Build_Options, // (draw_options: what is compiled into it)
 	Features,
+	Data_Packs, // (datapack.odin, datapack_ui.odin)
 	Input, // (Input Map: inputmap.odin)
 }
 tab: Tab
@@ -180,6 +181,7 @@ build_stamp :: proc(gdir: string, dlss_asked: bool) {
 }
 
 main :: proc() {
+	dp_tool_main() // (--dp-tool: this process is one of the Data Packs' compilers -- datapack.odin; it does not come back)
 	quiet_child_errors()
 	init_paths()
 	when ODIN_OS == .Darwin {mac_moltenvk_init()} // (the MoltenVK this macOS can run: mac_moltenvk_darwin.odin)
@@ -193,6 +195,7 @@ main :: proc() {
 
 	// --check / --build: without a window, the log to stdout (for scripts and for testing)
 	for a in os.args[1:] {
+		if a == "--data-pack" || a == "--data-pack-make" {dp_cli()} // (Data Packs without a window: datapack.odin)
 		if a == "--prepare" {rl_prepare()} // (RecompLauncher's setup step and Play: recomplauncher.odin)
 		if a == "--play" {rl_play()}
 		if a == "--build" {
@@ -254,6 +257,23 @@ main :: proc() {
 			for l in task.log {fmt.println(l)}
 			os.exit(task.failed ? 1 : 0)
 		}
+		if a == "--list-backups" || a == "--restore-backup" { 	// (View Save Backups without a window: the list; --restore-backup N [new]: the Nth restored -- saves_backup.odin)
+			saves_backup_scan()
+			if a == "--list-backups" {
+				for b, k in sb_list {fmt.printf("%d %s replaced %s (%d bytes) %s\n", k, b.file, b.replaced, b.size, b.path)}
+				os.exit(0)
+			}
+			k := -1
+			as_new := false
+			for b, j in os.args {
+				if b == "--restore-backup" && j + 1 < len(os.args) {if n, ok := strconv.parse_int(os.args[j + 1]); ok {k = n}}
+				if b == "new" {as_new = true}
+			}
+			if k < 0 || k >= len(sb_list) {fmt.println("no such backup"); os.exit(1)}
+			ok := saves_backup_restore(sb_list[k], as_new)
+			fmt.println(sb_status)
+			os.exit(ok ? 0 : 1)
+		}
 		if a == "--scan-saves" || a == "--import-saves" { 	// (Options > Saves' Scan Saves / Import Saves, without a window: saves.odin)
 			task_start(a == "--scan-saves" ? "Scan Saves" : "Import Saves", a == "--scan-saves" ? saves_scan_task : saves_import_task)
 			thread_join_task()
@@ -263,6 +283,7 @@ main :: proc() {
 		if a == "--list-resolutions" { 	// (the Output Resolution dropdown's choices, per Aspect Ratio, without a window -- a check of RESOLUTIONS)
 			an := ASPECT_NAMES
 			for g in 0 ..< len(an) {
+				if g == ASPECT_AUTO {continue}
 				fmt.printf("%s:", an[g])
 				for r, i in RESOLUTIONS {if res_aspect(i) == g {fmt.printf(" %dx%d%s", r.w, r.h, g == ASPECT_ULTRAWIDE || g == ASPECT_HANDHELD ? fmt.tprintf("(%s)", res_wide_name(r)) : "")}}
 				fmt.println()
@@ -458,7 +479,9 @@ main :: proc() {
 		if ren_assets.font_add_file(&lib, "segoe_sb", pjoin({fonts, "seguisb.ttf"}, context.temp_allocator)) {semibold = "segoe_sb"}
 	}
 	g := Gui{s = max(app.window.dpi_scale, 1), win = app.window}
-	font_src = {&lib, &app.renderer, regular, semibold}
+	mono := regular
+	for p in te_font_files() {if ren_assets.font_add_file(&lib, "mono", p) {mono = "mono"; break}} // (the Data Packs tab's editor: textedit.odin)
+	font_src = {&lib, &app.renderer, regular, semibold, mono}
 	if bad, why := renderer_failed(&app.renderer, app.report); bad {graphics_failed("no renderer works on this computer", why)} // (graphics_check.odin)
 	fonts_make(&g) // (i18n.odin: with the fallbacks for the chosen language)
 	if g.font == nil || g.small == nil || g.bold == nil || g.big == nil {graphics_failed("its fonts could not be made (the renderer makes no textures)")}
@@ -472,6 +495,7 @@ main :: proc() {
 	// (--tab NAME: the window opens on that tab -- home, cross, game, build, features, input -- for scripts and screenshots;
 	// --scroll PX: the Features & Mods tab scrolled that far down)
 	for b, i in os.args {
+		if b == "--save-backups" {saves_backup_scan(); sb_open = true; tab = .Game_Options} // (the View Save Backups dialog open: screenshots)
 		if b == "--scroll" && i + 1 < len(os.args) {if n, ok := strconv.parse_int(os.args[i + 1]); ok {feat_scroll_req = max(0, n)}}
 		if b == "--tab" && i + 1 < len(os.args) {
 			switch os.args[i + 1] {
@@ -480,6 +504,7 @@ main :: proc() {
 			case "build": tab = .Build_Options
 			case "features": tab = .Features
 			case "input": tab = .Input
+			case "data": if DATAPACKS {tab = .Data_Packs}
 			}
 		}
 	}
@@ -491,10 +516,13 @@ main :: proc() {
 	// open), else 20. The renderer's present does not hold the loop back everywhere: Vulkan's MAILBOX mode (taken
 	// when offered: Mesa on Linux does) returns at once, and the launcher drew as fast as it could (70% of the CPU).
 	last_active := time.tick_now()
-	for !app.window.close_requested {
+	for {
+		if app.window.close_requested && dp_may_close() {break} // (Data Packs: edits not saved are asked about first)
+		if dp_quit {break}
+		app.window.close_requested = false
 		frame_start := time.tick_now()
 		win_events := iv.pump(app, &ctx)
-		if len(app.window.input) > 0 || win_events != {} || sync.atomic_load(&task.running) || confirm_discard || confirm_hd_discard || confirm_hd_uninstall || update_dialog == 1 || release_dialog == 1 || sync.atomic_load(&install_failed_dialog) == 1 || saves_prompt == 1 || sync.atomic_load(&move_failed_dialog) == 1 || browser_is_open() {
+		if len(app.window.input) > 0 || win_events != {} || sync.atomic_load(&task.running) || confirm_discard || confirm_hd_discard || confirm_hd_uninstall || update_dialog == 1 || release_dialog == 1 || sync.atomic_load(&install_failed_dialog) == 1 || saves_prompt == 1 || sync.atomic_load(&move_failed_dialog) == 1 || browser_is_open() || dp_active() {
 			last_active = frame_start
 		}
 		mx, my := input.mouse_position(&ctx)
@@ -512,7 +540,8 @@ main :: proc() {
 			no_compiler_dialog = len(compilers_get()) == 0 && sync.atomic_load(&install_failed_dialog) != 1 ? 1 : 2 // (after a failed install: its own dialog)
 		}
 		pick_poll()
-		g.modal = confirm_discard || confirm_hd_discard || confirm_hd_uninstall || update_dialog == 1 || no_compiler_dialog == 1 || release_dialog == 1 || sync.atomic_load(&install_failed_dialog) == 1 || saves_prompt == 1 || sync.atomic_load(&move_failed_dialog) == 1 || browser_is_open()
+		dp_poll() // (Data Packs: the tasks' results -- datapack.odin)
+		g.modal = confirm_discard || confirm_hd_discard || confirm_hd_uninstall || update_dialog == 1 || no_compiler_dialog == 1 || release_dialog == 1 || sync.atomic_load(&install_failed_dialog) == 1 || saves_prompt == 1 || sync.atomic_load(&move_failed_dialog) == 1 || browser_is_open() || dp_modal()
 		_, wy := input.wheel(&ctx)
 		frame_wheel = int(wy * 3)
 		if !g.modal {log_scroll = max(0, log_scroll + frame_wheel)}
@@ -549,7 +578,7 @@ thread_join_task :: proc() {
 // entries' names; narrower: only their icons), 1 open, 2 closed
 nav_mode: int
 NAV_WIDE :: 1100
-TAB_NAMES :: [Tab]string{.Home = "Home", .Cross = "Cross-Compile", .Game_Options = "Game Options", .Build_Options = "Build Options", .Features = "Features & Mods", .Input = "Input Map"}
+TAB_NAMES :: [Tab]string{.Home = "Home", .Cross = "Cross-Compile", .Game_Options = "Game Options", .Build_Options = "Build Options", .Features = "Features & Mods", .Data_Packs = "Data Packs", .Input = "Input Map"}
 
 draw_window :: proc(g: ^Gui, w: ^platform.Window) {
 	// the header: the menu button, the logo, the app's name; the language at the right
@@ -578,6 +607,7 @@ draw_window :: proc(g: ^Gui, w: ^platform.Window) {
 	names := TAB_NAMES
 	y := side.y + px(g, 10)
 	for t in Tab {
+		if t == .Data_Packs && !DATAPACKS {continue}
 		it := ui.Rect{side.x + px(g, 8), y, side.w - px(g, 16), px(g, 44)}
 		if nav_item(g, it, tab_icon(t), names[t], t == tab, open) {tab = t}
 		y += px(g, 50)
@@ -603,6 +633,8 @@ draw_window :: proc(g: ^Gui, w: ^platform.Window) {
 		draw_cross(g, w, rest)
 	case .Features:
 		draw_features(g, w, rest)
+	case .Data_Packs:
+		draw_data_packs(g, w, rest)
 	case .Input:
 		draw_input_map(g, rest)
 	}
@@ -614,13 +646,15 @@ draw_window :: proc(g: ^Gui, w: ^platform.Window) {
 	if no_compiler_dialog == 1 {draw_no_compiler(g, w)}
 	if sync.atomic_load(&install_failed_dialog) == 1 && no_compiler_dialog != 1 {draw_install_failed(g, w)}
 	// (a newer release on GitHub: once nothing else is asked)
-	if release_dialog != 1 && !g.modal && update_dialog != 1 && no_compiler_dialog != 1 && sync.atomic_load(&install_failed_dialog) != 1 && !confirm_discard && !confirm_hd_discard && !confirm_hd_uninstall {_ = release_dialog_wanted()}
+	if release_dialog != 1 && !g.modal && !sb_open && update_dialog != 1 && no_compiler_dialog != 1 && sync.atomic_load(&install_failed_dialog) != 1 && !confirm_discard && !confirm_hd_discard && !confirm_hd_uninstall {_ = release_dialog_wanted()}
 	if release_dialog == 1 {draw_release_dialog(g)}
 	// (the first start: the original game's saves offered -- saves.odin -- once nothing else is asked)
 	asked := update_dialog == 1 || no_compiler_dialog == 1 || sync.atomic_load(&install_failed_dialog) == 1 || confirm_discard || confirm_hd_discard || confirm_hd_uninstall || release_dialog == 1 || sync.atomic_load(&move_failed_dialog) == 1
 	if saves_prompt < 0 && !asked && !sync.atomic_load(&task.running) {saves_prompt_decide()}
 	if saves_prompt == 1 && !asked {draw_saves_prompt(g)}
 	if sync.atomic_load(&move_failed_dialog) == 1 {draw_move_failed(g)}
+	if sb_open && update_dialog != 1 && no_compiler_dialog != 1 && release_dialog != 1 && saves_prompt != 1 && sync.atomic_load(&move_failed_dialog) != 1 {draw_save_backups(g)} // (Options > Saves > View Save Backups: saves_backup.odin)
+	draw_data_pack_dialogs(g)
 	if browser_is_open() {draw_browser(g, frame_wheel)}
 }
 
@@ -963,9 +997,12 @@ draw_options :: proc(g: ^Gui, w: ^platform.Window, r: ui.Rect, build: bool) {
 		{
 			whole, ctrl, note := next_row(g, oi, &row, row_h, label_w, ctrl_w, "This Game's Saves:")
 			n := saves_local_count_cached()
-			if button(g, ctrl, "Open Save Folder", true) {_ = make_dirs(saves_local_dir()); open_url(saves_local_dir())}
+			bs := button_strip(g, ctrl, &note, []string{"Open Save Folder", "View Save Backups"})
+			if button(g, bs[0], "Open Save Folder", true) {_ = make_dirs(saves_local_dir()); open_url(saves_local_dir())}
+			if button(g, bs[1], "View Save Backups", true) {saves_backup_scan(); sb_open = true; sb_sel = -1; sb_to = 0; sb_confirm = -1; sb_scroll = 0} // (saves_backup.odin: the saves the game saved over)
 			last := saves_last_get()
-			note_text(g, last != "" ? last : n == 1 ? "1 save, in the data folder" : trf("%d saves, in the data folder", n), note, DIM)
+			nb := saves_backup_count_cached()
+			note_text(g, last != "" ? last : nb > 0 ? trf("%d saves, %d backups of saves the game saved over", n, nb) : n == 1 ? "1 save, in the data folder" : trf("%d saves, in the data folder", n), note, DIM)
 			tooltip_zone(g, "saves_local", whole, "The only save folder the game reads and writes (in the data folder: Options > Launcher > Data Folder).")
 		}
 		// Saves per Steam Account (WhiteRecomp #68): each Steam account its own save folder (saves.odin saves_account; the
@@ -985,13 +1022,17 @@ draw_options :: proc(g: ^Gui, w: ^platform.Window, r: ui.Rect, build: bool) {
 		// picking one moves the resolution into that group -- res_for_aspect)
 		{
 			_, ctrl, note := next_row(g, oi, &row, row_h, label_w, ctrl_w, "Aspect Ratio:")
-			asp := res_aspect(clamp(settings.resolution, 0, len(RESOLUTIONS) - 1))
+			asp := settings.res_auto ? ASPECT_AUTO : res_aspect(clamp(settings.resolution, 0, len(RESOLUTIONS) - 1))
 			an := ASPECT_NAMES
-			if n, ch := dropdown(g, "aspect", ctrl, an[:], asp, active = active); ch && n != asp {settings.resolution = res_for_aspect(n, settings.resolution); changed = true; game_changed = true}
-			note_text(g, asp == ASPECT_HANDHELD ? "Handheld and tablet screens (3:2, 1:1, 8:7, iPad): the whole screen, the view taller than at 16:9 (the HUD keeps its 16:9 shape; movies letterboxed)" : asp == ASPECT_4_3 ? "4:3: the whole screen, the view taller than at 16:9 (the HUD keeps its 16:9 shape; movies letterboxed)" : asp == ASPECT_16_10 ? "16:10: the whole screen, the view taller than at 16:9 (movies keep thin bars)" : asp == ASPECT_ULTRAWIDE ? "21:9, 32:9 and 48:9: the 3D drawn across the whole width" : "The game's own shape", note, DIM)
+			if n, ch := dropdown(g, "aspect", ctrl, an[:], asp, active = active); ch && n != asp {
+				settings.res_auto = n == ASPECT_AUTO
+				if n != ASPECT_AUTO && n != res_aspect(clamp(settings.resolution, 0, len(RESOLUTIONS) - 1)) {settings.resolution = res_for_aspect(n, settings.resolution)}
+				changed = true; game_changed = true
+			}
+			note_text(g, asp == ASPECT_AUTO ? "The window's inside, measured as the game starts: a maximized window, or the whole screen with Start Fullscreen (any shape; resizing the window later scales the picture); no Build needed" : asp == ASPECT_HANDHELD ? "Handheld and tablet screens (3:2, 1:1, 8:7, iPad): the whole screen, the view taller than at 16:9 (the HUD keeps its 16:9 shape; movies letterboxed)" : asp == ASPECT_4_3 ? "4:3: the whole screen, the view taller than at 16:9 (the HUD keeps its 16:9 shape; movies letterboxed)" : asp == ASPECT_16_10 ? "16:10: the whole screen, the view taller than at 16:9 (movies keep thin bars)" : asp == ASPECT_ULTRAWIDE ? "21:9, 32:9 and 48:9: the 3D drawn across the whole width" : "The game's own shape", note, DIM)
 		}
-		// Resolution: the game's -Width= / -Height= (in its .cfg: no Build needed) -- those of the aspect ratio above
-		{
+		// Resolution: the game's -Width= / -Height= (in its .cfg: no Build needed) -- those of the aspect ratio above (Auto: none)
+		if !settings.res_auto {
 			_, ctrl, note := next_row(g, oi, &row, row_h, label_w, ctrl_w, "Output Resolution:")
 			res := RESOLUTIONS
 			cur := clamp(settings.resolution, 0, len(res) - 1)
@@ -1010,7 +1051,7 @@ draw_options :: proc(g: ^Gui, w: ^platform.Window, r: ui.Rect, build: bool) {
 		}
 		// Internal Resolution (with DLSS / FSR only, 2026-12-09): the height the game draws at -- the Output Resolution's shape
 		// -- that DLSS / FSR upscale to the output (XRC_INTERNAL_RES: paths.odin internal_res_cfg); Native: the output's
-		if upscaler_chosen(settings) {
+		if upscaler_chosen(settings) && !settings.res_auto {
 			_, ctrl, note := next_row(g, oi, &row, row_h, label_w, ctrl_w, "Internal Resolution:")
 			rr := RESOLUTIONS
 			out := rr[clamp(settings.resolution, 0, len(rr) - 1)]
@@ -1135,7 +1176,14 @@ draw_options :: proc(g: ^Gui, w: ^platform.Window, r: ui.Rect, build: bool) {
 			if n, ch := dropdown(g, "fps", ctrl, names, sel, active = active); ch {settings.fps = fps[n]; changed = true; game_changed = true}
 			// (over 60: the game logic at that rate, each update a shorter step -- XRC_FPS in the .cfg, ovr_game.c fl_rate;
 			// Uncapped: the display's refresh rate, with VSync on)
-			if settings.fps == FPS_VSYNC {note_text(g, "The display's refresh rate (VSync on)", note, DIM)} else if settings.fps > 60 {note_text(g, "Needs a display at least that fast (VSync on)", note, DIM)}
+			if settings.no_vsync {} else if settings.fps == FPS_VSYNC {note_text(g, "The display's refresh rate (VSync on)", note, DIM)} else if settings.fps > 60 {note_text(g, "Needs a display at least that fast (VSync on)", note, DIM)}
+		}
+		// VSync: on (the default), each frame waits for the display; off, the FPS limit alone paces the game (XRC_VSYNC=0:
+		// vk_d3d9.c make_swapchain, vblank.c). No Build needed; the game's F1 menu has it too, live
+		{
+			_, ctrl, note := next_row(g, oi, &row, row_h, label_w, ctrl_w, "VSync:")
+			if on, ch := toggle(g, ctrl, !settings.no_vsync, active); ch {settings.no_vsync = !on; changed = true; game_changed = true}
+			note_text(g, settings.no_vsync ? "Off: the FPS limit alone paces the game, not the display; better for streaming to another device, but the picture may tear" : "Each frame waits for the display: no tearing", note, DIM)
 		}
 		// ---- Graphics
 		section(g, oi, &row, "Graphics")

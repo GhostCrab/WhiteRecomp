@@ -44,6 +44,8 @@ GEN=${LAUNCHER_GEN:-build/xrc_gen} # (the translated code packed: tools/xrc_buil
 sh tools/xrc_bink_gen.sh "$GEN/src" || { echo "build.sh: could not translate bink2w32.dll into $GEN/src" >&2; exit 1; }
 ODIN=${ODIN:-/mnt/c/Users/psivstar/Documents/git/odin/odin.exe}
 ODIN_ROOT=$(dirname "$ODIN")
+# (LAUNCHER_LOW=1: odin.exe at low priority on cores 4-7 -- the machine stays usable while it builds; 2026-12-22)
+odin_run() { if [ -n "${LAUNCHER_LOW:-}" ]; then cmd.exe /c start "" /b /wait /low /affinity F0 "$(wslpath -w "$ODIN")" "$@"; else "$ODIN" "$@"; fi; }
 # The version in the window title (launcher/version.odin): the GitHub release these launchers are published as and
 # its commit. LAUNCHER_VERSION (the release's tag) and LAUNCHER_COMMIT (its short commit); unset, both from the
 # release repo (LAUNCHER_REPO) as pushed (origin/main): the tag that is exactly there, else <the newest tag>-dev, and
@@ -85,12 +87,17 @@ for T in $TARGETS; do
 	# (macOS: one launcher for both kinds of Mac, so both FFmpegs: lib/ Apple silicon's, lib_x86_64/ Intel's)
 	FFX86=""; [ "$T" = macos ] && FFX86="$(M third_party/ffmpeg/lib/darwin_amd64)=ffmpeg/lib_x86_64"
 	mkdir -p "$STAGE/launcher"
+	# (the Data Packs tab's shared parts: the same in the three launchers -- ff13decomp2's tools/datapack_sync.sh)
+	if [ -f tools/datapack_sync.sh ]; then sh tools/datapack_sync.sh --check || exit 1; fi
 	rsync -a --delete --exclude bundle.bin launcher/ "$STAGE/launcher/" || exit 1
 	rsync -a --delete shared/ "$STAGE/shared/" || exit 1
+	# (the Data Packs tab is not in the releases: launcher/no_datapacks.sh; LAUNCHER_DATAPACKS=1 builds a launcher with it)
+	. launcher/no_datapacks.sh
+	[ "${LAUNCHER_DATAPACKS:-}" = 1 ] || no_datapacks "$STAGE/launcher" || exit 1
 	if [ -z "${LAUNCHER_NO_BUNDLE:-}" ] || [ ! -f "$STAGE/launcher/bundle.bin" ]; then
 		for f in $GEN/xrc_table.c $GEN/match/match_table.c build/bink2mp4.exe build/steamhelper.exe build/steamhelper_linux_x64 third_party/ffmpeg/lib/$FFP/libavcodec.a build/pgo/ff13.profdata \
 			build/arm64_tools/sysroot_min/usr/lib/aarch64-linux-gnu/libc.so third_party/ffmpeg/lib/linux_arm64/libavcodec.a \
-			build/android_sysroot/sysroot/glue/android_native_app_glue.c build/turnip_bundle/libvulkan_freedreno.so build/turnip_bundle/libadrenotools.so build/android_sysroot/apk/AndroidManifest.xml \
+			build/android_sysroot/sysroot/glue/android_native_app_glue.c build/turnip_bundle/libvulkan_freedreno.so build/turnip_bundle/libadrenotools.so build/lsfg_bundle/libxrc_lsfg.so build/android_sysroot/apk/AndroidManifest.xml \
 			third_party/appimage/runtime-x86_64 third_party/appimage/runtime-aarch64; do
 			[ -f "$f" ] || { echo "launcher: $f is missing (build it first)"; exit 1; }
 		done
@@ -129,7 +136,7 @@ for T in $TARGETS; do
 			"$(M build/arm64_tools/sysroot_min)=cross/linux_arm64/sysroot" \
 			"$(M third_party/ffmpeg/lib/linux_arm64)=cross/linux_arm64/ffmpeg/lib" \
 			"$(M third_party/sdl2/windows_arm64/libSDL2.a)=cross/windows_arm64/sdl2/libSDL2.a" "$(M third_party/sdl2/windows_arm64/SOURCE.txt)=cross/windows_arm64/sdl2/SOURCE.txt" "$(M third_party/sdl2/windows_arm64/README-SDL.txt)=cross/windows_arm64/sdl2/README-SDL.txt" \
-			"$(M build/android_sysroot/sysroot)=cross/android_arm64/sysroot" "$(M build/android_sysroot/apk)=cross/android_arm64/apk" "$(M build/turnip_bundle)=cross/android_arm64/turnip" \
+			"$(M build/android_sysroot/sysroot)=cross/android_arm64/sysroot" "$(M build/android_sysroot/apk)=cross/android_arm64/apk" "$(M build/turnip_bundle)=cross/android_arm64/turnip" "$(M build/lsfg_bundle)=cross/android_arm64/lsfg" \
 			${IOSD:+"$(M "$IOSD/MoltenVK.framework")=cross/ios_arm64/MoltenVK.framework" "$(M "$IOSD/LICENSE")=cross/ios_arm64/MoltenVK-LICENSE.txt" "$(M build/ios_icons)=cross/ios_arm64/icons"} \
 			${FFEXE:+"$(M $FFEXE/ffmpeg.exe)=$FFDST/ffmpeg.exe" "$(M $FFEXE/LICENSE)=$FFDST/ffmpeg-LICENSE.txt" "$(M $FFEXE/README.txt)=$FFDST/ffmpeg-README.txt"} \
 			${SDLW:+"$(M $SDLW/libSDL2.a)=sdl2/libSDL2.a" "$(M $SDLW/README-SDL.txt)=sdl2/README-SDL.txt"} || exit 1
@@ -163,7 +170,7 @@ for T in $TARGETS; do
 	readlink -f "$GEN" > "build/launcher_gen_$T.txt"
 	case $T in
 	windows)
-		(cd "$STAGE" && "$ODIN" build launcher -out:WhiteRecompLauncher_windows.exe -collection:shared=shared -subsystem:windows -resource:launcher/launcher_icon.res -o:speed $VDEF "$@") || exit 1
+		(cd "$STAGE" && odin_run build launcher -out:WhiteRecompLauncher_windows.exe -collection:shared=shared -subsystem:windows -resource:launcher/launcher_icon.res -o:speed $VDEF "$@") || exit 1
 		cp "$STAGE/WhiteRecompLauncher_windows.exe" build/WhiteRecompLauncher_windows.exe
 		ls -la build/WhiteRecompLauncher_windows.exe
 		;;
@@ -179,7 +186,7 @@ for T in $TARGETS; do
 			done
 		fi
 		rm -f "$STAGE/whiterecomp_linux.o"
-		(cd "$STAGE" && "$ODIN" build launcher -out:whiterecomp_linux.o -collection:shared=shared -target:linux_amd64 -build-mode:obj -o:speed $VDEF "$@") || exit 1
+		(cd "$STAGE" && odin_run build launcher -out:whiterecomp_linux.o -collection:shared=shared -target:linux_amd64 -build-mode:obj -o:speed $VDEF "$@") || exit 1
 		$XCC -o build/WhiteRecompLauncher_linux "$STAGE/whiterecomp_linux.o" "$STB/stb_truetype.a" "$STB/stb_rect_pack.a" "$STB/stb_image.a" \
 			-lm -ldl -lpthread || exit 1
 		glibc_check build/WhiteRecompLauncher_linux
@@ -189,7 +196,7 @@ for T in $TARGETS; do
 		# (linking for macOS needs Apple's linker and SDK: only on a Mac -- launcher/release.sh there, with this bundle;
 		# here the launcher is type-checked for both kinds of Mac)
 		for A in darwin_arm64 darwin_amd64; do
-			(cd "$STAGE" && "$ODIN" check launcher -collection:shared=shared -target:$A) || exit 1
+			(cd "$STAGE" && odin_run check launcher -collection:shared=shared -target:$A) || exit 1
 		done
 		cp "$STAGE/launcher/bundle.bin" build/bundle_macos.bin
 		echo "build/bundle_macos.bin: on a Mac, BUNDLE=<it> sh launcher/release.sh"
@@ -208,7 +215,7 @@ for T in $TARGETS; do
 			done
 		fi
 		rm -f "$STAGE/whiterecomp_linux_arm64.o"
-		(cd "$STAGE" && "$ODIN" build launcher -out:whiterecomp_linux_arm64.o -collection:shared=shared -target:linux_arm64 -build-mode:obj -o:speed $VDEF "$@") || exit 1
+		(cd "$STAGE" && odin_run build launcher -out:whiterecomp_linux_arm64.o -collection:shared=shared -target:linux_arm64 -build-mode:obj -o:speed $VDEF "$@") || exit 1
 		$XLD -o build/WhiteRecompLauncher_linux_arm64 "$STAGE/whiterecomp_linux_arm64.o" "$STB/stb_truetype.a" "$STB/stb_rect_pack.a" "$STB/stb_image.a" \
 			-lm -ldl -lpthread || exit 1
 		glibc_check build/WhiteRecompLauncher_linux_arm64

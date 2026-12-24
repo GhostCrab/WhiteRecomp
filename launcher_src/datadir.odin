@@ -76,6 +76,21 @@ writable_dir :: proc(d: string) -> bool {
 	return ok
 }
 
+// under RecompLauncher: the data folder this same launcher uses when the player opens it (rules 2-4) -- only one that is
+// there, with its settings; "" none. Nothing is made (recomplauncher.odin rl_own_find)
+data_dir_own :: proc() -> string {
+	has :: proc(d: string) -> bool {return d != "" && file_exists(pjoin({d, "settings.txt"})) && !path_same(d, data_dir)}
+	for p in pointer_paths() {
+		if p == "" || !file_exists(p) {continue}
+		b, err := os.read_entire_file(p, context.temp_allocator)
+		if err != nil {continue}
+		if d := strings.trim_space(string(b)); d != "" && filepath.is_abs(d) {return has(d) ? strings.clone(d) : ""}
+	}
+	if d := data_dir_old(); has(d) {return strings.clone(d)}
+	if h := launcher_home(); h != "" {if d := pjoin({h, DATA_FOLDER_NAME}); has(d) {return strings.clone(d)}}
+	return ""
+}
+
 // init_paths: where data_dir is (the order at the top)
 data_dir_choose :: proc() -> string {
 	if d := recomplauncher_data(); d != "" {data_dir_kind = .RecompLauncher; return strings.clone(d)}

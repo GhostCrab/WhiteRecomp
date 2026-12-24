@@ -81,9 +81,20 @@
    {
     "path": "{data}/game"
    }
+  ],
+  "launcher": [
+   {
+    "path": "{install}"
+   }
   ]
  },
  "actions": [
+  {
+   "id": "launcher",
+   "label": "Open WhiteRecomp Folder",
+   "help": "Mods, HD textures, button icons and translations: start WhiteRecomp's own launcher from this folder and set them up there. Play uses them from then on.",
+   "open": "launcher"
+  },
   {
    "id": "saves",
    "label": "Open Saves Folder",
@@ -115,7 +126,7 @@
    "id": "resolution",
    "label": "Resolution",
    "group": "Display",
-   "help": "What the game draws at. Wider and narrower shapes than 16:9 (21:9, 32:9, 48:9, 16:10, 4:3) are supported.",
+   "help": "What the game draws at. Wider and narrower shapes than 16:9 (21:9, 32:9, 48:9, 16:10, 4:3) are supported. Auto: the window's inside, measured as the game starts.",
    "choices": [
     {
      "label": "1280x720 (720p, the original)",
@@ -584,6 +595,12 @@
      "set": {
       "XRC_RESOLUTION": "2420x1668"
      }
+    },
+    {
+     "label": "Auto (the window's size: maximized, or the whole screen)",
+     "set": {
+      "XRC_RESOLUTION": "auto"
+     }
     }
    ],
    "defaults": {
@@ -647,6 +664,29 @@
    ],
    "defaults": {
     "XRC_FPS": "60"
+   }
+  },
+  {
+   "id": "vsync",
+   "label": "VSync",
+   "group": "Display",
+   "help": "Off: the frame rate limit alone paces the game, not the display. Better for streaming; the picture may tear.",
+   "choices": [
+    {
+     "label": "On",
+     "set": {
+      "XRC_VSYNC": "1"
+     }
+    },
+    {
+     "label": "Off",
+     "set": {
+      "XRC_VSYNC": "0"
+     }
+    }
+   ],
+   "defaults": {
+    "XRC_VSYNC": "1"
    }
   },
   {
@@ -1359,7 +1399,7 @@
    "id": "force_buttons",
    "label": "Force Console Buttons",
    "group": "Audio & Controls",
-   "help": "Auto shows the buttons of the controller in use. PlayStation and Xbox icons need the icons imported in WhiteRecomp's own launcher (without them: the game's own).",
+   "help": "Auto shows the buttons of the controller in use. The PlayStation and Xbox icons need the button icons imported in WhiteRecomp's own window first (Open WhiteRecomp Folder, then its launcher: Features & Mods); without them the game shows its own.",
    "choices": [
     {
      "label": "Auto",
@@ -1377,6 +1417,18 @@
      "label": "Generic Buttons",
      "set": {
       "XRC_FORCE_BUTTONS": "generic"
+     }
+    },
+    {
+     "label": "PlayStation",
+     "set": {
+      "XRC_FORCE_BUTTONS": "ps"
+     }
+    },
+    {
+     "label": "Xbox",
+     "set": {
+      "XRC_FORCE_BUTTONS": "xb"
      }
     }
    ],

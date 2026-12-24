@@ -27,18 +27,42 @@ bb_ready :: proc() -> bool {
 }
 bb_open_page :: proc() {open_url(BB_URL)}
 
-// the .cfg's line: the switch On and the icons there (this computer's folder: not for a cross-compiled build)
+// the .cfg's lines: the imported icons' folder, whenever they are there (this computer's: not for a cross-compiled build)
+// -- the in-game menu's BUTTON PROMPTS offers PlayStation and Xbox by it --, and the switch Off: Auto without them
 bb_cfg_line :: proc(b: ^strings.Builder) {
-	if (settings.button_icons || settings.force_buttons >= 3) && bb_ready() {fmt.sbprintf(b, "XRC_BUTTON_ICONS=%s\n", bb_dir())} // (PS / XB forced: the imported icons too)
+	if !bb_ready() {return}
+	fmt.sbprintf(b, "XRC_BUTTON_ICONS=%s\n", bb_dir())
+	if !settings.button_icons {fmt.sbprintf(b, "XRC_BUTTON_ICONS_AUTO=0\n")}
 }
 
 // Features & Mods > Force Console Buttons: the dropdown's values as the .cfg and the settings file write them
 // (XRC_FORCE_BUTTONS; hle_d3d9.c bbi_init); 0 Auto writes nothing
 FORCE_BUTTON_IDS := [5]string{"auto", "keyboard", "generic", "ps", "xb"}
 FORCE_BUTTON_NAMES := [5]string{"Auto", "Keyboard", "Generic Buttons", "PS Buttons", "XB Buttons"}
-force_buttons_cfg_line :: proc(b: ^strings.Builder) {
+force_buttons_cfg_line :: proc(b: ^strings.Builder, x: ^Cross_Target) {
+	if x != nil && (x.android || x.ios) {fmt.sbprintf(b, "XRC_FORCE_BUTTONS=%s\n", MOBILE_BUTTON_IDS[clamp(settings.mobile_buttons, 0, len(MOBILE_BUTTON_IDS) - 1)]); return}
 	f := clamp(settings.force_buttons, 0, len(FORCE_BUTTON_IDS) - 1)
 	if f > 0 {fmt.sbprintf(b, "XRC_FORCE_BUTTONS=%s\n", FORCE_BUTTON_IDS[f])}
+}
+
+// the phones' choices (the Cross-Compile tab's Android / iOS Console Buttons, XRC_FORCE_BUTTONS in the app's .cfg): no
+// keyboard there, the game's own controller buttons unless told otherwise (hle_d3d9.c BBI_MOBILE: a "keyboard" that
+// gets there all the same is generic too). Always written. The imported icons go into the app: bb_app_files
+MOBILE_BUTTON_IDS := [4]string{"generic", "auto", "ps", "xb"}
+MOBILE_BUTTON_NAMES := [4]string{"Generic Buttons", "Auto", "PS Buttons", "XB Buttons"}
+mobile_buttons_note :: proc() -> string {
+	switch settings.mobile_buttons {
+	case 1: return "By the controller connected; none: the game's own buttons"
+	case 2, 3: return bb_ready() ? "These buttons, whatever is connected: your imported icons go into the app" : "Import the icons first (Features & Mods > Better Button Icons); until then the game's own"
+	}
+	return "Always the game's own controller buttons"
+}
+// the imported icons' files for an app (button_icons/ in the APK's assets, in the .app): none when not imported
+bb_app_files :: proc() -> []string {
+	if !bb_ready() {return nil}
+	l := make([dynamic]string, context.temp_allocator)
+	for n in ([]string{"button_ps.dds", "button_xb.dds", "cinema_ps.dds", "cinema_xb.dds"}) {if file_exists(pjoin({bb_dir(), n}, context.temp_allocator)) {append(&l, n)}}
+	return l[:]
 }
 
 // the ZIP is the button mod's: it has both of its imgb copies

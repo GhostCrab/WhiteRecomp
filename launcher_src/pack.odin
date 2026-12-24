@@ -4,8 +4,9 @@
 // What goes in (mobile_pack_files): the data folder (white_data) whole, the game folder's own files beside it, but
 //   - .bak files (the PC's cutscenes kept by a PS3 import: Restore PC Cutscenes) are left out, and PS3 .sdat files;
 //   - a .wmp movie file goes in as its first 4 KB (the stand-in the game reads the header of: src/runtime/hle_bink.c)
-//     unless its whole file is wanted -- iOS with Cutscenes on: there the game's own Bink2 movies play; Android plays
-//     the converted MP4s (Convert Movies, beside the .wmp files), which go in with Cutscenes on;
+//     unless its whole file is wanted -- with Cutscenes on, iOS, and Android for a movie not converted: the game's own Bink2 movies play (and the MP4s
+//     of the movies whose .wmp is not whole); Android plays the converted MP4s (Convert Movies, beside the .wmp
+//     files), which go in with Cutscenes on;
 //   - with the Asset Reducer on (reduce.odin, the Cross-Compile tab's mobile option), the archives it made smaller
 //     stand in for the originals.
 // The writers: a zip written as it goes (Zip_Out: stored entries copied from their files a block at a time, the CRC
@@ -25,6 +26,36 @@ import "core:time"
 PACK_DATA_DIR :: "white_data" // (the game folder's data folder: all that goes into the app)
 PACK_BLOCK :: 4 << 20
 WMP_STAND_IN :: 4096
+// (iOS, Cutscenes on: an MP4 goes in only when its movie's .wmp is not whole -- cut down by Discard Movies, or put
+// aside by a PS3 import -- so that movie plays from it, through AVFoundation, src/runtime/host_movie_ios.c; the whole
+// .wmp files play with Bink2. <name>.mp4 and <name>_<offset>.mp4 are the streams of <name>.wmp, as movies.odin names them)
+// (Android, Cutscenes on: a movie with no MP4 -- never converted: the PC plays its .wmp files with Bink2 -- goes in whole,
+// played there with the game's Bink2 too; as a 4 KB stand-in every such cutscene was a black screen with its subtitles)
+wmp_has_mp4 :: proc(ents: []os.File_Info, wmp: string) -> bool {
+	base := wmp[:len(wmp) - 4]
+	for e in ents {
+		n := e.name
+		if !ends_ci(n, ".mp4") || len(n) < len(base) + 4 || !strings.equal_fold(n[:len(base)], base) {continue}
+		mid := n[len(base):len(n) - 4]
+		if mid == "" {return true}
+		if mid[0] != '_' || len(mid) < 2 {continue}
+		digits := true
+		for c in mid[1:] {if c < '0' || c > '9' {digits = false; break}}
+		if digits {return true}
+	}
+	return false
+}
+mp4_wmp_whole :: proc(ents: []os.File_Info, mp4: string) -> bool {
+	base := mp4[:len(mp4) - 4]
+	if i := strings.last_index_byte(base, '_'); i > 0 && i + 1 < len(base) {
+		digits := true
+		for c in base[i + 1:] {if c < '0' || c > '9' {digits = false; break}}
+		if digits {base = base[:i]}
+	}
+	want := strings.concatenate({base, ".wmp"}, context.temp_allocator)
+	for e in ents {if strings.equal_fold(e.name, want) {return e.size > 1 << 20}}
+	return false
+}
 
 // a file of the game in the app
 Pack_File :: struct {
@@ -33,10 +64,11 @@ Pack_File :: struct {
 	data:  []u8, // its bytes (a movie's stand-in)
 	size:  i64,
 	mtime: i64, // (seconds: the cache key)
+	off:   i64, // (src from here on: a part of a file too big for one APK, apk.odin's pack_cut)
 }
 
 Pack_Opts :: struct {
-	ios:     bool, // (iOS: the .wmp movies whole with movies on, no MP4s; Android: the MP4s, the .wmp stand-ins)
+	ios:     bool, // (iOS: the .wmp movies whole with movies on, MP4s only for the ones not whole; Android: the MP4s, the .wmp stand-ins -- whole for a movie with no MP4)
 	movies:  bool,
 	reduced: map[string]string, // rel -> a file the Asset Reducer made (reduce.odin)
 }
@@ -76,10 +108,10 @@ mobile_pack_files :: proc(t: ^Task, o: Pack_Opts) -> (files: [dynamic]Pack_File,
 				if st, serr := os.stat(red, context.temp_allocator); serr == nil {f.src, f.size, f.mtime = strings.clone(red), st.size, time.to_unix_seconds(st.modification_time)}
 			}
 			if ends_ci(e.name, ".mp4") {
-				if o.ios || !o.movies {continue} // (iOS plays the .wmp files: no MP4 player there)
+				if !o.movies || (o.ios && mp4_wmp_whole(ents, e.name)) {continue} // (iOS: Bink2 plays the whole .wmp files; an MP4 goes in for a movie whose .wmp is not whole)
 				nmovies^ += 1
 			}
-			if ends_ci(e.name, ".wmp") && !(o.ios && o.movies) && e.size > WMP_STAND_IN {
+			if ends_ci(e.name, ".wmp") && !(o.movies && (o.ios || !wmp_has_mp4(ents, e.name))) && e.size > WMP_STAND_IN {
 				// (the stand-in: the first 4 KB -- the header the game reads; the movie itself is the MP4 or none)
 				fh, ferr := os.open(e.fullpath)
 				if ferr != nil {logf(t, "Cannot read %s.", e.fullpath); return false}
@@ -123,7 +155,7 @@ pack_read :: proc(f: Pack_File, buf: []u8, fn: proc(ud: rawptr, block: []u8) -> 
 	defer os.close(h)
 	at: i64 = 0
 	for at < f.size {
-		n, rerr := os.read_at(h, buf[:min(i64(len(buf)), f.size - at)], at)
+		n, rerr := os.read_at(h, buf[:min(i64(len(buf)), f.size - at)], f.off + at)
 		if n <= 0 {return false}
 		if !fn(ud, buf[:n]) {return false}
 		at += i64(n)

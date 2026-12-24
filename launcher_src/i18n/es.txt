@@ -2985,3 +2985,301 @@ Handheld
 	Portátil
 Handheld and tablet screens (3:2, 1:1, 8:7, iPad): the whole screen, the view taller than at 16:9 (the HUD keeps its 16:9 shape; movies letterboxed)
 	Pantallas de portátiles y tabletas (3:2, 1:1, 8:7, iPad): toda la pantalla, con la vista más alta que en 16:9 (el HUD conserva su forma 16:9; los videos con franjas negras)
+The window's inside, measured as the game starts: a maximized window, or the whole screen with Start Fullscreen (any shape; resizing the window later scales the picture); no Build needed
+	El interior de la ventana, medido al iniciar el juego: una ventana maximizada, o toda la pantalla con Iniciar en pantalla completa (cualquier forma; si después se cambia el tamaño de la ventana, la imagen se escala); no hace falta compilar
+Classic Touch Controls:
+	Controles táctiles clásicos:
+The touch buttons as they were before (A and B bottom right, 1 and 0 at the top, LB RB E M in the top corners, an OPTIONS bar)
+	Los botones táctiles de antes (A y B abajo a la derecha, 1 y 0 arriba, LB RB E M en las esquinas superiores, una barra OPTIONS)
+Off: the current touch buttons (the A B X Y diamond, LB LT / RB RT, L3 1 menu 0 R3 at the top)
+	Desactivado: los botones táctiles actuales (el rombo A B X Y, LB LT / RB RT, arriba L3 1 menú 0 R3)
+View Save Backups
+	Ver copias de seguridad
+%d saves, %d backups of saves the game saved over
+	%d partidas, %d copias de partidas sobrescritas
+Save Backups
+	Copias de seguridad de partidas
+Each time the game saves over a save, the one it replaces is kept here (the newest 20 of each slot). Restore puts one back; the save it replaces is kept here too, so nothing is lost.
+	Cada vez que el juego guarda sobre una partida, la que reemplaza se conserva aquí (las 20 más recientes de cada ranura). Restaurar devuelve una; la partida que reemplaza también se conserva aquí, así que no se pierde nada.
+No backups yet: one is kept each time the game saves over a save.
+	Aún no hay copias: se guarda una cada vez que el juego guarda sobre una partida.
+Restore to:
+	Restaurar en:
+Its own slot (%s)
+	Su propia ranura (%s)
+Its own slot
+	Su propia ranura
+A new save (%s)
+	Una partida nueva (%s)
+No free slot for a new save
+	No hay ranura libre para una partida nueva
+Delete for Good?
+	¿Eliminar para siempre?
+Saved %s
+	Guardada %s
+Replaced %s
+	Reemplazada %s
+%s already holds this save.
+	%s ya contiene esta partida.
+the save there could not be kept first
+	no se pudo conservar antes la partida que había allí
+Cannot restore it (%s).
+	No se puede restaurar (%s).
+Restored to %s; the save that was there is kept here too.
+	Restaurada en %s; la partida que había allí también se conserva aquí.
+Restored to %s.
+	Restaurada en %s.
+%s's backup deleted.
+	Copia de %s eliminada.
+Cannot delete it.
+	No se puede eliminar.
+Open Backup Folder
+	Abrir carpeta de copias
+CPU Core Layout:
+	Distribución de núcleos de CPU:
+Shared
+	Compartido
+Spread
+	Repartido
+Pair
+	Par
+System
+	Sistema
+Chosen per device: Shared on phones, Spread on gaming handhelds
+	Según el dispositivo: Compartido en teléfonos, Repartido en consolas portátiles
+The game's threads take turns on the fastest core (phones whose other cores stay at low clocks)
+	Los hilos del juego se turnan en el núcleo más rápido (teléfonos cuyos otros núcleos se quedan a baja frecuencia)
+The game's threads on the other fast cores, beside the main thread (handhelds with a fan or a performance mode)
+	Los hilos del juego en los otros núcleos rápidos, junto al hilo principal (portátiles con ventilador o modo de rendimiento)
+The game's threads on the core sharing the fastest core's clock (the Snapdragon 8 Elite's second prime core); else Shared
+	Los hilos del juego en el núcleo que comparte la frecuencia del más rápido (el segundo núcleo principal del Snapdragon 8 Elite); si no, Compartido
+No cores chosen: Android places every thread itself
+	Sin núcleos elegidos: Android coloca cada hilo por su cuenta
+Data Packs
+	Paquetes de datos
+Data Pack
+	Paquete de datos
+This is not a data pack.
+	Esto no es un paquete de datos.
+This data pack was made by a newer launcher: update this one.
+	Este paquete de datos se hizo con un launcher más nuevo: actualiza este.
+This data pack is for %s.
+	Este paquete de datos es para %s.
+This data pack is damaged (cut short, or changed by something else).
+	Este paquete de datos está dañado (cortado o modificado por otra cosa).
+%d changed records are not in this game's data: kept at the end of their files.
+	%d registros modificados no están en los datos de este juego: se conservan al final de sus archivos.
+Reading the game's battle data…
+	Leyendo los datos de combate del juego…
+The game's battle data could not be read as text.
+	No se pudieron leer como texto los datos de combate del juego.
+Opening the data…
+	Abriendo los datos…
+Could not read %s
+	No se pudo leer %s
+Could not write %s
+	No se pudo escribir %s
+%s opened: %d files changed.
+	%s abierto: %d archivos modificados.
+The data pack %s is gone.
+	El paquete de datos %s ya no está.
+Compiling the data pack…
+	Compilando el paquete de datos…
+The data pack could not be compiled.
+	No se pudo compilar el paquete de datos.
+The game uses its own data.
+	El juego usa sus propios datos.
+The running game takes it at its next start.
+	El juego en marcha lo usará en su próximo inicio.
+Ready for the next start.
+	Listo para el próximo inicio.
+%s: a new, empty data pack. Edit a file and save it.
+	%s: un paquete de datos nuevo y vacío. Edita un archivo y guárdalo.
+Saved. Compiling…
+	Guardado. Compilando…
+Saved in %s. Turn on Use in Game to play with it.
+	Guardado en %s. Activa Usar en el juego para jugar con él.
+Saved.
+	Guardado.
+Save the data pack as
+	Guardar el paquete de datos como
+Saved as %s.
+	Guardado como %s.
+Reading the folder…
+	Leyendo la carpeta…
+Another task is running: try again when it is done.
+	Hay otra tarea en curso: inténtalo cuando termine.
+The folder could not be read: the Home tab's Activity says why.
+	No se pudo leer la carpeta: la Actividad de la pestaña Inicio dice por qué.
+Nothing in that folder differs from what is here.
+	Nada en esa carpeta difiere de lo que hay aquí.
+%d files changed from the folder, saved in %s.
+	%d archivos modificados desde la carpeta, guardados en %s.
+Enemy Formations
+	Formaciones de enemigos
+Enemy Data
+	Datos de los enemigos
+Enemies
+	Enemigos
+Battles
+	Combates
+Fields
+	Zonas
+Encounters
+	Encuentros
+Bosses
+	Jefes
+Tables
+	Tablas
+Choose the game's folder on the Home tab first: the data to edit is read from it.
+	Elige primero la carpeta del juego en la pestaña Inicio: los datos que se editan se leen de ella.
+The game's battle data could not be read as text. The Home tab's Activity says why.
+	No se pudieron leer como texto los datos de combate del juego. La Actividad de la pestaña Inicio dice por qué.
+Try Again
+	Reintentar
+The data is read when the current task has finished.
+	Los datos se leerán cuando termine la tarea actual.
+Use in Game
+	Usar en el juego
+Compiling…
+	Compilando…
+Turning it off…
+	Desactivando…
+On: the game plays with this data pack from its next start. Off: with its own data.
+	Activado: el juego usa este paquete de datos desde su próximo inicio. Desactivado: sus propios datos.
+Open…
+	Abrir…
+Save As…
+	Guardar como…
+Import Folder…
+	Importar carpeta…
+A new, empty data pack
+	Un paquete de datos nuevo y vacío
+Open a data pack file
+	Abrir un archivo de paquete de datos
+Choose a data pack
+	Elige un paquete de datos
+Save this data pack under another name
+	Guardar este paquete de datos con otro nombre
+Take over a folder of text files: the changed ones are put in this data pack
+	Importar una carpeta de archivos de texto: los modificados se añaden a este paquete de datos
+Choose a folder of text files for the data pack
+	Elige una carpeta de archivos de texto para el paquete de datos
+(Vanilla)
+	(Vanilla)
+Open a data pack to play with it: this is the game's own data.
+	Abre un paquete de datos para jugar con él: estos son los datos propios del juego.
+%s (used in the game)
+	%s (en uso en el juego)
+The game's own data, read only. New or Save As… makes a data pack to edit.
+	Los datos propios del juego, solo lectura. Nueva o Guardar como… crea un paquete de datos para editar.
+Search the files
+	Buscar en los archivos
+Nothing found
+	No se encontró nada
+Save
+	Guardar
+Save this file in the data pack (Ctrl+S; Ctrl+Shift+S: every edited file)
+	Guardar este archivo en el paquete de datos (Ctrl+S; Ctrl+Mayús+S: todos los archivos editados)
+New File…
+	Archivo nuevo…
+A file of your own beside the game's, for new battles, groups or records
+	Un archivo propio junto a los del juego, para nuevos combates, grupos o registros
+Delete File
+	Eliminar archivo
+Undo Changes
+	Deshacer cambios
+Take this file out of the data pack
+	Quitar este archivo del paquete de datos
+Put the game's own text back in this file
+	Restaurar en este archivo el texto original del juego
+Find in this file
+	Buscar en este archivo
+Previous
+	Anterior
+Next
+	Siguiente
+Choose a file at the left to edit it.
+	Elige un archivo a la izquierda para editarlo.
+Line %d, column %d
+	Línea %d, columna %d
+Read only: what the names and words of these files mean.
+	Solo lectura: qué significan los nombres y palabras de estos archivos.
+Enemy Formations: which enemies a battle has and where they stand, which battle a group in the field starts, and where the field enemies are. New battles, groups and enemies can be added.
+	Formaciones de enemigos: qué enemigos tiene un combate y dónde están, qué combate inicia un grupo del mapa y dónde están los enemigos del mapa. Se pueden añadir combates, grupos y enemigos nuevos.
+Enemy Data: the enemies' stats, abilities, damage, statuses and AI.
+	Datos de los enemigos: atributos, habilidades, daño, estados e IA de los enemigos.
+Save (Ctrl+S) keeps the file in the data pack and, with Use in Game on, compiles it for the game. The game's own files never change.
+	Guardar (Ctrl+S) conserva el archivo en el paquete de datos y, con Usar en el juego activado, lo compila para el juego. Los archivos del juego nunca cambian.
+Each file starts with what its words mean. Lines from # on are comments.
+	Cada archivo empieza explicando sus palabras. Todo lo que sigue a # es un comentario.
+Save the edited files?
+	¿Guardar los archivos editados?
+%d files have changes that are not in the data pack yet.
+	%d archivos tienen cambios que aún no están en el paquete de datos.
+Don't Save
+	No guardar
+Delete this file?
+	¿Eliminar este archivo?
+Put the game's own text back?
+	¿Restaurar el texto original del juego?
+%s is taken out of the data pack.
+	%s se quitará del paquete de datos.
+Every change in %s is undone.
+	Se desharán todos los cambios de %s.
+New file
+	Archivo nuevo
+Its name. The game's files stay as they are: this one adds to them.
+	Su nombre. Los archivos del juego quedan como están: este se suma a ellos.
+Where to, and its name:
+	Dónde, y su nombre:
+Use letters, digits, spaces, - and _ .
+	Usa letras, cifras, espacios, - y _ .
+There is a file of that name.
+	Ya hay un archivo con ese nombre.
+%s added.
+	%s añadido.
+Give it a name.
+	Ponle un nombre.
+Create
+	Crear
+(no folders or data packs here)
+	(no hay carpetas ni paquetes de datos aquí)
+Click a data pack to open it.
+	Haz clic en un paquete de datos para abrirlo.
+%d battles and %d fields changed.
+	%d combates y %d zonas modificados.
+%d formation tables changed.
+	%d tablas de formaciones modificadas.
+%d AI rule sets, %d table values and %d new records changed.
+	%d conjuntos de reglas de IA, %d valores de tablas y %d registros nuevos modificados.
+Enemy Formations: which enemies a battle has and where they stand, and which battles each part of a field can start, and how often. New battles and encounters can be added.
+	Formaciones de enemigos: qué enemigos tiene un combate y dónde están, y qué combates puede iniciar cada parte de una zona y con qué frecuencia. Se pueden añadir combates y encuentros nuevos.
+VSync:
+	VSync:
+Off: the FPS limit alone paces the game, not the display; better for streaming to another device, but the picture may tear
+	Desactivado: solo el límite de FPS marca el ritmo del juego, no la pantalla; mejor para transmitir a otro dispositivo, pero la imagen puede partirse
+Each frame waits for the display: no tearing
+	Cada fotograma espera a la pantalla: la imagen no se parte
+Touch Opacity:
+	Opacidad táctil:
+Unseen, but still working: hold a finger still on the screen for a second to see them
+	No se ven, pero funcionan: mantén un dedo quieto en la pantalla un segundo para verlos
+How solid the touch buttons are, 1.00x being full; also in the game's options menu, with the layout editor
+	Lo sólidos que son los botones táctiles, 1.00x es el máximo; también en el menú de opciones del juego, con el editor de distribución
+Frame Generation:
+	Generación de fotogramas:
+Off. On: twice the frames shown, with your own copy of Lossless Scaling (a paid Steam app)
+	Desactivado. Activado: el doble de fotogramas, con tu propia copia de Lossless Scaling (una aplicación de pago de Steam)
+Your Lossless Scaling's Lossless.dll goes into the app; needs a 120 Hz screen, or 30 FPS on a 60 Hz one
+	El Lossless.dll de tu Lossless Scaling se incluye en la aplicación; necesita una pantalla de 120 Hz, o 30 FPS en una de 60 Hz
+Lossless Scaling is not installed here: copy your own Lossless.dll into the app's files folder on the device
+	Lossless Scaling no está instalado aquí: copia tu propio Lossless.dll en la carpeta files de la aplicación en el dispositivo
+Console Buttons:
+	Botones de consola:
+By the controller connected; none: the game's own buttons
+	Según el mando conectado; sin mando: los botones del juego
+These buttons, whatever is connected: your imported icons go into the app
+	Estos botones, sea cual sea el mando: tus iconos importados van en la app
+Import the icons first (Features & Mods > Better Button Icons); until then the game's own
+	Importa antes los iconos (Funciones y mods > Mejores iconos de botones); hasta entonces, los del juego

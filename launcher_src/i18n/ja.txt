@@ -3059,3 +3059,301 @@ Handheld
 	携帯機
 Handheld and tablet screens (3:2, 1:1, 8:7, iPad): the whole screen, the view taller than at 16:9 (the HUD keeps its 16:9 shape; movies letterboxed)
 	携帯機・タブレットの画面（3:2、1:1、8:7、iPad）：画面全体を使用し、16:9 より縦に広い視野（HUD は 16:9 の比率を維持。ムービーはレターボックス表示）
+The window's inside, measured as the game starts: a maximized window, or the whole screen with Start Fullscreen (any shape; resizing the window later scales the picture); no Build needed
+	ゲーム起動時に測ったウィンドウ内側のサイズ：最大化したウィンドウ、または「フルスクリーンで起動」なら画面全体（どの比率でも可。後でウィンドウのサイズを変えると映像は拡大縮小されます）。ビルド不要
+Classic Touch Controls:
+	クラシックタッチ操作:
+The touch buttons as they were before (A and B bottom right, 1 and 0 at the top, LB RB E M in the top corners, an OPTIONS bar)
+	以前のタッチボタン（A と B は右下、1 と 0 は上、LB RB E M は上の角、OPTIONS バー）
+Off: the current touch buttons (the A B X Y diamond, LB LT / RB RT, L3 1 menu 0 R3 at the top)
+	オフ：現在のタッチボタン（A B X Y のひし形、LB LT / RB RT、上に L3 1 メニュー 0 R3）
+View Save Backups
+	セーブのバックアップを表示
+%d saves, %d backups of saves the game saved over
+	セーブ %d 件、上書きされたセーブのバックアップ %d 件
+Save Backups
+	セーブのバックアップ
+Each time the game saves over a save, the one it replaces is kept here (the newest 20 of each slot). Restore puts one back; the save it replaces is kept here too, so nothing is lost.
+	ゲームがセーブを上書きするたびに、置き換えられたセーブをここに保管します（スロットごとに最新 20 件）。「復元」で戻せます。その際に置き換えられるセーブもここに保管されるので、何も失われません。
+No backups yet: one is kept each time the game saves over a save.
+	バックアップはまだありません。ゲームがセーブを上書きするたびに 1 件保管されます。
+Restore to:
+	復元先:
+Its own slot (%s)
+	元のスロット（%s）
+Its own slot
+	元のスロット
+A new save (%s)
+	新しいセーブ（%s）
+No free slot for a new save
+	新しいセーブ用の空きスロットがありません
+Delete for Good?
+	完全に削除しますか？
+Saved %s
+	セーブ日時 %s
+Replaced %s
+	置き換え日時 %s
+%s already holds this save.
+	%s にはすでにこのセーブがあります。
+the save there could not be kept first
+	そこにあるセーブを先に保管できませんでした
+Cannot restore it (%s).
+	復元できません（%s）。
+Restored to %s; the save that was there is kept here too.
+	%s に復元しました。そこにあったセーブもここに保管されています。
+Restored to %s.
+	%s に復元しました。
+%s's backup deleted.
+	%s のバックアップを削除しました。
+Cannot delete it.
+	削除できません。
+Open Backup Folder
+	バックアップフォルダーを開く
+CPU Core Layout:
+	CPUコア配置:
+Shared
+	共有
+Spread
+	分散
+Pair
+	ペア
+System
+	システム
+Chosen per device: Shared on phones, Spread on gaming handhelds
+	端末ごとに選択：スマートフォンは共有、ゲーム用携帯機は分散
+The game's threads take turns on the fastest core (phones whose other cores stay at low clocks)
+	ゲームのスレッドが最速のコアを交代で使います（ほかのコアが低いクロックのままのスマートフォン向け）
+The game's threads on the other fast cores, beside the main thread (handhelds with a fan or a performance mode)
+	ゲームのスレッドをメインスレッドと並行してほかの高速コアで動かします（ファンやパフォーマンスモードのある携帯機向け）
+The game's threads on the core sharing the fastest core's clock (the Snapdragon 8 Elite's second prime core); else Shared
+	ゲームのスレッドを最速コアとクロックを共有するコア（Snapdragon 8 Eliteの2つ目のプライムコア）で動かします。なければ共有
+No cores chosen: Android places every thread itself
+	コアを指定しません：すべてのスレッドの配置をAndroidに任せます
+Data Packs
+	データパック
+Data Pack
+	データパック
+This is not a data pack.
+	データパックではありません。
+This data pack was made by a newer launcher: update this one.
+	このデータパックは新しいランチャーで作られています。このランチャーを更新してください。
+This data pack is for %s.
+	このデータパックは %s 用です。
+This data pack is damaged (cut short, or changed by something else).
+	このデータパックは壊れています (途中で切れているか、ほかのものに変更されています)。
+%d changed records are not in this game's data: kept at the end of their files.
+	変更された %d 件のレコードはこのゲームのデータにないため、各ファイルの末尾に残しました。
+Reading the game's battle data…
+	ゲームのバトルデータを読み込み中…
+The game's battle data could not be read as text.
+	ゲームのバトルデータをテキストとして読み込めませんでした。
+Opening the data…
+	データを開いています…
+Could not read %s
+	%s を読み込めませんでした
+Could not write %s
+	%s を書き込めませんでした
+%s opened: %d files changed.
+	%s を開きました: 変更されたファイル %d 個。
+The data pack %s is gone.
+	データパック %s がなくなっています。
+Compiling the data pack…
+	データパックをコンパイル中…
+The data pack could not be compiled.
+	データパックをコンパイルできませんでした。
+The game uses its own data.
+	ゲームは元のデータを使います。
+The running game takes it at its next start.
+	実行中のゲームには次回の起動時に反映されます。
+Ready for the next start.
+	次回の起動から使えます。
+%s: a new, empty data pack. Edit a file and save it.
+	%s: 新しい空のデータパックです。ファイルを編集して保存してください。
+Saved. Compiling…
+	保存しました。コンパイル中…
+Saved in %s. Turn on Use in Game to play with it.
+	%s に保存しました。使うには「ゲームで使用」をオンにしてください。
+Saved.
+	保存しました。
+Save the data pack as
+	データパックに名前を付けて保存
+Saved as %s.
+	%s として保存しました。
+Reading the folder…
+	フォルダーを読み込み中…
+Another task is running: try again when it is done.
+	別のタスクが実行中です。終わってからもう一度お試しください。
+The folder could not be read: the Home tab's Activity says why.
+	フォルダーを読み込めませんでした。理由はホームタブのアクティビティにあります。
+Nothing in that folder differs from what is here.
+	そのフォルダーの内容はここにあるものと同じです。
+%d files changed from the folder, saved in %s.
+	フォルダーから %d 個のファイルを変更し、%s に保存しました。
+Enemy Formations
+	敵の編成
+Enemy Data
+	敵データ
+Enemies
+	敵
+Battles
+	バトル
+Fields
+	フィールド
+Encounters
+	エンカウント
+Bosses
+	ボス
+Tables
+	テーブル
+Choose the game's folder on the Home tab first: the data to edit is read from it.
+	先にホームタブでゲームのフォルダーを選んでください。編集するデータはそこから読み込みます。
+The game's battle data could not be read as text. The Home tab's Activity says why.
+	ゲームのバトルデータをテキストとして読み込めませんでした。理由はホームタブのアクティビティにあります。
+Try Again
+	再試行
+The data is read when the current task has finished.
+	現在のタスクが終わるとデータを読み込みます。
+Use in Game
+	ゲームで使用
+Compiling…
+	コンパイル中…
+Turning it off…
+	オフにしています…
+On: the game plays with this data pack from its next start. Off: with its own data.
+	オン: 次回の起動からこのデータパックでプレイします。オフ: 元のデータでプレイします。
+Open…
+	開く…
+Save As…
+	名前を付けて保存…
+Import Folder…
+	フォルダーをインポート…
+A new, empty data pack
+	新しい空のデータパック
+Open a data pack file
+	データパックのファイルを開く
+Choose a data pack
+	データパックを選択
+Save this data pack under another name
+	このデータパックを別の名前で保存
+Take over a folder of text files: the changed ones are put in this data pack
+	テキストファイルのフォルダーを取り込みます。変更されたものがこのデータパックに入ります
+Choose a folder of text files for the data pack
+	データパック用のテキストファイルのフォルダーを選択
+(Vanilla)
+	(Vanilla)
+Open a data pack to play with it: this is the game's own data.
+	データパックを開くとゲームで使用できます。これはゲームの元のデータです。
+%s (used in the game)
+	%s (ゲームで使用)
+The game's own data, read only. New or Save As… makes a data pack to edit.
+	ゲームの元のデータです (読み取り専用)。新規または名前を付けて保存…で、編集できるデータパックを作ります。
+Search the files
+	ファイルを検索
+Nothing found
+	見つかりません
+Save
+	保存
+Save this file in the data pack (Ctrl+S; Ctrl+Shift+S: every edited file)
+	このファイルをデータパックに保存 (Ctrl+S、Ctrl+Shift+S: 編集したすべてのファイル)
+New File…
+	新規ファイル…
+A file of your own beside the game's, for new battles, groups or records
+	ゲームのファイルとは別の自分のファイル。新しいバトル、グループ、レコード用
+Delete File
+	ファイルを削除
+Undo Changes
+	変更を元に戻す
+Take this file out of the data pack
+	このファイルをデータパックから取り除く
+Put the game's own text back in this file
+	このファイルをゲーム本来のテキストに戻す
+Find in this file
+	このファイル内を検索
+Previous
+	前へ
+Next
+	次へ
+Choose a file at the left to edit it.
+	左でファイルを選ぶと編集できます。
+Line %d, column %d
+	%d 行、%d 列
+Read only: what the names and words of these files mean.
+	読み取り専用: これらのファイルの名前や語の意味です。
+Enemy Formations: which enemies a battle has and where they stand, which battle a group in the field starts, and where the field enemies are. New battles, groups and enemies can be added.
+	敵の編成: バトルに出る敵とその位置、フィールドのグループが始めるバトル、フィールドの敵の位置。新しいバトル、グループ、敵を追加できます。
+Enemy Data: the enemies' stats, abilities, damage, statuses and AI.
+	敵データ: 敵の能力値、アビリティ、ダメージ、状態変化、AI。
+Save (Ctrl+S) keeps the file in the data pack and, with Use in Game on, compiles it for the game. The game's own files never change.
+	保存 (Ctrl+S) するとファイルがデータパックに入り、「ゲームで使用」がオンならゲーム用にコンパイルされます。ゲーム本来のファイルは変わりません。
+Each file starts with what its words mean. Lines from # on are comments.
+	各ファイルの先頭に語の意味があります。# 以降はコメントです。
+Save the edited files?
+	編集したファイルを保存しますか？
+%d files have changes that are not in the data pack yet.
+	%d 個のファイルに、まだデータパックに入っていない変更があります。
+Don't Save
+	保存しない
+Delete this file?
+	このファイルを削除しますか？
+Put the game's own text back?
+	ゲーム本来のテキストに戻しますか？
+%s is taken out of the data pack.
+	%s をデータパックから取り除きます。
+Every change in %s is undone.
+	%s の変更をすべて元に戻します。
+New file
+	新規ファイル
+Its name. The game's files stay as they are: this one adds to them.
+	ファイル名です。ゲームのファイルはそのままで、このファイルが追加されます。
+Where to, and its name:
+	場所と名前:
+Use letters, digits, spaces, - and _ .
+	英数字、スペース、-、_ を使ってください。
+There is a file of that name.
+	同じ名前のファイルがあります。
+%s added.
+	%s を追加しました。
+Give it a name.
+	名前を入力してください。
+Create
+	作成
+(no folders or data packs here)
+	(ここにフォルダーやデータパックはありません)
+Click a data pack to open it.
+	データパックをクリックして開きます。
+%d battles and %d fields changed.
+	バトル %d 件、フィールド %d 件を変更しました。
+%d formation tables changed.
+	編成テーブルを %d 件変更しました。
+%d AI rule sets, %d table values and %d new records changed.
+	AI ルール %d 件、テーブルの値 %d 件、新しいレコード %d 件を変更しました。
+Enemy Formations: which enemies a battle has and where they stand, and which battles each part of a field can start, and how often. New battles and encounters can be added.
+	敵の編成: バトルに出る敵とその位置、フィールドの各部分で始まるバトルとその頻度。新しいバトルとエンカウントを追加できます。
+VSync:
+	垂直同期（VSync）:
+Off: the FPS limit alone paces the game, not the display; better for streaming to another device, but the picture may tear
+	オフ：ディスプレイではなくFPS上限だけでゲームの速度を調整します。別の機器へのストリーミングに向いていますが、画面が乱れることがあります
+Each frame waits for the display: no tearing
+	各フレームがディスプレイを待ちます：画面の乱れなし
+Touch Opacity:
+	タッチ操作の不透明度:
+Unseen, but still working: hold a finger still on the screen for a second to see them
+	見えませんが操作はできます：画面に指を1秒間置いたままにすると表示されます
+How solid the touch buttons are, 1.00x being full; also in the game's options menu, with the layout editor
+	タッチボタンの濃さ（1.00xで完全に不透明）。ゲーム内のオプションメニューでも、レイアウト編集と一緒に変更できます
+Frame Generation:
+	フレーム生成:
+Off. On: twice the frames shown, with your own copy of Lossless Scaling (a paid Steam app)
+	オフ。オン：お持ちのLossless Scaling（有料のSteamアプリ）で表示フレーム数を2倍にします
+Your Lossless Scaling's Lossless.dll goes into the app; needs a 120 Hz screen, or 30 FPS on a 60 Hz one
+	お持ちのLossless ScalingのLossless.dllがアプリに入ります。120 Hzの画面、または60 Hzの画面で30 FPSが必要です
+Lossless Scaling is not installed here: copy your own Lossless.dll into the app's files folder on the device
+	このPCにLossless Scalingがありません：お持ちのLossless.dllを端末のアプリのfilesフォルダーにコピーしてください
+Console Buttons:
+	コンソールのボタン:
+By the controller connected; none: the game's own buttons
+	接続中のコントローラーに合わせる。なければゲーム本来のボタン
+These buttons, whatever is connected: your imported icons go into the app
+	何を接続していてもこのボタン: インポートしたアイコンがアプリに入ります
+Import the icons first (Features & Mods > Better Button Icons); until then the game's own
+	先にアイコンをインポートしてください(機能と Mod > ボタンアイコン改善)。それまではゲーム本来のもの

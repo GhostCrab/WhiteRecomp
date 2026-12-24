@@ -3061,3 +3061,301 @@ Handheld
 	掌機
 Handheld and tablet screens (3:2, 1:1, 8:7, iPad): the whole screen, the view taller than at 16:9 (the HUD keeps its 16:9 shape; movies letterboxed)
 	掌機與平板螢幕（3:2、1:1、8:7、iPad）：全螢幕，畫面比 16:9 時更高（HUD 保持 16:9 比例；影片加上黑邊）
+The window's inside, measured as the game starts: a maximized window, or the whole screen with Start Fullscreen (any shape; resizing the window later scales the picture); no Build needed
+	遊戲啟動時測得的視窗內部尺寸：最大化的視窗，或在「以全螢幕啟動」時為整個螢幕（任意比例；之後調整視窗大小時畫面會縮放）。無需重新建置
+Classic Touch Controls:
+	經典觸控按鍵：
+The touch buttons as they were before (A and B bottom right, 1 and 0 at the top, LB RB E M in the top corners, an OPTIONS bar)
+	以前的觸控按鍵（A 和 B 在右下，1 和 0 在上方，LB RB E M 在頂部兩角，一條 OPTIONS 列）
+Off: the current touch buttons (the A B X Y diamond, LB LT / RB RT, L3 1 menu 0 R3 at the top)
+	關閉：目前的觸控按鍵（A B X Y 菱形，LB LT / RB RT，上方 L3 1 選單 0 R3）
+View Save Backups
+	檢視存檔備份
+%d saves, %d backups of saves the game saved over
+	%d 個存檔，%d 個被覆寫存檔的備份
+Save Backups
+	存檔備份
+Each time the game saves over a save, the one it replaces is kept here (the newest 20 of each slot). Restore puts one back; the save it replaces is kept here too, so nothing is lost.
+	每當遊戲覆寫一個存檔時，被取代的存檔都會保存在這裡（每個存檔欄保留最新的 20 個）。「還原」可將其放回；被它取代的存檔同樣會保存在這裡，因此不會遺失任何內容。
+No backups yet: one is kept each time the game saves over a save.
+	還沒有備份：每當遊戲覆寫一個存檔時都會保存一份。
+Restore to:
+	還原到：
+Its own slot (%s)
+	原存檔欄（%s）
+Its own slot
+	原存檔欄
+A new save (%s)
+	新存檔（%s）
+No free slot for a new save
+	沒有可用於新存檔的空存檔欄
+Delete for Good?
+	永久刪除？
+Saved %s
+	儲存於 %s
+Replaced %s
+	取代於 %s
+%s already holds this save.
+	%s 已經是這個存檔。
+the save there could not be kept first
+	無法先保存那裡的存檔
+Cannot restore it (%s).
+	無法還原（%s）。
+Restored to %s; the save that was there is kept here too.
+	已還原到 %s；那裡原有的存檔也保存在這裡。
+Restored to %s.
+	已還原到 %s。
+%s's backup deleted.
+	已刪除 %s 的備份。
+Cannot delete it.
+	無法刪除。
+Open Backup Folder
+	開啟備份資料夾
+CPU Core Layout:
+	CPU 核心配置:
+Shared
+	共用
+Spread
+	分散
+Pair
+	成對
+System
+	系統
+Chosen per device: Shared on phones, Spread on gaming handhelds
+	依裝置選擇：手機為「共用」，遊戲掌機為「分散」
+The game's threads take turns on the fastest core (phones whose other cores stay at low clocks)
+	遊戲的執行緒輪流使用最快的核心（適合其他核心停留在低時脈的手機）
+The game's threads on the other fast cores, beside the main thread (handhelds with a fan or a performance mode)
+	遊戲的執行緒在其他快速核心上與主執行緒並行（適合有風扇或效能模式的掌機）
+The game's threads on the core sharing the fastest core's clock (the Snapdragon 8 Elite's second prime core); else Shared
+	遊戲的執行緒在與最快核心共用時脈的核心上（Snapdragon 8 Elite 的第二顆超大核）；沒有則為「共用」
+No cores chosen: Android places every thread itself
+	不指定核心：由 Android 自行安排每個執行緒
+Data Packs
+	資料包
+Data Pack
+	資料包
+This is not a data pack.
+	這不是資料包。
+This data pack was made by a newer launcher: update this one.
+	此資料包由較新版本的啟動器製作：請更新本啟動器。
+This data pack is for %s.
+	此資料包適用於 %s。
+This data pack is damaged (cut short, or changed by something else).
+	此資料包已損壞（不完整，或被其他程式更動）。
+%d changed records are not in this game's data: kept at the end of their files.
+	有 %d 筆已修改的記錄不在此遊戲的資料中：已保留在各自檔案的結尾。
+Reading the game's battle data…
+	正在讀取遊戲的戰鬥資料…
+The game's battle data could not be read as text.
+	無法將遊戲的戰鬥資料讀取為文字。
+Opening the data…
+	正在開啟資料…
+Could not read %s
+	無法讀取 %s
+Could not write %s
+	無法寫入 %s
+%s opened: %d files changed.
+	已開啟 %s：%d 個檔案有修改。
+The data pack %s is gone.
+	資料包 %s 已不存在。
+Compiling the data pack…
+	正在編譯資料包…
+The data pack could not be compiled.
+	無法編譯資料包。
+The game uses its own data.
+	遊戲使用原本的資料。
+The running game takes it at its next start.
+	執行中的遊戲會在下次啟動時採用。
+Ready for the next start.
+	下次啟動時生效。
+%s: a new, empty data pack. Edit a file and save it.
+	%s：新的空資料包。編輯檔案並儲存即可。
+Saved. Compiling…
+	已儲存。正在編譯…
+Saved in %s. Turn on Use in Game to play with it.
+	已儲存到 %s。開啟「在遊戲中使用」即可遊玩。
+Saved.
+	已儲存。
+Save the data pack as
+	資料包另存新檔
+Saved as %s.
+	已另存為 %s。
+Reading the folder…
+	正在讀取資料夾…
+Another task is running: try again when it is done.
+	另一個工作正在執行：請等它完成後再試。
+The folder could not be read: the Home tab's Activity says why.
+	無法讀取資料夾：原因請見首頁分頁的活動記錄。
+Nothing in that folder differs from what is here.
+	該資料夾中的內容與此處沒有不同。
+%d files changed from the folder, saved in %s.
+	已從資料夾變更 %d 個檔案，儲存到 %s。
+Enemy Formations
+	敵人編隊
+Enemy Data
+	敵人資料
+Enemies
+	敵人
+Battles
+	戰鬥
+Fields
+	區域
+Encounters
+	遇敵
+Bosses
+	頭目
+Tables
+	資料表
+Choose the game's folder on the Home tab first: the data to edit is read from it.
+	請先在首頁分頁選擇遊戲資料夾：要編輯的資料從中讀取。
+The game's battle data could not be read as text. The Home tab's Activity says why.
+	無法將遊戲的戰鬥資料讀取為文字。原因請見首頁分頁的活動記錄。
+Try Again
+	重試
+The data is read when the current task has finished.
+	目前的工作完成後會讀取資料。
+Use in Game
+	在遊戲中使用
+Compiling…
+	正在編譯…
+Turning it off…
+	正在關閉…
+On: the game plays with this data pack from its next start. Off: with its own data.
+	開：遊戲下次啟動起使用此資料包。關：使用原本的資料。
+Open…
+	開啟…
+Save As…
+	另存新檔…
+Import Folder…
+	匯入資料夾…
+A new, empty data pack
+	新的空資料包
+Open a data pack file
+	開啟資料包檔案
+Choose a data pack
+	選擇資料包
+Save this data pack under another name
+	以其他名稱儲存此資料包
+Take over a folder of text files: the changed ones are put in this data pack
+	匯入文字檔的資料夾：有變更的會放入此資料包
+Choose a folder of text files for the data pack
+	選擇資料包用的文字檔的資料夾
+(Vanilla)
+	(Vanilla)
+Open a data pack to play with it: this is the game's own data.
+	開啟資料包即可在遊戲中使用：這是遊戲原本的資料。
+%s (used in the game)
+	%s（在遊戲中使用）
+The game's own data, read only. New or Save As… makes a data pack to edit.
+	遊戲原本的資料，唯讀。用「新增」或「另存新檔…」製作可編輯的資料包。
+Search the files
+	搜尋檔案
+Nothing found
+	找不到
+Save
+	儲存
+Save this file in the data pack (Ctrl+S; Ctrl+Shift+S: every edited file)
+	將此檔案儲存到資料包（Ctrl+S；Ctrl+Shift+S：所有已編輯的檔案）
+New File…
+	新增檔案…
+A file of your own beside the game's, for new battles, groups or records
+	與遊戲檔案並列的自訂檔案，用於新的戰鬥、群組或記錄
+Delete File
+	刪除檔案
+Undo Changes
+	復原變更
+Take this file out of the data pack
+	將此檔案從資料包中移除
+Put the game's own text back in this file
+	將此檔案還原為遊戲原本的文字
+Find in this file
+	在此檔案中尋找
+Previous
+	上一個
+Next
+	下一個
+Choose a file at the left to edit it.
+	在左側選擇要編輯的檔案。
+Line %d, column %d
+	第 %d 行，第 %d 欄
+Read only: what the names and words of these files mean.
+	唯讀：這些檔案中名稱和詞語的含義。
+Enemy Formations: which enemies a battle has and where they stand, which battle a group in the field starts, and where the field enemies are. New battles, groups and enemies can be added.
+	敵人編隊：戰鬥中有哪些敵人及其站位、場景中的群組觸發哪場戰鬥，以及場景中敵人的位置。可以加入新的戰鬥、群組和敵人。
+Enemy Data: the enemies' stats, abilities, damage, statuses and AI.
+	敵人資料：敵人的屬性、技能、傷害、狀態和 AI。
+Save (Ctrl+S) keeps the file in the data pack and, with Use in Game on, compiles it for the game. The game's own files never change.
+	儲存（Ctrl+S）會將檔案存入資料包；開啟「在遊戲中使用」時還會為遊戲編譯。遊戲本身的檔案不會改變。
+Each file starts with what its words mean. Lines from # on are comments.
+	每個檔案開頭都說明了其中詞語的含義。# 之後為註解。
+Save the edited files?
+	儲存已編輯的檔案？
+%d files have changes that are not in the data pack yet.
+	有 %d 個檔案的變更尚未存入資料包。
+Don't Save
+	不儲存
+Delete this file?
+	刪除此檔案？
+Put the game's own text back?
+	還原遊戲原本的文字？
+%s is taken out of the data pack.
+	%s 將從資料包中移除。
+Every change in %s is undone.
+	%s 中的所有變更都將復原。
+New file
+	新增檔案
+Its name. The game's files stay as they are: this one adds to them.
+	檔案名稱。遊戲的檔案保持不變：此檔案是額外加入的。
+Where to, and its name:
+	位置和名稱：
+Use letters, digits, spaces, - and _ .
+	請使用字母、數字、空格、- 和 _ 。
+There is a file of that name.
+	已有同名檔案。
+%s added.
+	已加入 %s。
+Give it a name.
+	請輸入名稱。
+Create
+	建立
+(no folders or data packs here)
+	（此處沒有資料夾或資料包）
+Click a data pack to open it.
+	點選資料包即可開啟。
+%d battles and %d fields changed.
+	已變更 %d 場戰鬥、%d 個區域。
+%d formation tables changed.
+	已變更 %d 個編隊資料表。
+%d AI rule sets, %d table values and %d new records changed.
+	已變更 %d 組 AI 規則、%d 個資料表數值和 %d 筆新記錄。
+Enemy Formations: which enemies a battle has and where they stand, and which battles each part of a field can start, and how often. New battles and encounters can be added.
+	敵人編隊：戰鬥中有哪些敵人及其站位，以及區域的各部分可能觸發哪些戰鬥及其頻率。可以加入新的戰鬥和遇敵。
+VSync:
+	垂直同步（VSync）:
+Off: the FPS limit alone paces the game, not the display; better for streaming to another device, but the picture may tear
+	關閉：只由 FPS 上限控制遊戲速度，不等待螢幕；較適合串流到其他裝置，但畫面可能撕裂
+Each frame waits for the display: no tearing
+	每一幀都等待螢幕：畫面不撕裂
+Touch Opacity:
+	觸控不透明度:
+Unseen, but still working: hold a finger still on the screen for a second to see them
+	看不見但仍可使用：手指在螢幕上按住不動一秒即可顯示
+How solid the touch buttons are, 1.00x being full; also in the game's options menu, with the layout editor
+	觸控按鈕的不透明程度，1.00x 為完全不透明；遊戲內的選項選單也能調整，版面編輯器也在那裡
+Frame Generation:
+	畫格生成:
+Off. On: twice the frames shown, with your own copy of Lossless Scaling (a paid Steam app)
+	關閉。開啟：使用你自己的 Lossless Scaling（付費 Steam 應用程式），顯示的畫格數加倍
+Your Lossless Scaling's Lossless.dll goes into the app; needs a 120 Hz screen, or 30 FPS on a 60 Hz one
+	你的 Lossless Scaling 的 Lossless.dll 會放進應用程式；需要 120 Hz 螢幕，或在 60 Hz 螢幕上使用 30 FPS
+Lossless Scaling is not installed here: copy your own Lossless.dll into the app's files folder on the device
+	這裡沒有安裝 Lossless Scaling：請把你自己的 Lossless.dll 複製到裝置上應用程式的 files 資料夾
+Console Buttons:
+	主機按鍵:
+By the controller connected; none: the game's own buttons
+	依所連接的手把顯示；沒有手把時用遊戲內建的按鍵
+These buttons, whatever is connected: your imported icons go into the app
+	無論連接什麼都用這些按鍵：你匯入的圖示會放進應用程式
+Import the icons first (Features & Mods > Better Button Icons); until then the game's own
+	請先匯入圖示（功能與模組 > Better Button Icons）；在此之前用遊戲內建的

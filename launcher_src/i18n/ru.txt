@@ -3027,3 +3027,301 @@ Handheld
 	Портативные
 Handheld and tablet screens (3:2, 1:1, 8:7, iPad): the whole screen, the view taller than at 16:9 (the HUD keeps its 16:9 shape; movies letterboxed)
 	Экраны портативных консолей и планшетов (3:2, 1:1, 8:7, iPad): весь экран, обзор выше, чем при 16:9 (HUD сохраняет пропорции 16:9; у видео полосы сверху и снизу)
+The window's inside, measured as the game starts: a maximized window, or the whole screen with Start Fullscreen (any shape; resizing the window later scales the picture); no Build needed
+	Внутренняя область окна, измеренная при запуске игры: развёрнутое окно или весь экран при «Запуск в полноэкранном режиме» (любые пропорции; если потом изменить размер окна, картинка масштабируется); сборка не нужна
+Classic Touch Controls:
+	Классическое сенсорное управление:
+The touch buttons as they were before (A and B bottom right, 1 and 0 at the top, LB RB E M in the top corners, an OPTIONS bar)
+	Сенсорные кнопки как раньше (A и B внизу справа, 1 и 0 сверху, LB RB E M в верхних углах, полоса OPTIONS)
+Off: the current touch buttons (the A B X Y diamond, LB LT / RB RT, L3 1 menu 0 R3 at the top)
+	Выкл.: текущие сенсорные кнопки (ромб A B X Y, LB LT / RB RT, сверху L3 1 меню 0 R3)
+View Save Backups
+	Резервные копии сохранений
+%d saves, %d backups of saves the game saved over
+	Сохранений: %d, копий перезаписанных: %d
+Save Backups
+	Резервные копии сохранений
+Each time the game saves over a save, the one it replaces is kept here (the newest 20 of each slot). Restore puts one back; the save it replaces is kept here too, so nothing is lost.
+	Каждый раз, когда игра сохраняется поверх сохранения, заменённое хранится здесь (по 20 новейших на каждый слот). «Восстановить» возвращает одно из них; сохранение, которое оно заменяет, тоже попадает сюда, так что ничего не теряется.
+No backups yet: one is kept each time the game saves over a save.
+	Копий пока нет: одна создаётся каждый раз, когда игра сохраняется поверх сохранения.
+Restore to:
+	Восстановить в:
+Its own slot (%s)
+	Свой слот (%s)
+Its own slot
+	Свой слот
+A new save (%s)
+	Новое сохранение (%s)
+No free slot for a new save
+	Нет свободного слота для нового сохранения
+Delete for Good?
+	Удалить навсегда?
+Saved %s
+	Сохранено %s
+Replaced %s
+	Заменено %s
+%s already holds this save.
+	В %s уже это сохранение.
+the save there could not be kept first
+	не удалось сначала сохранить находившееся там сохранение
+Cannot restore it (%s).
+	Не удалось восстановить (%s).
+Restored to %s; the save that was there is kept here too.
+	Восстановлено в %s; сохранение, которое там было, тоже хранится здесь.
+Restored to %s.
+	Восстановлено в %s.
+%s's backup deleted.
+	Копия %s удалена.
+Cannot delete it.
+	Не удалось удалить.
+Open Backup Folder
+	Открыть папку копий
+CPU Core Layout:
+	Распределение ядер ЦП:
+Shared
+	Общий
+Spread
+	Распределённый
+Pair
+	Пара
+System
+	Система
+Chosen per device: Shared on phones, Spread on gaming handhelds
+	Выбирается по устройству: «Общий» на телефонах, «Распределённый» на игровых портативных консолях
+The game's threads take turns on the fastest core (phones whose other cores stay at low clocks)
+	Потоки игры по очереди работают на самом быстром ядре (для телефонов, у которых остальные ядра остаются на низких частотах)
+The game's threads on the other fast cores, beside the main thread (handhelds with a fan or a performance mode)
+	Потоки игры на других быстрых ядрах, рядом с главным потоком (для портативных консолей с вентилятором или режимом производительности)
+The game's threads on the core sharing the fastest core's clock (the Snapdragon 8 Elite's second prime core); else Shared
+	Потоки игры на ядре, делящем частоту с самым быстрым (второе прайм-ядро Snapdragon 8 Elite); иначе «Общий»
+No cores chosen: Android places every thread itself
+	Ядра не задаются: Android сам размещает все потоки
+Data Packs
+	Наборы данных
+Data Pack
+	Набор данных
+This is not a data pack.
+	Это не набор данных.
+This data pack was made by a newer launcher: update this one.
+	Этот набор данных создан в более новом лаунчере: обновите этот.
+This data pack is for %s.
+	Этот набор данных для %s.
+This data pack is damaged (cut short, or changed by something else).
+	Этот набор данных повреждён (обрезан или изменён чем-то другим).
+%d changed records are not in this game's data: kept at the end of their files.
+	Изменённых записей, которых нет в данных этой игры: %d. Они оставлены в конце своих файлов.
+Reading the game's battle data…
+	Чтение боевых данных игры…
+The game's battle data could not be read as text.
+	Не удалось прочитать боевые данные игры как текст.
+Opening the data…
+	Открытие данных…
+Could not read %s
+	Не удалось прочитать %s
+Could not write %s
+	Не удалось записать %s
+%s opened: %d files changed.
+	Открыт %s: изменённых файлов: %d.
+The data pack %s is gone.
+	Набора данных %s больше нет.
+Compiling the data pack…
+	Компиляция набора данных…
+The data pack could not be compiled.
+	Не удалось скомпилировать набор данных.
+The game uses its own data.
+	Игра использует собственные данные.
+The running game takes it at its next start.
+	Запущенная игра применит его при следующем запуске.
+Ready for the next start.
+	Готово к следующему запуску.
+%s: a new, empty data pack. Edit a file and save it.
+	%s: новый пустой набор данных. Измените файл и сохраните его.
+Saved. Compiling…
+	Сохранено. Компиляция…
+Saved in %s. Turn on Use in Game to play with it.
+	Сохранено в %s. Чтобы играть с ним, включите «Использовать в игре».
+Saved.
+	Сохранено.
+Save the data pack as
+	Сохранить набор данных как
+Saved as %s.
+	Сохранено как %s.
+Reading the folder…
+	Чтение папки…
+Another task is running: try again when it is done.
+	Выполняется другая задача: повторите, когда она закончится.
+The folder could not be read: the Home tab's Activity says why.
+	Не удалось прочитать папку: причина указана в журнале на главной вкладке.
+Nothing in that folder differs from what is here.
+	В этой папке нет отличий от того, что здесь.
+%d files changed from the folder, saved in %s.
+	Изменено файлов из папки: %d, сохранено в %s.
+Enemy Formations
+	Построения врагов
+Enemy Data
+	Данные врагов
+Enemies
+	Враги
+Battles
+	Бои
+Fields
+	Локации
+Encounters
+	Столкновения
+Bosses
+	Боссы
+Tables
+	Таблицы
+Choose the game's folder on the Home tab first: the data to edit is read from it.
+	Сначала выберите папку игры на главной вкладке: данные для правки читаются из неё.
+The game's battle data could not be read as text. The Home tab's Activity says why.
+	Не удалось прочитать боевые данные игры как текст. Причина указана в журнале на главной вкладке.
+Try Again
+	Повторить
+The data is read when the current task has finished.
+	Данные будут прочитаны после завершения текущей задачи.
+Use in Game
+	Использовать в игре
+Compiling…
+	Компиляция…
+Turning it off…
+	Выключение…
+On: the game plays with this data pack from its next start. Off: with its own data.
+	Вкл.: со следующего запуска игра использует этот набор данных. Выкл.: собственные данные.
+Open…
+	Открыть…
+Save As…
+	Сохранить как…
+Import Folder…
+	Импорт папки…
+A new, empty data pack
+	Новый пустой набор данных
+Open a data pack file
+	Открыть файл набора данных
+Choose a data pack
+	Выберите набор данных
+Save this data pack under another name
+	Сохранить этот набор данных под другим именем
+Take over a folder of text files: the changed ones are put in this data pack
+	Взять папку с текстовыми файлами: изменённые попадут в этот набор данных
+Choose a folder of text files for the data pack
+	Выберите папку с текстовыми файлами для набора данных
+(Vanilla)
+	(Vanilla)
+Open a data pack to play with it: this is the game's own data.
+	Откройте набор данных, чтобы играть с ним: это собственные данные игры.
+%s (used in the game)
+	%s (используется в игре)
+The game's own data, read only. New or Save As… makes a data pack to edit.
+	Собственные данные игры, только чтение. Новый или Сохранить как… создаёт набор данных для правки.
+Search the files
+	Поиск по файлам
+Nothing found
+	Ничего не найдено
+Save
+	Сохранить
+Save this file in the data pack (Ctrl+S; Ctrl+Shift+S: every edited file)
+	Сохранить этот файл в набор данных (Ctrl+S; Ctrl+Shift+S: все изменённые файлы)
+New File…
+	Новый файл…
+A file of your own beside the game's, for new battles, groups or records
+	Ваш собственный файл рядом с файлами игры, для новых боёв, групп или записей
+Delete File
+	Удалить файл
+Undo Changes
+	Отменить изменения
+Take this file out of the data pack
+	Убрать этот файл из набора данных
+Put the game's own text back in this file
+	Вернуть в этот файл исходный текст игры
+Find in this file
+	Найти в этом файле
+Previous
+	Назад
+Next
+	Далее
+Choose a file at the left to edit it.
+	Выберите файл слева, чтобы изменить его.
+Line %d, column %d
+	Строка %d, столбец %d
+Read only: what the names and words of these files mean.
+	Только чтение: что означают имена и слова в этих файлах.
+Enemy Formations: which enemies a battle has and where they stand, which battle a group in the field starts, and where the field enemies are. New battles, groups and enemies can be added.
+	Построения врагов: какие враги в бою и где они стоят, какой бой начинает группа на локации и где находятся враги на локации. Можно добавлять новые бои, группы и врагов.
+Enemy Data: the enemies' stats, abilities, damage, statuses and AI.
+	Данные врагов: характеристики, способности, урон, состояния и ИИ врагов.
+Save (Ctrl+S) keeps the file in the data pack and, with Use in Game on, compiles it for the game. The game's own files never change.
+	Сохранить (Ctrl+S) записывает файл в набор данных и, если включено «Использовать в игре», компилирует его для игры. Файлы самой игры не меняются.
+Each file starts with what its words mean. Lines from # on are comments.
+	В начале каждого файла объяснены его слова. Всё после # — комментарий.
+Save the edited files?
+	Сохранить изменённые файлы?
+%d files have changes that are not in the data pack yet.
+	Файлов с изменениями, которых ещё нет в наборе данных: %d.
+Don't Save
+	Не сохранять
+Delete this file?
+	Удалить этот файл?
+Put the game's own text back?
+	Вернуть исходный текст игры?
+%s is taken out of the data pack.
+	%s будет убран из набора данных.
+Every change in %s is undone.
+	Все изменения в %s будут отменены.
+New file
+	Новый файл
+Its name. The game's files stay as they are: this one adds to them.
+	Его имя. Файлы игры остаются как есть: этот их дополняет.
+Where to, and its name:
+	Куда и его имя:
+Use letters, digits, spaces, - and _ .
+	Используйте буквы, цифры, пробелы, - и _ .
+There is a file of that name.
+	Файл с таким именем уже есть.
+%s added.
+	%s добавлен.
+Give it a name.
+	Введите имя.
+Create
+	Создать
+(no folders or data packs here)
+	(здесь нет папок и наборов данных)
+Click a data pack to open it.
+	Щёлкните набор данных, чтобы открыть его.
+%d battles and %d fields changed.
+	Изменено боёв: %d, локаций: %d.
+%d formation tables changed.
+	Изменено таблиц построений: %d.
+%d AI rule sets, %d table values and %d new records changed.
+	Изменено наборов правил ИИ: %d, значений в таблицах: %d, новых записей: %d.
+Enemy Formations: which enemies a battle has and where they stand, and which battles each part of a field can start, and how often. New battles and encounters can be added.
+	Построения врагов: какие враги в бою и где они стоят, какие бои может начать каждая часть локации и как часто. Можно добавлять новые бои и столкновения.
+VSync:
+	Вертикальная синхронизация (VSync):
+Off: the FPS limit alone paces the game, not the display; better for streaming to another device, but the picture may tear
+	Выкл.: темп игры задаёт только ограничение FPS, а не экран; лучше для трансляции на другое устройство, но возможны разрывы кадра
+Each frame waits for the display: no tearing
+	Каждый кадр ждёт экран: без разрывов
+Touch Opacity:
+	Непрозрачность кнопок:
+Unseen, but still working: hold a finger still on the screen for a second to see them
+	Не видны, но работают: задержите палец на экране на секунду, чтобы увидеть их
+How solid the touch buttons are, 1.00x being full; also in the game's options menu, with the layout editor
+	Насколько плотные сенсорные кнопки, 1.00x — полностью; также в меню настроек в игре, вместе с редактором раскладки
+Frame Generation:
+	Генерация кадров:
+Off. On: twice the frames shown, with your own copy of Lossless Scaling (a paid Steam app)
+	Выкл. Вкл.: вдвое больше кадров на экране с вашей копией Lossless Scaling (платное приложение Steam)
+Your Lossless Scaling's Lossless.dll goes into the app; needs a 120 Hz screen, or 30 FPS on a 60 Hz one
+	Lossless.dll из вашей Lossless Scaling добавляется в приложение; нужен экран 120 Гц или 30 FPS на экране 60 Гц
+Lossless Scaling is not installed here: copy your own Lossless.dll into the app's files folder on the device
+	Lossless Scaling здесь не установлена: скопируйте свой Lossless.dll в папку files приложения на устройстве
+Console Buttons:
+	Кнопки консоли:
+By the controller connected; none: the game's own buttons
+	По подключённому геймпаду; без него: кнопки самой игры
+These buttons, whatever is connected: your imported icons go into the app
+	Эти кнопки, какой бы геймпад ни был: ваши импортированные значки войдут в приложение
+Import the icons first (Features & Mods > Better Button Icons); until then the game's own
+	Сначала импортируйте значки (Функции и моды > Улучшенные значки кнопок); до этого — из самой игры

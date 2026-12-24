@@ -62,7 +62,8 @@ hard_effective :: proc(s: Settings) -> [8]u8 {
 	return h == {} ? HARD_PRESETS[HARD_DEFAULT] : h
 }
 hard_preset :: proc(s: Settings) -> int {h := hard_effective(s); for p, k in HARD_PRESETS {if k > 0 && p == h {return k}}; return 0}
-mods_dir :: proc() -> string {return data_path("mods")}
+mods_dir :: proc() -> string {return mods_dir_rl != "" ? mods_dir_rl : data_path("mods")}
+mods_dir_rl: string // (RecompLauncher: made in its data folder from what the launcher's own has -- recomplauncher.odin rl_own_find)
 
 // the ZIP is the old Hard Mode files' (imported until 12-09: Import ZIP… now says it is built in)
 hard_is_mod :: proc(entries: []Zip_Entry) -> bool {

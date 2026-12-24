@@ -85,7 +85,7 @@ lld_flavor :: proc(t: ^Task, lld, name: string) -> string {
 ios_link_libs :: proc(spec: Build_Spec) -> []string {
 	l := make([dynamic]string, context.temp_allocator)
 	append(&l, "-F", data_path("cross", "ios_arm64"), "-framework", "MoltenVK")
-	for f in ([]string{"UIKit", "Foundation", "QuartzCore", "Metal", "GameController", "AudioToolbox", "CoreGraphics"}) {append(&l, "-framework", f)}
+	for f in ([]string{"UIKit", "Foundation", "QuartzCore", "Metal", "GameController", "AudioToolbox", "CoreGraphics", "AVFoundation", "CoreMedia", "CoreVideo", "CoreFoundation"}) {append(&l, "-framework", f)}
 	append(&l, "-lobjc", "-Wl,-rpath,@executable_path/Frameworks")
 	return l[:]
 }
@@ -143,10 +143,17 @@ ios_write_output :: proc(t: ^Task, x: ^Cross_Target, dir, exe: string) -> bool {
 	for ic in IOS_ICONS {_ = cp(pjoin({src, "icons", ic.file}, context.temp_allocator), pjoin({app, ic.file}, context.temp_allocator))}
 	if os.write_entire_file(pjoin({app, "Info.plist"}, context.temp_allocator), ios_info_plist(GAME_NAME, ios_bundle_id(), "1.0", "1")) != nil {return false}
 	_ = os.write_entire_file(pjoin({app, "PkgInfo"}, context.temp_allocator), "APPL????")
+	// (the player's imported button icons: hle_d3d9.c bbi_*, xrc_ios.c gives their folder)
+	if fs := bb_app_files(); len(fs) > 0 {
+		_ = make_dirs(pjoin({app, BB_DIR}, context.temp_allocator))
+		for n in fs {_ = cp(pjoin({bb_dir(), n}, context.temp_allocator), pjoin({app, BB_DIR, n}, context.temp_allocator))}
+	}
 	b := strings.builder_make(context.temp_allocator)
 	fmt.sbprintf(&b, "# %s's settings for iOS, written by the launcher's Cross-Compile Build (in the app).\n", GAME_NAME)
 	fmt.sbprintf(&b, "# A %s.cfg in the app's own folder (Files app > On My iPhone / iPad > %s) overrides any of them.\n", GAME_NAME, GAME_NAME)
 	cfg_game_lines(&b, {cross = x})
+	if settings.touch_opacity != 100 {fmt.sbprintf(&b, "XRC_TOUCH_OPACITY=%d\n", settings.touch_opacity)} // (Touch Opacity: cross.odin)
+	if settings.touch_classic {fmt.sbprintf(&b, "XRC_TOUCH_LAYOUT=classic\n")} // (Classic Touch Controls: cross.odin)
 	if os.write_entire_file(pjoin({app, GAME_NAME + ".cfg"}, context.temp_allocator), b.buf[:]) != nil {return false}
 	// the game's own files in the app (Game Data in App, the Cross-Compile tab: <App>.app/game/..., pack.odin): hashed for
 	// the signature and copied into the .ipa from the game folder itself (or the Asset Reducer's copies)
@@ -192,7 +199,7 @@ ios_write_output :: proc(t: ^Task, x: ^Cross_Target, dir, exe: string) -> bool {
 		fmt.sbprintf(&r, "2. Open the app once (it makes its folder), then copy your %s folder (as on the PC, with its data folder in it)\n", GAME_FOLDER)
 		fmt.sbprintf(&r, "   into the app's folder: Files app > On My iPhone (iPad) > %s -- or from a computer: Finder on a Mac, or Apple\n", GAME_NAME)
 		fmt.sbprintf(&r, "   Devices / iTunes on Windows, the device's Files (File Sharing). The game starts by itself once it is there.\n")
-		fmt.sbprintf(&r, "   Cutscenes: the game's own movie files are played (Bink2): keep them whole (no Discard Movies).\n\n")
+		fmt.sbprintf(&r, "   Cutscenes: the game's own movie files are played (Bink2) when they are whole; otherwise the .mp4 files\n   Convert Movies made, through iOS's own video decoder (copy them with the folder).\n\n")
 	}
 	fmt.sbprintf(&r, "Controls: the touch controls (LB LT / RB RT at the top corners, the A B X Y diamond at the bottom right, the sticks\n")
 	fmt.sbprintf(&r, "wherever a thumb lands on the left / right half); a game controller (Xbox, PlayStation, MFi) hides them. The options\n")

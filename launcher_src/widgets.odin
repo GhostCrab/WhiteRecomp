@@ -47,6 +47,7 @@ Gui :: struct {
 	dl:                   ^ren.Draw_List,
 	win:                  ^platform.Window,
 	font, small, bold, big: ^ren.Font,
+	mono:                 ^ren.Font, // (the editor's: textedit.odin)
 	mouse:                [2]int,
 	clicked:              bool, // pressed this frame
 	down:                 bool, // held
