@@ -112,7 +112,7 @@ final class CompanionScreen implements DisplayManager.DisplayListener {
 
     private void show() {
         if (view == null) return;
-        view.update(companion.bar(), companion.page());
+        view.update(companion.bar(), companion.page(), companion.pinned());
         view.dim(companion.dimmed());
     }
 
@@ -181,6 +181,12 @@ final class CompanionScreen implements DisplayManager.DisplayListener {
     }
 
     private final CompanionView.Taps taps = new CompanionView.Taps() {
+        @Override
+        public void pin() {
+            companion.tapPin();
+            sync();
+        }
+
         @Override
         public boolean touched() {
             return companion.touched();

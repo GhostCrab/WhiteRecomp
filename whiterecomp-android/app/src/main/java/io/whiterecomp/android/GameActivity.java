@@ -132,6 +132,43 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
         }
     }
 
+    /** As {@link #readGame}, for the battle's page. */
+    GameState readBattle() {
+        try {
+            return GameState.of(companionFight());
+        } catch (UnsatisfiedLinkError e) { // (a game library Built without the battle's lines)
+            return GameState.OLD_BUILD;
+        }
+    }
+
+    @Override
+    public boolean battle() {
+        try {
+            return companionBattle();
+        } catch (UnsatisfiedLinkError e) {
+            return false;
+        }
+    }
+
+    @Override
+    public String keptPin() {
+        try {
+            return OptionsTable.companionPin(config());
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "the Companion's pin can't be read", e);
+            return "";
+        }
+    }
+
+    @Override
+    public void keepPin(String page) {
+        try {
+            OptionsTable.keepCompanionPin(config(), page);
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "the Companion's pin can't be kept", e);
+        }
+    }
+
     @Override
     public void useSpeed(int hundredths) {
         if (hasSwitches) companionUseSpeed(hundredths);
@@ -379,6 +416,10 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
 
     // (game-hooks/game_state.c has this one)
     private native byte[] companionGame();
+
+    private native byte[] companionFight();
+
+    private native boolean companionBattle();
 
     @Override
     protected void onStart() {

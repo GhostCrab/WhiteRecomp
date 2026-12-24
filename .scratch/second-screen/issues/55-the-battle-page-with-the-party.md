@@ -14,8 +14,56 @@
 - [ ] Each member has their name, HP as a number and a bar, highest HP, and present role once the game has roles. The numbers are those of the game's display
 - [ ] Below a third the HP changes its color; a member at 0 is marked as down
 - [ ] The members are the ones in this battle, guests included, also after a change of the party
-- [ ] A pinned page stays through battles and is kept for the next game. A page picked by hand in a battle stays until that battle ends
+- [x] A pinned page stays through battles and is kept for the next game. A page picked by hand in a battle stays until that battle ends (JVM `CompanionTest`, the cases under "battles and the pin", `OptionsTableTest` for the line in `ff13.cfg`; not seen on a device)
 - [ ] Before the game has paradigms, there is the party alone and no empty place for them
 - [ ] Reading the units keeps to the hook's rules from ticket 54, and stops at once when the battle does
-- [ ] JVM tests: a battle's beginning and end, the pin, a page picked by hand, HP at its limits, one to three members
+- [x] JVM tests: a battle's beginning and end, the pin, a page picked by hand, HP at its limits, one to three members (`CompanionTest`, `BattlePageTest`)
 - [ ] Tried on the Thor Max in a battle, with Retry, and with the game left by Home in the middle. The ledger has its rows. The owner gets a screenshot
+
+## Comments
+
+### 2026-12-23: the logic, with a plain look
+
+The ticket stays open: nothing of it has been seen in a battle or on a second screen.
+
+**Built**
+
+- Hook `game-hooks/game_state.c`: a second ask (`companionFight`) with the battle's lines (the Player's side: place, HP, highest HP, present role, name), apart from the party page's; `companionBattle`, the Runtime's sign that a battle is on, which reads nothing. Seam 2: `game_state_hook_test.c`, five new cases; all 14 passed on the Nova (2026-12-23).
+- Core `BattlePage` (what the page shows; low below a third, down at 0), `GameState.units`, `Companion` (which page is up, the pin), `OptionsTable.companionPin` (the line `WHITERECOMP_COMPANION_PIN` of `ff13.cfg`). Seam 1: `BattlePageTest`, `CompanionTest`, `OptionsTableTest`.
+- App `BattlePageView`, the pin at the end of the tabs, the debug preview (`--ez battle true`, `down`, `early`, `pinned`). No picture was taken of it: the Nova was with another agent.
+
+**For ticket 56**
+
+- The deck's lines go behind the units in `battle_lines` (deck `[028337b4]+d78`; its count and active entry are already read in `unit_line`); names need 0090a130, cached by `name_at`.
+- `BattlePageView.update` has one row: the deck goes left of the members' column.
+- The queue of taps belongs in `frame_update`, with `xrc_gui_battle_up()` looked at right before the call.
+
+**Try on the Thor Max** (a new Build is needed)
+
+1. Load the Save with many fights. In the field the Party page is up. Walk into a fight: within half a second the Battle page is up, also from the Actions and Metrics tabs.
+2. Names, HP and highest HP against the game's display, the leader on top; the roles against the game's paradigm box. Shift by the controller: the roles follow.
+3. Let a member fall below a third: yellow and "Low". At 0: red and "Down".
+4. An Eidolon summoned: the page shows the leader alone, and no card for the Eidolon.
+5. Watch for the page leaving in the middle of a battle (summon scenes, tutorials, the pause): the sign is the battle's HUD.
+6. Win: the Party page is up on the results screen. In the next battle tap the Actions tab: it stays until that battle ends.
+7. Pin Metrics, fight: Metrics stays. Quit and Play again: still pinned. Unpin.
+8. Lose or Retry: the Battle page shows the new battle's numbers, nothing old. Home in the middle of a battle and back: the same.
+9. `adb logcat -s whiterecomp` and `ff13.log`: no "not the pinned release", no crash.
+
+**Release notes**: no new permission, Upstream release, kit or network endpoint. `ff13.cfg` may gain the line `WHITERECOMP_COMPANION_PIN`. A new Build is needed for the page; without it the page says so. A bad address fails closed: empty fields or an empty page.
+
+**Open decisions (owner)**
+
+- A tab tapped while a page is pinned moves the pin to that page.
+- After a battle the Party page comes up, also when another page was up before it (the pin keeps one).
+- Outside a battle the Battle tab says "No battle."
+- The words: "Low", "Down", "Guest", "No battle.", "Pin", "Pinned".
+
+**Decided without asking**
+
+- An Eidolon has no card: the page is the party's and its guests'.
+- A guest has a card with the name "Guest", behind the party, without a role. No name for one has been found in the game's memory; unseen whether guests are in the units' list at all.
+- A role is shown only when the deck has 1 to 8 entries and the member has a level in that role. That a game before chapter 3 meets this is unseen: the Saves at hand are of chapters 7 and 8.
+- A role stands without its level.
+- A member whose HP can't be read keeps their card, without numbers and calm.
+- Taking the pin off leaves the page up until a battle begins or ends.
