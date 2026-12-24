@@ -28,6 +28,9 @@ public final class PlayingOptions {
 
         void setOption(String key, String value);
 
+        /** The Metrics display is to show this from now on: the App's own, not the game's. */
+        void showMetrics(MetricsDisplay.Choice choice);
+
         /** Whether it is away from Orphan's Cradle, with Airship on, after the ending. */
         boolean canReturnToCradle();
 
@@ -67,6 +70,10 @@ public final class PlayingOptions {
         }
         String text = readFile();
         table.choose(file, option, value);
+        if (option.group() == Group.METRICS) {
+            game.showMetrics(MetricsDisplay.choice(file));
+            return;
+        }
         if (!option.takes().atOnce(started, value.id())) return;
         // (its own keys whatever the file said: the game may not have had that. The others are the boosters that go along)
         RuntimeConfig own = new RuntimeConfig("");

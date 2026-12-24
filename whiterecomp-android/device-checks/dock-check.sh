@@ -51,7 +51,7 @@ hook() {
 	check "what is held as it closes presses nothing in the game" case_passes held
 	check "Start and Select reach the game late alone, and not at all together" case_passes controller
 	check "Pause holds picture and sound, a closed window gets its frame, and quitting lets go" case_passes hold
-	check "the last second's frames are counted, and a pause is none of them" case_passes frames
+	check "the last second's frames are counted and each one's time told, and a pause is none of them" case_passes frames
 	check "an App that doesn't know of the frames' numbers has the Dock all the same" case_passes old_app
 	clean_up
 	trap - EXIT # (the other parts have one of their own)

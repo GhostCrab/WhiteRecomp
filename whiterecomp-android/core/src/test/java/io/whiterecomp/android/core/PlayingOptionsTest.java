@@ -38,6 +38,11 @@ class PlayingOptionsTest {
         }
 
         @Override
+        public void showMetrics(MetricsDisplay.Choice choice) {
+            told.add("metrics " + choice.level());
+        }
+
+        @Override
         public boolean canReturnToCradle() {
             return false;
         }
@@ -72,6 +77,17 @@ class PlayingOptionsTest {
     private boolean waits(String label, String value) throws IOException {
         playing.read();
         return playing.waits(option(label), value(label, value));
+    }
+
+    // ---- the App's own
+
+    @Test
+    void theMetricsDisplayIsTheAppsToChangeAndTheGameIsntTold() throws IOException {
+        assertEquals("Off", shown("Show"));
+        assertEquals(List.of("metrics MINIMAL"), pick("Show", "Minimal"));
+        assertTrue(file.text.contains("WHITERECOMP_METRICS=minimal\n"));
+        assertEquals(List.of("metrics OFF"), pick("Show", "Off"));
+        assertFalse(waits("Show", "Minimal"));
     }
 
     // ---- at once, or at the next start
@@ -226,6 +242,9 @@ class PlayingOptionsTest {
             public void setOption(String key, String value) {
                 told.add(key);
             }
+
+            @Override
+            public void showMetrics(MetricsDisplay.Choice choice) {}
 
             @Override
             public boolean canReturnToCradle() {

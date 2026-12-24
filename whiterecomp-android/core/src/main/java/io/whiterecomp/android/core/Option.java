@@ -29,6 +29,8 @@ public record Option(Group group, boolean advanced, String label, String note, L
         GRAPHICS("Graphics"),
         BOOSTERS("Boosters"),
         LANGUAGE("Language"),
+        /** The Metrics display's (MetricsDisplay.java): the App's own, which the running game isn't told of. */
+        METRICS("Metrics on screen"),
         SCREEN("Screen"),
         SOUND("Sound"),
         CONTROLS("Controls"),

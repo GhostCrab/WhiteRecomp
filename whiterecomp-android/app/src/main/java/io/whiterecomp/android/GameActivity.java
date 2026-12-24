@@ -10,7 +10,11 @@ import io.whiterecomp.android.core.DeviceMetrics;
 import io.whiterecomp.android.core.Dock;
 import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.GameRun;
+import io.whiterecomp.android.core.MetricsDisplay;
 import io.whiterecomp.android.core.PlayingOptions;
+import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * The game, in the ":game" process (AndroidManifest.xml). NativeActivity loads the APK's stub loader
@@ -21,6 +25,8 @@ import io.whiterecomp.android.core.PlayingOptions;
  * The Dock (DockDrawer) opens over it when the Build's own hook asks (game-hooks/dock.c), and does its work through the native
  * methods here, which that hook and those it starts (options.c, frames.c) register as the game starts. A game library Built
  * without the hook never asks, and one without those two lacks their methods alone.
+ *
+ * <p>The Metrics display (MetricsOverlay) is over it too, while the option is on, with the frames' numbers frames.c gives.
  *
  * While it runs, the Launcher's process is told of every save it writes, for Steam Cloud (SaveSyncService).
  *
@@ -34,7 +40,10 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     private boolean finished;
     private DockDrawer dock; // (null: not opened yet)
     private FileObserver saves; // (only held: SaveSyncService.watch. Null with the saves' sync off)
-    private boolean countsFrames = true; // (until the game library says otherwise)
+    private boolean countsFrames = true; // (until the game library says otherwise, as the next)
+    private boolean keepsFrames = true;
+    private MetricsOverlay metrics; // (null: not started)
+    private boolean inFront;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -68,13 +77,56 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
      */
     void openDock(boolean byTouch, boolean axesHeld) {
         runOnUiThread(() -> {
-            if (dock == null) {
-                // (this process is the game's: nobody else writes the file while it lives)
-                RuntimeConfigFile config = new RuntimeConfigFile(getExternalFilesDir(null), () -> false);
-                dock = new DockDrawer(this, this, this::frames, new PlayingOptions(OptionsPane.table(this), config, this));
-            }
+            if (dock == null) dock = new DockDrawer(this, this, this::frames, new PlayingOptions(OptionsPane.table(this), config(), this));
             if (!dock.open(byTouch, axesHeld)) takeInput(axesHeld);
         });
+    }
+
+    /** This process is the game's: nobody else writes the file while it lives. */
+    private RuntimeConfigFile config() {
+        return new RuntimeConfigFile(getExternalFilesDir(null), () -> false);
+    }
+
+    // ---- the Metrics display
+
+    /** As the file has it, once the game's window is there. */
+    private void startMetrics() {
+        if (metrics != null || isFinishing()) return;
+        try {
+            showMetrics(MetricsDisplay.choice(config()));
+        } catch (IOException e) { // (an extra: the game goes on without it)
+            Log.w(LauncherActivity.TAG, "the Metrics display's option can't be read", e);
+        }
+    }
+
+    @Override
+    public void showMetrics(MetricsDisplay.Choice choice) {
+        if (metrics == null) {
+            metrics = new MetricsOverlay(this, this::metricsNow);
+            metrics.shown(inFront);
+        }
+        try {
+            metrics.show(choice);
+        } catch (RuntimeException e) { // (a window Android refuses: the game goes on without it)
+            Log.w(LauncherActivity.TAG, "the Metrics display can't be shown", e);
+        }
+    }
+
+    /** Asked on the display's thread. */
+    private List<MetricsDisplay.Entry> metricsNow(MetricsDisplay.Choice choice) {
+        DeviceMetrics.Readings readings = new DeviceMetrics.Readings(frames(), null, Collections.emptyList(), Collections.emptyList(), null);
+        return MetricsDisplay.entries(choice, readings, intervals());
+    }
+
+    /** Null from a game library Built before frames.c kept each frame's time: the display has no graph then. */
+    private long[] intervals() {
+        if (!keepsFrames) return null;
+        try {
+            return frameHistory();
+        } catch (UnsatisfiedLinkError e) {
+            keepsFrames = false;
+            return null;
+        }
     }
 
     /** A game library Built before the Dock had options has no such method: the Dock opens the Runtime's menu there. */
@@ -129,15 +181,23 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     /** Those of the last second: how many, how long together, the longest, and how long ago the last came, in microseconds. */
     private native long[] frameTimes();
 
+    /** The time of each of the last 512 frames at most, in microseconds, the oldest first; null before the second. */
+    private native long[] frameHistory();
+
     @Override
     protected void onStart() {
         super.onStart();
+        inFront = true;
         if (dock != null) dock.shown(true);
+        if (metrics != null) metrics.shown(true);
+        else if (asked) getWindow().getDecorView().post(this::startMetrics); // (runs once the window is there)
     }
 
     @Override
     protected void onStop() {
+        inFront = false;
         if (dock != null) dock.shown(false);
+        if (metrics != null) metrics.shown(false);
         super.onStop();
     }
 
@@ -162,6 +222,7 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     protected void onDestroy() {
         if (isFinishing()) markFinished(); // (swiped away, which doesn't come through finish(); super may not return)
         if (dock != null) dock.destroy();
+        if (metrics != null) metrics.destroy();
         if (saves != null) saves.stopWatching();
         super.onDestroy();
         Process.killProcess(Process.myPid());

@@ -22,3 +22,32 @@
 - [ ] **The cost,** with the graph moving four times a second in a window of its own, in a scene where the graphics chip is the limit, against the display switched off, by the frames check there is, in both orders. Within what two runs without it differ by, the window stays; else ticket 47 is needed. The figures are in Comments
 - [ ] JVM tests for the content and the states; the hook's own test has the frame times with a pause in them; the ledger has its row
 - [ ] The owner gets a screenshot, and is asked whether the graph looks smooth enough on the handheld. If not, ticket 47 is built for that alone
+
+## Comments
+
+### 2026-12-23: the logic, with a plain view (the look and the device part still to come)
+
+**Built**
+- Core: `MetricsDisplay` (items, levels, choice, states; bars grouped for a narrower graph). `MetricsDisplayTest`, plus one case each in `OptionsTableTest` and `PlayingOptionsTest`: seam 1. The frame rate comes from the same calculation as the Dock's (`DeviceMetrics.rate`).
+- The option "Show" in the group "Metrics on screen" (`WHITERECOMP_METRICS=off|minimal`), after Language on the first page. A change reaches the display through `PlayingOptions.Game.showMetrics`; the game isn't told.
+- `game-hooks/frames.c`: `frameHistory`, each of the last 512 frames' time. Its test in `dock_hook_test.c` (seam 2, `dock-check.sh --hook`), passed on the Nova with the screen on. With the screen off, its timing checks and the Pause case fail on the Nova: its sleeps run long then.
+- `MetricsOverlay` (window and thread) and `MetricsView` (plain look; usable without a game).
+- Debug APK only: `MetricsPreviewActivity`, the display over a picture with made-up numbers (its header has the adb commands).
+
+**Release notes:** no new permission, download or endpoint. A new line in `ff13.cfg`. The hooks changed, so a game Built before is "from an older WhiteRecomp". A display that can't be shown is left out and said in the App's log.
+
+**Seen on the Nova (first quick look, no save loaded):** Home said "This Build is from an older WhiteRecomp" after the new App was installed. With the hooks Built anew (`on-device-build.sh --hooks`), the display showed at the top right over the opening movie, "FPS 60" and a graph of 512. A swipe from the right edge that began on it opened the Dock, which lay over it. Off and Minimal picked in the Dock took effect at once, also with the display coming on under an open Dock. The App's own library, record and `ff13.cfg` were put back. In the build folder there, `before.so` is now the library from before this ticket and `obj/libmain.so` the one with it; `app-before-45.so` and `.record` are a copy of the App's own.
+
+**Still to do:** the look; then the cost, the agreement with the log's frame rate, Home and back, rounded corners, the on-screen buttons, a game Built before (without the graph), the screenshot and the owner's word on the graph.
+
+**Open decisions (owner)**
+- "Show" is on the first page of Options, after Language, not behind Advanced.
+- The frame rate is a whole number, as in the spec's sketches. The Dock has one decimal.
+- A gap of more than a second between two frames isn't in the graph (the App was away, on Home), as in peanuts-native. The frame rate still falls while a game stands still.
+
+**Decided without asking**
+- The graph is full height at twice the middle frame time, so a frame on time is half as high.
+- With more frames than the graph has pixels, neighbours share a bar as high and as bad as the worst of them.
+- The display is a panel window of the game's window, which keeps it under the Dock.
+- With the display on, numbers and graph are read four times a second on a thread of its own; the numbers change twice a second.
+

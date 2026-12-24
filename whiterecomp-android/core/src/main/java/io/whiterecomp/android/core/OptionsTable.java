@@ -68,6 +68,14 @@ public final class OptionsTable {
     }
 
     static final String BOOST = "XRC_BOOST";
+
+    /**
+     * What the Metrics display shows (MetricsDisplay.java). A line of the fork's own, which the Runtime passes over, as the
+     * buttons' is (ButtonMap): the App alone reads it.
+     */
+    static final Option METRICS_SHOW = keyed(Group.METRICS, false, "Show", "The frame rate over the game, at the top right.", "WHITERECOMP_METRICS",
+            text -> text, MetricsDisplay.Level.OFF.id,
+            Arrays.stream(MetricsDisplay.Level.values()).map(level -> new Value(level.id, level.label)).collect(Collectors.toList()));
     /** The Runtime's second, read-only list of shader combinations (ShaderList.java). */
     private static final String STARTER_LIST = "XRC_VK_PLIST_SEED";
 
@@ -131,6 +139,8 @@ public final class OptionsTable {
         all.add(keyed(Group.LANGUAGE, false, "Text", "Menus and subtitles.", "XRC_LANGUAGE", text -> text, "english",
                 Arrays.asList(new Value("english", "English"), new Value("japanese", "Japanese"), new Value("french", "French"), new Value("german", "German"),
                         new Value("italian", "Italian"), new Value("spanish", "Spanish"), new Value("tchinese", "Traditional Chinese")), Takes.AT_THE_NEXT_START, false));
+
+        all.add(METRICS_SHOW);
 
         Collections.addAll(all,
                 percent(Group.SCREEN, "HUD size", "The battle display, menus and button prompts.", "XRC_GUI_SCALE", 50, 200),

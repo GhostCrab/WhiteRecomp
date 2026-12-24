@@ -36,6 +36,9 @@ extern struct Side { // (what the stand-ins give, and what reached them)
 	int no_options;           // (an App without the options page: its class lacks their methods)
 	int no_frames;            // (an App that doesn't know of the frames' numbers)
 	jlong frame_times[4];     // (what the App gets of them)
+	int no_history;           // (an App that knows of those alone, not of each frame's)
+	jlong history[512];       // (each frame's time, as the App gets it)
+	int history_count;
 	int menu_keys;            // (keys that reached the Runtime's menu)
 	const char *keys[8], *values[8]; // (xrc_setenv's)
 	int sets, minimaps, huds, touches, touch_cancels, shows, speed, returns;
@@ -162,6 +165,7 @@ static jint register_natives(JNIEnv *env, jclass class, const JNINativeMethod *m
 	(void)class;
 	if (side.no_options && strcmp(methods[0].name, "setOption") == 0) return JNI_ERR;
 	if (side.no_frames && strcmp(methods[0].name, "frameTimes") == 0) return JNI_ERR;
+	if ((side.no_frames || side.no_history) && strcmp(methods[0].name, "frameHistory") == 0) return JNI_ERR;
 	int have = 0;
 	while (side.natives[have].name) have++;
 	memcpy(side.natives + have, methods, (size_t)count * sizeof *methods);
@@ -170,7 +174,12 @@ static jint register_natives(JNIEnv *env, jclass class, const JNINativeMethod *m
 static const char *characters(JNIEnv *env, jstring text, jboolean *copy) { (void)env; (void)copy; return (const char *)text; }
 static void release(JNIEnv *env, jstring text, const char *chars) { (void)env; (void)text; (void)chars; }
 static jstring new_string(JNIEnv *env, const char *text) { (void)env; return (jstring)text; }
-static jlongArray new_longs(JNIEnv *env, jsize count) { (void)env; return count == 4 ? (jlongArray)side.frame_times : NULL; }
+static jlongArray new_longs(JNIEnv *env, jsize count) {
+	(void)env;
+	if (count == 4) return (jlongArray)side.frame_times; // (the history of four frames isn't asked for)
+	side.history_count = count;
+	return (jlongArray)side.history;
+}
 static void set_longs(JNIEnv *env, jlongArray array, jsize from, jsize count, const jlong *values) {
 	(void)env;
 	memcpy((jlong *)array + from, values, (size_t)count * sizeof *values);
@@ -292,6 +301,16 @@ static long long counter_ms(void) { // (the game's performance counter, as the R
 }
 static const jlong *frame_times(void) { // (count, total, longest, since the last, in microseconds; NULL: none)
 	return (const jlong *)((jlongArray (*)(JNIEnv *, jobject))native("frameTimes"))(java, app.clazz);
+}
+static int history(void) { // (how many frames' times the App gets, in side.history; -1: none)
+	side.history_count = -1;
+	void *got = ((jlongArray (*)(JNIEnv *, jobject))native("frameHistory"))(java, app.clazz);
+	return got == NULL ? -1 : side.history_count;
+}
+static jlong longest_of(int count) {
+	jlong longest = 0;
+	for (int i = 0; i < count; i++) if (side.history[i] > longest) longest = side.history[i];
+	return longest;
 }
 static void draw(int count, int ms) {
 	for (int i = 0; i < count; i++) {
@@ -477,14 +496,16 @@ int main(int argc, char **argv) {
 		btn[4] = 0;
 		EXPECT(!whiterecomp_dock_takes(btn, 4040) && !btn[4] && btn[0]);
 	} else if (strcmp(name, "frames") == 0) { // the last second's: how many, how long, and no pause among them
-		EXPECT(frame_times() == NULL); // (before the first)
+		EXPECT(frame_times() == NULL && history() == -1); // (before the first)
 		xrc_android_frame();
+		EXPECT(history() == -1); // (one frame has no time yet)
 		const jlong *times = frame_times();
 		EXPECT(times[0] == 0 && times[1] == 0 && times[2] == 0 && times[3] < 30000);
 		draw(1, 60);
 		draw(20, 10);
 		frame_times();
 		EXPECT(times[0] == 21 && times[1] >= 260000 && times[1] < 600000 && times[2] >= 60000 && times[2] < 200000 && times[3] < 30000);
+		EXPECT(history() == 21 && side.history[0] >= 60000 && side.history[0] < 200000 && side.history[20] >= 10000 && side.history[20] < 60000); // (the oldest first)
 		usleep(50000);
 		frame_times();
 		EXPECT(times[0] == 21 && times[3] >= 50000 && times[3] < 200000); // (the one that hasn't come is told apart)
@@ -500,7 +521,10 @@ int main(int argc, char **argv) {
 		draw(1, 10);
 		frame_times();
 		EXPECT(times[2] < 60000);
+		int since = history();
+		EXPECT(since > 100 && longest_of(since) < 200000 && side.history[since - 1] < 60000 && side.history[since - 2] < 100000); // (the pause is no frame)
 		draw(1500, 0); // (more than are kept)
+		EXPECT(history() == 512 && longest_of(512) < 1000000);
 		frame_times();
 		EXPECT(times[0] == 512 && times[1] > 0 && times[1] < 1000000);
 	} else if (strcmp(name, "old_app") == 0) { // one that doesn't know the frames' numbers has the Dock all the same

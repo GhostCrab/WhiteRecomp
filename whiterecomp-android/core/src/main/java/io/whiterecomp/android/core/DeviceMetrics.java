@@ -87,13 +87,23 @@ public final class DeviceMetrics {
         if (!value.isEmpty()) lines.add(new Line(label, value));
     }
 
-    private static void addFrames(List<Line> lines, Frames frames) {
+    /** The last second's frame rate, frame time and longest frame time, both in milliseconds. */
+    record Rate(double fps, double frame, double longest) {}
+
+    /** What the Dock and the Metrics display say of the frames; null when none has come yet. */
+    static Rate rate(Frames frames) {
         boolean late = frames.sinceLast() > LATE;
         long total = frames.total() + (late ? frames.sinceLast() : 0);
         long longest = late ? Math.max(frames.longest(), frames.sinceLast()) : frames.longest();
-        if (total <= 0) return; // (none yet)
-        add(lines, "FPS", number(frames.count() * 1e6 / total));
-        add(lines, "Frame time", number(total / 1e3 / Math.max(1, frames.count())) + " ms · worst " + number(longest / 1e3) + " ms");
+        if (total <= 0) return null;
+        return new Rate(frames.count() * 1e6 / total, total / 1e3 / Math.max(1, frames.count()), longest / 1e3);
+    }
+
+    private static void addFrames(List<Line> lines, Frames frames) {
+        Rate rate = rate(frames);
+        if (rate == null) return;
+        add(lines, "FPS", number(rate.fps()));
+        add(lines, "Frame time", number(rate.frame()) + " ms · worst " + number(rate.longest()) + " ms");
     }
 
     private static String battery(Battery battery) {

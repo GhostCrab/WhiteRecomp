@@ -101,7 +101,7 @@ class OptionsTableTest {
     @Test
     void theFirstScreenIsTheOnesTheOwnerPicked() {
         assertEquals(List.of("Resolution", "Frame rate", "Shadows", "Anti-aliasing", "Boosters", "Game speed", "Max stats",
-                "One-hit kills", "Max gil", "Max CP", "CP multiplier", "Item drops", "Voices", "Text"),
+                "One-hit kills", "Max gil", "Max CP", "CP multiplier", "Item drops", "Voices", "Text", "Show"),
                 table.options().stream().filter(o -> !o.advanced()).map(Option::label).collect(Collectors.toList()));
     }
 
