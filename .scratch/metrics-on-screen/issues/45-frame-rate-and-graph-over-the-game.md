@@ -51,3 +51,27 @@
 - The display is a panel window of the game's window, which keeps it under the Dock.
 - With the display on, numbers and graph are read four times a second on a thread of its own; the numbers change twice a second.
 
+### 2026-12-23: the look
+
+Judged on the Thor Max (1920x1080) in the test App's preview, with made-up numbers over a sky, a dark battle and plain white. Not seen: the real game with it, the Nova (1280x960), the Dock's options page.
+
+**Chosen**, all of it named at the top of `MetricsView`
+- The frame rate is the one large number (20 dp, bold), so it reads at a glance. Every other row is 13 dp on 16 dp, label quiet, value bright.
+- The graph's fine frames are the App's deep blue, not white, so the band stays calm and a late frame stands out. Bars are 1 dp wide (2 pixels on both handhelds), so about five frames share one at Minimal's width.
+- The ground is the App's own background color at 80 %. Over pure white a label has a contrast of 4.8, a value 9.7, a warning 6.5, a bad one 3.8, the calm bars 2.4 (calculated).
+- Color isn't the only sign: a late bar is higher, and a number that isn't fine has a small mark before its label, half as high as the text for a warning, as high for a bad one. No item uses that yet; tried with made-up rows.
+- Drawing makes no objects of its own: the bars are laid out in `show`, and drawn with one call for each color. The cost isn't measured yet.
+
+**For 46, 48 and 49**
+- Every measure goes by `unit`, so a size of 75 to 200 % is a factor on that. Full's eleven rows and the graph come to 222 dp high; at 200 % that is 444 of the Thor Max's 468 and the Nova's 480, 8 dp of margin above it included 452.
+- A new item needs nothing in the View. A driver's name goes in as a label with an empty value.
+
+**The preview** showed the first picture for good when started again; it is `singleTop` now.
+
+**Decided without asking**
+- The corner's margin (8 dp) and the option's wording stay: on the Launcher's options page "Show: The frame rate over the game, at the top right." reads like its neighbours. Ticket 46 has to widen that line with the levels.
+
+**Open decisions (owner)**
+- The look itself, by the screenshots.
+
+**The real App asked Steam for its list twice on the Thor Max, by this work.** It lay open on its Saves page there, which asks each time it comes to the front: once when the screen was woken (19:24), once when a new test App was installed over the open one (19:26). Both only looked; the Saves, the options and the Sync's switch compared as before. Press Home before waking the screen, and before installing or uninstalling the app in front; with that it didn't happen again.
