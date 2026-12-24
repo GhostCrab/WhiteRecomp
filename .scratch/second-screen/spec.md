@@ -1,8 +1,8 @@
 # Spec: the Companion on the second screen
 
-Status: ready-for-agent
+Status: resolved
 
-**The owner starts it.** Its first piece of work, the trial of the paradigm shift, was put on hold on 2026-12-23. Naming that ticket or this spec in an `/implement` or `/implement-spec` starts it; nothing else does.
+**Built on 2026-12-23 and 24,** tickets 51 to 57. The shift goes by the game's own function. What is left for the owner to see, hear and decide is in each ticket under "Open decisions (owner)" and beside its unticked items.
 
 Vocabulary: `GLOSSARY.md` (**Companion**, **Metrics display**, **Dock**, **Operation**, **Launcher**, **Build**, **Runtime**, **Player**, **Save**). Decisions on record: ADR 0002 (hooks before patches, the touchpoints ledger). It builds on v1's spec, `.scratch/whiterecomp-android/spec.md`, and on the Metrics display's, `.scratch/metrics-on-screen/spec.md`. The owner's answers behind it: `.scratch/whiterecomp-android/decisions-2026-12-23-metrics-second-screen-mods.md`. The models are ff9-recomp-android's bottom screen and, for metrics, peanuts-native's.
 

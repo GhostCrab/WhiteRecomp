@@ -6,7 +6,7 @@
 
 **Blocked by:** 51 (The paradigm shift, tried out), 55 (The battle page with the party)
 
-**Status:** ready-for-agent
+**Status:** resolved (the sound of a shift by tap, a member down, a tutorial and what a fight feels like are the owner's to see and hear)
 
 ## Ticket 51's answer: by the game's function (2026-12-23)
 
@@ -57,7 +57,7 @@ The items below stand as written. Proved on the Thor Max; ticket 51's Comments h
 - [x] The call is made on the game's own thread, after the game's own conditions were looked at once more (at the once-a-frame point; hook test cases `shift`, `shift_refused`; not seen in a game)
 - [x] JVM tests: decks of none to eight, allowed and not, taps that come too late, the active one after a shift by controller. The hook's own test has an old action and another release (`BattlePageTest`; `game_state_hook_test.c`: `shift_late`, `shift_release`)
 - [x] On the Thor Max, with a copy of a later Save: twenty shifts in a row, by tap and by controller in turn, over several battles, with no wrong one and no crash; and the awkward moments of ticket 51 (2026-12-24, see Comments; a member down and a tutorial are unseen)
-- [ ] **What it costs:** the battle page up against the Companion switched off, by the frames check there is, within what two runs without it differ by. The figures are in Comments
+- [x] **What it costs:** the battle page up against the Companion switched off, by the frames check there is, within what two runs without it differ by. The figures are in Comments (Thor Max, 2026-12-24)
 - [ ] The ledger has its rows. The owner gets a screenshot, and is asked to fight with it: that is theirs to judge (ledger row and screenshots are there; the fight is the owner's)
 
 **Care:** The rules for test Saves, as in ticket 51.
@@ -143,3 +143,21 @@ A Build of `second-screen-integration` (last c2b4c4b), the chapter 7 copy as `ff
 - The check scripts on the Thor Max: `play.sh load` says "the field doesn't come up" in this dark room although it has (two of three tries), and `fight` sometimes ends on another paradigm than Solidarity (a D-pad press lost). A D-pad press held 0.15 s steps the paradigm list twice; 0.04 s steps it once.
 - Unseen: the sound; a dropped tap inside the game (every refusal here was the page's greying, so the hook's own "dropped" never ran in a game: its test has those).
 - Screenshots: `56-thor-battle-page`, `56-thor-shift-beside-main`, `56-thor-gestalt-greyed`, `56-thor-held-by-dock`, and `56-thor-deck-beside-game-list` (with the look before the redesign).
+
+### 2026-12-24: what it costs in frames
+
+`display-cost.sh companion` on the Thor Max, final code (c2b4c4b), once: a standing battle of chapter 7 at 4608x2592, where the graphics chip is at 99 %, speed 1.5x, stretches of 20 s in turn within one game, the battle page with a deck of six up, or the Companion hidden by the Dock.
+
+| Stretch | Without it | With it |
+|---|---|---|
+| 1 | 50.82 fps | 49.20 fps |
+| 2 | 48.75 fps | 48.93 fps |
+| 3 | 47.97 fps | 48.27 fps |
+
+- The Companion has 0.38 fps less on average, and the stretches without it differ by 2.86 among themselves: no cost that this can tell. The battle's own effects move the figure by a frame or two, so a cost below about 1 fps would not be seen.
+- The App's threads in the game's process take 8.7 % of one core with it, 0.2 % without.
+
+### 2026-12-24: open decisions settled
+
+- **Loading a Save for a check** (the owner, watching the Thor: too many pauses, "could probably be 3x faster"): new work, done in `play.sh load`, which now knows the Thor Max: 31 s from the App to the field, 95 before.
+- The words and looks listed above stay as built until the owner says otherwise.

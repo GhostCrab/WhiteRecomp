@@ -6,7 +6,7 @@
 
 **Blocked by:** 52 (The Companion, with turbo and speed)
 
-**Status:** resolved (the sound under Pause is the owner's to hear; a booster switched by a button and turbo under Pause in a game are for the end of the spec)
+**Status:** resolved (the sound under Pause is the owner's to hear; a booster switched by its button was not tried in a game)
 
 - [x] A row of tabs for the pages there are, and the page "Actions" under it. Turbo and speed stay in sight (Thor Max, 2026-12-24)
 - [x] The speed can be picked among those the options have. While a faster speed is on, a new pick counts at once (Thor Max, 2026-12-24: 2x picked while 1.5x was on, the switch showed 2x at once)
