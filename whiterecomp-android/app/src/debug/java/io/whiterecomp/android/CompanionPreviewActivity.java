@@ -7,17 +7,21 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.View;
 import io.whiterecomp.android.core.Companion;
 import io.whiterecomp.android.core.MetricsDisplay;
+import io.whiterecomp.android.core.MetricsFeed;
+import io.whiterecomp.android.core.MetricsPage;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.PlayingOptions;
 import io.whiterecomp.android.core.QuickActions;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -28,13 +32,16 @@ import java.util.stream.Collectors;
  *
  * <pre>
  * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.CompanionPreviewActivity [--es page actions] [--ez film true] [--ez paused true] [--ez turbo true] [--ei speed 400] [--ez oldbuild true] [--es save companion.png] [--ei dpi 320] [--ez second true]
+ *     [--ez calm true] [--ez nograph true]
  * </pre>
  *
  * (without {@code .test} for the App itself). It fills this screen, and takes taps. With {@code save} it also draws itself at
  * the Thor Max's lower screen's 1240x1080, at {@code dpi} dots an inch, into that file in the App's own folder on shared
  * storage. With {@code second} it is in a window on the second screen instead, the game's own way (CompanionScreen), also on a
  * display that Android only simulates ({@code settings put global overlay_display_devices 1240x1080/320}). {@code speed} is in
- * hundredths, and {@code oldbuild} is a Build from before the Companion. The pages are CompanionPages' own, without a game.
+ * hundredths, and {@code oldbuild} is a Build from before the Companion. The pages are CompanionPages' own, without a game: the
+ * metrics page with the numbers of MetricsPreviewActivity, among them warnings without {@code calm}, and with {@code nograph}
+ * as for a game Built before the graph.
  */
 public final class CompanionPreviewActivity extends Activity {
     private static final int WIDTH = 1240, HEIGHT = 1080;
@@ -43,7 +50,9 @@ public final class CompanionPreviewActivity extends Activity {
     private CompanionScreen second;
     private Integer speed;
     private boolean held;
-    private CompanionView shown; // (null: in the second screen's window, or not made yet)
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final MetricsPage metrics = new MetricsPage(choice -> {}); // (there is no display to hide here)
+    private CompanionView onScreen; // (null: the pages are in a window on the second screen)
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -84,10 +93,14 @@ public final class CompanionPreviewActivity extends Activity {
             public boolean film() {
                 return getIntent().getBooleanExtra("film", false);
             }
+
+            @Override
+            public void metricsPage(boolean upAndLit) {
+                metrics.upAndLit(upAndLit);
+            }
         }, true);
         held = getIntent().getBooleanExtra("paused", false);
-        // (a page with made-up contents: add it here)
-        List<CompanionPageView> pages = Collections.singletonList(new ActionsPage(new QuickActions(companion, madeUpOptions()), this::redraw));
+        List<CompanionPageView> pages = pages();
         companion.pages(pages.stream().map(CompanionPageView::page).collect(Collectors.toList()));
         String page = getIntent().getStringExtra("page");
         if (page != null) companion.pick(Companion.Page.valueOf(page.toUpperCase(Locale.ROOT)));
@@ -107,15 +120,16 @@ public final class CompanionPreviewActivity extends Activity {
             else companion.tapTurbo();
         }
         if (!window) {
-            setContentView(view(this, pages));
+            onScreen = view(this, pages);
+            setContentView(onScreen);
             String file = getIntent().getStringExtra("save");
-            if (file != null) save(file, pages);
+            if (file != null) save(file);
         }
     }
 
     private void redraw() {
         if (second != null) second.sync();
-        else if (shown != null) show(shown);
+        else if (onScreen != null) show(onScreen);
     }
 
     private void show(CompanionView view) {
@@ -171,6 +185,14 @@ public final class CompanionPreviewActivity extends Activity {
         });
     }
 
+    /** The Companion's pages with made-up contents; a page holds one View, so each showing has its own. */
+    private List<CompanionPageView> pages() {
+        boolean calm = getIntent().getBooleanExtra("calm", false);
+        boolean graph = !getIntent().getBooleanExtra("nograph", false);
+        return Arrays.asList(new ActionsPage(new QuickActions(companion, madeUpOptions()), this::redraw), new CompanionMetricsPage(
+                choice -> new MetricsFeed(choice, new MetricsPreviewActivity.MadeUp(() -> calm, graph)), metrics));
+    }
+
     private CompanionView view(Context context, List<CompanionPageView> pages) {
         CompanionView[] made = new CompanionView[1];
         made[0] = new CompanionView(context, new CompanionView.Taps() {
@@ -203,15 +225,25 @@ public final class CompanionPreviewActivity extends Activity {
             }
         }, pages);
         show(made[0]);
-        shown = made[0];
         return made[0];
     }
 
     /** Off the screen, at the other screen's size and density. */
-    private void save(String name, List<CompanionPageView> pages) {
+    private void save(String name) {
         Configuration there = new Configuration(getResources().getConfiguration());
         there.densityDpi = getIntent().getIntExtra("dpi", 320);
-        View view = view(createConfigurationContext(there), pages);
+        there.screenWidthDp = WIDTH * 160 / there.densityDpi; // (what the look is measured by: CompanionStyle.on)
+        there.screenHeightDp = HEIGHT * 160 / there.densityDpi;
+        CompanionView view = view(createConfigurationContext(there), pages());
+        view.shown(true);
+        // (a page reads on a thread of its own: the picture is taken once its numbers are there)
+        main.postDelayed(() -> {
+            draw(view, name);
+            view.shown(false);
+        }, 700);
+    }
+
+    private void draw(View view, String name) {
         view.measure(View.MeasureSpec.makeMeasureSpec(WIDTH, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(HEIGHT, View.MeasureSpec.EXACTLY));
         view.layout(0, 0, WIDTH, HEIGHT);
         Bitmap picture = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
@@ -233,11 +265,29 @@ public final class CompanionPreviewActivity extends Activity {
     protected void onStart() {
         super.onStart();
         if (second != null) second.shown(true);
+        if (onScreen != null) {
+            onScreen.shown(true);
+            main.post(tick);
+        }
     }
+
+    /** As CompanionScreen's, for the view on this screen. */
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            show(onScreen);
+            onScreen.tick();
+            main.postDelayed(this, 100);
+        }
+    };
 
     @Override
     protected void onStop() {
         if (second != null) second.shown(false);
+        if (onScreen != null) {
+            main.removeCallbacks(tick);
+            onScreen.shown(false);
+        }
         super.onStop();
     }
 

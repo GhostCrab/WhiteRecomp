@@ -18,8 +18,8 @@ import java.util.stream.Collectors;
  * What the Metrics display says: from the readings, the game's frame times and the Player's choice, the items to show in order, each
  * with its label, its value and its state, and in which of the six places it stands. It is a table of rows or a pill, one short line, which warns by itself: what gets warm
  * or full is in it at a level that leaves it out, and goes again once it is clearly over. The shell only draws them
- * (app/.../MetricsView.java), over the running game (app/.../MetricsOverlay.java), and whatever else shows the same: the second
- * screen's page, later. {@link MetricsFeed} says when what is read, so that the shell asks a device for no more than is shown.
+ * (app/.../MetricsView.java), over the running game (app/.../MetricsOverlay.java), and the second
+ * screen's page shows Full's table (MetricsPage.java). {@link MetricsFeed} says when what is read, so that the shell asks a device for no more than is shown.
  *
  * <p>The numbers are the Dock's (DeviceMetrics), so the two agree. The graph has a bar for each of the last frames
  * (MetricsGraph.java). The frame times come from the Build's own hook (game-hooks/frames.c), by the game's clock, which leaves

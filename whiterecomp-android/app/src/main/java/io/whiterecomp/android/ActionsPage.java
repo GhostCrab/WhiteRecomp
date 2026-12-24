@@ -18,24 +18,25 @@ import java.util.stream.Collectors;
 
 /**
  * The Companion's page "Actions": the speed the speed switch uses (a slower and a faster, and the common ones at a tap), a switch
- * for each booster, Pause and Options. What it shows and what a tap does is the core's QuickActions; its tiles are the bar's
- * (CompanionView.Switch), its measures CompanionStyle's.
+ * for each booster, Pause and Options. What it shows and what a tap does is the core's QuickActions; its Views are
+ * CompanionParts', its measures and colors CompanionStyle's.
  */
 final class ActionsPage implements CompanionPageView {
-    /** The speeds with a tile of their own; the others are reached a step at a time. */
+    /** The speeds with a button of their own; the others are reached a step at a time. */
     private static final List<String> COMMON = Arrays.asList("1.5", "2", "3", "4", "6", "8");
 
-    private static final int ROW_DP = 64, STEP_DP = 56, BOOSTERS_IN_A_ROW = 3;
+    private static final int STEP_DP = 52, VALUE_DP = 72, BOOSTERS_IN_A_ROW = 3;
 
     private final QuickActions actions;
     private final Runnable changed;
     private LinearLayout page; // (null: not on a window)
-    private List<String> built; // (the boosters the tiles were made for; null: none yet)
-    private CompanionView.Switch speed;
-    private CompanionView.Switch pause;
-    private final List<CompanionView.Switch> speeds = new ArrayList<>();
-    private final List<CompanionView.Switch> boosters = new ArrayList<>();
-    private boolean failed; // (said once)
+    private List<String> built; // (the boosters the buttons were made for; null: none yet)
+    private TextView speed;
+    private TextView pause;
+    private final List<TextView> speeds = new ArrayList<>();
+    private final List<TextView> boosters = new ArrayList<>();
+    private String said; // (the sentence shown instead of the buttons; null: none)
+    private boolean failed; // (logged once)
 
     /** @param changed told after a tap, for what else shows it: the bar, the Dock */
     ActionsPage(QuickActions actions, Runnable changed) {
@@ -58,6 +59,7 @@ final class ActionsPage implements CompanionPageView {
         page = new LinearLayout(window);
         page.setOrientation(LinearLayout.VERTICAL);
         built = null;
+        said = null;
         return page;
     }
 
@@ -85,20 +87,33 @@ final class ActionsPage implements CompanionPageView {
         if (!now.equals(built)) build(shown, now);
         int common = 0;
         for (QuickActions.Speed one : shown.speeds()) {
-            if (one.picked()) speed.show(false, one.value().label(), "");
-            if (COMMON.contains(one.value().id())) speeds.get(common++).show(one.picked(), "", "");
+            if (one.picked()) speed.setText(one.value().label());
+            if (COMMON.contains(one.value().id())) CompanionParts.pick(speeds.get(common++), one.picked());
         }
-        for (int i = 0; i < boosters.size(); i++) boosters.get(i).show(shown.boosters().get(i).lit(), shown.boosters().get(i).state(), "");
-        pause.show(shown.paused(), shown.paused() ? "Game paused" : "", "");
+        for (int i = 0; i < boosters.size(); i++) {
+            QuickActions.Booster one = shown.boosters().get(i);
+            show(boosters.get(i), one.option().label() + "\n" + one.state(), one.lit());
+        }
+        show(pause, shown.paused() ? "Game paused\nTap to go on" : "Pause", shown.paused());
+    }
+
+    /** A switch's words, and lit while on; drawn anew only for a change. */
+    private static void show(TextView button, String words, boolean on) {
+        String now = on + words;
+        if (now.equals(button.getTag())) return;
+        button.setTag(now);
+        CompanionParts.Look look = on ? CompanionParts.Look.LIT : CompanionParts.Look.CARD;
+        CompanionParts.look(button, look);
+        button.setTextColor(button.getContext().getColor(on ? look.ink : CompanionStyle.INK_QUIET));
+        button.setText(words);
     }
 
     private void say(String words) {
-        if (built == null && page.getChildCount() == 1 && words.contentEquals(((TextView) page.getChildAt(0)).getText())) return;
+        if (words.equals(said)) return;
+        said = words;
         built = null;
         page.removeAllViews();
-        TextView text = Ui.text(page.getContext(), words, CompanionStyle.NAME_SP, CompanionStyle.INK_QUIET, 700);
-        text.setGravity(Gravity.CENTER);
-        page.addView(text, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        page.addView(CompanionParts.empty(page.getContext(), words), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     private void build(QuickActions.Shown shown, List<String> names) {
@@ -106,21 +121,23 @@ final class ActionsPage implements CompanionPageView {
         page.removeAllViews();
         speeds.clear();
         boosters.clear();
+        said = null;
         built = names;
 
-        page.addView(Ui.text(c, "Speed of the speed switch", CompanionStyle.NOTE_SP, CompanionStyle.INK_QUIET, 700));
+        page.addView(CompanionParts.label(c, "Speed of the speed switch"));
         LinearLayout row = new LinearLayout(c);
-        add(row, new CompanionView.Switch(c, "\u2212", () -> tap(() -> actions.stepSpeed(-1))), STEP_DP);
-        speed = new CompanionView.Switch(c, "", () -> {});
-        add(row, speed, ROW_DP + 8);
-        add(row, new CompanionView.Switch(c, "+", () -> tap(() -> actions.stepSpeed(1))), STEP_DP);
+        add(row, CompanionParts.button(c, "\u2212", () -> tap(() -> actions.stepSpeed(-1))), STEP_DP);
+        speed = CompanionParts.number(c, CompanionStyle.LARGE_NUMBER_SP);
+        speed.setGravity(Gravity.CENTER);
+        add(row, speed, VALUE_DP);
+        add(row, CompanionParts.button(c, "+", () -> tap(() -> actions.stepSpeed(1))), STEP_DP);
         for (QuickActions.Speed one : shown.speeds()) {
             if (!COMMON.contains(one.value().id())) continue;
-            CompanionView.Switch tile = new CompanionView.Switch(c, one.value().label(), () -> tap(() -> actions.pickSpeed(one.value())));
-            speeds.add(tile);
-            add(row, tile, 0);
+            TextView button = CompanionParts.button(c, one.value().label(), () -> tap(() -> actions.pickSpeed(one.value())));
+            speeds.add(button);
+            add(row, button, 0);
         }
-        below(row, 4);
+        below(row, CompanionStyle.GAP_DP / 2);
 
         LinearLayout line = null;
         for (int i = 0; i < shown.boosters().size(); i++) {
@@ -129,30 +146,34 @@ final class ActionsPage implements CompanionPageView {
                 line = new LinearLayout(c);
                 below(line, CompanionStyle.GAP_DP);
             }
-            CompanionView.Switch tile = new CompanionView.Switch(c, one.option().label(), () -> tap(() -> actions.tapBooster(one.option())));
-            boosters.add(tile);
-            add(line, tile, 0);
+            TextView button = twoLines(CompanionParts.button(c, "", () -> tap(() -> actions.tapBooster(one.option()))));
+            boosters.add(button);
+            add(line, button, 0);
         }
 
         LinearLayout last = new LinearLayout(c);
-        pause = new CompanionView.Switch(c, "Pause", () -> tap(actions::tapPause));
+        pause = twoLines(CompanionParts.button(c, "", () -> tap(actions::tapPause)));
         add(last, pause, 0);
-        CompanionView.Switch options = new CompanionView.Switch(c, "Options", () -> tap(actions::tapOptions));
-        add(last, options, 0);
-        options.show(false, "", "");
+        add(last, CompanionParts.button(c, "Options", () -> tap(actions::tapOptions)), 0);
         below(last, CompanionStyle.GAP_DP);
     }
 
+    private static TextView twoLines(TextView button) {
+        button.setMaxLines(2);
+        button.setIncludeFontPadding(false);
+        return button;
+    }
+
     /** @param widthDp 0 to share what is left */
-    private static void add(LinearLayout row, View tile, int widthDp) {
+    private static void add(LinearLayout row, View view, int widthDp) {
         Context c = row.getContext();
         LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(Ui.dp(c, widthDp), ViewGroup.LayoutParams.MATCH_PARENT, widthDp == 0 ? 1 : 0);
-        if (row.getChildCount() > 0) at.leftMargin = Ui.dp(c, CompanionStyle.GAP_DP / 2);
-        row.addView(tile, at);
+        if (row.getChildCount() > 0) at.leftMargin = Ui.dp(c, CompanionStyle.GAP_DP);
+        row.addView(view, at);
     }
 
     private void below(View row, int gapDp) {
-        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(page.getContext(), ROW_DP));
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(page.getContext(), CompanionStyle.TOUCH_DP));
         at.topMargin = Ui.dp(page.getContext(), gapDp);
         page.addView(row, at);
     }

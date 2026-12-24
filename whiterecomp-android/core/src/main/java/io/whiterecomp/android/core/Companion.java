@@ -54,6 +54,9 @@ public final class Companion {
 
         /** Whether a film cutscene is playing. */
         boolean film();
+
+        /** Whether the metrics page is on the second screen and lit: the Metrics display is hidden then (MetricsPage). */
+        default void metricsPage(boolean upAndLit) {}
     }
 
     /** How long a tap keeps the screen lit while a film goes on. */
@@ -94,6 +97,7 @@ public final class Companion {
     private Page picked; // (by its tab; null: none yet)
     private final LongSupplier clock; // (milliseconds, never back)
     private long awakeUntil = Long.MIN_VALUE; // (a tap's few seconds)
+    private boolean metricsUp; // (what the game was last told)
 
     public Companion(Game game, boolean optionOn) {
         this(game, optionOn, () -> System.nanoTime() / 1_000_000);
@@ -164,6 +168,7 @@ public final class Companion {
     public void pages(Collection<Page> there) {
         pages.clear();
         pages.addAll(there);
+        settle();
     }
 
     /** A tab. */
@@ -195,8 +200,9 @@ public final class Companion {
 
     /** A finger came down on the second screen, anywhere. @return true when it woke a dimmed screen: it does nothing else then */
     public boolean touched() {
-        boolean woke = dimmed();
+        boolean woke = dim();
         awakeUntil = clock.getAsLong() + AWAKE_MS;
+        settle();
         return woke;
     }
 
@@ -216,7 +222,13 @@ public final class Companion {
         return game.speed() != null && game.held();
     }
 
+    /** Also looks: a film's start and end come with no event of their own. */
     public boolean dimmed() {
+        settle();
+        return dim();
+    }
+
+    private boolean dim() {
         return takesTaps() && game.film() && clock.getAsLong() >= awakeUntil;
     }
 
@@ -246,11 +258,19 @@ public final class Companion {
 
     /** Takes a hold back that has nothing on the screen to say so any more; while the Dock is open it is the Dock's. */
     private void release() {
-        if (!dockOpen && game.speed() != null && game.held()) game.holdGame(false);
+        if (!dockOpen && game.held()) game.holdGame(false); // (only a Build with the hooks is ever held from here)
     }
 
-    /** After every change: off with whatever takes the switch out of sight, and the game told when it presses differently. */
+    /**
+     * After every change: the game told when the metrics page comes or goes; turbo off with whatever takes its switch out of
+     * sight, and the game told when it presses differently.
+     */
     private void settle() {
+        boolean metrics = shows(Page.METRICS) && !dim(); // (a dimmed one counts as not there)
+        if (metrics != metricsUp) {
+            metricsUp = metrics;
+            game.metricsPage(metrics);
+        }
         if (!up()) turbo = false;
         boolean press = turbo && !dockOpen && !game.held();
         if (press == pressing) return;

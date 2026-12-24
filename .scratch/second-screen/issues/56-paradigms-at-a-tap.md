@@ -8,6 +8,39 @@
 
 **Status:** ready-for-agent
 
+## Ticket 51's answer: by the game's function (2026-12-23)
+
+The items below stand as written. Proved on the Thor Max; ticket 51's Comments have each awkward moment.
+
+**Where it runs.** Once a frame on the game's thread: `-Wl,--wrap=xrc_translation_of` hands Upstream's override of 00e8b910 our function, which calls the original and then, when the return address is 00e8a657, does ours. The whole XCtx is saved before and put back after. Prototype: `whiterecomp-android/game-hooks/paradigm51.c` on branch `ticket-51-prototype`.
+
+**The pinned release** is told by data, since guest memory has no code: the bytes at 010a4b50 are `C:\project\tredi-white\white\src\app\common\battle\BattleMain.cpp` with its NUL.
+
+**Reading** (plain reads, every pointer checked):
+
+- In a battle: `xrc_gui_battle_up()`. Manager and deck pointers stay set after a battle, so they don't tell
+- Manager M = [027fd20c]; battle B = [028337b4]; deck D = B+d78
+- Active entry D+3c, count D+40 (1 to 8), entry i's role in place s at D+44+c x i+4 x s: 0 SEN, 1 COM, 2 RAV, 3 SYN, 4 SAB, 5 MED, -1 none
+- Names (calls, so on the game's thread, once per entry and then cached: the second leaks a few bytes): 0090a130(buf16, r0, r1, r2) puts "$opt_.." into buf, then 008f6dc0(buf) with ecx = [02826a4c] returns the text
+- Members (calls): 004aa0e0(it, 0, 4), then 004aa390(it, 0), with ecx = it, a 32-byte guest block; the unit is at it+8 until it is no pointer. HP unit+290, max +6c8; side = (int)(u32 at +270 << 16) >> 28: 0 party, 1 enemy, 3 Eidolon; place = (int)(u32 at +270 << 24) >> 28. Place 0 to 2 is the index into an entry's roles and into the party's battle members
+
+**Allowed to shift** only when all of these hold, looked at again right before the call:
+
+1. The release check passed, the battle HUD is up, M and B are pointers
+2. 0 <= index < count, and index isn't the active entry (the game would play the whole scene again)
+3. Flag 0f clear: u32 at M+38, bit 15 (seen standing in gestalt mode)
+4. Flags 34 and 4b clear: M+3c bit 20 and M+40 bit 11 (the function itself refuses these; never seen standing)
+5. The game isn't paused: M+3c bit 8 clear. **The function doesn't refuse this.** Seen once; look at it again in this ticket's check
+6. The deck and the battle are the ones the tap was made on, and the tap is at most 0.5 s old by the wall clock: a game held by the Dock runs no frames, so a queued tap would wait through the pause
+
+**The call:** `xrc_call_guest(ctx, 0x004e38d0, 1, &index)` with ctx->ecx = M. The prototype first wrote the index at M+4dc itself, as the game's message handler 004c5f10 does. **We don't:** the owner's rule is that only the game's own functions write to the game's data. Try the call without that write first (untried in ticket 51). If the shift then isn't whole, have the game's handler do both, with its message built in memory of our own; if that doesn't hold up either, stop and write down what was seen. It returns 1, or 0 when refused. D+3c holds the new index at once, so the active mark follows the game's own state.
+
+**Greyed out** while 3, 4 or 5 doesn't hold. Nothing else was found that the game refuses: a shift, an attack, an Eidolon, its summoning and the battle's opening all take one.
+
+**Still to see in this ticket's check:** a member down while the battle goes on, a tutorial, the pause once more.
+
+**To a test battle:** the copy of `steam/ff13-01.dat` (chapter 7, Estheim residence) has soldiers in the rooms around it; the save station there answers to A, so look before pressing. From where the owner's Save of that place stood, `stick:-70,-70,1.5 stick:40,-100,1` began the first fight (not tried from the copy). `play.sh load` is the Nova's alone: on the Thor Max go by pad and screenshots, and give each D-pad press in a menu 0.3 s and a pause after it.
+
 **Ticket 51's answer is read first.** It says whether the shift goes by the game's function, by pressed buttons, or not at all. The items below are written for the first; in the other cases they are gone over before anything is built.
 
 - [ ] The whole deck, up to as many as the game allows, in its order, each with its name and roles, large enough for a thumb

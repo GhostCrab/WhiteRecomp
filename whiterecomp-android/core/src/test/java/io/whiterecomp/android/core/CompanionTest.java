@@ -63,6 +63,14 @@ class CompanionTest {
         public boolean film() {
             return film;
         }
+
+        /** What the metrics page was told, each time. */
+        final List<Boolean> metrics = new ArrayList<>();
+
+        @Override
+        public void metricsPage(boolean upAndLit) {
+            metrics.add(upAndLit);
+        }
     }
 
     private final Game game = new Game();
@@ -462,6 +470,53 @@ class CompanionTest {
         assertTrue(companion.shows(Page.METRICS));
         companion.hide();
         assertFalse(companion.shows(Page.METRICS));
+    }
+
+    // ---- the metrics page, which hides the Metrics display (MetricsPage)
+
+    private Companion onMetrics() {
+        Companion companion = new Companion(game, true);
+        companion.pages(List.of(Companion.Page.ACTIONS, Companion.Page.METRICS));
+        companion.screen(true);
+        companion.front(true);
+        companion.drawn();
+        companion.pick(Companion.Page.METRICS);
+        return companion;
+    }
+
+    @Test
+    void theGameIsToldWhenTheMetricsPageComesUpAndWhenAnotherPageDoes() {
+        Companion companion = onMetrics();
+        assertEquals(List.of(true), game.metrics);
+        companion.pick(Companion.Page.ACTIONS);
+        assertEquals(List.of(true, false), game.metrics);
+    }
+
+    @Test
+    void theMetricsPageIsGoneWithAHiddenOrAbsentCompanionAndBackWithIt() {
+        List<Consumer<Companion>> ways = List.of(c -> c.front(false), Companion::hide, c -> c.screen(false), c -> c.option(false));
+        List<Consumer<Companion>> back = List.of(c -> c.front(true), Companion::show, c -> c.screen(true), c -> c.option(true));
+        for (int i = 0; i < ways.size(); i++) {
+            game.metrics.clear();
+            Companion companion = onMetrics();
+            ways.get(i).accept(companion);
+            back.get(i).accept(companion);
+            assertEquals(List.of(true, false, true), game.metrics);
+        }
+    }
+
+    @Test
+    void aDimmedMetricsPageCountsAsNotThereUntilATapOrTheFilmsEnd() {
+        Companion companion = clocked();
+        companion.pages(List.of(Companion.Page.METRICS));
+        game.film = true;
+        assertTrue(companion.dimmed());
+        companion.touched();
+        now += 4000;
+        companion.dimmed();
+        game.film = false;
+        companion.dimmed();
+        assertEquals(List.of(true, false, true, false, true), game.metrics);
     }
 
     // ---- which screen is the second one
