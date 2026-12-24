@@ -15,8 +15,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -29,6 +32,7 @@ class ShaderPreparationTest {
         int lowFor; // (looks at the battery that say low)
         long free = Long.MAX_VALUE;
         Path cache; // (where the library was told to have the driver's cache)
+        Path disk; // (or the folder of the driver's disk cache; null then)
         long cacheSize; // (what it wrote there last)
         String driverVersion = "a";
         long clock;
@@ -140,7 +144,8 @@ class ShaderPreparationTest {
                     alive = false;
                 }
                 cacheSize = 1000 + 100 * compiled.size();
-                writeCache(cache, driverVersion, cacheSize);
+                if (disk == null) writeCache(cache, driverVersion, cacheSize);
+                else writeCache(disk.resolve("batch-" + batches + "-" + compiled.size()), driverVersion, 100);
                 if (stopAfterBatches == batches) stop = true;
             }
 
@@ -171,8 +176,8 @@ class ShaderPreparationTest {
     }
 
     private final Fake fake = new Fake();
-    private String driver = ShaderPack.TURNIP;
-    private ShaderPack.Version version = new ShaderPack.Version("turnip-1", "Turnip 1");
+    private String driver = ShaderPack.SYSTEM;
+    private ShaderPack.Version version = new ShaderPack.Version("system-a", "Android a");
     private String antiAliasing = "off";
 
     private ShaderPack pack() {
@@ -188,8 +193,9 @@ class ShaderPreparationTest {
 
     private ShaderPreparation.Result run(List<ShaderList.Combination> needed) throws Exception {
         ShaderPack pack = pack();
-        pack.gameSettings();
-        fake.cache = pack.cacheFile();
+        Map<String, String> lines = pack.preparing();
+        fake.cache = Path.of(lines.get("cache"));
+        fake.disk = lines.containsKey("disk") ? Path.of(lines.get("disk")) : null;
         return new ShaderPreparation(fake, fake, fake, pack, needed, antiAliasing, fake.shown::add).run();
     }
 
@@ -311,7 +317,7 @@ class ShaderPreparationTest {
         fake.crashes.add(5L);
         run(needed(10));
         fake.crashes.clear();
-        use(ShaderPack.TURNIP, "turnip-2");
+        use(ShaderPack.SYSTEM, "system-b");
         fake.compiled.clear();
         assertEquals(ShaderPreparation.Kind.DONE, run(needed(10)).kind());
         assertEquals(10, fake.compiled.size());
@@ -444,17 +450,17 @@ class ShaderPreparationTest {
 
     @Test
     void eachDriverHasAPackOfItsOwnAndChangingBackCostsNothing() throws Exception {
+        use(ShaderPack.TURNIP, "turnip-1");
         run(needed(10));
-        Path turnips = pack().cacheFile();
-        byte[] before = Files.readAllBytes(turnips);
+        long turnips = pack().size();
 
         use(ShaderPack.SYSTEM, "system-2");
         assertEquals(0, standing(needed(10)).ready());
         run(needed(12));
         assertEquals(12, standing(needed(12)).ready());
-        assertArrayEquals(before, Files.readAllBytes(turnips));
 
         use(ShaderPack.TURNIP, "turnip-1");
+        assertEquals(turnips, pack().size());
         fake.compiled.clear();
         fake.starts = 0;
         assertEquals(ShaderPreparation.Kind.DONE, run(needed(10)).kind());
@@ -463,14 +469,64 @@ class ShaderPreparationTest {
     }
 
     @Test
+    void turnipsPackIsTheDriversDiskCacheAndTheGameReadsItFromThere() throws Exception {
+        use(ShaderPack.TURNIP, "turnip-1");
+        run(needed(10));
+        Map<String, String> game = pack().gameSettings();
+        assertEquals("-", game.get("XRC_VK_PCACHE"));
+        assertEquals("false", game.get("MESA_SHADER_CACHE_DISABLE"));
+        assertEquals("4G", game.get("MESA_SHADER_CACHE_MAX_SIZE"));
+        assertEquals(pack().preparing().get("disk"), game.get("MESA_SHADER_CACHE_DIR"));
+        assertEquals("-", pack().preparing().get("cache"));
+
+        use(ShaderPack.SYSTEM, "system-1");
+        assertEquals(Set.of("XRC_VK_PCACHE"), pack().gameSettings().keySet());
+        assertEquals(pack().preparing().get("cache"), pack().gameSettings().get("XRC_VK_PCACHE"));
+    }
+
+    @Test
+    void aDiskCacheThatIsGoneMakesAllAgain() throws Exception {
+        use(ShaderPack.TURNIP, "turnip-1");
+        run(needed(10));
+        ShaderPack.purge(folder, ShaderPack.SYSTEM);
+        Path disk = Path.of(pack().preparing().get("disk"));
+        try (Stream<Path> files = Files.list(disk)) {
+            for (Path file : files.collect(Collectors.toList())) Files.delete(file);
+        }
+        fake.compiled.clear();
+        run(needed(10));
+        assertEquals(10, fake.compiled.size());
+    }
+
+    @Test
+    void theOldTurnipCacheStaysInUseUntilThePackIsMade() throws Exception {
+        use(ShaderPack.TURNIP, "turnip-1");
+        Path old = folder.resolve("vk_pipelines.bin");
+        writeCache(old, "1", 9000);
+        ShaderPack.takeOver(folder.resolve("."), old, ShaderPack.TURNIP, d -> version, d -> "");
+        fake.stopAfterBatches = 1;
+        run(needed(400));
+        assertTrue(pack().usesOldCache());
+        assertEquals(old.toAbsolutePath().normalize(), Path.of(pack().gameSettings().get("XRC_VK_PCACHE")).normalize());
+        assertTrue(pack().size() > 9000);
+
+        fake.stop = false;
+        fake.stopAfterBatches = -1;
+        run(needed(400));
+        assertFalse(Files.exists(old));
+        assertFalse(pack().usesOldCache());
+        assertEquals("-", pack().gameSettings().get("XRC_VK_PCACHE"));
+    }
+
+    @Test
     void thePackOfAnEarlierVersionStaysUntilTheNewOneIsDone() throws Exception {
         run(needed(400));
         Path old = pack().cacheFile();
         long oldSize = pack().size();
 
-        use(ShaderPack.TURNIP, "turnip-2");
+        use(ShaderPack.SYSTEM, "system-b");
         assertEquals(0, standing(needed(400)).ready());
-        assertEquals("Turnip 1", pack().earlier().orElseThrow().label());
+        assertEquals("Android a", pack().earlier().orElseThrow().label());
         fake.stopAfterBatches = 1;
         run(needed(400));
         assertTrue(Files.exists(old));
@@ -487,10 +543,10 @@ class ShaderPreparationTest {
     @Test
     void goingBackToTheEarlierVersionBeforeThatFindsItsPack() throws Exception {
         run(needed(400));
-        use(ShaderPack.TURNIP, "turnip-2");
+        use(ShaderPack.SYSTEM, "system-b");
         fake.stopAfterBatches = 1;
         run(needed(400));
-        use(ShaderPack.TURNIP, "turnip-1");
+        use(ShaderPack.SYSTEM, "system-a");
         assertEquals(400, standing(needed(400)).ready());
     }
 
@@ -498,7 +554,7 @@ class ShaderPreparationTest {
     void withNoListToGoByAnEarlierVersionsPackStays() throws Exception {
         run(needed(10));
         Path old = pack().cacheFile();
-        use(ShaderPack.TURNIP, "turnip-2");
+        use(ShaderPack.SYSTEM, "system-b");
         assertEquals(ShaderPreparation.Kind.DONE, run(List.of()).kind());
         assertTrue(Files.exists(old));
     }
@@ -522,9 +578,10 @@ class ShaderPreparationTest {
     }
 
     @Test
-    void purgeDeletesOneDriversPacksAndSaysHowMuchThatGave() throws Exception {
+    void purgeDeletesOneDriversPacksAndTheSweepSaysHowMuchThatGave() throws Exception {
+        use(ShaderPack.TURNIP, "turnip-1");
         run(needed(10));
-        use(ShaderPack.SYSTEM, "system-3");
+        use(ShaderPack.SYSTEM, "system-a");
         run(needed(10));
         long size = pack().size();
         Path list = folder.resolve("vk_pipelist.bin");
@@ -532,24 +589,31 @@ class ShaderPreparationTest {
 
         use(ShaderPack.TURNIP, "turnip-1");
         long turnips = pack().size();
-        assertEquals(turnips, ShaderPack.purge(folder, ShaderPack.TURNIP));
+        ShaderPack.purge(folder, ShaderPack.TURNIP);
         assertEquals(0, pack().size());
         assertEquals(0, standing(needed(10)).ready());
+        assertEquals(turnips, ShaderPack.sweep(folder));
         assertTrue(Files.exists(list));
-        use(ShaderPack.SYSTEM, "system-3");
+        use(ShaderPack.SYSTEM, "system-a");
         assertEquals(size, pack().size());
         assertEquals(10, standing(needed(10)).ready());
-        assertEquals(0, ShaderPack.purge(folder, ShaderPack.TURNIP));
+        ShaderPack.purge(folder, ShaderPack.TURNIP);
+        assertEquals(0, ShaderPack.sweep(folder));
     }
 
     @Test
-    void aPurgeCutOffInTheMiddleLeavesNoHalfAPack() throws Exception {
-        run(needed(10));
-        // (cut off after the folder got its other name)
-        Files.move(folder.resolve("turnip"), folder.resolve("turnip.gone"));
-        assertEquals(0, standing(needed(10)).ready());
-        ShaderPack.clearPurged(folder);
-        assertFalse(Files.exists(folder.resolve("turnip.gone")));
+    void aDeletingThatWasCutOffIsGoneOnWith() throws Exception {
+        use(ShaderPack.TURNIP, "turnip-1");
+        run(needed(400));
+        ShaderPack.purge(folder, driver);
+        assertEquals(0, standing(needed(400)).ready());
+        fake.stopAfterBatches = 1;
+        run(needed(400)); // (the new pack is begun beside what is still to be deleted)
+        ShaderPack.sweep(folder);
+        assertEquals(ShaderPreparation.BATCH, standing(needed(400)).ready());
+        try (Stream<Path> left = Files.list(folder)) {
+            assertTrue(left.noneMatch(p -> p.getFileName().toString().contains(".gone")));
+        }
     }
 
     @Test
@@ -558,7 +622,6 @@ class ShaderPreparationTest {
         ShaderPack.purge(folder, driver);
         fake.cacheSize = 0;
         fake.stopAfterBatches = 1; // (of the process to come: each counts its own)
-        fake.compiled.clear();
         run(needed(400));
         assertEquals(ShaderPreparation.BATCH, standing(needed(400)).ready());
         fake.stop = false;

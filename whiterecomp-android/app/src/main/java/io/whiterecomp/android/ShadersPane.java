@@ -6,6 +6,7 @@ import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.LauncherPage;
@@ -19,8 +20,10 @@ import java.io.IOException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -76,56 +79,87 @@ final class ShadersPane implements TabbedPage.Content {
         }
     }
 
+    /** What a block says, gathered on a thread: a disk cache is tens of thousands of files, and the note of a whole game's large. */
+    private record Block(String driver, boolean inUse, ShaderPack.Standing standing, long size, String line, String earlier, String leftOut) {}
+
     private void showPacks(LinearLayout pane, File shared) throws IOException {
         if (!said.isEmpty()) Ui.below(pane, Ui.warning(activity, said), 12);
-        ShaderFiles.takeOver(activity);
         OptionsTable.ShaderSettings settings = ShaderFiles.settings(activity);
-        List<ShaderList.Combination> needed = ShaderFiles.needed(activity, settings.antiAliasing());
-        showPack(pane, settings.driver(), needed, true);
-        String other = settings.driver().equals(ShaderPack.TURNIP) ? ShaderPack.SYSTEM : ShaderPack.TURNIP;
-        if (ShaderFiles.pack(activity, other).size() > 0) showPack(pane, other, needed, false);
+        TextView looking = Ui.below(pane, Ui.body(activity, "Looking at the packs\u2026"), 22);
+        LinearLayout blocks = Ui.below(pane, Ui.column(activity), 0);
         showWait(pane, shared);
+        String focused = focus;
+        new Thread(() -> {
+            try {
+                ShaderFiles.takeOver(activity.getApplicationContext());
+                List<ShaderList.Combination> needed = ShaderFiles.needed(activity, settings.antiAliasing());
+                List<Block> found = new ArrayList<>();
+                found.add(look(settings.driver(), needed, true));
+                String other = settings.driver().equals(ShaderPack.TURNIP) ? ShaderPack.SYSTEM : ShaderPack.TURNIP;
+                Block second = look(other, needed, false);
+                if (second.size() > 0) found.add(second);
+                activity.runOnUiThread(() -> {
+                    pane.removeView(looking);
+                    focus = focused;
+                    for (Block block : found) showBlock(pane, blocks, block);
+                    focus = "";
+                });
+            } catch (IOException e) {
+                Log.w(LauncherActivity.TAG, "shaders: the packs can't be looked at", e);
+                activity.runOnUiThread(() -> looking.setText("The shader packs can't be read."));
+            }
+        }, "shader-page").start();
     }
 
-    private void showPack(LinearLayout pane, String driver, List<ShaderList.Combination> needed, boolean inUse) throws IOException {
+    private Block look(String driver, List<ShaderList.Combination> needed, boolean inUse) throws IOException {
         ShaderPack pack = ShaderFiles.pack(activity, driver);
         pack.look();
         ShaderPack.Standing now = pack.standing(needed);
         long size = pack.size();
-        ShaderProgressPart.Meter meter = new ShaderProgressPart.Meter(pane, 22);
-        meter.show(standing(now), (driver.equals(ShaderPack.TURNIP) ? "Turnip" : "The device's own driver") + (inUse ? ", in use" : ""), now.ready(), now.known());
-        StringBuilder line = new StringBuilder(String.format(Locale.US, "%,d of the %,d combinations known so far", now.ready(), now.known()));
+        StringBuilder line = new StringBuilder(String.format(Locale.US, "%,d of the %,d combinations known so far are prepared", now.ready(), now.known()));
         if (size > 0) line.append(". ").append(size(size));
         if (pack.madeAt() > 0) {
             line.append(", made ").append(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US).format(Instant.ofEpochMilli(pack.madeAt()).atZone(ZoneId.systemDefault())));
         }
         line.append(". For ").append(ShaderFiles.version(activity, driver).label());
         if (!pack.options().isEmpty()) line.append(", anti-aliasing ").append(pack.options().stream().map(ShadersPane::antiAliasing).collect(Collectors.joining(" and ")));
-        meter.line.setText(line.append('.').toString());
-        if (pack.earlier().isPresent()) {
-            Ui.below(pane, Ui.body(activity, "The pack of an earlier driver version (" + pack.earlier().get().label() + ") stays until this one is done."), 8);
+        line.append('.');
+        if (pack.usesOldCache()) line.append(" What was compiled before stays in use until this pack is made.");
+        Optional<ShaderPack> earlier = pack.earlier();
+        return new Block(driver, inUse, now, size, line.toString(), earlier.map(ShaderPack::label).orElse(""), names(pack));
+    }
+
+    private void showBlock(LinearLayout pane, LinearLayout blocks, Block block) {
+        String driver = block.driver();
+        ShaderPack.Standing now = block.standing();
+        ShaderProgressPart.Meter meter = new ShaderProgressPart.Meter(blocks, blocks.getChildCount() == 0 ? 0 : 22);
+        String name = driver.equals(ShaderPack.TURNIP) ? "Turnip" : "The device's own driver";
+        meter.show(standing(now), name + (block.inUse() ? ", in use" : ""), now.ready(), now.known());
+        meter.line.setText(block.line());
+        if (!block.earlier().isEmpty()) {
+            Ui.below(blocks, Ui.body(activity, "The pack of an earlier driver version (" + block.earlier() + ") stays until this one is done."), 8);
         }
         int notTaken = now.leftOut() + now.refused();
         if (notTaken > 0) {
             String rest = now.missing().size() == 0 ? " The rest is ready." : "";
-            Ui.below(pane, Ui.fact(activity, String.format(Locale.US, "%,d left out", notTaken), "This driver can't take them." + rest + names(pack)), 14);
+            Ui.below(blocks, Ui.fact(activity, String.format(Locale.US, "%,d left out", notTaken), "This driver can't take them." + rest + block.leftOut()), 14);
         }
         if (now.missing().size() > 0) {
-            focusIf("prepare " + driver, Ui.below(pane, Ui.control(activity, R.drawable.ic_build, "Prepare now", inUse ? Ui.Kind.PRIMARY : Ui.Kind.TONAL, () -> {
+            focusIf("prepare " + driver, Ui.below(blocks, Ui.control(activity, R.drawable.ic_build, "Prepare now", block.inUse() ? Ui.Kind.PRIMARY : Ui.Kind.TONAL, () -> {
                 ShaderService.run(activity, driver);
                 changed.run();
             }), 16));
         }
-        if (size == 0) return;
+        if (block.size() == 0) return;
         LinearLayout both = new LinearLayout(activity);
         LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         View rebuild = Ui.control(activity, 0, "Rebuild", Ui.Kind.TONAL, () -> askRebuild(pane, driver));
-        View purge = Ui.control(activity, 0, "Purge", Ui.Kind.TONAL, () -> askPurge(pane, driver));
+        View purge = Ui.control(activity, 0, "Purge", Ui.Kind.TONAL, () -> askPurge(pane, driver, block.size()));
         both.addView(rebuild, half);
         LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(half);
         second.leftMargin = Ui.dp(activity, 10);
         both.addView(purge, second);
-        Ui.below(pane, both, 10);
+        Ui.below(blocks, both, 10);
         focusIf("rebuild " + driver, rebuild);
     }
 
@@ -148,13 +182,12 @@ final class ShadersPane implements TabbedPage.Content {
                 });
     }
 
-    private void askPurge(LinearLayout pane, String driver) {
+    private void askPurge(LinearLayout pane, String driver, long size) {
         ConfirmDialog.showUnasked(activity, "Purge the pack for " + name(driver) + "?",
                 "What was prepared for it is deleted. The lists of combinations stay.", "Purge", "Cancel", () -> {
                     try {
-                        long given = ShaderFiles.purge(activity, driver);
-                        said = given < 0 ? "Not while the game runs or shaders are being prepared."
-                                : "Purged: that gave " + size(given) + ". Play will offer to make it again.";
+                        said = !ShaderFiles.purge(activity, driver) ? "Not while the game runs or shaders are being prepared."
+                                : "Purged: that gives " + size(size) + ". Play will offer to make it again.";
                     } catch (IOException e) {
                         Log.w(LauncherActivity.TAG, "shaders: the pack can't be deleted", e);
                         said = "The pack can't be deleted: " + e.getMessage();

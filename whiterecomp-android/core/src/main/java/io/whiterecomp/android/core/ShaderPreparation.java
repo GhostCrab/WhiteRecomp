@@ -169,8 +169,8 @@ public final class ShaderPreparation {
 
     /** Combinations in a batch at least: at some hundred a second, what a cut costs is a second or two. */
     static final int BATCH = 150;
-    /** A combination's share of the cache, measured 18.5 KB (ticket 69), and what stays free. */
-    static final long BYTES_EACH = 20_000, SPARE_BYTES = 200_000_000;
+    /** What stays free. */
+    static final long SPARE_BYTES = 200_000_000;
     /** A process that makes no progress for this long hangs. */
     static final long HANG_MILLIS = 120_000;
     /** How long the library may take over its last saving, of a cache of hundreds of megabytes. */
@@ -220,7 +220,7 @@ public final class ShaderPreparation {
                 String why = device.busy();
                 if (why != null) return problem(why);
                 // (an earlier version's pack stays meanwhile, and takes its room already)
-                long space = pack.writtenBytes() + now.missing().size() * BYTES_EACH + SPARE_BYTES;
+                long space = pack.roomFor(now.missing().size()) + SPARE_BYTES;
                 if (device.freeBytes() < space) {
                     return problem("Not enough free space. Preparing needs about " + StorageChoice.sizeRoundedUp(space) + " free; make some room and try again."
                             + (pack.earlier().isPresent() ? " Purge would delete the pack of the earlier driver version." : ""));

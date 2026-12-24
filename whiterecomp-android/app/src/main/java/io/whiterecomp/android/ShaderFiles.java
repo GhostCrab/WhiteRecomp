@@ -98,7 +98,8 @@ final class ShaderFiles {
 
     /**
      * Before the game's library starts in this process: the settings that make it compile into the pack of the driver it is set to. They are
-     * in the environment, which wins over ff13.cfg, and not written there: an App from before the packs finds the cache where it always was.
+     * in the environment, which wins over ff13.cfg, and not written there: an App from before the packs finds everything as it was, and a
+     * change of driver, also from the Dock, needs no line set right.
      * A failure is logged, and the game starts with the cache beside its own files.
      */
     static void givePack(Context c) {
@@ -120,7 +121,6 @@ final class ShaderFiles {
         if (shared == null || GameProcess.running(c) || ShaderProcess.running(c)) return;
         try {
             File cache = new File(shared, ShaderPack.CACHE);
-            ShaderPack.clearPurged(folder(c).toPath());
             String lastGame = DeviceMetrics.driver(new LogFile(KeptLog.gameLog(shared.toPath()).toFile()), 0);
             String playedWith = lastGame == null ? settings(c).driver() : lastGame.equals("Turnip") ? ShaderPack.TURNIP : ShaderPack.SYSTEM;
             ShaderPack.takeOver(folder(c).toPath(), cache.toPath(), playedWith, driver -> version(c, driver),
@@ -134,14 +134,29 @@ final class ShaderFiles {
     }
 
     /**
-     * Deletes a driver's packs (ShaderPack.purge), but not beside a game or a preparing, which write them.
+     * Takes a driver's packs out of the way (ShaderPack.purge), at once, but not beside a game or a preparing, which write them; a thread then
+     * deletes them, tens of thousands of files with Turnip. One that is cut off is gone on with at the next start.
      *
-     * @return the bytes that this gave; -1 while something is in the way
+     * @return whether it did; false while something is in the way
      */
-    static long purge(Context c, String driver) throws IOException {
-        if (GameProcess.runsOrStarts(c) || ShaderService.running() || ShaderProcess.running(c)) return -1;
+    static boolean purge(Context c, String driver) throws IOException {
+        if (GameProcess.runsOrStarts(c) || ShaderService.running() || ShaderProcess.running(c)) return false;
         takeOver(c); // (or what is left from before would come back into it)
-        return ShaderPack.purge(folder(c).toPath(), driver);
+        ShaderPack.purge(folder(c).toPath(), driver);
+        sweep(c);
+        return true;
+    }
+
+    /** Deletes what a purge took out of the way, on a thread of its own. */
+    static void sweep(Context c) {
+        File shaders = folder(c);
+        new Thread(() -> {
+            try {
+                ShaderPack.sweep(shaders.toPath());
+            } catch (IOException e) {
+                Log.w(LauncherActivity.TAG, "shaders: a purged pack can't be deleted yet", e);
+            }
+        }, "shader-sweep").start();
     }
 
     /** What the options need of what is known so far. */

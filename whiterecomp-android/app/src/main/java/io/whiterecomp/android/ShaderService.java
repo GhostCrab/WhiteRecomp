@@ -63,7 +63,7 @@ public final class ShaderService extends WorkService {
     static String rebuild(Context context, String driver) throws IOException {
         String why = busy(context);
         if (why != null) return why;
-        if (ShaderFiles.purge(context, driver) < 0) return "Not while the game runs or shaders are being prepared.";
+        if (!ShaderFiles.purge(context, driver)) return "Not while the game runs or shaders are being prepared.";
         run(context, driver);
         return "";
     }

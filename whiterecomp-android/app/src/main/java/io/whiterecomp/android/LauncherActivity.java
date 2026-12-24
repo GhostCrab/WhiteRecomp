@@ -106,7 +106,11 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         storage = new DeviceStorage(this);
-        new Thread(() -> ShaderFiles.takeOver(getApplicationContext()), "shader-packs").start(); // (a large cache takes seconds to copy)
+        Context app = getApplicationContext();
+        new Thread(() -> { // (a large cache takes seconds to copy, and a purge that was cut off may have much left to delete)
+            ShaderFiles.takeOver(app);
+            ShaderFiles.sweep(app);
+        }, "shader-packs").start();
         places = new PlacePicker(this, storage, saved, this::lookAnew);
         download = new DownloadPane(this, storage, this::lookAnew);
         steam = new SteamPane(this, storage, download, this::lookAnew);

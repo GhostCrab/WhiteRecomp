@@ -57,8 +57,9 @@ class ShaderPackTakeOverTest {
         return ShaderList.read(MadeUpShaderList.combining(new long[] {1, 2, 1})).orElseThrow().combinations();
     }
 
-    private void assertTakenInto(String driver) {
-        ShaderPack pack = pack(driver);
+    /** The note's combination counts in the device's driver's pack, and the old files are gone. */
+    private void assertTakenIntoSystem() throws IOException {
+        ShaderPack pack = pack("system");
         assertFalse(pack.look(), "nothing is forgotten");
         assertEquals(1, pack.standing(noted()).ready());
         assertEquals(5, pack.madeAt());
@@ -68,16 +69,44 @@ class ShaderPackTakeOverTest {
         assertFalse(Files.exists(shaders.resolve("made.bin")));
     }
 
+    private Path systemsFolder() throws IOException {
+        return Files.createDirectories(pack("system").cacheFile().getParent());
+    }
+
     @Test
-    void theCacheAndItsNoteGoIntoThePackOfTheDriverTheyWereMadeWith() throws IOException {
-        note(oldName("turnip"), "a");
+    void theCacheOfTheDevicesDriverAndItsNoteGoIntoItsPack() throws IOException {
+        note(oldName("system"), "a");
         byte[] cache = Files.readAllBytes(oldCache);
-        takeOver("system"); // (the setting was changed since)
-        assertTakenInto("turnip");
-        assertArrayEquals(cache, Files.readAllBytes(pack("turnip").cacheFile()));
-        assertEquals(0, pack("system").size());
+        takeOver("turnip"); // (the setting was changed since)
+        assertTakenIntoSystem();
+        assertArrayEquals(cache, Files.readAllBytes(pack("system").cacheFile()));
+        takeOver("turnip");
+        assertTakenIntoSystem();
+    }
+
+    @Test
+    void aTurnipCacheStaysWhereItIsInUseAndItsNoteClaimsNothing() throws IOException {
+        note(oldName("turnip"), "a");
         takeOver("system");
-        assertTakenInto("turnip");
+        assertTrue(Files.exists(oldCache));
+        assertTrue(pack("turnip").usesOldCache());
+        assertEquals(oldCache.toAbsolutePath().toString(), pack("turnip").gameSettings().get("XRC_VK_PCACHE"));
+        assertEquals(0, pack("turnip").standing(noted()).ready());
+        assertFalse(Files.exists(shaders.resolve("pack.txt")));
+        assertFalse(Files.exists(shaders.resolve("made.bin")));
+        takeOver("system"); // (looked at once: the last game's driver doesn't move it later)
+        assertTrue(Files.exists(oldCache));
+        assertEquals(0, pack("system").size());
+    }
+
+    @Test
+    void purgingTurnipTakesTheCacheFromBeforeWithIt() throws IOException {
+        note(oldName("turnip"), "a");
+        takeOver("turnip");
+        assertEquals(4096, pack("turnip").size());
+        assertEquals(4096, ShaderPack.purge(shaders, "turnip"));
+        assertFalse(Files.exists(oldCache));
+        assertFalse(pack("turnip").usesOldCache());
     }
 
     @Test
@@ -85,70 +114,74 @@ class ShaderPackTakeOverTest {
         note(oldName("turnip"), "a");
         ShaderPreparationTest.writeCache(oldCache, "b", 500);
         takeOver("system");
-        assertTrue(Files.exists(pack("system").cacheFile()));
         assertEquals(500, pack("system").writtenBytes());
-        assertEquals(0, pack("turnip").writtenBytes());
+        assertFalse(Files.exists(oldCache));
+        assertFalse(pack("turnip").usesOldCache());
     }
 
     @Test
-    void aCacheFromPlayingAloneGoesToTheDriverOfTheLastGame() throws IOException {
+    void aCacheFromPlayingAloneGoesByTheDriverOfTheLastGame() throws IOException {
         ShaderPreparationTest.writeCache(oldCache, "a", 700);
         takeOver("system");
         assertEquals(700, pack("system").writtenBytes());
         assertFalse(Files.exists(oldCache));
-        assertEquals(0, pack("turnip").size());
+        assertFalse(pack("turnip").usesOldCache());
     }
 
     @Test
-    void aNoteOfAnEarlierReleaseIsAPackOfAnEarlierVersion() throws IOException {
-        note("turnip@v0.0.42", "a");
-        takeOver("turnip");
-        assertEquals(0, pack("turnip").standing(noted()).ready());
-        assertEquals("an earlier version", pack("turnip").earlier().orElseThrow().label());
-        assertEquals(1, pack("turnip").earlier().orElseThrow().standing(noted()).ready());
+    void aNoteOfAnEarlierAndroidIsAPackOfAnEarlierVersion() throws IOException {
+        note("system@older", "a");
+        takeOver("system");
+        assertEquals(0, pack("system").standing(noted()).ready());
+        assertEquals("an earlier version", pack("system").earlier().orElseThrow().label());
+        assertEquals(1, pack("system").earlier().orElseThrow().standing(noted()).ready());
     }
 
     @Test
     void cutOffWhileTheCacheWasCopiedItIsCopiedAgain() throws IOException {
-        note(oldName("turnip"), "a");
-        Path half = Files.createDirectories(pack("turnip").cacheFile().getParent()).resolve(ShaderPack.CACHE + ".taking");
+        note(oldName("system"), "a");
+        Path half = systemsFolder().resolve(ShaderPack.CACHE + ".taking");
         Files.write(half, new byte[] {1, 2});
-        takeOver("turnip");
-        assertTakenInto("turnip");
+        takeOver("system");
+        assertTakenIntoSystem();
         assertFalse(Files.exists(half));
     }
 
     @Test
     void cutOffBeforeTheOldCacheWentItGoes() throws IOException {
-        note(oldName("turnip"), "a");
-        Files.createDirectories(pack("turnip").cacheFile().getParent());
-        Files.copy(oldCache, pack("turnip").cacheFile());
-        takeOver("turnip");
-        assertTakenInto("turnip");
+        note(oldName("system"), "a");
+        systemsFolder();
+        Files.copy(oldCache, pack("system").cacheFile());
+        takeOver("system");
+        assertTakenIntoSystem();
     }
 
     @Test
     void cutOffBetweenTheNotesFilesTheRestFollows() throws IOException {
-        note(oldName("turnip"), "a");
-        Path folder = Files.createDirectories(pack("turnip").cacheFile().getParent());
-        Files.move(oldCache, pack("turnip").cacheFile());
+        note(oldName("system"), "a");
+        Path folder = systemsFolder();
+        Files.move(oldCache, pack("system").cacheFile());
         Files.move(shaders.resolve("made.bin"), folder.resolve("made.bin"));
-        takeOver("turnip");
-        assertTakenInto("turnip");
+        takeOver("system");
+        assertTakenIntoSystem();
     }
 
     @Test
-    void aPackThatIsThereAlreadyIsNotReplacedByWhatAnOlderAppLeft() throws IOException {
-        ShaderPreparationTest.writeCache(pack("turnip").cacheFile(), "a", 9000);
+    void aPackThatIsThereAlreadyIsNotReplaced() throws IOException {
+        ShaderPreparationTest.writeCache(pack("system").cacheFile(), "a", 9000);
         ShaderPreparationTest.writeCache(oldCache, "a", 100);
-        takeOver("turnip");
-        assertEquals(9000, pack("turnip").writtenBytes());
+        takeOver("system");
+        assertEquals(9000, pack("system").writtenBytes());
         assertFalse(Files.exists(oldCache));
     }
 
     @Test
-    void aDeviceWithNothingFromBeforeIsLeftAsItIs() throws IOException {
+    void whatAnOlderAppWritesLaterIsLeftToIt() throws IOException {
         takeOver("turnip");
         assertEquals(0, pack("turnip").size() + pack("system").size());
+        ShaderPreparationTest.writeCache(oldCache, "a", 100);
+        takeOver("system");
+        assertTrue(Files.exists(oldCache));
+        assertFalse(pack("turnip").usesOldCache());
     }
 }

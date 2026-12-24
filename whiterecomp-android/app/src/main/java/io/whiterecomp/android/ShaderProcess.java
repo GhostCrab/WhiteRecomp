@@ -93,17 +93,17 @@ final class ShaderProcess implements ShaderPreparation.Compiler {
         Files.write(list.toPath(), todo.bytes());
         Files.deleteIfExists(status.toPath());
         Files.deleteIfExists(pipe.toPath());
-        Map<String, String> settings = pack.gameSettings();
-        Files.deleteIfExists(new File(pack.cacheFile() + ".prepare.tmp").toPath());
+        Map<String, String> lines = pack.preparing(); // (where this pack is compiled into)
+        if (!lines.containsKey("disk")) Files.deleteIfExists(new File(lines.get("cache") + ".prepare.tmp").toPath());
         try {
             Os.mkfifo(pipe.getPath(), 0600);
         } catch (ErrnoException e) {
             throw new IOException("the stream of shaders can't be made", e);
         }
         KeptLog.keep(shared.toPath());
-        StringBuilder request = new StringBuilder("shaders=" + pipe.getPath() + "\nlist=" + list.getPath() + "\ncache=" + pack.cacheFile()
-                + "\nstatus=" + status.getPath() + "\nenv.XRC_VK_DRIVER=" + driver + "\n");
-        settings.forEach((key, value) -> request.append("env.").append(key).append('=').append(value).append('\n'));
+        StringBuilder request = new StringBuilder("shaders=" + pipe.getPath() + "\nlist=" + list.getPath() + "\nstatus=" + status.getPath()
+                + "\nenv.XRC_VK_DRIVER=" + driver + "\n");
+        lines.forEach((key, value) -> request.append(key).append('=').append(value).append('\n'));
         DeviceStorage.write(ShaderFiles.request(context), request.toString());
         Session session = new Session(pipe, status);
         // (bound while it runs: Android takes a process whose screen is covered for one it may freeze or end first)
