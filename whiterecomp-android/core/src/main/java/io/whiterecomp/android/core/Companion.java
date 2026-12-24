@@ -17,8 +17,9 @@ import java.util.function.LongSupplier;
  * the Player hasn't hidden it. Whatever ends that switches turbo off: it never presses while its switch can't be seen. The
  * game speed stays, as it is the game's own.
  *
- * <p>Which of its pages is up is chosen here too: the one picked by its tab, which stays picked for as long as the game runs,
- * else the party's page, else the first there is.
+ * <p>Which of its pages is up is chosen here too. A pinned page is up whatever happens, and the pin is kept for the next game; a
+ * tab tapped while pinned moves the pin there. Else the page picked by its tab is up until a battle begins or ends, else the
+ * battle page during a battle, else the party's page, else the first there is.
  *
  * <p>Pause is the Dock's own hold, so it lasts until it is taken back here, or until the Dock was opened and closed (Dock.java).
  * It is also taken back with whatever takes the Companion away for good (Hide, its screen, the option), so that no picture
@@ -54,6 +55,19 @@ public final class Companion {
 
         /** Whether a film cutscene is playing. */
         boolean film();
+
+        /** Whether a battle's display is up: asked often, and reads nothing else of the game. */
+        default boolean battle() {
+            return false;
+        }
+
+        /** The pinned page as {@link #keepPin} was last given it, also in a game before this one; empty: none. */
+        default String keptPin() {
+            return "";
+        }
+
+        /** To be kept with the App's options. */
+        default void keepPin(String page) {}
 
         /** Whether the metrics page is on the second screen and lit: the Metrics display is hidden then (MetricsPage). */
         default void metricsPage(boolean upAndLit) {}
@@ -94,7 +108,9 @@ public final class Companion {
     private boolean turbo; // (switched on)
     private boolean pressing; // (what the game was last told)
     private final Set<Page> pages = EnumSet.noneOf(Page.class);
-    private Page picked; // (by its tab; null: none yet)
+    private Page picked; // (by its tab, since the last battle began or ended; null: none)
+    private Page pinned; // (null: no pin)
+    private boolean inBattle; // (as last looked)
     private final LongSupplier clock; // (milliseconds, never back)
     private long awakeUntil = Long.MIN_VALUE; // (a tap's few seconds)
     private boolean metricsUp; // (what the game was last told)
@@ -107,6 +123,8 @@ public final class Companion {
         this.clock = clock;
         this.game = game;
         this.optionOn = optionOn;
+        String kept = game.keptPin();
+        for (Page page : Page.values()) if (page.name().equals(kept)) pinned = page;
     }
 
     /**
@@ -174,8 +192,26 @@ public final class Companion {
     /** A tab. */
     public void pick(Page page) {
         if (!pages.contains(page)) return;
+        lookForBattle(); // (a battle that just began is not to undo this tap)
         picked = page;
+        if (pinned != null) pin(page);
         settle();
+    }
+
+    /** The pin: holds the page that is up, or lets it go, which leaves it up until a battle begins or ends. */
+    public void tapPin() {
+        Page now = page();
+        if (!up() || now == null) return;
+        if (pinned()) {
+            picked = now;
+            pin(null);
+        } else pin(now);
+        settle();
+    }
+
+    private void pin(Page page) {
+        pinned = page;
+        game.keepPin(page == null ? "" : page.name());
     }
 
     public void tapTurbo() {
@@ -234,9 +270,24 @@ public final class Companion {
 
     /** The page that is up, or will be once the Companion is; null when there is none. */
     public Page page() {
+        lookForBattle();
+        if (pinned()) return pinned;
         if (picked != null && pages.contains(picked)) return picked;
+        if (inBattle && pages.contains(Page.BATTLE)) return Page.BATTLE;
         if (pages.contains(Page.PARTY)) return Page.PARTY;
         return pages.stream().findFirst().orElse(null);
+    }
+
+    public boolean pinned() {
+        return pinned != null && pages.contains(pinned);
+    }
+
+    /** A battle's beginning and its end undo a pick by hand. */
+    private void lookForBattle() {
+        boolean now = game.battle();
+        if (now == inBattle) return;
+        inBattle = now;
+        picked = null;
     }
 
     /** Whether that page is on the second screen now: nothing is read for one that isn't. */

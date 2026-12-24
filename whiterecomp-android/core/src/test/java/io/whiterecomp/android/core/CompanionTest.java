@@ -64,6 +64,24 @@ class CompanionTest {
             return film;
         }
 
+        boolean battle;
+        String pin = "";
+
+        @Override
+        public boolean battle() {
+            return battle;
+        }
+
+        @Override
+        public String keptPin() {
+            return pin;
+        }
+
+        @Override
+        public void keepPin(String page) {
+            pin = page;
+        }
+
         /** What the metrics page was told, each time. */
         final List<Boolean> metrics = new ArrayList<>();
 
@@ -522,6 +540,125 @@ class CompanionTest {
     // ---- which screen is the second one
 
     private static final int INTERNAL = Companion.INTERNAL, EXTERNAL = 2, WIFI = 3, OVERLAY = 4;
+
+    // ---- battles and the pin
+
+    private Companion fighting() {
+        Companion companion = up();
+        companion.pages(List.of(Page.BATTLE, Page.PARTY, Page.ACTIONS, Page.METRICS));
+        return companion;
+    }
+
+    @Test
+    void theBattlePageComesWithABattleAndThePartyPageAfterIt() {
+        Companion companion = fighting();
+        assertEquals(Page.PARTY, companion.page());
+        game.battle = true;
+        assertEquals(Page.BATTLE, companion.page());
+        game.battle = false; // (the results screen too)
+        assertEquals(Page.PARTY, companion.page());
+    }
+
+    @Test
+    void aPagePickedOutsideABattleGivesWayToOneAndThePartyPageFollows() {
+        Companion companion = fighting();
+        companion.pick(Page.METRICS);
+        assertEquals(Page.METRICS, companion.page());
+        game.battle = true;
+        assertEquals(Page.BATTLE, companion.page());
+        game.battle = false;
+        assertEquals(Page.PARTY, companion.page());
+    }
+
+    @Test
+    void aPagePickedInABattleStaysUntilThatBattleEnds() {
+        Companion companion = fighting();
+        game.battle = true;
+        companion.pick(Page.ACTIONS); // (also as the first thing that looks: the battle doesn't undo the tap)
+        assertEquals(Page.ACTIONS, companion.page());
+        companion.front(false);
+        companion.front(true);
+        companion.hide();
+        companion.show();
+        assertEquals(Page.ACTIONS, companion.page());
+        game.battle = false;
+        assertEquals(Page.PARTY, companion.page());
+        game.battle = true; // (Retry, or the next one)
+        assertEquals(Page.BATTLE, companion.page());
+    }
+
+    @Test
+    void thePinHoldsThePageThroughBattlesAndIsKept() {
+        Companion companion = fighting();
+        companion.pick(Page.METRICS);
+        companion.tapPin();
+        assertTrue(companion.pinned());
+        assertEquals("METRICS", game.pin);
+        game.battle = true;
+        assertEquals(Page.METRICS, companion.page());
+        game.battle = false;
+        assertEquals(Page.METRICS, companion.page());
+    }
+
+    @Test
+    void theNextGameBeginsWithTheKeptPin() {
+        game.pin = "ACTIONS";
+        Companion companion = fighting();
+        assertTrue(companion.pinned());
+        game.battle = true;
+        assertEquals(Page.ACTIONS, companion.page());
+    }
+
+    @Test
+    void aTabWhilePinnedMovesThePin() {
+        Companion companion = fighting();
+        companion.tapPin();
+        companion.pick(Page.ACTIONS);
+        assertTrue(companion.pinned());
+        assertEquals("ACTIONS", game.pin);
+        assertEquals(Page.ACTIONS, companion.page());
+    }
+
+    @Test
+    void takingThePinOffLeavesThePageUpUntilABattleBeginsOrEnds() {
+        game.pin = "METRICS";
+        Companion companion = fighting();
+        game.battle = true;
+        companion.tapPin();
+        assertFalse(companion.pinned());
+        assertEquals("", game.pin);
+        assertEquals(Page.METRICS, companion.page());
+        game.battle = false;
+        assertEquals(Page.PARTY, companion.page());
+    }
+
+    @Test
+    void aKeptPinThatNamesNoPageThereIsIsNone() {
+        game.pin = "GUIDE";
+        assertFalse(fighting().pinned());
+        game.pin = "BATTLE";
+        Companion companion = up();
+        companion.pages(List.of(Page.PARTY));
+        assertFalse(companion.pinned());
+        assertEquals(Page.PARTY, companion.page());
+    }
+
+    @Test
+    void thePinTakesNoTapWhileTheCompanionIsNotUp() {
+        Companion companion = fighting();
+        companion.hide();
+        companion.tapPin();
+        assertFalse(companion.pinned());
+    }
+
+    @Test
+    void theMetricsPageGivesWayToABattleAndIsToldSo() {
+        Companion companion = fighting();
+        companion.pick(Page.METRICS);
+        game.battle = true;
+        companion.dimmed(); // (the tick's look)
+        assertEquals(List.of(true, false), game.metrics);
+    }
 
     @Test
     void theDevicesOwnSecondScreenIsTheOne() {

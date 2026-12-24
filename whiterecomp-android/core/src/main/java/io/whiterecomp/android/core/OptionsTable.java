@@ -321,6 +321,21 @@ public final class OptionsTable {
         return SECOND_SCREEN.in(new RuntimeConfig(file.read())).id().equals("1");
     }
 
+    /** The page the Player pinned on the Companion (Companion.java), a line of the fork's own that no options page shows. */
+    private static final String PIN = "WHITERECOMP_COMPANION_PIN";
+
+    /** That page's name; empty when none is pinned. */
+    public static String companionPin(ConfigFile file) throws IOException {
+        String page = new RuntimeConfig(file.read()).get(PIN);
+        return page == null ? "" : page;
+    }
+
+    public static void keepCompanionPin(ConfigFile file, String page) throws IOException {
+        RuntimeConfig config = new RuntimeConfig(file.read());
+        config.set(PIN, page);
+        file.write(config.text());
+    }
+
     static boolean boostersOn(RuntimeConfig config) {
         String text = config.get(BOOST);
         return text != null && !text.isEmpty() && OptionLines.boosterFlag(text).equals("1");

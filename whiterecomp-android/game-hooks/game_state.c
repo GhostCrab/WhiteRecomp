@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What the Companion's pages show of the running game (ticket 54): read on the game's own thread, once a frame at most, and
+// What the Companion's pages show of the running game (tickets 54 and 55): read on the game's own thread, once a frame at most, and
 // handed to the App as lines of text (the core's GameState takes them apart). Linked into the game by the Build. Its test is
 // device-checks/game_state_hook_test.c (device-checks/game-state-check.sh --hook), against a made-up memory, and every address
 // and function it uses is in docs/upstream-touchpoints.md, with what to check on a new release.
@@ -13,6 +13,8 @@
 //
 // The rules, for what is added to this too:
 //   - Nothing is read unless the App has asked since the last read: with the Companion hidden, or another page up, nothing.
+//     The party page and the battle page ask apart, and each gets only its own. Whether a battle is on is the Runtime's own sign
+//     (xrc_gui_battle_up), which the App asks without any read; what was read of a battle is dropped with that sign.
 //   - Every byte is read through take(), which the kernel refuses for an address that isn't there, so a bad pointer can't end
 //     the game. A pointer to a record is checked for its range and its alignment before it is followed (follow()). Every loop
 //     has its bound. A value that can't be had, or can't be right, is left out: the page shows that field empty.
@@ -22,11 +24,19 @@
 //
 // The lines (tab-separated, each ended by a newline; names are the game's bytes, in its own characters):
 //   state <release|none|game>     always the first line; "release": not the pinned release
+// for the party page:
 //   time <seconds>                the play time
 //   gil <n>
 //   member <record> <cp> <name>   a character of the party, in the game's order; <cp> empty when unknown
 //   role <0..5> <level> <name>    a role of the member above: SEN COM RAV SYN SAB MED
 //   equip <name>                  a thing the member above has equipped, the weapon first; empty name: it couldn't be had
+// for the battle page:
+//   battle                        a battle is on
+//   unit <place> <record> <hp> <max> <role> <name> <role's name>
+//                                 one of the Player's side in it (an Eidolon isn't), in the game's order: <place> 0 to 2 in the
+//                                 party, 0 the leader, empty for a guest; <role> the present one, 0 to 5, empty before the game
+//                                 has paradigms; every field that can't be had is empty
+//                                 (ticket 56's deck goes here too)
 #include <android/log.h>
 #include <jni.h>
 #include <pthread.h>
@@ -52,12 +62,14 @@ typedef void (*XFn)(XCtx *);
 extern unsigned char *xrc_mem; // (the game's memory: a guest address is an offset into it)
 u32 xrc_call_guest(XCtx *c, u32 fn, int nargs, const u32 *args);
 u32 xrc_alloc(u32 size, u32 align);
+int xrc_gui_battle_up(void); // (hle_d3d9.c: the battle's HUD was updated this frame or the two before)
 XFn __real_xrc_translation_of(u32 addr);
 XFn __wrap_xrc_translation_of(u32 addr);
 
 // ---- ours, for companion.c and the test
 void whiterecomp_state_start(JNIEnv *env, jclass activity);
 int whiterecomp_state_ask(char *out, size_t cap);
+int whiterecomp_battle_ask(char *out, size_t cap);
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "whiterecomp", __VA_ARGS__)
 
@@ -256,14 +268,84 @@ static void party_lines(XCtx *c, Lines *l) {
 	for (int i = 0; i < n; i++) member_lines(c, l, g, record[i]);
 }
 
+// ---- the battle
+
+static u32 iterator; // (32 bytes of the game's memory for its walk through the battle's units: ours, as scratch)
+
+// A member of the Player's side: the unit's HP, and by its place in the party who they are and what role the deck gives them
+static void unit_line(XCtx *c, Lines *l, u32 g, u32 unit, u32 sides) {
+	int place = (int)(sides << 24) >> 28;
+	char where[4] = "", record[12] = "", hp[12] = "", max[12] = "", role[4] = "";
+	const char *name = "", *role_word = "";
+	u32 active, v, most, who = 0;
+	if (place >= 0 && place <= 2) {
+		snprintf(where, sizeof where, "%d", place);
+		if (word(g + 0xbc0u, &active) && active < 8u && word(g + 0x3cu + 0x1fcu * active + 0x44u + 4u * (u32)place, &v) && character_of(v)) who = v;
+	}
+	if (who) {
+		snprintf(record, sizeof record, "%u", who);
+		name = character_name(c, character_of(who));
+	}
+	if (word(unit + 0x290u, &v) && word(unit + 0x6c8u, &most) && most >= 1u && most <= 9999999u && v <= 9999999u) {
+		snprintf(hp, sizeof hp, "%u", v);
+		snprintf(max, sizeof max, "%u", most);
+	}
+	// The role: the active paradigm's for that place, if the member has a level in it, which is what tells a game that has
+	// paradigms from one that doesn't have them yet
+	u32 battle = follow(0x028337b4u), deck = battle + 0xd78u, count, entry, r, level;
+	if (who && battle && word(deck + 0x40u, &count) && count >= 1u && count <= 8u && word(deck + 0x3cu, &entry) && entry < count &&
+	    word(deck + 0x44u + 12u * entry + 4u * (u32)place, &r) && r < 6u && word(g + 0x8be0u + who * 0xf30u + 0xc40u + 4u * r, &level) &&
+	    level >= 1u && level <= 5u) {
+		snprintf(role, sizeof role, "%u", r);
+		role_word = role_name(c, r);
+	}
+	line(l, "unit\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", where, record, hp, max, role, name, role_word);
+}
+
+// The battle's units, by the game's own iterator (thiscall: 004aa0e0(0, 4) begins, 004aa390(0) goes on; the unit is at +8 until
+// that is no pointer), in a block of our own. Only called while the battle's HUD is up and its manager is there.
+static void battle_lines(XCtx *c, Lines *l) {
+	u32 g = follow(0x0282b230u), units[16], args[2] = {0, 4}, sides[16];
+	if (!g || at_title()) {
+		line(l, "state\tnone\n");
+		return;
+	}
+	line(l, "state\tgame\n");
+	if (!xrc_gui_battle_up() || !follow(0x027fd20cu)) return;
+	line(l, "battle\n");
+	if (!iterator) iterator = xrc_alloc(32, 16);
+	if (!iterator) return;
+	memset(xrc_mem + iterator, 0, 32);
+	c->ecx = iterator;
+	xrc_call_guest(c, 0x004aa0e0u, 2, args);
+	int n = 0;
+	for (int k = 0; k < 256 && n < 16; k++) {
+		u32 unit = follow(iterator + 8u), v;
+		if (!unit) break;
+		if (word(unit + 0x270u, &v) && ((int)(v << 16) >> 28) == 0) { // (the side: 0 the Player's)
+			units[n] = unit;
+			sides[n++] = v;
+		}
+		args[0] = 0;
+		c->ecx = iterator;
+		xrc_call_guest(c, 0x004aa390u, 1, args);
+	}
+	for (int i = 0; i < n; i++) unit_line(c, l, g, units[i], sides[i]); // (names are asked once the walk is done)
+}
+
 // ---- the frame's point, and the App's side
 
+// What each page asks for, apart: the page that isn't up asks nothing, and so has nothing read for it
+enum { PARTY, BATTLE, ASKS };
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-static Lines read_now;               // (the game thread's alone)
-static char snapshot[sizeof read_now.text]; // (under the lock, as the next two)
-static size_t snapshot_n;
-static long long asked_ms; // (the App's last ask; 0: none)
-static int wanted;         // (asked since the last read)
+static Lines read_now; // (the game thread's alone, as the next)
+static int battle_kept; // (a battle's lines are in its snapshot)
+static struct Ask {
+	char snapshot[sizeof read_now.text]; // (under the lock, as all here)
+	size_t n;
+	long long ms; // (the App's last ask; 0: none)
+	int wanted;   // (asked since the last read)
+} asks[ASKS];
 
 static long long now_ms(void) {
 	struct timespec t;
@@ -271,24 +353,27 @@ static long long now_ms(void) {
 	return t.tv_sec * 1000LL + t.tv_nsec / 1000000;
 }
 
-// The App's ask: what was last read, and a new read at the next frame. 0 bytes: nothing yet. After a second without asking,
+// The App's ask: what was last read for that page, and a new read at the next frame. 0 bytes: nothing yet. After a second without asking,
 // what was read before is dropped, as the game may be another by then. A game that stands still (the Dock) keeps the last read.
-int whiterecomp_state_ask(char *out, size_t cap) {
+static int ask(struct Ask *a, char *out, size_t cap) {
 	long long now = now_ms();
 	pthread_mutex_lock(&lock);
-	if (!asked_ms || now - asked_ms > 1000) snapshot_n = 0;
-	asked_ms = now;
-	wanted = 1;
-	size_t n = snapshot_n < cap ? snapshot_n : 0;
-	memcpy(out, snapshot, n);
+	if (!a->ms || now - a->ms > 1000) a->n = 0;
+	a->ms = now;
+	a->wanted = 1;
+	size_t n = a->n < cap ? a->n : 0;
+	memcpy(out, a->snapshot, n);
 	pthread_mutex_unlock(&lock);
 	return (int)n;
 }
+int whiterecomp_state_ask(char *out, size_t cap) { return ask(&asks[PARTY], out, cap); }
+int whiterecomp_battle_ask(char *out, size_t cap) { return ask(&asks[BATTLE], out, cap); }
 
-static void read_if_wanted(XCtx *c) {
+static void read_if_wanted(XCtx *c, int which) {
+	struct Ask *a = &asks[which];
 	pthread_mutex_lock(&lock);
-	int go = wanted;
-	wanted = 0;
+	int go = a->wanted;
+	a->wanted = 0;
 	pthread_mutex_unlock(&lock);
 	if (!go) return;
 	XCtx saved = *c;
@@ -297,12 +382,22 @@ static void read_if_wanted(XCtx *c) {
 	if (!release_here()) line(&read_now, "state\trelease\n");
 	else {
 		if (!scratch) scratch = xrc_alloc(32, 16);
-		if (scratch) party_lines(c, &read_now); // (the battle's, for tickets 55 and 56, go here too)
+		if (scratch) (which == PARTY ? party_lines : battle_lines)(c, &read_now);
 	}
 	*c = saved;
 	pthread_mutex_lock(&lock);
-	memcpy(snapshot, read_now.text, read_now.n);
-	snapshot_n = read_now.n;
+	memcpy(a->snapshot, read_now.text, read_now.n);
+	a->n = read_now.n;
+	pthread_mutex_unlock(&lock);
+	if (which == BATTLE) battle_kept = strstr(read_now.text, "\nbattle\n") != NULL;
+}
+
+// The battle's HUD is gone: what was read of the battle goes at once, so that nothing of it meets the next one
+static void forget_battle(void) {
+	if (!battle_kept || xrc_gui_battle_up()) return;
+	battle_kept = 0;
+	pthread_mutex_lock(&lock);
+	asks[BATTLE].n = 0;
 	pthread_mutex_unlock(&lock);
 }
 
@@ -313,7 +408,8 @@ static void frame_update(XCtx *c) {
 	update(c);
 	if (!logic) return;
 	frames++;
-	read_if_wanted(c);
+	forget_battle();
+	for (int which = 0; which < ASKS; which++) read_if_wanted(c, which);
 }
 static void title_menu(XCtx *c) {
 	title_frame = frames ? frames : 1u;
@@ -337,18 +433,31 @@ XFn __wrap_xrc_translation_of(u32 addr) {
 
 // ---- the App
 
-static jbyteArray JNICALL game(JNIEnv *env, jobject self) {
-	static char out[sizeof snapshot]; // (the App asks from its main thread alone)
-	(void)self;
-	int n = whiterecomp_state_ask(out, sizeof out);
+static jbyteArray answer(JNIEnv *env, int (*asked)(char *, size_t)) {
+	static char out[sizeof read_now.text]; // (the App asks from its main thread alone)
+	int n = asked(out, sizeof out);
 	if (!n) return NULL;
 	jbyteArray bytes = (*env)->NewByteArray(env, n);
 	if (bytes) (*env)->SetByteArrayRegion(env, bytes, 0, n, (const jbyte *)out);
 	return bytes;
 }
+static jbyteArray JNICALL game(JNIEnv *env, jobject self) {
+	(void)self;
+	return answer(env, whiterecomp_state_ask);
+}
+static jbyteArray JNICALL fight(JNIEnv *env, jobject self) {
+	(void)self;
+	return answer(env, whiterecomp_battle_ask);
+}
+static jboolean JNICALL battle(JNIEnv *env, jobject self) {
+	(void)env;
+	(void)self;
+	return xrc_gui_battle_up() ? JNI_TRUE : JNI_FALSE;
+}
 
 void whiterecomp_state_start(JNIEnv *env, jclass activity) {
-	static const JNINativeMethod methods[] = {{"companionGame", "()[B", (void *)game}};
+	static const JNINativeMethod methods[] = {
+		{"companionGame", "()[B", (void *)game}, {"companionFight", "()[B", (void *)fight}, {"companionBattle", "()Z", (void *)battle}};
 	(*env)->RegisterNatives(env, activity, methods, sizeof methods / sizeof methods[0]);
 	if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env); // (an App without it: left pending, the next JNI call would abort)
 }

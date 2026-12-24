@@ -128,3 +128,7 @@ With the App and a Build from 99dbed3 (the look and the metrics page, before 53 
 **Found beyond the ticket: the play time jumps after play at a speed other than 1x (Upstream's)**
 
 `bst_update` (`gen/src/overrides/ovr_game.c`) puts back only the low 32 bits of the 64-bit play time counter after an update at another speed, so a wrap of the low word can be carried more than once. Seen with this Build, which has no hook of ticket 51's: the menu showed 11:52:03 at 23:17:34 (speed 1x; loaded about 23:17:03 from a Save at 11:51:32) and 023:52:26 at 23:22:10, where the clock gives about 11:56:39. That is 11:55:47 too much, three times the 3:58:36 of one wrap. Speed: 1x until 23:19:46, then 4x (2x for some ten seconds at 23:20:10) across the wrap due about 23:21:21. One try. Not fixed here: a matter for an issue on Upstream, which is the owner's to send. A Save made afterwards would keep the wrong time.
+
+### 2026-12-23: open decisions settled
+
+- **The play time that jumps by 3:58:36 for each wrap counted twice at a speed other than 1x** (the owner): Upstream's problem. It isn't fixed or worked around here, and the party page shows the play time as the game has it.

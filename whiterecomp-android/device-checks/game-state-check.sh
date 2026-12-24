@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Seam 2 for what the Companion reads of the running game (ticket 54).
+# Seam 2 for what the Companion reads of the running game (tickets 54 and 55).
 #   --hook    the hook alone (game-hooks/game_state.c), in seconds, with no Build and no game: compiled with
 #             game_state_hook_test.c by the pinned NDK's Clang, linked with the --wrap flag the Build passes (game_build.sh
 #             --print-flags), and run through adb shell against a made-up memory, in a scratch folder that it then removes.
@@ -41,6 +41,11 @@ hook() {
 	check "a record that is half there gives its half" case_passes half_there
 	check "another release is neither read nor called" case_passes release
 	check "at the title, and without a party, no game is loaded" case_passes no_game
+	check "a battle gives the party's side with HP and present role, and nothing is written" case_passes battle
+	check "the party page reads no unit, and the battle page no equipment" case_passes two_asks
+	check "nothing of a battle is read or kept once it is over" case_passes battle_over
+	check "a battle's pointers to nowhere and values that can't be leave their fields empty, and the walk ends" case_passes battle_nowhere
+	check "frames with no ask call nothing in a battle either" case_passes sign
 }
 
 main() {

@@ -147,3 +147,5 @@ The owner's answers:
 - A freeze of more than a second stays out of the graph. Confirmed.
 - The look, the place of "Show" and the whole-number frame rate. Confirmed.
 - The Metrics display's options are behind "Metrics" on the Dock's first page (commit d3a547a). New work, done.
+
+**2026-12-23:** the owner saw the graph's bars flicker as it moved, on the Thor Max's metrics page; fixed in the code the display shares with it (ticket 57's Comments), not yet seen on a device.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The test of game-hooks/game_state.c (ticket 54), run on a device by game-state-check.sh --hook. The game is a made-up memory:
+// The test of game-hooks/game_state.c (tickets 54 and 55), run on a device by game-state-check.sh --hook. The game is a made-up memory:
 // the 4 GB of its addresses reserved, and only the pages that hold something there, so that a pointer to nowhere is one. The
 // Runtime's side is stood in for by the second part of this file (-DSTAND_IN, an object of its own: --wrap redirects a call only
 // when the function is in another one), which also plays the game's functions the hook calls. The values are those read in the
@@ -28,12 +28,16 @@ extern struct Side {
 	int calls;           // (of the game's functions)
 	int lookups;         // (of those, the text lookup)
 	int no_text;         // (the text lookup gives nothing)
+	int battle;          // (the battle's HUD is up)
+	int walks;           // (of the battle's units, by the game's iterator)
+	u32 units[300];      // (what that goes through, a 0 at its end)
 	long long ms;        // (the time on the clock)
 } side;
 extern unsigned char *xrc_mem;
 XFn xrc_translation_of(u32 addr);
 void whiterecomp_state_start(JNIEnv *env, jclass activity);
 int whiterecomp_state_ask(char *out, size_t cap);
+int whiterecomp_battle_ask(char *out, size_t cap);
 
 #define GUI 0x23000000u
 #define STRINGS 0x22000000u
@@ -57,7 +61,9 @@ int clock_gettime(clockid_t clock, struct timespec *t) { // (the test turns the 
 	t->tv_nsec = side.ms % 1000 * 1000000;
 	return 0;
 }
+int xrc_gui_battle_up(void) { return side.battle; }
 u32 xrc_call_guest(XCtx *c, u32 fn, int nargs, const u32 *args) {
+	static u32 at; // (the iterator's place among the units)
 	static const char *const pc[] = {"", "000", "001", "002", "005", "004", "003"};
 	static const char *const role[] = {"08", "06", "07", "10", "09", "11"};
 	static const struct { const char *id, *text; } texts[] = {
@@ -65,7 +71,14 @@ u32 xrc_call_guest(XCtx *c, u32 fn, int nargs, const u32 *args) {
 		{"$role_10", "Synergist"}, {"$it_pistols", "Vega 42s"}, {"$it_ring", "Iron Bangle"}};
 	u32 result = 0;
 	side.calls++;
-	if (fn == 0x0090a200u && nargs == 2) sprintf((char *)xrc_mem + args[0], "$pc_%s", pc[args[1]]);
+	if (fn == 0x004aa0e0u && nargs == 2 && args[0] == 0 && args[1] == 4) {
+		side.walks++;
+		at = 0;
+		memcpy(xrc_mem + c->ecx + 8, &side.units[at], 4);
+	} else if (fn == 0x004aa390u && nargs == 1 && args[0] == 0) {
+		if (at < 299u) at++;
+		memcpy(xrc_mem + c->ecx + 8, &side.units[at], 4);
+	} else if (fn == 0x0090a200u && nargs == 2) sprintf((char *)xrc_mem + args[0], "$pc_%s", pc[args[1]]);
 	else if (fn == 0x0090a1c0u && nargs == 2) sprintf((char *)xrc_mem + args[0], "$role_%s", role[args[1]]);
 	else if (fn == 0x008f6dc0u && nargs == 1 && c->ecx == GUI) {
 		side.lookups++;
@@ -103,6 +116,42 @@ static void put_text(u32 addr, const char *s) { strcpy((char *)xrc_mem + addr, s
 #define STACK 0x31000000u
 #define RECORD(n) (G + 0x8be0u + (n) * 0xf30u)
 #define ITEM(n) (TABLE + 0x30u + (n) * 0x38u)
+#define MANAGER 0x24000000u
+#define BATTLE 0x25000000u
+#define DECK (BATTLE + 0xd78u)
+#define UNIT(n) (0x26000000u + (n) * 0x1000u)
+
+// a unit of the battle: its side (0 the party, 1 the enemy, 3 an Eidolon), its place (-1: none), its HP
+static void unit(u32 n, u32 sides, int place, u32 hp, u32 max) {
+	there(UNIT(n), 0x1000);
+	put(UNIT(n) + 0x270u, sides << 12 | (u32)(place & 15) << 4 | 0x5000000u);
+	put(UNIT(n) + 0x290u, hp);
+	put(UNIT(n) + 0x6c8u, max);
+}
+// a battle of chapter 8's two, with a guest, an enemy and an Eidolon; their deck of two paradigms, the second active
+static void battle(void) {
+	there(MANAGER, 0x1000);
+	there(BATTLE, 0x2000);
+	there(0x027fd000u, 0x1000);
+	there(0x02833000u, 0x1000);
+	put(0x027fd20cu, MANAGER);
+	put(0x028337b4u, BATTLE);
+	put(DECK + 0x3cu, 1);
+	put(DECK + 0x40u, 2);
+	u32 roles[2][3] = {{1, 1, 0xffffffffu}, {2, 2, 0xffffffffu}};
+	for (u32 e = 0; e < 2; e++)
+		for (u32 s = 0; s < 3; s++) put(DECK + 0x44u + 12 * e + 4 * s, roles[e][s]);
+	put(G + 0x3cu + 0x44u, 14); // (who is in the battle)
+	put(G + 0x3cu + 0x48u, 17);
+	put(G + 0x3cu + 0x4cu, 0xffffffffu);
+	unit(0, 1, 0, 5000, 5000);   // an enemy, which comes first in the game's list
+	unit(1, 0, 0, 310, 910);
+	unit(2, 3, 0, 99999, 99999); // the Eidolon
+	unit(3, 0, 1, 825, 825);
+	unit(4, 0, -1, 50, 60);      // a guest
+	for (u32 i = 0; i < 5; i++) side.units[i] = UNIT(i);
+	side.battle = 1;
+}
 
 static void item(u32 n, const char *id) { // an item's row, its object, its data and the id of its name
 	u32 object = OBJECTS + n * 0x100u, data = object + 0x20u, text = object + 0x40u;
@@ -170,8 +219,9 @@ static void frame_from(u32 ra) {
 }
 static void frame(void) { frame_from(0x00e8a657u); }
 static char answer[9000];
+static int (*asker)(char *, size_t) = whiterecomp_state_ask; // (the party page's ask, or the battle page's)
 static const char *ask(void) {
-	int n = whiterecomp_state_ask(answer, sizeof answer - 1);
+	int n = asker(answer, sizeof answer - 1);
 	answer[n] = 0;
 	return answer;
 }
@@ -291,10 +341,93 @@ static void not_loaded(void) {
 	CHECK(strncmp(read_once(), "state\tgame\n", 11) == 0);
 }
 
+#define FIGHT "state\tgame\nbattle\n"
+#define SAZH_FIGHTS "unit\t0\t14\t310\t910\t2\tSazh\tRavager\n"
+#define VANILLE_FIGHTS "unit\t1\t17\t825\t825\t2\tVanille\tRavager\n"
+#define GUEST "unit\t\t\t50\t60\t\t\t\n"
+
+static void fight(void) {
+	battle();
+	unsigned char *before = malloc(0x28000);
+	memcpy(before, xrc_mem + G, 0x28000);
+	asker = whiterecomp_battle_ask;
+	SAYS(FIGHT SAZH_FIGHTS VANILLE_FIGHTS GUEST); // (no enemy and no Eidolon)
+	CHECK(side.walks == 1);
+	CHECK(memcmp(before, xrc_mem + G, 0x28000) == 0); // (nothing of the game's written)
+	int lookups = side.lookups;
+	put(UNIT(1) + 0x290u, 0);
+	put(DECK + 0x3cu, 0); // (a shift by the controller)
+	SAYS(FIGHT "unit\t0\t14\t0\t910\t1\tSazh\tCommando\n" "unit\t1\t17\t825\t825\t\tVanille\t\n" GUEST); // (Vanille hasn't learned it)
+	CHECK(side.lookups == lookups + 1); // (the one new name)
+}
+
+static void each_page_its_own(void) {
+	battle();
+	SAYS(HEAD SAZH SAZH_WEARS VANILLE); // the party page: no unit asked for
+	CHECK(side.walks == 0);
+	side.ms += 2000;
+	asker = whiterecomp_battle_ask;
+	int lookups = side.lookups;
+	SAYS(FIGHT SAZH_FIGHTS VANILLE_FIGHTS GUEST);
+	CHECK(side.lookups == lookups); // (no equipment read for it)
+}
+
+static void battle_over(void) {
+	battle();
+	asker = whiterecomp_battle_ask;
+	SAYS(FIGHT SAZH_FIGHTS VANILLE_FIGHTS GUEST);
+	frame(); // (reads for the last ask, so that none is waiting)
+	int calls = side.calls;
+	side.battle = 0;
+	frame(); // (the HUD goes: what was read of the battle goes with it, asked for or not)
+	CHECK(ask()[0] == 0);
+	SAYS("state\tgame\n");
+	CHECK(side.calls == calls);
+	side.battle = 1; // Retry: the next one
+	put(UNIT(1) + 0x290u, 910);
+	CHECK(ask()[0] != 0 && !strstr(answer, "unit"));
+	SAYS(FIGHT "unit\t0\t14\t910\t910\t2\tSazh\tRavager\n" VANILLE_FIGHTS GUEST);
+}
+
+static void battle_nowhere(void) {
+	battle();
+	asker = whiterecomp_battle_ask;
+	put(DECK + 0x40u, 0); // before the game has paradigms
+	SAYS(FIGHT "unit\t0\t14\t310\t910\t\tSazh\t\n" "unit\t1\t17\t825\t825\t\tVanille\t\n" GUEST);
+	put(DECK + 0x40u, 9);
+	CHECK(!strstr(read_once(), "Ravager"));
+	put(DECK + 0x40u, 2);
+	put(DECK + 0x3cu, 2); // (an active one past the deck's end)
+	CHECK(!strstr(read_once(), "Ravager"));
+	put(0x028337b4u, 0x60000000u); // no battle object
+	CHECK(!strstr(read_once(), "Ravager"));
+	put(UNIT(1) + 0x290u, 0xffffffffu); // HP that can't be
+	put(UNIT(3) + 0x6c8u, 0);
+	side.units[2] = 0x60000000u; // a unit where nothing is: nothing of it, and the walk goes on
+	SAYS(FIGHT "unit\t0\t14\t\t\t\tSazh\t\n" "unit\t1\t17\t\t\t\tVanille\t\n" GUEST);
+	side.units[2] = UNIT(2) + 1; // an odd pointer ends the list
+	SAYS(FIGHT "unit\t0\t14\t\t\t\tSazh\t\n");
+	for (u32 i = 0; i < 299; i++) side.units[i] = UNIT(3); // a list without an end
+	int calls = side.calls;
+	CHECK(strlen(read_once()) < 2000u && side.calls - calls <= 260);
+	int walks = side.walks;
+	put(0x027fd20cu, 0); // no battle manager: the game isn't asked for its units
+	SAYS("state\tgame\n");
+	CHECK(side.walks == walks);
+}
+
+static void battle_sign(void) { // (the sign alone reads nothing)
+	battle();
+	for (int i = 0; i < 5; i++) frame();
+	CHECK(side.calls == 0);
+}
+
 int main(int argc, char **argv) {
 	static const struct { const char *name; void (*run)(void); } cases[] = {
 		{"good", good}, {"unasked", nothing_asked}, {"names_once", asked_once}, {"no_name", no_name}, {"nowhere", nowhere},
-		{"half", half}, {"half_there", half_there}, {"release", other_release}, {"no_game", not_loaded}};
+		{"half", half}, {"half_there", half_there}, {"release", other_release}, {"no_game", not_loaded},
+		{"battle", fight}, {"two_asks", each_page_its_own}, {"battle_over", battle_over}, {"battle_nowhere", battle_nowhere},
+		{"sign", battle_sign}};
 	side.ms = 100000;
 	for (size_t i = 0; argc == 2 && i < sizeof cases / sizeof cases[0]; i++)
 		if (strcmp(argv[1], cases[i].name) == 0) {
