@@ -8,7 +8,7 @@
 
 **Blocks:** 74 (Every shader in the game)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Limit:** one session for finding out where the settings come from. After that, what is there is written down and the owner decides whether to go on.
 
@@ -16,7 +16,7 @@
 - [x] Which vertex and pixel shaders belong together is taken from what the files say about each material, not from being in the same entry alone (that gives 85,490 pairs, most of them never used)
 - [x] The drawing settings are looked for in the materials' blocks: blending, depth, culling, alpha test, the shape of the data. For each, Comments say where it was found, or that the game's code sets it
 - [x] For what the code sets, a rule from similar shaders, with how many combinations it adds and how many known ones it foresees
-- [ ] **The proof:** the list has every combination that a handheld has recorded, but for those of the Runtime's own shaders. What is missing is named by kind, with the reason **(holds for every model's draw, 1,423 of 1,423; not for effects, 217, and the program's own, 102. For the owner, with ticket 74; Comments, "Verdict")**
+- [ ] **The proof:** the list has every combination that a handheld has recorded, but for those of the Runtime's own shaders. What is missing is named by kind, with the reason **(holds for every model's draw, 1,423 of 1,423; effects 130 of 217; the program's own 0 of 102. Comments, "Verdict")**
 - [x] The number of combinations for the whole game, without anti-aliasing and with it, and what ticket 69's figures make of that in time and space
 - [ ] It runs in the small memory an App has and in minutes on a handheld, or it is said what would have to change **(128 MB heap and 10 s on the PC; on a handheld unseen: at the end of the spec)**
 - [x] JVM tests with small made-up archives and materials. The formats are described in our own words in the ledger, and nothing of the game's files is in the repo
@@ -32,36 +32,41 @@
 
 ### 2026-12-24: verdict
 
-**The files give every combination of the game's models, not those of effects and of the game's own screen passes.** So the proof as written still doesn't hold in full, and ticket 74 is the owner's to decide. An earlier verdict of the same day said that the drawing state isn't in the files. **That was wrong:** it is, in each material, and the game's code was where it showed.
+**From the game's files alone, with no recorded list: every combination of the game's models, about half of the effects', none of the game's own screen passes.** So the proof as written doesn't hold in full. Ticket 70 is done with this. (Two earlier verdicts of the same day are replaced: the first said that the drawing state isn't in the files, which was wrong.)
 
-Checked against all 1,744 different combinations recorded by 2026-12-24 (six lists of the two handhelds, and the starter list; mostly chapter 1):
+Checked against the 1,744 different combinations recorded by 2026-12-24 (six lists of the two handhelds, and the starter list; mostly chapter 1). The lists are only checked against, never read to make the set:
 
-| What a recorded combination is | How many | From the files, to the byte |
-|---|---|---|
-| A model drawn in the scene, with and without anti-aliasing | 1,110 | **all** |
-| A model drawn in a depth pass (before the scene, and into shadow maps) | 313 | **all** |
-| An effect (particles and the like) | 217 | none: its vertex shape isn't read |
-| The program's own pairs (screen passes) | 102 | none |
-| The Runtime's own shaders | 2 | not there |
+| What a recorded combination is | How many | Made from the files | By what |
+|---|---|---|---|
+| A model drawn in the scene, with and without anti-aliasing | 1,110 | **1,110** | The material's flags, the mesh's vertex shape |
+| A model drawn in a depth pass (before the scene, into shadow maps) | 313 | **313** | The same, and the three shaders that the depth passes' code draws with |
+| An effect (particles and the like) | 217 | **130** | The effect data's vertex shape; the state is a choice, not traced |
+| The program's own pairs (screen passes) | 102 | 0 | Each pass sets its own in the code |
+| The Runtime's own shaders | 2 | 0 | not the game's |
 
-**What the whole set comes to,** with ticket 69's figures for the Nova so far (103 combinations a second on 8 cores, 18.5 KB each in Turnip's cache; one driver):
+**What to prepare,** with ticket 69's figures for the Nova so far (103 combinations a second on 8 cores, 18.5 KB each in Turnip's cache; one driver):
 
 | | Combinations | Time | Size |
 |---|---|---|---|
-| The models, as the handhelds play now | 37,046 | 6 minutes | 0.7 GB |
-| with anti-aliasing | 77,934 | 13 minutes | 1.4 GB |
-| with interlaced 3D | 74,092 | 12 minutes | 1.4 GB |
-| with every way of fading that the code has (below) | 61,315 | 10 minutes | 1.1 GB |
+| Models (traced: exact where checked) | 37,046 | 6 minutes | 0.7 GB |
+| Effects (shapes from the data, states chosen) | 9,312 | 1.5 minutes | 0.2 GB |
+| **Both, as the handhelds play now** | **46,358** | **7.5 minutes** | **0.9 GB** |
+| Both with anti-aliasing | 96,558 | 16 minutes | 1.8 GB |
+| Both with interlaced 3D | 92,716 | 15 minutes | 1.7 GB |
+| Models with every way of fading that the code has (instead of 37,046) | 61,315 | 10 minutes | 1.1 GB |
 
-**Held back.** The state follows from the game's code, not from the lists. Two points were settled by what the lists show: which fading never turns the alpha test on, and which faces the shadow maps draw. Reading which shaders draw the depth passes from the Thor Max's lists alone, the Nova's model draws are all there (1,406 of 1,406 that aren't effects', the program's or the Runtime's).
+The starter list's 1,744 (about 30 MB) holds the program's passes and the effects that play has met; prepare it besides.
 
-**What is not known**
-- **Fading by opacity:** the code can blend an object whose opacity is below 1. No list has such a draw, so the 37,046 leave it out. With it, 61,315
-- **Effects:** 36 of 222 effect pairs have been recorded, with 217 combinations. The other 186 would be about 1,100 more at that rate, an estimate only. Their vertex shape and blending weren't traced (their data holds vertices, but no declaration was found in the hour)
-- **The program's own:** 40 pairs recorded; screen effects, which the lists collect with play
-- **Other chapters:** the flags cover them. A way of drawing that chapter 1 never uses could still be missing
+**What is missing, and why**
+- **Effects, 87 of 217 recorded.** 36 have a vertex shape that their data doesn't hold: most are shapes of model meshes (effects drawn over a model), the others are built by code. 51 have a drawing state outside the 24 chosen (another depth test, depth write, depth bias, or no blending): the effects' code sets these from numbers that about twenty kinds of effect compute as they draw. **How many of the other 186 effect pairs' draws the set has can't be told:** none was recorded
+- **The effects' 24 states are a choice by what the lists show,** not a cause: four ways of blending (the code's blend function has nine), three of culling, the alpha test on or off. Much of the 9,312 is never drawn
+- **The program's own passes, 102 combinations of 40 pairs.** The code makes these shaders one by one and each pass sets its state and vertex shape itself; there is no table to read. They are a fixed set that doesn't grow with chapters: the starter list and play bring them. Looked at only as far as that
+- **Fading by opacity:** the code can blend a model whose opacity is below 1; no list has such a draw, and the 37,046 leave it out
+- **Other chapters:** the materials' flags and effect data cover their files; a way of drawing that chapter 1 never uses could still be missing
 
-**Recommended:** build 74, if ticket 69 shows that the Nova bears 0.7 GB at the game's start and in memory: the models are what a new area is made of. The page would still say "known so far" for effects. Else leave 74 open and go on with the known ones (71 to 73).
+**Held back.** The models' state follows from the game's code, not from the lists. Two points of it were settled by what the lists show: which fading never turns the alpha test on, and which faces the shadow maps draw.
+
+**Recommended for 74:** prepare the 46,358 and the starter list, if ticket 69 shows that the Nova bears 0.9 GB at the game's start and in memory; if not, the models' 37,046 first. The page says "known so far", not "every".
 
 ### 2026-12-24: where each setting comes from
 
@@ -69,7 +74,7 @@ A material's block has, in the first two bytes of its `PRAM`, a word of flags. T
 
 | Setting (the key's field) | Where it is |
 |---|---|
-| Vertex and pixel shader | Material block: one vertex shader, 2 to 6 pixel shaders. Effects: the vertex shader before the pixel shader |
+| Vertex and pixel shader | Material block: one vertex shader, 2 to 6 pixel shaders. Effects: the vertex shader before the pixel shader, their vertex shape in the same block |
 | Vertex attributes and strides | The mesh's vertex shape with the vertex shader's inputs |
 | Culling | Flag 0x8: back faces culled; cleared, none. The shadow maps draw a single-sided material's other faces too |
 | Alpha test | Flags 0x2 and 0x4; on also for some fading objects (never seen with flag 0x800) |
@@ -85,14 +90,15 @@ The `PCAP` block (which pixel shader for which case) wasn't decoded: every pixel
 
 ### 2026-12-24: built
 
-- **Core:** `GameShaders` now also gives what the models draw (`GameModels`, `VertexLayout`), and `ModelCombinations` puts the models' combinations together. Ticket 74 would use it; 71 needs only the shaders
-- **PC command:** `gameShaders`, with `--learn` and `--check` (README). On the owner's copy: 9 s to read, 0.3 s for the combinations, in a 128 MB heap
+- **Core:** `GameShaders` now also gives what the models and effects draw (`GameModels`, `VertexLayout`). `ModelCombinations` puts them together: `list` the models', `effects` the effects', each with the options' variants. For 74: `new ModelCombinations(found)` needs no list; 71 needs only the shaders
+- **PC command:** `gameShaders`, with `--check`, `--learn` and `--out` (README). On the owner's copy: 10 s to read, 0.4 s for the combinations, in a 128 MB heap
 - **Tests:** seam 1, `GameShadersTest` and `ModelCombinationsTest` with a made-up game (`MadeUpGame`); the real game read by the command gives the counts above
 
 **Decided without asking**
 
 - **The list holds what a model is likely to be drawn as,** not only what is certain: both states of the fading test, both faces in the shadow maps, with and without the depth write
 - **Blending by fading is left out** of the set unless asked for (`Options.fading`): no list has it, and it adds two thirds
-- **Which of the program's shaders draw the depth passes is read from the lists,** not written into the code
+- **The three depth-pass shaders are written into the code by their hashes,** found by tracing which the depth passes' code draws with; a recorded list can still name others
+- **The effects' states are in `effects`, apart from the models',** so that 74 can leave them out
 
-**What isn't built:** nothing on the device uses `ModelCombinations`; effects' combinations aren't made; a Mod's models aren't read over the game's
+**What isn't built:** nothing on the device uses `ModelCombinations`; the program's passes aren't made; a Mod's models aren't read over the game's
