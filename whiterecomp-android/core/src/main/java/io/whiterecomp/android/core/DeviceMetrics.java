@@ -15,7 +15,8 @@ import java.util.regex.Pattern;
 /**
  * The lines of numbers the Dock shows: the game's frames first, by the Build's own hook (game-hooks/frames.c), then the device,
  * from what it reads (app/.../DeviceReadings.java). What a game or a device doesn't give has no line. Makers disagree on units
- * and signs, so those are settled here, for the Metrics display too (MetricsDisplay.java), so that both say the same.
+ * and signs, so those are settled here, for the Metrics display too (MetricsDisplay.java), so that both say the same. The
+ * readings that only the display shows (the graphics chip, the game's memory, the driver) are made sense of here as well.
  */
 public final class DeviceMetrics {
     private DeviceMetrics() {}
@@ -109,8 +110,9 @@ public final class DeviceMetrics {
     static final double GB = 1L << 30;
     private static final Pattern DIGITS = Pattern.compile("\\s*(\\d{1,18})\\s*%?\\s*");
     private static final Pattern RESIDENT = Pattern.compile("VmRSS:\\s*(\\d{1,12}) kB");
-    // (the Runtime's line once it has its GPU, vk_d3d9.c: the name of the Turnip driver's begins with "Turnip")
-    private static final Pattern RUNS_ON = Pattern.compile("^xrc: vulkan: (.+) \\(Vulkan \\d+\\.\\d+\\)(, no window)?$", Pattern.MULTILINE);
+    // (the Runtime's lines about its GPUs, vk_d3d9.c vk_pick_gpu: the name of the Turnip driver's begins with "Turnip")
+    private static final Pattern A_GPU = Pattern.compile("^xrc: vulkan: GPU (\\d+): (.+) \\([0-9a-f]{4,}:[0-9a-f]{4,}, ", Pattern.MULTILINE);
+    private static final Pattern THE_GPU = Pattern.compile("^xrc: vulkan: GPU (\\d+)(?:, as chosen | \\(XRC_VK_DEVICE\\)|, the best score)", Pattern.MULTILINE);
     private static final int LOG_START = 64 * 1024;
 
     // The CPU's and the GPU's sensors by their names in /sys/class/thermal: Qualcomm's (seen on the Nova and the Thor Max), then
@@ -150,9 +152,12 @@ public final class DeviceMetrics {
         } catch (IOException e) { // (a reading it doesn't give)
             return null;
         }
-        Matcher runs = RUNS_ON.matcher(start);
-        if (!runs.find()) return null;
-        return runs.group(1).startsWith("Turnip") ? "Turnip" : "The device's own";
+        Matcher took = THE_GPU.matcher(start);
+        if (!took.find()) return null;
+        for (Matcher one = A_GPU.matcher(start); one.find();) {
+            if (one.group(1).equals(took.group(1))) return one.group(2).startsWith("Turnip") ? "Turnip" : "The device's own";
+        }
+        return null;
     }
 
     public static List<Line> lines(Readings readings) {

@@ -112,7 +112,7 @@ by_controller() {
 	write_cfg "XRC_FPS=30"
 	need "Options opens" open_options
 	key BUTTON_A DPAD_RIGHT # (after a touch, A only shows the focus: on the tabs)
-	for _ in 1 2 3 4 5 6 7 8; do key DPAD_DOWN DPAD_DOWN; done # (down past the last option, to Advanced)
+	for _ in 1 2 3 4 5 6 7 8 9 10; do key DPAD_DOWN DPAD_DOWN; done # (down past the last option, to Advanced)
 	key DPAD_UP
 	need "Buttons is the control before Advanced" focus_is "Buttons"
 	key BUTTON_A

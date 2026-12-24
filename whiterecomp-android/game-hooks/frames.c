@@ -5,7 +5,7 @@
 //
 // The game's main thread only writes down when each frame came, all the time: nothing is counted until the Dock asks, on a thread
 // of the App's, through GameActivity's frameTimes and frameHistory. The first gives the last second's numbers, the second each of the
-// last 512 frames' time, for the graph. What they say is the core's (DeviceMetrics.java, MetricsDisplay.java). In a library Built
+// last 512 frames' time, for the graph. What they say is the core's (DeviceMetrics.java, MetricsDisplay.java, MetricsGraph.java). In a library Built
 // before this file, or an App that doesn't know it, the Dock has no such lines.
 // Checked on a device by device-checks/dock-check.sh. The Runtime's touchpoint: docs/upstream-touchpoints.md, "Dock: FPS".
 #include <jni.h>

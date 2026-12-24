@@ -11,6 +11,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.widget.LinearLayout;
 import io.whiterecomp.android.core.BuildOptions;
+import io.whiterecomp.android.core.MetricsDisplay;
 import io.whiterecomp.android.core.Option;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.PlayingOptions;
@@ -29,7 +30,8 @@ import java.util.Map;
  * choice is written at once: in Settings never while the game runs (OptionsTable.choose), in the Dock with the running game told
  * as well (the core's PlayingOptions), and marked where that can only take it at its next start. The Dock's has one group more, for
  * while the game runs, and narrower rows. Settings' has the two that a Build is made with (the core's BuildOptions), from a file
- * of their own.
+ * of their own. Which rows there are can go by the values (OptionsTable.offered: Custom's switches), and the Metrics display's
+ * group begins with a sample of it (MetricsSample) while it is on, which stays in sight as far down as the group goes.
  */
 final class OptionsPane implements TabbedPage.Content {
     private static final String BUTTONS = "Buttons";
@@ -144,21 +146,25 @@ final class OptionsPane implements TabbedPage.Content {
         }
         Ui.below(pane, Ui.body(activity, playing == null ? "A change applies the next time the game starts." : "A change counts at once and is kept, unless it says otherwise."), 6);
         Option.Group group = null;
+        View sample = null, last = null; // (of the Metrics display, and the last row of its group)
         for (Option option : options()) {
-            if (option.advanced() != advanced) continue;
+            if (option.advanced() != advanced || !OptionsTable.offered(option, values)) continue;
             if (option.group() != group) {
                 if (group == Option.Group.PLAYING) addReturn();
                 group = option.group();
                 Ui.below(pane, Ui.section(activity, group.label), 18);
                 if (group == Option.Group.PLAYING) Ui.below(pane, Ui.body(activity, "Not kept: off again at the next start."), 4);
+                if (group == Option.Group.METRICS) sample = addSample(MetricsDisplay.choice(values));
             }
             if (!problem.isEmpty() && option.label().equals(focus)) Ui.below(pane, Ui.warning(activity, problem), 8);
             String note = note(option);
             String value = values.get(option).label();
             View row = Ui.below(pane, playing == null ? Ui.row(activity, option.label(), note, value, () -> press(option))
                     : Ui.narrowRow(activity, option.label(), note, waits(option, values.get(option)) ? NEXT_TIME : "", value, () -> press(option)), 8);
+            if (group == Option.Group.METRICS) last = row;
             if (option.label().equals(focus)) row.requestFocus();
         }
+        if (sample != null) scroll.pin(sample, last);
         if (!advanced) {
             Ui.below(pane, Ui.section(activity, Option.Group.CONTROLS.label), 18);
             View own = Ui.below(pane, Ui.control(activity, 0, BUTTONS, Ui.Kind.TONAL, this::openButtons), 8);
@@ -166,6 +172,12 @@ final class OptionsPane implements TabbedPage.Content {
             View more = Ui.below(pane, Ui.control(activity, 0, "Advanced", Ui.Kind.TONAL, this::openAdvanced), 18);
             if ("Advanced".equals(focus)) more.requestFocus();
         }
+    }
+
+    /** What the choice looks like; null while the display is off. */
+    private View addSample(MetricsDisplay.Choice choice) {
+        if (choice.level() == MetricsDisplay.Level.OFF) return null;
+        return Ui.below(pane, new MetricsSample(activity, choice, activity.getColor(playing == null ? R.color.card : R.color.background)), 8);
     }
 
     /** Something to do and no option, there only where the game says that it can (Airship, after the ending). */

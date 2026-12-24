@@ -7,7 +7,8 @@
 #   A   before.so in the Build folder: on-device-build.sh --hooks keeps the library from before the first change, --keep the present one
 #   B   obj/libmain.so there: the one Built now
 # To measure an option instead, name the same library as A and B, and the option's line in B_LINES (the Metrics display, ticket 45:
-# A=.../obj/libmain.so B=.../obj/libmain.so B_LINES=WHITERECOMP_METRICS=minimal).
+# A=.../obj/libmain.so B=.../obj/libmain.so B_LINES=WHITERECOMP_METRICS=minimal). With that line in A_LINES or B_LINES, a run
+# whose Metrics window isn't as its line says ends the check.
 # It prints a line a run and one a library, and says whether B's slow frames are within what the runs of A differ by, and its
 # frame rate within what theirs differ by: where the graphics chip is the limit, the frame rate is what tells. That
 # is for a person to weigh: it isn't a PASS or a FAIL. Two runs of A can be close by chance (ticket 14: 64 more of them against 32,
@@ -57,6 +58,23 @@ one_run() { # one_run A|B: its line, "LIBRARY FPS OVER20 OVER34 WORST BUSY GPU",
 	local over
 	over=$(adb shell dumpsys window windows | grep -cE 'Window #[0-9]+ .* Metrics\}' || true)
 	echo "      (the Metrics display's window: $over; $(adb shell "grep -a '^WHITERECOMP_METRICS' '$CFG' || echo no line of it" | tr -d '\r' | tr '\n' ' '))" # (what a run for it rests on)
+	# (runs told apart by the display rest on it: the first line of the key counts, and without one it is off)
+	if [[ " ${A_LINES:-} ${B_LINES:-} " == *" WHITERECOMP_METRICS="* || -n "${A_PRESSES:-}${B_PRESSES:-}" ]]; then
+		local line level=off
+		# shellcheck disable=SC2086
+		for line in $own ${CFG_LINES:-}; do
+			[[ $line != WHITERECOMP_METRICS=* ]] || { level=${line#*=}; break; }
+		done
+		if [[ -n "$last" ]]; then # (buttons have changed it: the App's own line says to what)
+			level=$(adb shell "sed -n 's/^WHITERECOMP_METRICS=//p' '$CFG'" | tr -d '\r')
+			level=${level:-off}
+		fi
+		if [[ $level == off ]]; then
+			need "no Metrics window in a run with the display off" test "$over" = 0
+		else
+			need "the Metrics window is there in a run with the display on" test "${over:-0}" -gt 0
+		fi
+	fi
 	gpu=$(adb shell 'for i in 1 2 3 4 5 6; do cat /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage; sleep 0.5; done' | tr -d '\r%' | awk '{ b += $1 } END { printf "%.0f", b / NR }')
 	[[ -z "$last" ]] || { pad_press "$last"; sleep 2; }
 	need "still in the field" on_the_field

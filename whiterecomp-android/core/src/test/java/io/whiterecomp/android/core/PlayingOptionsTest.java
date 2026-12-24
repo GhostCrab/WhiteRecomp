@@ -101,6 +101,19 @@ class PlayingOptionsTest {
         assertFalse(waits("Style", "Pill"));
     }
 
+    @Test
+    void placeSizeAndCustomsItemsTakeEffectAtOnce() throws IOException {
+        pick("Show", "Normal");
+        assertEquals("Top right", shown("Place"));
+        assertEquals("100%", shown("Size"));
+        assertEquals(List.of("metrics NORMAL"), pick("Place", "Bottom left"));
+        assertEquals(List.of("metrics NORMAL"), pick("Size", "200%"));
+        assertTrue(file.text.contains("WHITERECOMP_METRICS_PLACE=bottom-left\nWHITERECOMP_METRICS_SIZE=200\n"), file.text);
+        assertEquals(List.of("metrics CUSTOM"), pick("Show", "Custom"));
+        assertEquals(List.of("metrics CUSTOM"), pick("GPU", "On"));
+        for (String[] each : new String[][] {{"Place", "Top left"}, {"Size", "75%"}, {"GPU", "Off"}}) assertFalse(waits(each[0], each[1]));
+    }
+
     // ---- at once, or at the next start
 
     @Test
@@ -221,7 +234,16 @@ class PlayingOptionsTest {
         assertEquals("Full", shown("Show"));
         assertEquals(List.of("metrics OFF"), step());
         assertEquals("Off", shown("Show"));
-        assertEquals(STARTED + "WHITERECOMP_METRICS=off\n", file.text);
+        assertEquals(STARTED + "WHITERECOMP_METRICS=off\nWHITERECOMP_METRICS_LAST=full\n", file.text);
+    }
+
+    /** Story 17: a press that hides the display leaves what was seen. */
+    @Test
+    void customPickedAfterThePressHidTheDisplayBeginsWithWhatWasSeen() throws IOException {
+        pick("Show", "Full");
+        assertEquals(List.of("metrics OFF"), step());
+        pick("Show", "Custom");
+        assertEquals("On", shown("Driver"));
     }
 
     @Test
@@ -239,6 +261,18 @@ class PlayingOptionsTest {
             assertTrue(file.text.contains("WHITERECOMP_METRICS_STYLE=pill\n"));
             assertTrue(file.text.contains("WHITERECOMP_METRICS=" + level.toLowerCase(Locale.ROOT) + "\n"));
         }
+    }
+
+    @Test
+    void customGoesToOffAtAPressAndItsItemsAreThereWhenItIsPickedAgain() throws IOException {
+        pick("Show", "Full");
+        pick("Show", "Custom");
+        pick("GPU", "Off");
+        assertEquals(List.of("metrics OFF"), step());
+        assertEquals(List.of("metrics MINIMAL"), step());
+        pick("Show", "Custom");
+        assertEquals("Off", shown("GPU"));
+        assertEquals("On", shown("Driver"));
     }
 
     /** Also from a level that isn't a step, such as Custom (ticket 49), which goes to off. */

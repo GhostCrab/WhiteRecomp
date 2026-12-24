@@ -9,29 +9,33 @@ import android.view.View;
 import android.widget.ImageView;
 import io.whiterecomp.android.core.DeviceMetrics;
 import io.whiterecomp.android.core.MetricsDisplay;
+import io.whiterecomp.android.core.MetricsFeed;
 import java.io.File;
 import java.util.Arrays;
+import java.util.Random;
 import java.util.Set;
 
 /**
  * In the debug APK alone: the Metrics display over a picture, with made-up numbers, so that its look can be judged on a device
- * without the game. It is the game's own display (MetricsOverlay, MetricsView), in the same window and corner.
+ * without the game. It is the game's own display (MetricsOverlay, MetricsView), in the same window and place.
  *
  * <pre>
  * adb push shot.png /sdcard/Android/data/io.whiterecomp.android.test/files/shot.png
- * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.MetricsPreviewActivity --es picture shot.png [--es level minimal] [--es style pill] [--ez calm true]
+ * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.MetricsPreviewActivity --es picture shot.png [--es level minimal] [--es style pill] [--es place bottom-left] [--ei size 200] [--ez calm true]
  * </pre>
  *
  * (without {@code .test} for the App itself). The picture is a file's name in the App's own folder on shared storage; without
  * one the ground is black. {@code level} is one of the option's values ({@code minimal}, {@code normal}, {@code full}), the first
- * without it, and {@code style} likewise ({@code table}, {@code pill}). Started again, it shows the new ones. There is a warm
+ * without it, and {@code style} likewise ({@code table}, {@code pill}), {@code place} ({@code top-right} without it,
+ * {@code bottom-middle} and so on) and {@code size} in percent (100). Custom shows the frame rate and the graph here. Started
+ * again, it shows the new ones. There is a warm
  * battery (a warning), a hot processor (bad) and memory getting full (a warning) among the numbers, which Normal and Full show
  * in the table and every level in the pill; with {@code calm} all of them are fine.
  */
 public final class MetricsPreviewActivity extends Activity {
     private ImageView picture;
     private MetricsOverlay metrics;
-    private volatile boolean calm; // (read on the overlay's thread)
+    private volatile boolean calm; // (read on the Metrics display's thread)
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -40,7 +44,7 @@ public final class MetricsPreviewActivity extends Activity {
         picture.setBackgroundColor(0xFF000000);
         picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
         setContentView(picture);
-        metrics = new MetricsOverlay(this, choice -> new MetricsDisplay.Feed(choice, new MadeUp()));
+        metrics = new MetricsOverlay(this, choice -> new MetricsFeed(choice, new MadeUp()));
         showPicture();
     }
 
@@ -66,26 +70,25 @@ public final class MetricsPreviewActivity extends Activity {
 
     private void showMetrics() {
         String id = getIntent().getStringExtra("level");
-        MetricsDisplay.Level level = MetricsDisplay.Level.MINIMAL;
-        for (MetricsDisplay.Level each : MetricsDisplay.Level.values()) {
-            if (each.id.equals(id)) level = each;
-        }
-        MetricsDisplay.Style style = MetricsDisplay.Style.TABLE;
-        for (MetricsDisplay.Style each : MetricsDisplay.Style.values()) {
-            if (each.id.equals(getIntent().getStringExtra("style"))) style = each;
-        }
-        MetricsDisplay.Choice choice = new MetricsDisplay.Choice(style, level);
+        MetricsDisplay.Level level = id == null ? MetricsDisplay.Level.MINIMAL : MetricsDisplay.Level.of(id);
+        MetricsDisplay.Style style = MetricsDisplay.Style.of(getIntent().getStringExtra("style"));
+        MetricsDisplay.Place place = MetricsDisplay.Place.of(getIntent().getStringExtra("place"));
+        MetricsDisplay.Choice plain = new MetricsDisplay.Choice(style, level);
+        MetricsDisplay.Choice choice = new MetricsDisplay.Choice(style, level, place, getIntent().getIntExtra("size", 100), plain.own());
         calm = getIntent().getBooleanExtra("calm", false);
         getWindow().getDecorView().post(() -> metrics.show(choice)); // (the window is there then)
     }
 
-    /** Sixty frames a second, with a slow frame and a very slow one now and then, so that all three colors show. */
-    private final class MadeUp implements MetricsDisplay.Feed.Source {
+    /**
+     * Sixty frames a second as a game held to them has them, each up to a quarter late and made up by the next; and among them two
+     * hitches and a slow stretch, so that all three colors show.
+     */
+    private final class MadeUp implements MetricsFeed.Source {
         @Override
         public DeviceMetrics.Readings read(Set<DeviceMetrics.Reading> wanted) {
             long gib = 1L << 30;
             return new DeviceMetrics.Readings(new DeviceMetrics.Frames(60, 1_000_000, 36_000, 8_000),
-                    new DeviceMetrics.Battery(81, calm ? 300 : 430, 4000, 1_850_000, false), Arrays.asList(calm ? 62_000 : 83_000),
+                    new DeviceMetrics.Battery(81, calm ? 300 : 430, 4000, 1_850_000, false), Arrays.asList(calm ? 62_000 : 109_000),
                     Arrays.asList(new DeviceMetrics.Core(3_000_000, 3_200_000), new DeviceMetrics.Core(2_400_000, 2_800_000)),
                     new DeviceMetrics.Memory(15 * gib, (calm ? 6 : 2) * gib), new DeviceMetrics.Gpu(87, 680_000_000L), 4 * gib + gib / 3, "Turnip");
         }
@@ -93,7 +96,13 @@ public final class MetricsPreviewActivity extends Activity {
         @Override
         public long[] intervals() {
             long[] intervals = new long[512];
-            for (int i = 0; i < intervals.length; i++) intervals[i] = i % 61 == 30 ? 36_000 : i % 23 == 7 ? 22_000 : 16_400 + i % 7 * 100;
+            Random random = new Random(45);
+            long before = 0;
+            for (int i = 0; i < intervals.length; i++) {
+                long late = random.nextInt(4_000);
+                intervals[i] = i == 90 || i == 410 ? 45_000 : (i > 250 && i < 290 ? 22_000 : 16_667) + late - before;
+                before = late;
+            }
             return intervals;
         }
     }
