@@ -95,6 +95,33 @@ class ModelCombinationsTest {
     }
 
     @Test
+    void anEffectIsDrawnInItsDatasVertexShapeInEveryWayOfBlendingChosen() throws IOException {
+        // (position and coordinates as half floats, a color of four bytes)
+        byte[] vertex = reading(3, new int[] {0, 0}, new int[] {10, 0}, new int[] {5, 0});
+        byte[] pixel = shader(PIXEL, 8);
+        new MadeUpGame()
+                .file("vfx.xfv", MadeUpGame.effect(join(vertex, pixel), 12, new int[] {0, 7, 2, 10}, new int[] {4, 8, 4, 25}, new int[] {8, 7, 2, 14}))
+                .write(folder);
+        ModelCombinations rule = new ModelCombinations(GameShaders.read(folder, s -> {}));
+
+        ShaderList effects = rule.effects(PLAIN);
+
+        assertEquals(24, effects.size()); // four ways of blending, three of culling, the alpha test on or off
+        ByteBuffer additive = ByteBuffer.allocate(272).order(ByteOrder.LITTLE_ENDIAN);
+        additive.putLong(0, GameShaders.hash(vertex, 0, vertex.length)).putLong(8, GameShaders.hash(pixel, 0, pixel.length));
+        additive.put(16 + 8, (byte) 3).put(16 + 9, (byte) 1).put(16 + 10, (byte) 3).put(16 + 11, (byte) 3).put(16 + 12, (byte) 1)
+                .put(16 + 13, (byte) 1).put(16 + 16, (byte) 1).put(16 + 17, (byte) 1).put(16 + 20, (byte) 1).put(16 + 22, (byte) 4)
+                .put(16 + 33, (byte) 1).put(16 + 34, (byte) 5).put(16 + 35, (byte) 2).put(16 + 36, (byte) 1).put(16 + 37, (byte) 5)
+                .put(16 + 38, (byte) 2).put(16 + 39, (byte) 1).put(16 + 40, (byte) 0xf);
+        additive.putInt(16 + 44, 44).putInt(16 + 60, 129);
+        // registers 0 to 2: FLOAT16_2 at 0, D3DCOLOR's place as UBYTE4N at 4, FLOAT16_2 at 8
+        additive.put(16 + 66, (byte) 15).put(16 + 72, (byte) 1).put(16 + 74, (byte) 8).putShort(16 + 76, (short) 4)
+                .put(16 + 80, (byte) 2).put(16 + 82, (byte) 15).putShort(16 + 84, (short) 8).putShort(16 + 192, (short) 12);
+        assertNull(rule.gap(additive, effects));
+        assertEquals(0, ShaderList.read(effects.bytes()).orElseThrow(AssertionError::new).broken());
+    }
+
+    @Test
     void whatIsntAmongThemIsNamedByKind() throws IOException {
         ModelCombinations rule = new ModelCombinations(game(0x818), new ShaderList());
         ShaderList listed = rule.list(PLAIN);

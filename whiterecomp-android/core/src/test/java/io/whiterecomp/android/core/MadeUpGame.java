@@ -131,6 +131,26 @@ final class MadeUpGame {
         return b.array();
     }
 
+    /** An effect's block with its shaders and one vertex stream: each value {place, storage, components, what it is}, the effects' numbers. */
+    static byte[] effect(byte[] shaders, int stride, int[]... values) {
+        ByteBuffer stream = ByteBuffer.allocate(28 + 10 * values.length + 2).order(ByteOrder.LITTLE_ENDIAN);
+        stream.putShort((short) 0).putShort((short) 4).putShort((short) stride).putShort((short) values.length);
+        stream.position(28);
+        for (int[] v : values) stream.put((byte) v[2]).put((byte) v[1]).put((byte) v[3]).put((byte) 0).putInt(16);
+        // (the places stand behind all the values)
+        ByteBuffer places = ByteBuffer.allocate(2 * values.length).order(ByteOrder.LITTLE_ENDIAN);
+        for (int[] v : values) places.putShort((short) v[0]);
+        stream.position(28 + 8 * values.length);
+        stream.put(places.array());
+        byte[] body = stream.array();
+        ByteBuffer b = ByteBuffer.allocate(0x40 + 12 + body.length + shaders.length).order(ByteOrder.LITTLE_ENDIAN);
+        b.put("SEDBvanm".getBytes(StandardCharsets.US_ASCII));
+        b.putInt(0x10, b.capacity());
+        b.position(0x40);
+        b.putInt(0x0b).putInt(4 + body.length).putInt(1).put(body).put(shaders);
+        return b.array();
+    }
+
     MadeUpGame file(String path, byte[] bytes) {
         first.put(path, bytes);
         return this;

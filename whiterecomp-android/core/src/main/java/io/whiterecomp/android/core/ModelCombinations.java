@@ -19,8 +19,10 @@ import java.util.Set;
  * every model in a pass.
  *
  * <p>Two passes come out: the scene's, with the material's own pair, and the depth passes (before the scene, and into the shadow maps), with the
- * material's vertex shader and three pixel shaders of the game's program. Which three is read from recorded lists. Effects' pairs and the
- * program's own have no vertex shape in the files and are left to the lists.
+ * material's vertex shader and three pixel shaders of the game's program: those that its depth passes' code makes and draws with.
+ *
+ * <p>Effects ({@link #effects}) are another matter: their pairs and the shapes of their vertices are in the files, their drawing state is set
+ * as they are drawn and wasn't traced, so the states there are a choice. The program's own passes aren't made at all.
  */
 public final class ModelCombinations {
     /**
@@ -55,6 +57,12 @@ public final class ModelCombinations {
     private static final int SUBTRACTIVE = 0x200;
     private static final int NEVER_FADES_BY_TEST = 0x800; // (seen in the lists: such a material's alpha test never comes on by itself)
 
+    // the program's pixel shaders of the depth passes, by their hashes in the pinned game: the code makes four and draws with these three
+    private static final long BEFORE_SCENE = 0xa0f0783dd35abc07L;
+    private static final long[] SHADOW_MAPS = {0x70ecbad5e60d362fL, 0xb64c87b33e2d1a32L};
+    // blend: to the inverse of the source's alpha or to one, added or reverse-subtracted: the four that the lists show effects drawn with
+    private static final int[][] EFFECT_BLENDS = {{6, 1}, {2, 1}, {6, 3}, {2, 3}};
+
     private static final int STATE = 64; // the key's part before the vertex shape, from its offset 0
     private static final int SCENE_TARGET = 44; // VK_FORMAT_B8G8R8A8_UNORM, with D24S8
     private static final int SCENE_DEPTH = 129;
@@ -68,16 +76,25 @@ public final class ModelCombinations {
     /** A vertex shader with a vertex shape that some mesh draws it with. */
     private record Shape(long vertex, VertexLayout layout) {}
 
-    /** {@code recorded} says which of the program's pixel shaders draw the depth passes. */
+    /** From the game's files alone. */
+    public ModelCombinations(GameShaders.Found found) {
+        this(found, new ShaderList());
+    }
+
+    /** {@code recorded} can name more of the program's pixel shaders that draw the depth passes, should another copy of the game have others. */
     public ModelCombinations(GameShaders.Found found, ShaderList recorded) {
         this.found = found;
+        if (found.program().contains(BEFORE_SCENE)) depthPixels.put(BEFORE_SCENE, true);
+        for (long pixel : SHADOW_MAPS) {
+            if (found.program().contains(pixel)) depthPixels.put(pixel, false);
+        }
         found.draws().forEach((draw, flags) -> shapes.computeIfAbsent(new Shape(draw.vertex(), draw.layout()), s -> new LinkedHashSet<>()).addAll(flags));
         for (ByteBuffer record : recorded.records()) {
             long pixel = record.getLong(8);
             if (record.getInt(16 + 44) == DEPTH_TARGET && record.getInt(16 + 60) == DEPTH_DEPTH && found.program().contains(pixel)
                     && shapes.containsKey(new Shape(record.getLong(0), layoutOf(record)))) {
                 // (the pass before the scene draws with a depth bias, the shadow maps' don't)
-                depthPixels.put(pixel, record.get(16 + 15) != 0);
+                depthPixels.putIfAbsent(pixel, record.get(16 + 15) != 0);
             }
         }
     }
@@ -88,10 +105,10 @@ public final class ModelCombinations {
             boolean depthWritten = found.depthWriting().contains(draw.pixel());
             for (int flags : materials) {
                 for (byte[] state : sceneStates(flags, options.fading())) {
-                    add(list, draw.vertex(), draw.pixel(), draw.layout(), state, options);
+                    add(list, draw.vertex(), draw.pixel(), draw.layout(), state, options, true);
                     if (depthWritten) { // (the Runtime leaves such a shader's depth write out where nothing reads the depth)
                         state[19] = 1;
-                        add(list, draw.vertex(), draw.pixel(), draw.layout(), state, options);
+                        add(list, draw.vertex(), draw.pixel(), draw.layout(), state, options, true);
                     }
                 }
             }
@@ -99,10 +116,32 @@ public final class ModelCombinations {
         shapes.forEach((shape, materials) -> {
             for (int flags : materials) {
                 depthPixels.forEach((pixel, beforeScene) -> {
-                    for (byte[] state : depthStates(flags, beforeScene)) add(list, shape.vertex(), pixel, shape.layout(), state, options);
+                    for (byte[] state : depthStates(flags, beforeScene)) add(list, shape.vertex(), pixel, shape.layout(), state, options, true);
                 });
             }
         });
+        return list;
+    }
+
+    /**
+     * The effects' combinations, as far as they go: every effect pair with each vertex shape its data holds, drawn without depth writing and
+     * with the depth test "less or equal", with or without culling and the alpha test, in the four ways of blending. Neither all that effects
+     * draw with nor only that: a choice by what the lists show (ticket 70).
+     */
+    public ShaderList effects(Options options) {
+        ShaderList list = new ShaderList();
+        for (GameShaders.Draw draw : found.effectDraws()) {
+            for (int[] blend : EFFECT_BLENDS) {
+                for (int cull = 1; cull <= 3; cull++) {
+                    for (int test = 0; test <= 1; test++) {
+                        byte[] state = state(cull, test, 0, SCENE_TARGET, SCENE_DEPTH, new byte[4]);
+                        state[23] = 0; // no stencil
+                        blend(state, blend[0], blend[1]);
+                        add(list, draw.vertex(), draw.pixel(), draw.layout(), state, options, false);
+                    }
+                }
+            }
+        }
         return list;
     }
 
@@ -140,18 +179,18 @@ public final class ModelCombinations {
 
     private static byte[] sceneState(int flags, int cull, int test, int blend) {
         byte[] state = state(cull, test, (flags & WRITES_DEPTH) != 0 ? 1 : 0, SCENE_TARGET, SCENE_DEPTH, new byte[] {1, 1, 3, 8});
-        if (blend != 0) {
-            // source alpha onto its inverse, added; or onto one, added or subtracted (Direct3D's numbers)
-            int to = (flags & (ADDITIVE | SUBTRACTIVE)) != 0 ? 2 : 6;
-            int how = (flags & SUBTRACTIVE) != 0 ? 3 : 1;
-            state[33] = 1;
-            for (int i = 34; i < 40; i += 3) {
-                state[i] = 5;
-                state[i + 1] = (byte) to;
-                state[i + 2] = (byte) how;
-            }
-        }
+        if (blend != 0) blend(state, (flags & (ADDITIVE | SUBTRACTIVE)) != 0 ? 2 : 6, (flags & SUBTRACTIVE) != 0 ? 3 : 1);
         return state;
+    }
+
+    /** Blending of the source by its alpha onto the target by {@code to}, {@code how} (Direct3D's numbers), for color and alpha alike. */
+    private static void blend(byte[] state, int to, int how) {
+        state[33] = 1;
+        for (int i = 34; i < 40; i += 3) {
+            state[i] = 5;
+            state[i + 1] = (byte) to;
+            state[i + 2] = (byte) how;
+        }
     }
 
     /** The depth passes: no blending; the shadow maps draw a single-sided material's back faces, or its front faces. */
@@ -183,7 +222,8 @@ public final class ModelCombinations {
         return s.array();
     }
 
-    private static void add(ShaderList list, long vertex, long pixel, VertexLayout layout, byte[] state, Options options) {
+    /** @param coverage whether, with several samples, a tested draw may come with coverage in place of the test: a model's may */
+    private static void add(ShaderList list, long vertex, long pixel, VertexLayout layout, byte[] state, Options options, boolean coverage) {
         ByteBuffer record = ByteBuffer.allocate(16 + STATE + VertexLayout.BLOCK).order(ByteOrder.LITTLE_ENDIAN);
         record.putLong(vertex).putLong(pixel).put(state).put(layout.block().duplicate());
         record.put(16 + 11, (byte) layout.attributes()).put(16 + 12, (byte) layout.buffers());
@@ -197,10 +237,10 @@ public final class ModelCombinations {
             ByteBuffer four = copy(record);
             four.put(16 + 17, (byte) 4);
             list.add(four);
-            if (four.get(16 + 16) == 1) { // (with several samples, the game's hair draws with coverage in place of the test)
-                ByteBuffer coverage = copy(four);
-                coverage.put(16 + 16, (byte) 0).put(16 + 18, (byte) 1);
-                list.add(coverage);
+            if (coverage && four.get(16 + 16) == 1) { // (with several samples, the game's hair draws with coverage in place of the test)
+                ByteBuffer covered = copy(four);
+                covered.put(16 + 16, (byte) 0).put(16 + 18, (byte) 1);
+                list.add(covered);
             }
         }
     }

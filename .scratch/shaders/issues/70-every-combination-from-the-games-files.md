@@ -8,7 +8,7 @@
 
 **Blocks:** 74 (Every shader in the game)
 
-**Status:** resolved
+**Status:** ready-for-agent
 
 **Limit:** one session for finding out where the settings come from. After that, what is there is written down and the owner decides whether to go on.
 
