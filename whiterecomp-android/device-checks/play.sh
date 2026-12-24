@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Plays the game running on a handheld with nobody at it: each argument is a step, done in order. It presses the Runtime's on-screen
-# buttons, or with pad: the handheld's own controller. The on-screen buttons and load know only the Nova's 1280x960 screen; every other
-# step works on the Thor Max too. The step start starts the game.
+# buttons, or with pad: the handheld's own controller. The on-screen buttons know only the Nova's 1280x960 screen, and fight only the
+# Thor Max's 1920x1080; every other step works on both. The step start starts the game.
 #
 #   device-checks/play.sh START wait:4 A wait:5 shot      (from whiterecomp-android/)
 #   device-checks/play.sh start:XRC_BOOST=0 load dock options advanced down:12 pad:A shot log:'whiterecomp: options' quit
@@ -16,7 +16,11 @@
 #   start[:KEY=VALUE,...]              the App opened and Play pressed, until the game takes input. The device's own ff13.cfg is kept aside
 #                                      first, and the game gets a copy with these lines in place of its own
 #   quit                               Quit in the Dock, and the device's own ff13.cfg back (any later check brings it back too)
-#   load                               from the game's start to the field, with the newest save, which is the owner's: loaded, not written
+#   load[:NUMBER]                      from the game's start to the field, with the newest save, which is the owner's: loaded, not written.
+#                                      With a number, refused unless ff13-NUMBER.dat is the newest: load:12 for a test copy just pushed
+#   fight                              Thor Max, from load of the chapter 7 test copy (saves-*/steam/ff13-01.dat): into its first battle,
+#                                      with the paradigm in which nobody does damage, so it stands until someone acts. The walk is timed at speed 1.5x:
+#                                      start:XRC_BOOST_SPEED=1.5
 #   dock                               Start + Select, which opens the Dock
 #   options                            from the game: the Dock, and Options in it. The first row has the focus
 #   advanced                           from there: its Advanced page, the first row again
@@ -97,7 +101,7 @@ main() {
 	local step a lines shots=()
 	[[ $# -gt 0 ]] || { sed -n '/^# Steps:/,/^set /p' device-checks/play.sh; exit 2; }
 	for step in "$@"; do
-		case $step in A | B | X | Y | L[12] | R[12] | START | SELECT | load)
+		case $step in A | B | X | Y | L[12] | R[12] | START | SELECT)
 			nova_only
 			break ;;
 		esac
@@ -115,6 +119,8 @@ main() {
 			stick:*,*,*) IFS=, read -ra a <<<"${step#stick:}"; pad_stick LEFT "${a[@]}" ;;
 			camera:*,*,*) IFS=, read -ra a <<<"${step#camera:}"; pad_stick RIGHT "${a[@]}" ;;
 			load) load_newest_save || exit 1 ;;
+			load:*) load_newest_save "${step#load:}" || exit 1 ;;
+			fight) fight_wide || exit 1 ;;
 			start | start:*) IFS=, read -ra lines <<<"${step#start}"; start_game "${lines[@]#:}" || exit 1 ;;
 			quit) quit_game || exit 1 ;;
 			dock) start_and_select ;;

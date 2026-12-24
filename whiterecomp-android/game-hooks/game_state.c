@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the Companion's pages show of the running game (tickets 54 and 55): read on the game's own thread, once a frame at most, and
-// handed to the App as lines of text (the core's GameState takes them apart). Linked into the game by the Build. Its test is
+// handed to the App as lines of text (the core's GameState takes them apart); and the one thing the App asks of the game, a
+// paradigm shift (ticket 56). Linked into the game by the Build. Its test is
 // device-checks/game_state_hook_test.c (device-checks/game-state-check.sh --hook), against a made-up memory, and every address
 // and function it uses is in docs/upstream-touchpoints.md, with what to check on a new release.
 //
 // Where it runs: -Wl,--wrap=xrc_translation_of. Upstream's overrides ask it once for the original of a game function they
 // replace; for two of those they get a function of ours that calls the original:
 //   00e8b910, the game's update phases: at the main loop's logic call (return address 00e8a657) our frame's point, once a
-//             frame, after the game's own update. What the App asked for is read there. A queue of actions back to the game
-//             (ticket 56) belongs there too.
+//             frame, after the game's own update. The shift the App asked for is carried out there, and then what it asked for
+//             is read.
 //   00a234d0, the title menu's update: while it runs, no game is loaded, whatever the memory still holds.
 //
 // The rules, for what is added to this too:
@@ -18,8 +19,8 @@
 //   - Every byte is read through take(), which the kernel refuses for an address that isn't there, so a bad pointer can't end
 //     the game. A pointer to a record is checked for its range and its alignment before it is followed (follow()). Every loop
 //     has its bound. A value that can't be had, or can't be right, is left out: the page shows that field empty.
-//   - Nothing of the game's is written. The game's own functions are called for a name, with the CPU's state saved and put
-//     back around all of it.
+//   - Nothing of the game's is written by us. The game's own functions are called for a name and for the shift, with the CPU's
+//     state saved and put back around all of it.
 //   - A game that isn't the pinned release is told apart by its data (release_here) and nothing else is read or called.
 //
 // The lines (tab-separated, each ended by a newline; names are the game's bytes, in its own characters):
@@ -36,7 +37,23 @@
 //                                 one of the Player's side in it (an Eidolon isn't), in the game's order: <place> 0 to 2 in the
 //                                 party, 0 the leader, empty for a guest; <role> the present one, 0 to 5, empty before the game
 //                                 has paradigms; every field that can't be had is empty
-//                                 (ticket 56's deck goes here too)
+//   deck <no> <leader> <sign> <active> <allowed>
+//                                 the paradigm deck, once the game has paradigms: <no> and <leader> say which battle (the how
+//                                 manieth since the game began, the leader's handle), <sign> which deck (of its roles),
+//                                 <active> the entry that counts now, <allowed> 1 when the game would take a shift now
+//   paradigm <role> <role> <role> <role's name> <role's name> <role's name> <name>
+//                                 an entry of the deck above, in the game's order: the roles of places 0 to 2, empty for none
+//
+// The shift. The App hands over the entry's number with the sign and the battle of the picture it was tapped in, and the tap's
+// time (whiterecomp_shift_ask: a queue of one, the last tap stands). At the next frame's point everything is looked at again
+// and the game is asked for the shift, or the tap is dropped: older than half a second (a held game runs no frames), another
+// battle, another deck, the active entry, or a moment at which no shift is allowed (shift_allowed, which the deck's <allowed>
+// goes by too). Nothing is tried again.
+//
+// How it is asked: the way the game's own GUI shifts. 004be3d0(entry) posts message 10 into the battle manager's queue (the
+// one at [027fd208], the same object as [027fd20c]), and the game's handler of it, a frame or so later, stores the entry at
+// manager+4dc and calls its shift. So the game keeps that word right itself (its message 12 shifts to it once more), and the
+// deck's <active> moves when the game has shifted, not before.
 #include <android/log.h>
 #include <jni.h>
 #include <pthread.h>
@@ -70,6 +87,7 @@ XFn __wrap_xrc_translation_of(u32 addr);
 void whiterecomp_state_start(JNIEnv *env, jclass activity);
 int whiterecomp_state_ask(char *out, size_t cap);
 int whiterecomp_battle_ask(char *out, size_t cap);
+void whiterecomp_shift_ask(int index, u32 sign, unsigned long long battle, long long at_ms);
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "whiterecomp", __VA_ARGS__)
 
@@ -272,8 +290,82 @@ static void party_lines(XCtx *c, Lines *l) {
 
 static u32 iterator; // (32 bytes of the game's memory for its walk through the battle's units: ours, as scratch)
 
-// A member of the Player's side: the unit's HP, and by its place in the party who they are and what role the deck gives them
-static void unit_line(XCtx *c, Lines *l, u32 g, u32 unit, u32 sides) {
+// The paradigm deck of the battle object: how many entries, the active one, and each one's roles by place; 0 when it isn't
+// there or can't be right. The sign tells one deck from another.
+struct Deck {
+	u32 count, active, sign, roles[8][3];
+};
+static int deck_read(struct Deck *d) {
+	u32 battle = follow(0x028337b4u), at = battle + 0xd78u;
+	if (!battle || !word(at + 0x40u, &d->count) || d->count < 1u || d->count > 8u || !word(at + 0x3cu, &d->active) || d->active >= d->count) return 0;
+	d->sign = (2166136261u ^ d->count) * 16777619u; // (FNV-1a, a word at a time)
+	for (u32 e = 0; e < d->count; e++)
+		for (u32 s = 0; s < 3u; s++) {
+			u32 r;
+			if (!word(at + 0x44u + 12u * e + 4u * s, &r) || (r >= 6u && r != 0xffffffffu)) return 0;
+			d->roles[e][s] = r;
+			d->sign = (d->sign ^ r) * 16777619u;
+		}
+	return 1;
+}
+
+// Whether the game would take a shift now: its flags 0f (manager+38 bit 15: gestalt mode, where the game shows no shift), 28
+// (+3c bit 8: the pause, which the game's function doesn't refuse), 34 (+3c bit 20) and 4b (+40 bit 11: a time-stop technique),
+// the last two of which it refuses itself
+static int shift_allowed(u32 manager) {
+	u32 a, b, c;
+	return word(manager + 0x38u, &a) && word(manager + 0x3cu, &b) && word(manager + 0x40u, &c) && !(a & 1u << 15) &&
+	       !(b & (1u << 8 | 1u << 20)) && !(c & 1u << 11);
+}
+
+// Which battle is on: how often the battle's HUD has come up since the game began, and the leader's handle (manager+14c), which
+// was seen to be another in each battle and so tells a Retry, should the HUD stay up through one (neither is seen at a Retry)
+static u32 battles;
+static int hud_was_up;
+static unsigned long long battle_now(u32 manager) {
+	u32 leader = 0;
+	word(manager + 0x14cu, &leader);
+	return (unsigned long long)battles << 32 | leader;
+}
+
+// the name of a paradigm, which the game writes by its three roles
+static const char *paradigm_name(XCtx *c, const u32 roles[3]) {
+	char key[32];
+	snprintf(key, sizeof key, "p%d.%d.%d", (int)roles[0], (int)roles[1], (int)roles[2]);
+	struct Name *n = name_at(key);
+	if (name_wanted(n)) {
+		u32 args[4] = {scratch, roles[0], roles[1], roles[2]};
+		memset(xrc_mem + scratch, 0, 32);
+		xrc_call_guest(c, 0x0090a130u, 4, args);
+		name_ask(c, n, scratch);
+	}
+	return n ? n->text : "";
+}
+
+static void deck_lines(XCtx *c, Lines *l, u32 manager) {
+	struct Deck d;
+	if (!deck_read(&d)) return;
+	unsigned long long battle = battle_now(manager);
+	line(l, "deck\t%u\t%u\t%u\t%u\t%d\n", (u32)(battle >> 32), (u32)battle, d.sign, d.active, shift_allowed(manager));
+	for (u32 e = 0; e < d.count; e++) {
+		char number[3][4];
+		const char *word_of[3];
+		for (u32 s = 0; s < 3u; s++) {
+			u32 r = d.roles[e][s];
+			number[s][0] = 0;
+			word_of[s] = "";
+			if (r >= 6u) continue;
+			snprintf(number[s], sizeof number[s], "%u", r);
+			word_of[s] = role_name(c, r);
+		}
+		const char *name = paradigm_name(c, d.roles[e]);
+		line(l, "paradigm\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", number[0], number[1], number[2], word_of[0], word_of[1], word_of[2], name);
+	}
+}
+
+// A member of the Player's side: the unit's HP, and by its place in the party who they are and what role the deck gives them.
+// 1 when they have a role: the sign of a game that has paradigms.
+static int unit_line(XCtx *c, Lines *l, u32 g, u32 unit, u32 sides) {
 	int place = (int)(sides << 24) >> 28;
 	char where[4] = "", record[12] = "", hp[12] = "", max[12] = "", role[4] = "";
 	const char *name = "", *role_word = "";
@@ -300,6 +392,7 @@ static void unit_line(XCtx *c, Lines *l, u32 g, u32 unit, u32 sides) {
 		role_word = role_name(c, r);
 	}
 	line(l, "unit\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", where, record, hp, max, role, name, role_word);
+	return role[0] != 0;
 }
 
 // The battle's units, by the game's own iterator (thiscall: 004aa0e0(0, 4) begins, 004aa390(0) goes on; the unit is at +8 until
@@ -311,7 +404,8 @@ static void battle_lines(XCtx *c, Lines *l) {
 		return;
 	}
 	line(l, "state\tgame\n");
-	if (!xrc_gui_battle_up() || !follow(0x027fd20cu)) return;
+	u32 manager = follow(0x027fd20cu);
+	if (!xrc_gui_battle_up() || !manager) return;
 	line(l, "battle\n");
 	if (!iterator) iterator = xrc_alloc(32, 16);
 	if (!iterator) return;
@@ -330,7 +424,9 @@ static void battle_lines(XCtx *c, Lines *l) {
 		c->ecx = iterator;
 		xrc_call_guest(c, 0x004aa390u, 1, args);
 	}
-	for (int i = 0; i < n; i++) unit_line(c, l, g, units[i], sides[i]); // (names are asked once the walk is done)
+	int paradigms = 0;
+	for (int i = 0; i < n; i++) paradigms |= unit_line(c, l, g, units[i], sides[i]); // (names are asked once the walk is done)
+	if (paradigms) deck_lines(c, l, manager);
 }
 
 // ---- the frame's point, and the App's side
@@ -369,7 +465,44 @@ static int ask(struct Ask *a, char *out, size_t cap) {
 int whiterecomp_state_ask(char *out, size_t cap) { return ask(&asks[PARTY], out, cap); }
 int whiterecomp_battle_ask(char *out, size_t cap) { return ask(&asks[BATTLE], out, cap); }
 
-static void read_if_wanted(XCtx *c, int which) {
+// ---- the shift
+
+static struct Shift { // (under the lock)
+	int asked, index;
+	u32 sign;
+	unsigned long long battle;
+	long long at_ms; // (by CLOCK_MONOTONIC, Android's uptime)
+} queued;
+
+static void shift_if_asked(XCtx *c) { // (our conditions first, as the game's post looks at less than we do)
+	pthread_mutex_lock(&lock);
+	struct Shift s = queued;
+	queued.asked = 0;
+	pthread_mutex_unlock(&lock);
+	if (!s.asked) return;
+	long long age = now_ms() - s.at_ms;
+	struct Deck d;
+	u32 manager = 0;
+	const char *dropped = NULL;
+	if (age > 500) dropped = "too old";
+	else if (!release_here()) dropped = "another release";
+	else if (!xrc_gui_battle_up() || at_title() || !(manager = follow(0x027fd20cu)) || follow(0x027fd208u) != manager) dropped = "no battle";
+	else if (battle_now(manager) != s.battle) dropped = "another battle";
+	else if (!deck_read(&d) || d.sign != s.sign) dropped = "another deck";
+	else if (s.index < 0 || (u32)s.index >= d.count || (u32)s.index == d.active) dropped = "not another entry of the deck";
+	else if (!shift_allowed(manager)) dropped = "not allowed now";
+	if (dropped) {
+		LOG("state: shift to %d dropped: %s (%lld ms old)", s.index, dropped, age);
+		return;
+	}
+	u32 index = (u32)s.index;
+	XCtx saved = *c;
+	u32 posted = xrc_call_guest(c, 0x004be3d0u, 1, &index); // (cdecl; 0: the game's own post refused, its flag 6 down)
+	*c = saved;
+	LOG("state: shift from %u to %u, %lld ms after the tap: %s", d.active, index, age, posted ? "posted to the game" : "the game took no message");
+}
+
+static void read_if_wanted(XCtx *c, int which) { // (after shift_if_asked, so that the picture has the shift)
 	struct Ask *a = &asks[which];
 	pthread_mutex_lock(&lock);
 	int go = a->wanted;
@@ -392,9 +525,19 @@ static void read_if_wanted(XCtx *c, int which) {
 	if (which == BATTLE) battle_kept = strstr(read_now.text, "\nbattle\n") != NULL;
 }
 
-// The battle's HUD is gone: what was read of the battle goes at once, so that nothing of it meets the next one
+void whiterecomp_shift_ask(int index, u32 sign, unsigned long long battle, long long at_ms) {
+	pthread_mutex_lock(&lock);
+	queued = (struct Shift){1, index, sign, battle, at_ms};
+	pthread_mutex_unlock(&lock);
+}
+
+// The battle's HUD comes up: another battle. It is gone: what was read of the battle goes at once, so that nothing of it meets
+// the next one.
 static void forget_battle(void) {
-	if (!battle_kept || xrc_gui_battle_up()) return;
+	int up = xrc_gui_battle_up();
+	if (up && !hud_was_up) battles++;
+	hud_was_up = up;
+	if (!battle_kept || up) return;
 	battle_kept = 0;
 	pthread_mutex_lock(&lock);
 	asks[BATTLE].n = 0;
@@ -409,6 +552,7 @@ static void frame_update(XCtx *c) {
 	if (!logic) return;
 	frames++;
 	forget_battle();
+	shift_if_asked(c);
 	for (int which = 0; which < ASKS; which++) read_if_wanted(c, which);
 }
 static void title_menu(XCtx *c) {
@@ -455,9 +599,16 @@ static jboolean JNICALL battle(JNIEnv *env, jobject self) {
 	return xrc_gui_battle_up() ? JNI_TRUE : JNI_FALSE;
 }
 
+static void JNICALL shift(JNIEnv *env, jobject self, jint index, jlong sign, jlong battle, jlong at_ms) {
+	(void)env;
+	(void)self;
+	whiterecomp_shift_ask(index, (u32)sign, (unsigned long long)battle, at_ms);
+}
+
 void whiterecomp_state_start(JNIEnv *env, jclass activity) {
 	static const JNINativeMethod methods[] = {
-		{"companionGame", "()[B", (void *)game}, {"companionFight", "()[B", (void *)fight}, {"companionBattle", "()Z", (void *)battle}};
+		{"companionGame", "()[B", (void *)game}, {"companionFight", "()[B", (void *)fight}, {"companionBattle", "()Z", (void *)battle},
+		{"companionShift", "(IJJJ)V", (void *)shift}};
 	(*env)->RegisterNatives(env, activity, methods, sizeof methods / sizeof methods[0]);
 	if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env); // (an App without it: left pending, the next JNI call would abort)
 }

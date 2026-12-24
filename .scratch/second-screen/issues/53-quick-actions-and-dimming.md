@@ -6,17 +6,17 @@
 
 **Blocked by:** 52 (The Companion, with turbo and speed)
 
-**Status:** ready-for-agent
+**Status:** resolved (the sound under Pause is the owner's to hear; a booster switched by a button and turbo under Pause in a game are for the end of the spec)
 
-- [ ] A row of tabs for the pages there are, and the page "Actions" under it. Turbo and speed stay in sight
-- [ ] The speed can be picked among those the options have. While a faster speed is on, a new pick counts at once
-- [ ] Each booster of the options page is a switch that shows its state, also after a change by a button or in the Dock, and changes it at once and for the next game
-- [ ] "Pause" holds the game, picture and sound, and says that it is held. It lasts until it is taken back here, or until the Dock was opened and closed. Turbo waits meanwhile
-- [ ] "Options" opens the Dock's options page on the main screen
-- [ ] During film cutscenes everything on the second screen is dimmed, turbo and speed too. A tap wakes it and does nothing else; it dims again after a few seconds while the film goes on
+- [x] A row of tabs for the pages there are, and the page "Actions" under it. Turbo and speed stay in sight (Thor Max, 2026-12-24)
+- [x] The speed can be picked among those the options have. While a faster speed is on, a new pick counts at once (Thor Max, 2026-12-24: 2x picked while 1.5x was on, the switch showed 2x at once)
+- [ ] Each booster of the options page is a switch that shows its state, also after a change by a button or in the Dock, and changes it at once and for the next game (Thor Max, 2026-12-24: One-hit kills on and off shows its state and is written to ff13.cfg at once. A change by a button or in the Dock was not tried there)
+- [ ] "Pause" holds the game, picture and sound, and says that it is held. It lasts until it is taken back here, or until the Dock was opened and closed. Turbo waits meanwhile (Thor Max, 2026-12-24: the picture stood still, the page said "Game paused", the Dock showed Resume, and after the Dock was closed the game ran and the pause was gone. The sound is the owner's to hear; turbo waiting is seen only in the JVM tests)
+- [x] "Options" opens the Dock's options page on the main screen (Thor Max, 2026-12-24)
+- [x] During film cutscenes everything on the second screen is dimmed, turbo and speed too. A tap wakes it and does nothing else; it dims again after a few seconds while the film goes on (Thor Max, 2026-12-24: the opening film behind the title dimmed everything; a tap on a tab woke it and left the page as it was; five seconds later it was dim again)
 - [x] For scenes of the game's own engine, a dependable sign is looked for, within an hour. Found, they dim too; not found, Comments say what was looked at, and it stays lit there (none found in about ten minutes of reading: see Comments)
 - [x] JVM tests for the page, the pause with the Dock coming in between, and dimming and waking (`QuickActionsTest`, `CompanionTest`, `DockTest`, `PlayingOptionsTest`)
-- [ ] The owner gets a screenshot
+- [x] The owner gets a screenshot (`53-thor-actions.png`, `53-thor-paused.png`, `53-thor-dimmed.png`)
 
 ## Comments
 
@@ -55,3 +55,20 @@ The ticket stays open: nothing of it has run on a device. The look is a later st
 - Hiding the Companion, its screen going and the option off take its Pause back; Home leaves the game paused. Turbo waits while the game is held.
 - A tap keeps a dimmed screen lit for 4 seconds from the last one.
 - A game library with ticket 52's hooks and not these counts as a Build from before.
+
+### 2026-12-23: the look
+
+Judged on made-up pictures at 1240x1080 from the Nova's preview (`53-look-*.png`), with a few taps on the page there; not seen on the Thor Max.
+
+- **The speed:** "Game speed, for the switch below". Six common ones, and beside them any other between − and +. Exactly one thing has the edge of what is picked: a button, or that last block for a speed such as 2.5x.
+- **The boosters:** the name, and what it stands at below, lit while on. One with more than two values has a dash for each of them, the present one full.
+- **Pause** is the largest thing on the page. While the game is held it is white with "Game paused, Tap to resume" (the Dock's word), the only white block on the Companion, so that it isn't taken for one more booster.
+- Everything to tap is 60 high at least, the narrowest (− and +) 54 wide.
+- **Dimmed** is as it was (black at 78 %). In the pictures a lit switch and the white Pause are the brightest things left, a dark grey. Whether a dark room bears that is the owner's to say; it is one number, `CompanionStyle.DIM`.
+- With a game Built before this: "Needs a new Build. In the Launcher, open Builds and pick “Build again”."
+
+**Open decisions (owner)**: that a held game isn't told on the other pages, where turbo still stands lit while it waits. Those words, in place of the ones listed above.
+
+### 2026-12-24: tried on the Thor Max
+
+In a battle of chapter 7 and at the title. What the ticks above name was seen. Game-engine scenes (the arrival at Nautilus) stay lit, as expected. Unseen: a booster changed by its button or in the Dock, turbo while paused, the sound while paused.

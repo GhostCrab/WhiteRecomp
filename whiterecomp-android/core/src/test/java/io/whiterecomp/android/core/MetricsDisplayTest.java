@@ -644,12 +644,11 @@ class MetricsDisplayTest {
     @Test
     void framesAreGroupedForANarrowerGraphWithTheWorstOfEachKept() {
         List<Bar> bars = graph(10_000, 10_000, 30_000, 10_000, 10_000, 10_000);
-        List<Bar> columns = MetricsGraph.columns(bars, 3);
+        List<Bar> columns = MetricsGraph.columns(bars, 2);
         assertEquals(List.of(State.FINE, State.BAD, State.FINE), states(columns));
         assertEquals(1f, columns.get(1).height());
         // (there is room for each)
-        assertEquals(bars, MetricsGraph.columns(bars, 6));
-        assertEquals(bars, MetricsGraph.columns(bars, 100));
+        assertEquals(bars, MetricsGraph.columns(bars, 1));
         // (and however they divide, none is lost)
         assertEquals(1, MetricsGraph.columns(bars, 4).stream().filter(b -> b.state() == State.BAD).count());
     }
@@ -680,9 +679,9 @@ class MetricsDisplayTest {
         for (long each : new long[] {16_667, 22_222}) { // (60 frames a second, and 45)
             List<Bar> bars = graph(capped(512, each));
             assertTrue(count(State.WARNING, bars) > 20, "late frames there: " + count(State.WARNING, bars));
-            for (int width : new int[] {64, 102, 140, 256}) {
-                List<Bar> columns = MetricsGraph.columns(bars, width);
-                assertEquals(width, count(State.FINE, columns), each + " at " + width);
+            for (int per : new int[] {2, 4, 5, 8}) {
+                List<Bar> columns = MetricsGraph.columns(bars, per);
+                assertEquals((512 + per - 1) / per, count(State.FINE, columns), each + " by " + per);
                 assertTrue(columns.stream().allMatch(b -> b.height() < 0.575f), "a fine bar is lower than any warning");
             }
         }
@@ -694,7 +693,7 @@ class MetricsDisplayTest {
         intervals[100] = 40_000;
         for (int i = 299; i < 304; i++) intervals[i] = 16_667;
         intervals[301] = 25_000;
-        List<Bar> columns = MetricsGraph.columns(graph(intervals), 102);
+        List<Bar> columns = MetricsGraph.columns(graph(intervals), 5);
         assertEquals(1, count(State.BAD, columns));
         assertEquals(1f, highest(State.BAD, columns));
         assertEquals(1, count(State.WARNING, columns));
@@ -705,7 +704,7 @@ class MetricsDisplayTest {
     void aGameThatFallsFrom60To45FramesASecondForAWhileShowsItAsAWarning() {
         long[] intervals = capped(512, 16_667);
         System.arraycopy(capped(100, 22_222), 0, intervals, 200, 100);
-        List<Bar> columns = MetricsGraph.columns(graph(intervals), 102);
+        List<Bar> columns = MetricsGraph.columns(graph(intervals), 5);
         long warnings = count(State.WARNING, columns);
         assertTrue(warnings >= 18 && warnings <= 21, warnings + " of the 20 bars there");
     }

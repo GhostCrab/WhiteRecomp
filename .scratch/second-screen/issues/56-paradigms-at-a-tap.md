@@ -33,13 +33,19 @@ The items below stand as written. Proved on the Thor Max; ticket 51's Comments h
 5. The game isn't paused: M+3c bit 8 clear. **The function doesn't refuse this.** Seen once; look at it again in this ticket's check
 6. The deck and the battle are the ones the tap was made on, and the tap is at most 0.5 s old by the wall clock: a game held by the Dock runs no frames, so a queued tap would wait through the pause
 
-**The call:** `xrc_call_guest(ctx, 0x004e38d0, 1, &index)` with ctx->ecx = M. The prototype first wrote the index at M+4dc itself, as the game's message handler 004c5f10 does. **We don't:** the owner's rule is that only the game's own functions write to the game's data. Try the call without that write first (untried in ticket 51). If the shift then isn't whole, have the game's handler do both, with its message built in memory of our own; if that doesn't hold up either, stop and write down what was seen. It returns 1, or 0 when refused. D+3c holds the new index at once, so the active mark follows the game's own state.
+**The call:** `004be3d0(index)`, the game's own post of a shift, not 004e38d0 (changed while building; why is in Comments). The game's handler then writes manager+4dc and calls 004e38d0, so we write nothing. The mark follows D+3c when the game has shifted, a frame or so later.
 
 **Greyed out** while 3, 4 or 5 doesn't hold. Nothing else was found that the game refuses: a shift, an attack, an Eidolon, its summoning and the battle's opening all take one.
 
 **Still to see in this ticket's check:** a member down while the battle goes on, a tutorial, the pause once more.
 
-**To a test battle:** the copy of `steam/ff13-01.dat` (chapter 7, Estheim residence) has soldiers in the rooms around it; the save station there answers to A, so look before pressing. From where the owner's Save of that place stood, `stick:-70,-70,1.5 stick:40,-100,1` began the first fight (not tried from the copy). `play.sh load` is the Nova's alone: on the Thor Max go by pad and screenshots, and give each D-pad press in a menu 0.3 s and a pause after it.
+**To a test battle** (Thor Max, one command each, nobody looking; proved 2026-12-23): push the copy of `steam/ff13-01.dat` (chapter 7, Estheim residence) to the Shared save folder as `ff13-12.dat`, `adb shell touch` it (the newest comes first in the game's list; push keeps the PC's time), then from `whiterecomp-android/`:
+
+    device-checks/play.sh start:XRC_BOOST_SPEED=1.5 load:12 fight
+
+`load:12` refuses when another Save is the newest. `fight` walks `stick:-70,-70,1.5 stick:0,-100,1.5` into the soldiers in front, then L1, D-pad down 5, A: paradigm "Solidarity" (COM, SEN, MED). Lightning is not commanded, so nobody does damage and the battle stands; the other five paradigms of the deck attack. Afterwards: `play.sh quit`, remove `ff13-12.dat` from both folders by name, and put the achievements file back. The save station in that room answers to A.
+
+**How long it takes:** by hand, press by press with screenshots, about 95 s from the App's start to the field. By `start` and `load`, about 31 s: `start` 5 s (to the game taking input), logos and movie to the title about 11 s (Start skips), title to the list 1.5 s, list to "Data loaded" and the chapter page 3 s, the game's loading 7 s, fade to the field 3 s; `fight` 13 s more. At game speed 8x from title to field was 10 s instead of 14: not used, since it would have to be switched back by a tap on the second screen. The Nova's `load` is unchanged and was not run.
 
 **Ticket 51's answer is read first.** It says whether the shift goes by the game's function, by pressed buttons, or not at all. The items below are written for the first; in the other cases they are gone over before anything is built.
 
@@ -47,11 +53,62 @@ The items below stand as written. Proved on the Thor Max; ticket 51's Comments h
 - [ ] The active one is marked from the game's own state, also after a shift by the controller, and never before the game has shifted
 - [ ] A tap on another shifts at once, with no question, and with the game's own scene and sound. A tap on the active one does nothing
 - [ ] While the game wouldn't allow a shift, all are greyed out and a tap does nothing
-- [ ] A tap that can't be carried out within half a second is dropped, and so is one whose deck or battle has changed since. Nothing is tried again
-- [ ] The call is made on the game's own thread, after the game's own conditions were looked at once more
-- [ ] JVM tests: decks of none to eight, allowed and not, taps that come too late, the active one after a shift by controller. The hook's own test has an old action and another release
+- [x] A tap that can't be carried out within half a second is dropped, and so is one whose deck or battle has changed since. Nothing is tried again (hook test cases `shift_late`, `shift_deck`, `shift_battle`, JVM `aTapThatComesTooLateIsDropped`; not seen in a game)
+- [x] The call is made on the game's own thread, after the game's own conditions were looked at once more (at the once-a-frame point; hook test cases `shift`, `shift_refused`; not seen in a game)
+- [x] JVM tests: decks of none to eight, allowed and not, taps that come too late, the active one after a shift by controller. The hook's own test has an old action and another release (`BattlePageTest`; `game_state_hook_test.c`: `shift_late`, `shift_release`)
 - [ ] On the Thor Max, with a copy of a later Save: twenty shifts in a row, by tap and by controller in turn, over several battles, with no wrong one and no crash; and the awkward moments of ticket 51
 - [ ] **What it costs:** the battle page up against the Companion switched off, by the frames check there is, within what two runs without it differ by. The figures are in Comments
 - [ ] The ledger has its rows. The owner gets a screenshot, and is asked to fight with it: that is theirs to judge
 
 **Care:** The rules for test Saves, as in ticket 51.
+
+## Comments
+
+### 2026-12-23: the logic, with a plain look
+
+The ticket stays open: nothing of it has been seen in a game, on a second screen, or as a picture.
+
+**Built**
+
+- Hook `game-hooks/game_state.c`: the battle's lines now have the deck (`deck`, `paradigm`), and the App's `companionShift` puts a shift in a queue of one that the frame's point empties. It looks at everything again and asks the game for the shift (004be3d0), or drops the tap and logs why. "Allowed" in the picture and before the call is one function, `shift_allowed`.
+- "The same battle" is the number of times the battle's display has come up, with the leader's handle (manager+14c). "The same deck" is a hash of its count and roles.
+- Core `BattlePage`: the deck, the active mark from the game, `tap`. `GameState.Deck`.
+- App `BattlePageView`: the deck in two columns left of the members, built again only when its entries change; more than six have their names on one line. `GameActivity.shiftParadigm`. The debug preview takes `--ei deck 0..8` and `--ez refused true`, and shifts its made-up deck at a tap.
+- Seam 1 `BattlePageTest`, seam 2 `game-state-check.sh --hook` (23 cases, all passed on the Nova, 2026-12-23). `:app:assembleDebug -PtestApp` builds.
+
+**How the shift is asked, and why not by 004e38d0** (read in the translated code; unseen in the game)
+
+- Manager+4dc is written by the game's handler 004c5f10 for its message 10 and read again for its message 12, which shifts to the stored entry without looking at flags 34 and 4b. A call of 004e38d0 past the handler would leave an old entry there for message 12 to go back to.
+- The game has a function that posts message 10: 004be3d0(entry), called by its GUI (00c13c90). The hook calls that. The game builds the message in its own pool, its pump runs the handler a frame or so later, and the handler writes +4dc and calls 004e38d0. We build no message and write nothing. (Calling the handler with a block of ours was not an option: it frees the message into the game's pool.)
+- Message 12: 004be4f0 posts it and has no direct caller in the translated code; some posts take their id from data. With +4dc kept by the game, it shifts to the entry that is already active.
+- Not greyed for flag 6 (manager+38 bit 6), without which the post returns 0: it was never looked at in the game. The log then says "the game took no message".
+
+**Try on the Thor Max** (a new Build is needed; `adb logcat -s whiterecomp` running beside it)
+
+1. Load the copy of the later Save and walk into a fight. The Battle page has the whole deck in the order of the game's list, names and roles as there, the active one marked.
+2. Tap another: the game's scene, banner and sound; the game's HUD shows the new roles; the mark moves; the members' roles follow. The log has "shift from A to B ... posted to the game".
+3. Tap the active one: nothing, no log line.
+4. Twenty shifts over several battles, by tap and by the controller in turn. After each, wait out the next ATB action or two: no shift back by itself. Do the game's list and its quick shift start from the right entry afterwards?
+5. Press Start: the deck greys within a tick, a tap does nothing. Resume: it comes back, and no shift follows the dropped tap.
+6. Gestalt mode: greyed. Summoning an Eidolon, the battle's opening, during an attack, two quick taps: the last one stands.
+7. A time-stop technique if one is at hand: greyed. After it ends, watch for a shift by itself.
+8. A member down while the battle goes on: the shift still works. A tutorial, if one is reached: look at what the page does.
+9. Open the Dock in a battle, close it, tap: it shifts. Tap, then open the Dock at once: no shift later than half a second after.
+10. Retry from the pause menu, then tap at once: the new battle's deck, no stale shift. Win, and check the next battle with the same deck.
+11. No "another battle" or "another deck" drop in the log for a plain tap: either would mean that the battle's sign moves within a battle (summon scenes, tutorials).
+
+**Release notes**: no new permission, Upstream release, kit, storage or endpoint. A new Build is needed for the deck; without it the page is as before, without one. A bad address fails closed: no deck, or a dropped tap.
+
+**Open decisions (owner)**
+
+- The words "Paradigm 1", ... where the game gives no name.
+- Roles in the deck are the short words (SEN, COM, ...), in their colors; the members' cards have the game's words.
+
+**Decided without asking**
+
+- The queue holds one shift: of two taps before the game's thread gets there, the last alone is called.
+- A tap's time is when the finger left the card, by Android's uptime, which is the clock the hook reads.
+- The deck shows once a member in the battle has a level in their present role, the same sign as for the roles on the cards: before paradigms there is none. Unseen before chapter 3.
+- A deck with a role number that is none of the six, or a count outside 1 to 8, is not shown.
+- Eight entries fill four rows; one to six have three rows.
+

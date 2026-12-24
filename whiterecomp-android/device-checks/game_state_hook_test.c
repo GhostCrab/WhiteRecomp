@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The test of game-hooks/game_state.c (tickets 54 and 55), run on a device by game-state-check.sh --hook. The game is a made-up memory:
+// The test of game-hooks/game_state.c (tickets 54, 55 and 56), run on a device by game-state-check.sh --hook. The game is a made-up memory:
 // the 4 GB of its addresses reserved, and only the pages that hold something there, so that a pointer to nowhere is one. The
 // Runtime's side is stood in for by the second part of this file (-DSTAND_IN, an object of its own: --wrap redirects a call only
 // when the function is in another one), which also plays the game's functions the hook calls. The values are those read in the
@@ -30,6 +30,10 @@ extern struct Side {
 	int no_text;         // (the text lookup gives nothing)
 	int battle;          // (the battle's HUD is up)
 	int walks;           // (of the battle's units, by the game's iterator)
+	int shifts;          // (shift messages asked of the game's post)
+	u32 shifted_to;      // (the last one's entry)
+	int refuses;         // (the post returns 0: no message)
+	int pending;         // (a message waits for the game's next update)
 	u32 units[300];      // (what that goes through, a 0 at its end)
 	long long ms;        // (the time on the clock)
 } side;
@@ -38,6 +42,7 @@ XFn xrc_translation_of(u32 addr);
 void whiterecomp_state_start(JNIEnv *env, jclass activity);
 int whiterecomp_state_ask(char *out, size_t cap);
 int whiterecomp_battle_ask(char *out, size_t cap);
+void whiterecomp_shift_ask(int index, u32 sign, unsigned long long battle, long long at_ms);
 
 #define GUI 0x23000000u
 #define STRINGS 0x22000000u
@@ -68,7 +73,8 @@ u32 xrc_call_guest(XCtx *c, u32 fn, int nargs, const u32 *args) {
 	static const char *const role[] = {"08", "06", "07", "10", "09", "11"};
 	static const struct { const char *id, *text; } texts[] = {
 		{"$pc_002", "Sazh"}, {"$pc_004", "Vanille"}, {"$pc_000", "Lightning"}, {"$role_06", "Commando"}, {"$role_07", "Ravager"},
-		{"$role_10", "Synergist"}, {"$it_pistols", "Vega 42s"}, {"$it_ring", "Iron Bangle"}};
+		{"$role_10", "Synergist"}, {"$it_pistols", "Vega 42s"}, {"$it_ring", "Iron Bangle"},
+		{"$opt_1_1", "Double Time"}, {"$opt_2_2", "Dualcasting"}};
 	u32 result = 0;
 	side.calls++;
 	if (fn == 0x004aa0e0u && nargs == 2 && args[0] == 0 && args[1] == 4) {
@@ -78,6 +84,14 @@ u32 xrc_call_guest(XCtx *c, u32 fn, int nargs, const u32 *args) {
 	} else if (fn == 0x004aa390u && nargs == 1 && args[0] == 0) {
 		if (at < 299u) at++;
 		memcpy(xrc_mem + c->ecx + 8, &side.units[at], 4);
+	} else if (fn == 0x0090a130u && nargs == 4) sprintf((char *)xrc_mem + args[0], "$opt_%u_%u", args[1], args[2]);
+	else if (fn == 0x004be3d0u && nargs == 1) { // the game's post of a shift: handled at a later update
+		side.shifts++;
+		side.shifted_to = args[0];
+		if (!side.refuses) {
+			side.pending = 1;
+			result = 1;
+		}
 	} else if (fn == 0x0090a200u && nargs == 2) sprintf((char *)xrc_mem + args[0], "$pc_%s", pc[args[1]]);
 	else if (fn == 0x0090a1c0u && nargs == 2) sprintf((char *)xrc_mem + args[0], "$role_%s", role[args[1]]);
 	else if (fn == 0x008f6dc0u && nargs == 1 && c->ecx == GUI) {
@@ -95,7 +109,15 @@ u32 xrc_call_guest(XCtx *c, u32 fn, int nargs, const u32 *args) {
 	c->eax = result;
 	return result;
 }
-static void update(XCtx *c) { side.updates++; c->eax = 77; }
+static void update(XCtx *c) {
+	side.updates++;
+	c->eax = 77;
+	if (side.pending) { // the game's handler of the message: it keeps the entry at manager+4dc and shifts the deck to it
+		side.pending = 0;
+		memcpy(xrc_mem + 0x24000000u + 0x4dcu, &side.shifted_to, 4);
+		memcpy(xrc_mem + 0x25000000u + 0xd78u + 0x3cu, &side.shifted_to, 4);
+	}
+}
 static void title(XCtx *c) { side.titles++; (void)c; }
 static void other(XCtx *c) { (void)c; }
 XFn xrc_translation_of(u32 addr) { return addr == 0x00e8b910u ? update : addr == 0x00a234d0u ? title : other; }
@@ -135,6 +157,9 @@ static void battle(void) {
 	there(0x027fd000u, 0x1000);
 	there(0x02833000u, 0x1000);
 	put(0x027fd20cu, MANAGER);
+	put(0x027fd208u, MANAGER);
+	put(MANAGER + 0x14cu, 4); // (the leader's handle, another in every battle)
+	put(MANAGER + 0x4dcu, 0xffffffffu);
 	put(0x028337b4u, BATTLE);
 	put(DECK + 0x3cu, 1);
 	put(DECK + 0x40u, 2);
@@ -344,21 +369,48 @@ static void not_loaded(void) {
 #define FIGHT "state\tgame\nbattle\n"
 #define SAZH_FIGHTS "unit\t0\t14\t310\t910\t2\tSazh\tRavager\n"
 #define VANILLE_FIGHTS "unit\t1\t17\t825\t825\t2\tVanille\tRavager\n"
+#define SAZH_FIGHTS_AT(role, word) "unit\t0\t14\t310\t910\t" role "\tSazh\t" word "\n"
+#define VANILLE_FIGHTS_AT(role, word) "unit\t1\t17\t825\t825\t" role "\tVanille\t" word "\n"
 #define GUEST "unit\t\t\t50\t60\t\t\t\n"
+// The deck's lines: the battle (the how manieth since the game began, the leader's handle), the deck's sign, the active entry,
+// whether a shift is allowed; then each entry's three roles, their names and its own
+#define ENTRIES \
+	"paradigm\t1\t1\t\tCommando\tCommando\t\tDouble Time\n" \
+	"paradigm\t2\t2\t\tRavager\tRavager\t\tDualcasting\n"
+#define DECK_LINES(active, allowed) "deck\t1\t4\t#\t" active "\t" allowed "\n" ENTRIES
+
+// The deck's sign is the hook's own: what a test wants has # in its place, and the last one read is kept
+static u32 deck_sign;
+static unsigned long long battle_tag;
+static const char *without_sign(void) {
+	static char out[sizeof answer];
+	const char *at = strstr(answer, "deck\t");
+	unsigned no, leader, sign;
+	if (!at || sscanf(at, "deck\t%u\t%u\t%u", &no, &leader, &sign) != 3) return answer;
+	deck_sign = sign;
+	battle_tag = (unsigned long long)no << 32 | leader;
+	const char *field = at;
+	for (int tabs = 0; tabs < 3; field++) tabs += *field == '\t';
+	const char *rest = strchr(field, '\t');
+	snprintf(out, sizeof out, "%.*s#%s", (int)(field - answer), answer, rest);
+	return out;
+}
+#define SAYS_DECK(want) (read_once(), says(without_sign(), want, __LINE__))
 
 static void fight(void) {
 	battle();
 	unsigned char *before = malloc(0x28000);
 	memcpy(before, xrc_mem + G, 0x28000);
 	asker = whiterecomp_battle_ask;
-	SAYS(FIGHT SAZH_FIGHTS VANILLE_FIGHTS GUEST); // (no enemy and no Eidolon)
+	SAYS_DECK(FIGHT SAZH_FIGHTS VANILLE_FIGHTS GUEST DECK_LINES("1", "1")); // (no enemy and no Eidolon)
 	CHECK(side.walks == 1);
 	CHECK(memcmp(before, xrc_mem + G, 0x28000) == 0); // (nothing of the game's written)
 	int lookups = side.lookups;
 	put(UNIT(1) + 0x290u, 0);
 	put(DECK + 0x3cu, 0); // (a shift by the controller)
-	SAYS(FIGHT "unit\t0\t14\t0\t910\t1\tSazh\tCommando\n" "unit\t1\t17\t825\t825\t\tVanille\t\n" GUEST); // (Vanille hasn't learned it)
-	CHECK(side.lookups == lookups + 1); // (the one new name)
+	SAYS_DECK(FIGHT "unit\t0\t14\t0\t910\t1\tSazh\tCommando\n" "unit\t1\t17\t825\t825\t\tVanille\t\n" GUEST // (Vanille hasn't learned it)
+	          DECK_LINES("0", "1"));
+	CHECK(side.lookups == lookups); // (each name once: the deck had asked for Commando already)
 }
 
 static void each_page_its_own(void) {
@@ -368,14 +420,14 @@ static void each_page_its_own(void) {
 	side.ms += 2000;
 	asker = whiterecomp_battle_ask;
 	int lookups = side.lookups;
-	SAYS(FIGHT SAZH_FIGHTS VANILLE_FIGHTS GUEST);
-	CHECK(side.lookups == lookups); // (no equipment read for it)
+	SAYS_DECK(FIGHT SAZH_FIGHTS VANILLE_FIGHTS GUEST DECK_LINES("1", "1"));
+	CHECK(side.lookups == lookups + 2); // (the two paradigms' names, and no equipment read for it)
 }
 
 static void battle_over(void) {
 	battle();
 	asker = whiterecomp_battle_ask;
-	SAYS(FIGHT SAZH_FIGHTS VANILLE_FIGHTS GUEST);
+	SAYS_DECK(FIGHT SAZH_FIGHTS VANILLE_FIGHTS GUEST DECK_LINES("1", "1"));
 	frame(); // (reads for the last ask, so that none is waiting)
 	int calls = side.calls;
 	side.battle = 0;
@@ -386,7 +438,8 @@ static void battle_over(void) {
 	side.battle = 1; // Retry: the next one
 	put(UNIT(1) + 0x290u, 910);
 	CHECK(ask()[0] != 0 && !strstr(answer, "unit"));
-	SAYS(FIGHT "unit\t0\t14\t910\t910\t2\tSazh\tRavager\n" VANILLE_FIGHTS GUEST);
+	SAYS_DECK(FIGHT "unit\t0\t14\t910\t910\t2\tSazh\tRavager\n" VANILLE_FIGHTS GUEST
+	          "deck\t2\t4\t#\t1\t1\n" ENTRIES); // (the second battle)
 }
 
 static void battle_nowhere(void) {
@@ -416,6 +469,156 @@ static void battle_nowhere(void) {
 	CHECK(side.walks == walks);
 }
 
+// a battle with its deck read, as the App has it when a tap comes
+static void fought(void) {
+	battle();
+	asker = whiterecomp_battle_ask;
+	read_once();
+	without_sign();
+}
+// a tap on entry index, age ms old when the game's thread takes it up
+static void tap(int index, long long age) {
+	whiterecomp_shift_ask(index, deck_sign, battle_tag, side.ms - age);
+	frame();
+}
+#define NOT_CALLED(what) \
+	do { \
+		int had = side.shifts; \
+		what; \
+		CHECK(side.shifts == had); \
+	} while (0)
+
+static void shift(void) {
+	fought();
+	frame(); // (reads for the last ask, so that none is waiting)
+	unsigned char before[0x1000], deck[0x2000];
+	memcpy(before, xrc_mem + MANAGER, sizeof before);
+	memcpy(deck, xrc_mem + BATTLE, sizeof deck);
+	int walks = side.walks;
+	tap(0, 100); // (no ask with it: the queue is taken up at the frame's point all the same)
+	CHECK(side.shifts == 1 && side.shifted_to == 0);
+	CHECK(memcmp(before, xrc_mem + MANAGER, sizeof before) == 0); // (nothing written by us, +4dc included: a message was posted)
+	CHECK(memcmp(deck, xrc_mem + BATTLE, sizeof deck) == 0);
+	CHECK(side.walks == walks);
+	NOT_CALLED(frame()); // (once; here the game handles it)
+	SAYS_DECK(FIGHT SAZH_FIGHTS_AT("1", "Commando") VANILLE_FIGHTS_AT("", "") GUEST DECK_LINES("0", "1")); // (the mark moves then)
+	put(DECK + 0x3cu, 1);
+	side.refuses = 1;
+	tap(0, 0);
+	CHECK(side.shifts == 2);
+	side.refuses = 0;
+	NOT_CALLED(frame()); // (the game said no: not tried again)
+	NOT_CALLED(tap(1, 0));  // the active one
+	NOT_CALLED(tap(2, 0));  // past the deck's end
+	NOT_CALLED(tap(-1, 0));
+}
+
+static void shift_late(void) {
+	fought();
+	NOT_CALLED(tap(0, 501)); // older than half a second: the Dock held the game
+	NOT_CALLED(frame());
+	tap(0, 500);
+	CHECK(side.shifts == 1);
+}
+
+static void shift_twice(void) { // two taps before the game's thread gets there: the last one alone
+	fought();
+	put(DECK + 0x40u, 3);
+	read_once();
+	without_sign();
+	whiterecomp_shift_ask(0, deck_sign, battle_tag, side.ms);
+	whiterecomp_shift_ask(2, deck_sign, battle_tag, side.ms);
+	frame();
+	CHECK(side.shifts == 1 && side.shifted_to == 2);
+	NOT_CALLED(frame());
+}
+
+static void shift_other_deck(void) {
+	fought();
+	put(DECK + 0x44u, 0); // a role of an entry is another
+	NOT_CALLED(tap(0, 0));
+	put(DECK + 0x44u, 1);
+	put(DECK + 0x40u, 3); // an entry more
+	NOT_CALLED(tap(0, 0));
+	put(DECK + 0x40u, 2);
+	put(0x028337b4u, 0x60000000u); // no battle object
+	NOT_CALLED(tap(0, 0));
+	put(0x028337b4u, BATTLE);
+	tap(0, 0); // (all as it was: taken)
+	CHECK(side.shifts == 1);
+}
+
+static void shift_other_battle(void) {
+	fought();
+	side.battle = 0;
+	NOT_CALLED(tap(0, 0)); // over: the manager and the deck stay, the HUD doesn't
+	side.battle = 1;
+	NOT_CALLED(tap(0, 0)); // the next one, with the same deck and the same leader's handle
+	fought();
+	put(MANAGER + 0x14cu, 0x00020002u); // Retry, should the HUD stay up through it: the leader's handle tells
+	NOT_CALLED(tap(0, 0));
+	read_once();
+	without_sign();
+	tap(0, 0);
+	CHECK(side.shifts == 1);
+	put(DECK + 0x3cu, 1);
+	put(0x027fd208u, MANAGER + 0x100u); // the post would go to another object than the one looked at
+	NOT_CALLED(tap(0, 0));
+	put(0x027fd208u, MANAGER);
+	put(0x027fd20cu, 0); // no battle manager
+	NOT_CALLED(tap(0, 0));
+}
+
+static void shift_refused(void) {
+	static const struct { u32 at, bit; } flags[] = {{0x38, 15}, {0x3c, 8}, {0x3c, 20}, {0x40, 11}}; // flags 0f, 28, 34, 4b
+	fought();
+	for (int i = 0; i < 4; i++) {
+		put(MANAGER + flags[i].at, 1u << flags[i].bit);
+		SAYS_DECK(FIGHT SAZH_FIGHTS VANILLE_FIGHTS GUEST DECK_LINES("1", "0"));
+		NOT_CALLED(tap(0, 0));
+		put(MANAGER + flags[i].at, 0);
+		NOT_CALLED(frame()); // (the refused one isn't kept for later)
+	}
+	for (int i = 0; i < 4; i++) { // every other bit of those three words refuses nothing
+		u32 others = 0xffffffffu;
+		for (int k = 0; k < 4; k++)
+			if (flags[k].at == flags[i].at) others &= ~(1u << flags[k].bit);
+		put(MANAGER + flags[i].at, others);
+	}
+	SAYS_DECK(FIGHT SAZH_FIGHTS VANILLE_FIGHTS GUEST DECK_LINES("1", "1"));
+	tap(0, 0);
+	CHECK(side.shifts == 1);
+}
+
+static void shift_release(void) {
+	battle();
+	put(0x00400108u, 0x545c8a58u);
+	whiterecomp_shift_ask(0, 1, 1ull << 32 | 4, side.ms);
+	frame();
+	CHECK(side.calls == 0 && side.updates == 1);
+}
+
+static void shift_title(void) {
+	fought();
+	XCtx c = {0};
+	title_hook(&c);
+	NOT_CALLED(tap(0, 0));
+}
+
+static void no_deck(void) { // no paradigms yet, or a deck that can't be right: no lines of it
+	battle();
+	asker = whiterecomp_battle_ask;
+	for (u32 role = 0; role < 6; role++) put(RECORD(14) + 0xc40u + 4 * role, 0), put(RECORD(17) + 0xc40u + 4 * role, 0);
+	CHECK(!strstr(read_once(), "deck"));
+	put(RECORD(14) + 0xc48u, 2);
+	CHECK(strstr(read_once(), "deck\t"));
+	put(DECK + 0x40u, 9);
+	CHECK(!strstr(read_once(), "deck"));
+	put(DECK + 0x40u, 2);
+	put(DECK + 0x44u, 6); // a role that is none
+	CHECK(!strstr(read_once(), "paradigm"));
+}
+
 static void battle_sign(void) { // (the sign alone reads nothing)
 	battle();
 	for (int i = 0; i < 5; i++) frame();
@@ -427,7 +630,9 @@ int main(int argc, char **argv) {
 		{"good", good}, {"unasked", nothing_asked}, {"names_once", asked_once}, {"no_name", no_name}, {"nowhere", nowhere},
 		{"half", half}, {"half_there", half_there}, {"release", other_release}, {"no_game", not_loaded},
 		{"battle", fight}, {"two_asks", each_page_its_own}, {"battle_over", battle_over}, {"battle_nowhere", battle_nowhere},
-		{"sign", battle_sign}};
+		{"sign", battle_sign}, {"shift", shift}, {"shift_late", shift_late}, {"shift_twice", shift_twice},
+		{"shift_deck", shift_other_deck}, {"shift_battle", shift_other_battle}, {"shift_refused", shift_refused},
+		{"shift_release", shift_release}, {"shift_title", shift_title}, {"no_deck", no_deck}};
 	side.ms = 100000;
 	for (size_t i = 0; argc == 2 && i < sizeof cases / sizeof cases[0]; i++)
 		if (strcmp(argv[1], cases[i].name) == 0) {

@@ -277,6 +277,11 @@ public final class MetricsDisplay {
      * @param before what was shown last: a pill's warning stays until it is clearly over, so that it doesn't flicker at its limit
      */
     public static List<Entry> entries(Choice choice, DeviceMetrics.Readings readings, long[] intervals, List<Entry> before) {
+        return entries(choice, readings, intervals, before, new MetricsGraph.Trace());
+    }
+
+    /** As that, the graph going on from what {@code trace} has had. */
+    static List<Entry> entries(Choice choice, DeviceMetrics.Readings readings, long[] intervals, List<Entry> before, MetricsGraph.Trace trace) {
         if (!choice.shown()) return Collections.emptyList();
         boolean pill = choice.style() == Style.PILL;
         List<Entry> entries = new ArrayList<>();
@@ -296,7 +301,7 @@ public final class MetricsDisplay {
                     else add(of, item, "FPS", fps, State.FINE);
                     break;
                 case GRAPH:
-                    of.addAll(graph(intervals));
+                    of.addAll(graph(intervals, trace));
                     break;
                 case LOW:
                     if (kept.length >= ENOUGH) add(of, item, "1% low", Long.toString(Math.round(onePercentLow(kept))), State.FINE);
@@ -339,10 +344,10 @@ public final class MetricsDisplay {
     }
 
     /** The graph alone, for between two readings of the numbers; empty when there are no frames to show. */
-    static List<Entry> graph(long[] intervals) {
-        long[] kept = MetricsGraph.frames(intervals);
-        if (kept.length == 0) return Collections.emptyList();
-        return Collections.singletonList(new Entry(Item.GRAPH, "", "", "", State.FINE, MetricsGraph.bars(kept)));
+    static List<Entry> graph(long[] intervals, MetricsGraph.Trace trace) {
+        List<MetricsGraph.Bar> bars = trace.take(intervals);
+        if (bars.isEmpty()) return Collections.emptyList();
+        return Collections.singletonList(new Entry(Item.GRAPH, "", "", "", State.FINE, bars));
     }
 
     /** What the options page shows of that choice, with made-up numbers. */

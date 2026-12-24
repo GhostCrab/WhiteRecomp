@@ -33,7 +33,7 @@ public final class PartyPage {
     public record Shown(String notice, String playTime, String gil, List<Card> cards, Card alone) {}
 
     /** Where the game didn't give a role's name. */
-    static final String[] ROLES = {"SEN", "COM", "RAV", "SYN", "SAB", "MED"};
+    public static final String[] ROLES = {"SEN", "COM", "RAV", "SYN", "SAB", "MED"};
     private static final int ALL = -1;
 
     private int alone = ALL; // (the record of the character shown alone)

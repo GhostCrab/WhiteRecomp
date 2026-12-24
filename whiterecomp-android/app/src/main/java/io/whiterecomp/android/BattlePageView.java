@@ -2,8 +2,10 @@
 package io.whiterecomp.android;
 
 import android.content.Context;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -13,27 +15,42 @@ import android.widget.TextView;
 import io.whiterecomp.android.core.BattlePage;
 import io.whiterecomp.android.core.Companion;
 import io.whiterecomp.android.core.GameState;
+import io.whiterecomp.android.core.PartyPage;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * The Companion's battle page: a card for each member of the Player's side, with name, present role, HP and its bar. What is
- * shown is the core's BattlePage's; what it is made of comes from the game, asked ten times a second while the page is up
- * (GameActivity.readBattle).
+ * The Companion's battle page: the paradigm deck, each entry to tap for a shift, and beside it a card for each member of the
+ * Player's side, with name, present role, HP and its bar. What is shown, and what a tap asks for, is the core's BattlePage's;
+ * what it is made of comes from the game, asked ten times a second while the page is up (GameActivity.readBattle).
  *
- * <p>The members are a column of the page's one row. Ticket 56's paradigm deck goes left of them, in that row; without a deck
- * they have the whole width.
+ * <p>The deck and the members are built again each for itself, and the deck only when its entries are others: the HP changes
+ * all the time, and a card that is built anew under a finger takes no tap. Without a deck the members have the whole width.
  */
 final class BattlePageView implements CompanionPageView {
     private static final int PARTY = 3;
+    /** The deck's two columns have at least this many rows, so that one paradigm is as large as six. */
+    private static final int ROWS = 3;
+    /** The deck's and the members' shares of the width. */
+    private static final int DECK_WIDTH = 8, MEMBERS_WIDTH = 5;
+    /** With more entries than this each name has one line. */
+    private static final int TWO_LINES_UP_TO = 6;
 
     private final Supplier<GameState> game;
     private final BattlePage page;
+    private final Consumer<BattlePage.Shift> shift;
     private FrameLayout body;
+    private FrameLayout deck, members; // (the row's two, while there is a battle)
+    private final List<LinearLayout> entries = new ArrayList<>(); // (the deck's cards, in its order)
     private BattlePage.Shown drawn; // (what the body shows; null: nothing yet)
+    private long fingerUp; // (when the finger left the card being tapped, in uptime; 0: a click without one)
 
-    BattlePageView(Supplier<GameState> game, BattlePage page) {
+    BattlePageView(Supplier<GameState> game, BattlePage page, Consumer<BattlePage.Shift> shift) {
         this.game = game;
         this.page = page;
+        this.shift = shift;
     }
 
     @Override
@@ -49,15 +66,22 @@ final class BattlePageView implements CompanionPageView {
     @Override
     public View view(Context window) {
         body = new FrameLayout(window);
-        drawn = null;
+        clear();
         return body;
     }
 
     /** Nothing of an earlier showing stays: the battle may be another. */
     @Override
     public void shown(boolean on) {
+        if (body != null) clear();
+    }
+
+    private void clear() {
         drawn = null;
-        if (body != null) body.removeAllViews();
+        deck = null;
+        members = null;
+        entries.clear();
+        body.removeAllViews();
     }
 
     @Override
@@ -65,16 +89,111 @@ final class BattlePageView implements CompanionPageView {
         if (body == null) return;
         BattlePage.Shown now = page.show(game.get());
         if (now.equals(drawn)) return;
-        drawn = now;
-        body.removeAllViews();
         Context c = body.getContext();
         if (!now.notice().isEmpty()) {
+            clear();
             body.addView(CompanionParts.empty(c, now.notice()));
+            drawn = now;
             return;
         }
-        LinearLayout row = new LinearLayout(c);
-        row.addView(members(c, now), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
-        body.addView(row);
+        BattlePage.Shown before = members == null ? null : drawn;
+        if (before == null) {
+            clear();
+            deck = new FrameLayout(c);
+            members = new FrameLayout(c);
+            LinearLayout row = new LinearLayout(c);
+            row.addView(deck, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, DECK_WIDTH));
+            row.addView(members, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, MEMBERS_WIDTH));
+            body.addView(row);
+        }
+        drawn = now;
+        if (before == null || !now.members().equals(before.members())) {
+            members.removeAllViews();
+            members.addView(members(c, now));
+        }
+        deck(c, before == null ? null : before.deck(), now.deck());
+    }
+
+    private void deck(Context c, BattlePage.Deck before, BattlePage.Deck now) {
+        if (now == null) {
+            deck.removeAllViews();
+            deck.setVisibility(View.GONE); // (no deck: no place for one either)
+            entries.clear();
+            return;
+        }
+        if (now.equals(before)) return;
+        deck.setVisibility(View.VISIBLE);
+        if (before == null || !sameEntries(before, now)) build(c, now);
+        for (int i = 0; i < entries.size(); i++) {
+            BattlePage.Paradigm paradigm = now.paradigms().get(i);
+            LinearLayout card = entries.get(i);
+            CompanionParts.look(card, paradigm.active() ? CompanionParts.Look.PICKED : CompanionParts.Look.CARD);
+            CompanionParts.usable(card, now.allowed());
+            card.setSelected(paradigm.active());
+            StringBuilder said = new StringBuilder(paradigm.name());
+            for (PartyPage.Role role : paradigm.roles()) said.append(", ").append(role.words());
+            card.setContentDescription(said.append(paradigm.active() ? ", active" : ""));
+        }
+    }
+
+    private static boolean sameEntries(BattlePage.Deck a, BattlePage.Deck b) {
+        if (a.paradigms().size() != b.paradigms().size()) return false;
+        for (int i = 0; i < a.paradigms().size(); i++) {
+            BattlePage.Paradigm one = a.paradigms().get(i), other = b.paradigms().get(i);
+            if (!one.name().equals(other.name()) || !one.roles().equals(other.roles())) return false;
+        }
+        return true;
+    }
+
+    /** Two columns in the game's order: across, then down. */
+    private void build(Context c, BattlePage.Deck now) {
+        deck.removeAllViews();
+        entries.clear();
+        int count = now.paradigms().size(), rows = Math.max(ROWS, (count + 1) / 2), gap = Ui.dp(c, CompanionStyle.GAP_DP);
+        LinearLayout column = Ui.column(c);
+        for (int r = 0; r < rows; r++) {
+            LinearLayout row = new LinearLayout(c);
+            for (int i = 2 * r; i < 2 * r + 2; i++) {
+                View entry = i < count ? entry(c, now.paradigms().get(i), i, count > TWO_LINES_UP_TO) : new View(c);
+                LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+                at.rightMargin = gap; // (the second one's is the space to the members)
+                row.addView(entry, at);
+            }
+            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+            at.topMargin = r == 0 ? 0 : gap;
+            column.addView(row, at);
+        }
+        deck.addView(column);
+    }
+
+    private View entry(Context c, BattlePage.Paradigm paradigm, int index, boolean oneLine) {
+        LinearLayout card = CompanionParts.card(c);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        int side = Ui.dp(c, CompanionStyle.CARD_PAD_DP);
+        card.setPadding(side, 0, side, 0); // (eight have 78 dp each)
+        TextView name = CompanionParts.body(c, paradigm.name());
+        name.setMaxLines(oneLine ? 1 : 2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        card.addView(name);
+        CharSequence roles = "";
+        for (PartyPage.Role role : paradigm.roles()) {
+            roles = TextUtils.concat(roles, roles.length() == 0 ? "" : " \u00b7 ", CompanionParts.role(c, PartyPage.ROLES[role.number()], role.number()));
+        }
+        card.addView(CompanionParts.label(c, roles));
+        CompanionParts.tappable(card, () -> tapped(index));
+        card.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_UP) fingerUp = e.getEventTime();
+            return false; // (the card's own click follows)
+        });
+        entries.add(card);
+        return card;
+    }
+
+    /** A tap is as old as the finger's leaving: a click that the App takes up late is dropped by the core. */
+    private void tapped(int index) {
+        long at = fingerUp != 0 ? fingerUp : SystemClock.uptimeMillis();
+        fingerUp = 0;
+        if (drawn != null) page.tap(drawn, index, at).ifPresent(shift);
     }
 
     private static View members(Context c, BattlePage.Shown shown) {

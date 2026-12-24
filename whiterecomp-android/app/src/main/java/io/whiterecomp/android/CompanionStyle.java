@@ -16,7 +16,7 @@ import android.content.res.Configuration;
  * {@link #LABEL_SP}, which is there what 12 is on a phone.
  *
  * <p>What the looks mean, on every page: a full ice blue is a switch that is on, an edge of it is what is picked among several,
- * yellow and red are the Metrics display's warning and bad. What is fine or off stays calm. Color is never the only sign.
+ * full white is the game held, and nothing else is; yellow and red are the Metrics display's warning and bad. What is fine or off stays calm. Color is never the only sign.
  */
 final class CompanionStyle {
     /** The screen that everything here is measured for. */
@@ -46,6 +46,8 @@ final class CompanionStyle {
     static final float LABEL_SP = 16, BODY_SP = 18, HEADING_SP = 20;
     /** A number in a row; one that is read at a glance, as HP; one that a page is there for, as the frame rate. */
     static final float NUMBER_SP = 20, LARGE_NUMBER_SP = 28, HUGE_NUMBER_SP = 76;
+    /** How narrow the letters of a CompanionParts.Fitted get for a long name, before it ends in an ellipsis. */
+    static final float NARROWEST = 0.8f;
     /** What a switch of the bar stands at. */
     static final float SWITCH_SP = 34;
     static final int REGULAR = 400, MEDIUM = 600, BOLD = 700;
@@ -59,6 +61,8 @@ final class CompanionStyle {
     /** A switch that is on. */
     static final int LIT = R.color.ice;
     static final int INK = R.color.text, INK_QUIET = R.color.text_quiet, INK_ON_LIT = R.color.on_white;
+    /** The ground of what says that the game is held. */
+    static final int HELD = R.color.text;
     static final int WARNING = R.color.warning, WARNING_GROUND = R.color.warning_ground;
     static final int BAD = R.color.bad, BAD_GROUND = R.color.bad_ground;
     /** HP, as a number and a bar: calm, below a third, down. */
@@ -73,9 +77,10 @@ final class CompanionStyle {
     /** Black over the whole Companion while it is dimmed. */
     static final int DIM = 0xC8000000;
 
-    // The metrics page. The frame rate and its graph have the room; the graph takes what the rest leaves.
-    static final float METRICS_RATE_SP = 88, METRICS_TEXT_SP = 18;
-    static final int METRICS_RATE_HIGH_DP = 84, METRICS_ROW_DP = 30, METRICS_BAR_DP = 2;
+    // The metrics page. The frame rate and its graph have the room: the graph takes what the rest leaves, and without one the
+    // frame rate does, in larger digits.
+    static final float METRICS_RATE_SP = 124, METRICS_RATE_ALONE_SP = 190, METRICS_BESIDE_SP = 32;
+    static final int METRICS_RATE_HIGH_DP = 96, METRICS_TILE_DP = 48, METRICS_TILE_PAD_DP = 8, METRICS_BAR_DP = 2;
     /** A frame in time in the graph, as in the Metrics display, whose colors for a number that isn't fine the page has too. */
     static final int GRAPH_CALM = R.color.ice_deep;
 

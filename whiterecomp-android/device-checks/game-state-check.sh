@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Seam 2 for what the Companion reads of the running game (tickets 54 and 55).
+# Seam 2 for what the Companion reads of the running game, and the shift it asks of it (tickets 54 to 56).
 #   --hook    the hook alone (game-hooks/game_state.c), in seconds, with no Build and no game: compiled with
 #             game_state_hook_test.c by the pinned NDK's Clang, linked with the --wrap flag the Build passes (game_build.sh
 #             --print-flags), and run through adb shell against a made-up memory, in a scratch folder that it then removes.
@@ -46,6 +46,15 @@ hook() {
 	check "nothing of a battle is read or kept once it is over" case_passes battle_over
 	check "a battle's pointers to nowhere and values that can't be leave their fields empty, and the walk ends" case_passes battle_nowhere
 	check "frames with no ask call nothing in a battle either" case_passes sign
+	check "a shift is one message posted by the game's own function, with nothing written by the hook" case_passes shift
+	check "a shift older than half a second is dropped" case_passes shift_late
+	check "of two shifts at once the last alone is called" case_passes shift_twice
+	check "a shift for a deck that has changed is dropped" case_passes shift_deck
+	check "a shift for another battle is dropped, the next one and Retry included" case_passes shift_battle
+	check "each flag that refuses a shift, the pause among them, drops it and greys the deck" case_passes shift_refused
+	check "another release is shifted in nothing" case_passes shift_release
+	check "at the title no shift is called" case_passes shift_title
+	check "before the game has paradigms, and for a deck that can't be right, there is no deck" case_passes no_deck
 }
 
 main() {
