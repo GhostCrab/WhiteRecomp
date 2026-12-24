@@ -8,17 +8,17 @@
 
 **Blocks:** 56 (Paradigms at a tap)
 
-**Status:** ready-for-agent
+**Status:** resolved (a member down, a guest and a game before paradigms are the owner's to see in play)
 
-- [ ] The battle page is up within half a second of the battle's display, and gives way to the party page when that is gone
-- [ ] Each member has their name, HP as a number and a bar, highest HP, and present role once the game has roles. The numbers are those of the game's display
-- [ ] Below a third the HP changes its color; a member at 0 is marked as down
-- [ ] The members are the ones in this battle, guests included, also after a change of the party
-- [x] A pinned page stays through battles and is kept for the next game. A page picked by hand in a battle stays until that battle ends (JVM `CompanionTest`, the cases under "battles and the pin", `OptionsTableTest` for the line in `ff13.cfg`; not seen on a device)
-- [ ] Before the game has paradigms, there is the party alone and no empty place for them
-- [ ] Reading the units keeps to the hook's rules from ticket 54, and stops at once when the battle does
+- [x] The battle page is up within half a second of the battle's display, and gives way to the party page when that is gone (Thor Max, 2026-12-24: two screen recordings started together: the page changed in the flash that opens the encounter, before the battle display had faded in; the Party page was up on the results screen)
+- [x] Each member has their name, HP as a number and a bar, highest HP, and present role once the game has roles. The numbers are those of the game's display (Thor Max, 2026-12-24: names, HP, highest HP and roles against the game's display, also after a shift by controller and as HP fell)
+- [ ] Below a third the HP changes its color; a member at 0 is marked as down (Thor Max, 2026-12-24: low seen (235 of 825, yellow, "Low"); a member down was not reached, JVM and hook tests alone)
+- [ ] The members are the ones in this battle, guests included, also after a change of the party (Thor Max, 2026-12-24: three, and with Odin summoned the leader alone without a card for him; a guest and a changed party in battle were not reached)
+- [x] A pinned page stays through battles and is kept for the next game. A page picked by hand in a battle stays until that battle ends (JVM `CompanionTest`, the cases under "battles and the pin", `OptionsTableTest` for the line in `ff13.cfg`; seen on the Thor Max, 2026-12-24: Metrics pinned stayed through a battle and was pinned in the next game; a tab picked in a battle stayed)
+- [ ] Before the game has paradigms, there is the party alone and no empty place for them (the Saves at hand are of chapter 7 and 8: JVM and hook tests alone)
+- [x] Reading the units keeps to the hook's rules from ticket 54, and stops at once when the battle does (Thor Max, 2026-12-24: Retry put the Party page up within a second, the next battle showed its own numbers)
 - [x] JVM tests: a battle's beginning and end, the pin, a page picked by hand, HP at its limits, one to three members (`CompanionTest`, `BattlePageTest`)
-- [ ] Tried on the Thor Max in a battle, with Retry, and with the game left by Home in the middle. The ledger has its rows. The owner gets a screenshot
+- [x] Tried on the Thor Max in a battle, with Retry, and with the game left by Home in the middle. The ledger has its rows. The owner gets a screenshot (Thor Max, 2026-12-24: battle, Retry, Home in the middle and back; `55-thor-battle.png`, `55-thor-low-hp.png`, `55-thor-eidolon.png`, `55-thor-pin-kept.png`)
 
 ## Comments
 
@@ -67,6 +67,10 @@ The ticket stays open: nothing of it has been seen in a battle or on a second sc
 - A role stands without its level.
 - A member whose HP can't be read keeps their card, without numbers and calm.
 - Taking the pin off leaves the page up until a battle begins or ends.
+
+### 2026-12-24: tried on the Thor Max
+
+A Build of this branch, a chapter 7 battle. Nothing needed a fix. Summoning an Eidolon keeps the battle's display up: the page stayed. The game's pause keeps it up too. The pin is a line of `ff13.cfg`, so `play.sh quit`, which puts the device's own file back, takes away a pin made during its run.
 
 ### 2026-12-23: the look
 

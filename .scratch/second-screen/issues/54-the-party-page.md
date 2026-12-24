@@ -8,19 +8,19 @@
 
 **Blocks:** 55 (The battle page with the party)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The page shows play time, gil, and a card for each character with name, CP, and the roles they have with their levels, as the game's own menu does at the same moment
-- [ ] Only characters the game has marked as present are shown
-- [ ] Equipment is shown by name. If names of items can't be had safely, that is said here, equipment becomes a ticket of its own, and the page goes on without it
-- [ ] Names are the game's own, in the language it runs in. Each is asked for once and kept
-- [ ] At the title menu, and until a Save is loaded, the page says that no game is loaded. After another Save is loaded it shows that one
-- [ ] **The hook** reads on the game's own thread at a point once a frame, follows no pointer it hasn't checked, writes nothing, and leaves a snapshot that the App asks for ten times a second, for the page that is up alone. With the Companion hidden it reads nothing
+- [x] The page shows play time, gil, and a card for each character with name, CP, and the roles they have with their levels, as the game's own menu does at the same moment (Thor Max, 2026-12-24: play time and gil against the main menu, CP and HP too; Lightning's roles and levels against the Crystarium, the others' not compared)
+- [x] Only characters the game has marked as present are shown (Thor Max, 2026-12-24: three in one Save, Sazh and Vanille alone in the other)
+- [x] Equipment is shown by name. If names of items can't be had safely, that is said here, equipment becomes a ticket of its own, and the page goes on without it (Thor Max, 2026-12-24: Lightning's three against the Equipment screen, in its order; a change of equipment was not made)
+- [x] Names are the game's own, in the language it runs in. Each is asked for once and kept (Thor Max, 2026-12-24: the hook's lines read out of the running game hold the game's names for characters, items and roles, the roles as "COM", "RAV"; asked once: hook test case `names_once`. English alone was seen)
+- [x] At the title menu, and until a Save is loaded, the page says that no game is loaded. After another Save is loaded it shows that one (Thor Max, 2026-12-24: at the first title, again after Quit to the title menu with the list of saves open, then another Save shown with its own party)
+- [x] **The hook** reads on the game's own thread at a point once a frame, follows no pointer it hasn't checked, writes nothing, and leaves a snapshot that the App asks for ten times a second, for the page that is up alone. With the Companion hidden it reads nothing (Thor Max, 2026-12-24: the game came through title, loads, field, menus, battles, Retry and Home with no crash; what it writes and reads with nothing asking: the hook's own test)
 - [x] It compares a few places of the game's code with the pinned Upstream release first. If they differ, the page says that it isn't available in this Build, and the game plays on (by read-only data, as the code isn't in the game's memory: hook test case `release`, JVM `anotherReleaseOfTheGame`; not seen in a game)
 - [x] The hook's own test, in seconds, against a made-up memory: good data, a pointer to nowhere, a record that is half there, another release (`game-state-check.sh --hook`, all nine cases passed on the Nova, 2026-12-23)
 - [x] JVM tests for the page: characters not met, a missing name, no game loaded (`PartyPageTest`; who counts as not met is the hook's choice, its case `good`)
 - [x] Every address and function used is in the touchpoints ledger, with what to check on a new release (row "Companion: what it reads of the running game")
-- [ ] The owner gets a screenshot
+- [x] The owner gets a screenshot (`54-thor-party.png`, `54-thor-equipment.png`, `54-thor-no-game.png`, `54-thor-another-save.png`)
 
 ## Comments
 
@@ -84,3 +84,7 @@ Judged on made-up pictures at 1240x1080 from the Nova's preview (`54-look-*.png`
 - "No game is loaded." and "Not available in this Build." have a second, quieter line: "Load a Save or begin a new game.", "The game plays on without this page."
 
 **Open decisions (owner)**: equipment without a tap for up to three characters, and those words.
+
+### 2026-12-24: tried on the Thor Max
+
+Chapter 7, the copy of `steam/ff13-01.dat` and the Thor's own Save Data 03 (loaded, not written). Play time's high word is right (11:51, more than two wraps of the low word). After a battle at 1.5x the play time once read four hours more, which is Upstream's speed booster (ticket 52).

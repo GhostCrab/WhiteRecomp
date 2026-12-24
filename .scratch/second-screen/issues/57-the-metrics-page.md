@@ -10,10 +10,10 @@
 
 - [x] The page shows what the Metrics display shows at Full, from the same core module: the same numbers, the same colors, the same items left out (Thor Max: every item of Full, the graph's warning colors seen)
 - [ ] The frame rate and the graph take the most room, readable at arm's length
-- [ ] While the page is up, the Metrics display is hidden; with another page, a dimmed or a hidden Companion, it is back as it was picked. The choice in the options isn't changed, and its button works on
+- [ ] While the page is up, the Metrics display is hidden; with another page, a dimmed or a hidden Companion, it is back as it was picked. The choice in the options isn't changed, and its button works on (Thor Max, 2026-12-24: hidden with the page up, back with another tab and while a film dimmed the page, as it was picked. Not tried there: the Companion hidden, the display's button)
 - [x] With the Metrics display off, the page works all the same (Thor Max, switched off in the Dock)
 - [ ] Numbers are read once, not twice, when both could show them. Nothing is read when neither does
-- [ ] It can be pinned as soon as ticket 55 has brought pins
+- [x] It can be pinned as soon as ticket 55 has brought pins (Thor Max, 2026-12-24: pinned through a battle and into the next game)
 - [ ] With a game Built before the graph, the page is there without it
 - [x] JVM tests: when the display is hidden and when it is back (`MetricsPageTest`, and two cases in `CompanionTest`)
 - [x] The owner gets a screenshot (`57-thor-metrics-page.png`, `57-thor-display-off.png`)
@@ -69,3 +69,7 @@ Judged on made-up pictures at 1240x1080 from the Nova's preview (`57-look-*.png`
 - **Without a graph** the frame rate takes its room, in digits half as large again.
 
 **Unticked still**: whether it reads at arm's length is the owner's to judge.
+
+### 2026-12-24: the Thor Max again, with tickets 53 to 55
+
+See the two items above. "Numbers are read once" is still seen only in the JVM tests.
