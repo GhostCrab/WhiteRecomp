@@ -8,7 +8,7 @@
 
 **Blocks:** 73 (By itself, in setup and at Play)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Each driver has a folder of its own in the App's private storage, and the game is given the right one before each start. Playing with one never touches the other's **Thor Max: Turnip, the device's driver and back; the game's log names the pack it was given; neither walk or preparing touched the other's files**
 - [x] What was collected so far is taken over into the pack of the driver it was made with **Thor Max: a cache file of the device's kind of before stayed in use until Turnip's pack was made, then went (file made up after a real header; the first try, with the real one, moved it into a file pack as the code then did). The device's driver's case: JVM tests**
@@ -17,8 +17,8 @@
 - [x] The lists stay in both cases: the starter list and what the device has learned **JVM tests; on the Thor Max the lists were empty or put aside, so it says little**
 - [x] A pack of another driver version, as a new Upstream release may bring, counts as not made. The old one is deleted once the new one is done **JVM tests alone: no second version on a device**
 - [x] Anti-aliasing, and each option that ticket 69 found to matter, makes only what is missing, and what was made for the earlier choice stays **JVM tests alone**
-- [ ] A new Build of the game, a move of its files and a repair leave the packs as they are **Nothing in them reaches `files/shaders`; unseen on a device**
-- [ ] The game's start with a pack takes no longer than ticket 69 measured, and the frame rate is the same with it and without **Not measured: the end of the run**
+- [ ] A new Build of the game, a move of its files and a repair leave the packs as they are **A new Build: seen on both handhelds, the pack was whole after it. A move and a repair: nothing in them reaches `files/shaders`, unseen on a device**
+- [ ] The game's start with a pack takes no longer than ticket 69 measured, and the frame rate is the same with it and without **The start: 30 ms with the whole set on the Nova (ticket 74). The frame rate was left out by the owner, 2026-12-24**
 - [x] JVM tests: another driver, another version, options there and back, purge, rebuild, taking over **`ShaderPreparationTest`, `ShaderPackTakeOverTest`**
 - [x] Tried on the Thor Max: Turnip, the other driver, and back, with the walk each time. The owner gets a screenshot **Turnip, the device's own, Turnip: the walk each time, the device's list grew by 0 each time (at the start of chapter 1, where the starter list covers it, so it shows no more than that)**
 

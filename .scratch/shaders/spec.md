@@ -1,6 +1,6 @@
 # Spec: every shader ready before play
 
-Status: ready-for-agent
+Status: resolved
 
 Vocabulary: `GLOSSARY.md` (**Shader pack**, **Build**, **Runtime**, **Launcher**, **Home**, **Player**, **Bundle**). Decisions on record: ADR 0001 (nothing of Upstream's code in the App), ADR 0002 (hooks before patches, the touchpoints ledger), ADR 0004 (Turnip). It builds on v1's spec, `.scratch/whiterecomp-android/spec.md`. The owner's answers and what was found out: `.scratch/whiterecomp-android/decisions-2026-12-23-shaders.md`.
 

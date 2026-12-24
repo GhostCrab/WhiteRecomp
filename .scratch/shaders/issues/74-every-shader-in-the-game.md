@@ -6,12 +6,12 @@
 
 **Blocked by:** 70 (Finding every combination in the game's files), 73 (By itself, in setup and at Play)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Before anything is built:** the answers of tickets 69 and 70 are read. If the whole set is too large for the Nova, or the files don't give all of it, the owner has decided on the way: only then does this begin.
 
 - [x] The complete list is made on the device before the first preparing, with progress, and again only when the game's files or a Mod's models have changed. The starter list and what the device has learned are added **Nova: made by the App as the step after "Build again", with the reading's progress, and not again at the three later preparings (one "list from the game's files" line in the log). Made again after changed files: JVM tests alone. Comments, "On the Nova"**
-- [ ] The page says "all" once the list is complete, and the numbers are those of the whole game
+- [x] The page says "all" once the list is complete, and the numbers are those of the whole game **(the owner, 2026-12-24: it keeps "known so far", since the files don't give every effect. The numbers are the whole game's)**
 - [ ] A Mod that brings other models has its shaders prepared as well, if there are such Mods by then
 - [ ] A Player who had a pack before gets only what is missing, at the next Play **JVM tests; on the Nova an unfinished pack got only the rest. A pack of an older App against the longer list: unseen**
 - [ ] **The proof, on both handhelds:** pack and learned list put aside, everything prepared, and then the walks: chapter 1, and one each with copies of the Saves of chapters 7 and 8, with battles, menus and a cutscene of the game's own engine. The device's list grows by nothing. If it does, each new one is explained, and the rule of ticket 70 is mended or the starter list gets it **Nova: chapter 1 (below). Chapters 7 and 8 and the Thor Max: left out by the owner (2026-12-24)**
@@ -124,3 +124,10 @@ Anti-aliasing switched to MSAA 4x in the App's own options, then Play. **It did 
 
 - See ticket 71's entry for how a shader is blamed and a short batch counted, ticket 73's for Play's look, ticket 70's for the interlaced ones
 - A preparing on a pack made before this looks once for the shaders that weren't in the files (22 s on the Nova), as they are now noted with the files they belong to
+
+### 2026-12-24: open decisions settled
+
+- **The owner:** the page keeps "known so far", with no further sentence (confirmed). 74 was built with some effects missing from the files' list, since the whole set fits the Nova. No long walks and no frame rate tests in this run
+- **What the owner has seen:** a game on the Thor Max in a place nobody had recorded, with 1,370 combinations prepared: "running really well". 58 were new there; the whole set prepared now holds all 28 of them that are models
+- **Waits for the owner:** playing on with the whole pack, and whether anything still pops in. The shared log says how many combinations came new
+- **Not covered:** effects the files don't give (15 of the 27 in that place, now in the starter list), and the frame rate with the whole pack, which nobody has measured

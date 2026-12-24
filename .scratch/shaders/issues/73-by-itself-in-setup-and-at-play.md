@@ -8,7 +8,7 @@
 
 **Blocks:** 74 (Every shader in the game)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Setup has the step "Shaders" after the Build. It starts by itself and can be skipped; skipped or done, setup is over **Thor Max: library put aside, Build in setup, the step began by itself, Skip, Done (73-07). JVM: SetupFlowTest**
 - [x] **The shaders are a step of the Build as the Player sees it** (the owner, 2026-12-24): whatever starts a Build in the Launcher, setup or Builds, it goes on into the shaders by itself when something is missing, as the next step with its own progress bar, in the look of the Build's. The packs stay through a Build, so with nothing missing the step is over at once. Skipped, it follows the rule for skips below, and the Build counts as done either way **Thor Max: "Build again" went on into them on the Builds page (73-06). Over at once with nothing missing: JVM tests alone**
@@ -83,3 +83,8 @@
 - **The screen** (Thor Max, its timeout at 15 s): on from a Build through its shaders to "Ready to play" (51 s, untouched), off within 16 s after. Waiting for the Player to come back no longer counts as work
 - **The notification question at setup's Welcome step stays unseen:** setup can't be reached without clearing the App's data. The core's `NotificationQuestionTest` covers when it is asked
 - "Skip and play" on the "Before you play" page was pressed as the preparing was ending: the game started with no compiling process beside it
+
+### 2026-12-24: open decisions settled
+
+- **The owner:** the wording (confirmed, "screenshots look good"); notifications asked for at the first launch, and the screen on during a Build (new work, both built, above); the shaders as a step of every Build in the Launcher, with a progress bar (new work, built)
+- **Waits for the owner:** the order of the Conflict's question and the Sync before the shaders, seen on a device only once the automatic Sync is on; the notification question at a first launch

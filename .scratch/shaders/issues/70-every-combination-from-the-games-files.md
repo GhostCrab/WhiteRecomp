@@ -18,7 +18,7 @@
 - [x] For what the code sets, a rule from similar shaders, with how many combinations it adds and how many known ones it foresees
 - [ ] **The proof:** the list has every combination that a handheld has recorded, but for those of the Runtime's own shaders. What is missing is named by kind, with the reason **(holds for every model's draw, 1,423 of 1,423; effects 130 of 217; the program's own 0 of 102. Comments, "Verdict")**
 - [x] The number of combinations for the whole game, without anti-aliasing and with it, and what ticket 69's figures make of that in time and space
-- [ ] It runs in the small memory an App has and in minutes on a handheld, or it is said what would have to change **(128 MB heap and 10 s on the PC; on a handheld unseen: at the end of the spec)**
+- [x] It runs in the small memory an App has and in minutes on a handheld, or it is said what would have to change **(ticket 74: 16.9 s on the Nova, inside the App's heap)**
 - [x] JVM tests with small made-up archives and materials. The formats are described in our own words in the ledger, and nothing of the game's files is in the repo
 - [x] **If the proof fails,** Comments say what share of play is covered, and the owner decides whether that is enough
 
