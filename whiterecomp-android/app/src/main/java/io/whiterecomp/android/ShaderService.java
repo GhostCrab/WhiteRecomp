@@ -113,13 +113,19 @@ public final class ShaderService extends WorkService {
     }
 
     private ShaderPreparation.Stage logged;
+    private long told;
 
     private void at(ShaderPreparation.Progress progress) {
         if (progress.stage() != logged) Log.i(LauncherActivity.TAG, "shaders: " + progress.stage() + " " + progress.done() + " of " + progress.total());
         logged = progress.stage();
+        boolean changed = status.progress() == null || status.progress().stage() != progress.stage();
         status = new Status(true, progress, "");
         keepAwake(progress.stage() != ShaderPreparation.Stage.PAUSED && progress.stage() != ShaderPreparation.Stage.WAITING);
-        update(progress.percent());
+        // (Android drops an App's notifications that come many times a second, as the reading of the files would send them)
+        if (changed || SystemClock.elapsedRealtime() - told >= 1000) {
+            told = SystemClock.elapsedRealtime();
+            update(progress.percent());
+        }
     }
 
     /** What the page and the notification say while it runs. */

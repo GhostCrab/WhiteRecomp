@@ -308,6 +308,14 @@ public final class ShaderPreparation {
                     throw new Stopped();
                 }
                 if (outcome.kind == OutcomeKind.PROBLEM) return outcome.why;
+                if (outcome.kind == OutcomeKind.SHORT_OF_MEMORY) {
+                    // (the library saved what it had and ended: another goes on with the rest)
+                    PrepareStatus last = session.status();
+                    boolean compiledToo = last.batches() >= sent; // (else it ended before this batch)
+                    if (compiledToo) unsaved.add(new Compiled(batch, (int) (last.failed() - failedBefore)));
+                    note(unsaved, compiledToo ? sent : sent - 1, last.saved());
+                    return last.saved() > 0 || ++startStrikes < 3 ? null : "Not enough memory to compile. Close other apps and try again.";
+                }
                 if (outcome.kind != OutcomeKind.MADE) {
                     PrepareStatus status = session.status();
                     if (sent == 1 && (status == null || status.state().equals("starting"))) return startFailed(session);
@@ -373,7 +381,7 @@ public final class ShaderPreparation {
         shown.accept(new Progress(Stage.COMPILING, now.known() - now.leftOut() - missing, now.known() - now.leftOut(), left));
     }
 
-    private enum OutcomeKind { MADE, ENDED, STOPPED, PROBLEM }
+    private enum OutcomeKind { MADE, ENDED, SHORT_OF_MEMORY, STOPPED, PROBLEM }
 
     private static final class Outcome {
         final OutcomeKind kind;
@@ -394,6 +402,7 @@ public final class ShaderPreparation {
         while (true) {
             boolean alive = session.alive(); // (asked before the status: what a process wrote as it ended counts)
             PrepareStatus status = session.status();
+            if (status != null && status.state().equals("memory")) return new Outcome(OutcomeKind.SHORT_OF_MEMORY, null, "");
             if (status != null && status.batches() >= batch) return new Outcome(OutcomeKind.MADE, null, "");
             if (status != null && status.state().equals("failed")) {
                 if (status.why().equals("no memory")) return new Outcome(OutcomeKind.ENDED, End.NO_MEMORY, "");

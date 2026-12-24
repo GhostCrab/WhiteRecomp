@@ -38,6 +38,7 @@ class ShaderPreparationTest {
         boolean hangs;
         int notInFront;
         boolean hurried;
+        int shortAfter; // (the library ends for memory after that many batches of a process, having saved them)
         int saveEvery; // (0: the library saves after each batch and says nothing more)
         int starts;
         int reads;
@@ -135,6 +136,11 @@ class ShaderPreparationTest {
                 batch.clear();
                 batches++;
                 if (saveEvery > 0 && batches % saveEvery == 0) saved = batches;
+                if (shortAfter > 0 && batches == shortAfter) {
+                    saved = batches;
+                    state = "memory";
+                    alive = false;
+                }
                 cacheSize = 1000 + 100 * compiled.size();
                 if (stopAfterBatches == batches) stop = true;
             }
@@ -368,6 +374,16 @@ class ShaderPreparationTest {
         fake.stopAfterBatches = 2;
         assertEquals(ShaderPreparation.Kind.STOPPED, run(needed(400)).kind());
         assertEquals(2 * ShaderPreparation.BATCH, standing(needed(400)).ready());
+    }
+
+    @Test
+    void aLibraryThatEndsForMemoryIsFollowedByAnotherForTheRest() throws Exception {
+        fake.shortAfter = 1;
+        assertEquals(ShaderPreparation.Kind.DONE, run(needed(400)).kind());
+        assertEquals(400, standing(needed(400)).ready());
+        assertEquals(3, fake.starts);
+        assertEquals(400, fake.compiled.size());
+        assertEquals(Set.of(), ShaderPack.open(folder).leftOut());
     }
 
     @Test
