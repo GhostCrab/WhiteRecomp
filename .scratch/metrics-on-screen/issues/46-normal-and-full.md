@@ -10,17 +10,17 @@
 
 **Status:** ready-for-agent
 
-- [ ] Normal and Full show the items of the spec's table, in the order of its sketches
-- [ ] The 1% low is the frame rate at the frame time that 99 of 100 frames stay under, over the last 512 frames at most, and is left out until there are enough
+- [x] Normal and Full show the items of the spec's table, in the order of its sketches
+- [x] The 1% low is the frame rate at the frame time that 99 of 100 frames stay under, over the last 512 frames at most, and is left out until there are enough
 - [ ] The graphics chip's load in percent and its clock come from the kernel's files, read by the App itself on both handhelds
-- [ ] Memory is the game's own and the device's. The driver is the one the game really runs on, by the Runtime's own word
-- [ ] Power says "Plugged in" with a charger in. An item the device doesn't give is left out, for every item
+- [x] Memory is the game's own and the device's. The driver is the one the game really runs on, by the Runtime's own word
+- [x] Power says "Plugged in" with a charger in. An item the device doesn't give is left out, for every item
 - [ ] Warning and bad begin at 70 and 80 °C for the chip, 42 and 45 °C for the battery, and 85 % of the memory or Android's own word. Looked at in play on both handhelds: if this game always holds the chip past them, they move, and Comments say to what and why
-- [ ] Numbers change twice a second, temperature and battery every two seconds. The table's width only grows while a game runs
-- [ ] What both show, the Dock and the display agree on. The Dock's own lines stay as they are
+- [x] Numbers change twice a second, temperature and battery every two seconds. The table's width only grows while a game runs
+- [x] What both show, the Dock and the display agree on. The Dock's own lines stay as they are
 - [ ] The cost measured again at Full, as in ticket 45. This settles whether ticket 47 is needed; if not, that one is closed with the figures
-- [ ] JVM tests: each level's items, each missing reading, each limit, the 1% low for a steady game, one hitch and few frames
-- [ ] The Android constraints have the graphics chip's files. The owner gets screenshots of both levels, over a bright and a dark scene
+- [x] JVM tests: each level's items, each missing reading, each limit, the 1% low for a steady game, one hitch and few frames
+- [x] The Android constraints have the graphics chip's files. The owner gets screenshots of both levels, over a bright and a dark scene
 
 ## Comments
 
@@ -50,7 +50,7 @@
 **Open decisions (owner)**
 - With the device's own driver the driver's row says "The device's own", as the option does. The device doesn't name that driver in a form worth showing.
 - The driver's row is its name alone, as in the spec's sketch, at the left with the labels.
-- The width only grows while a game runs, so after Full a lower level keeps Full's width until the game ends.
+- ~~The width only grows while a game runs~~: changed on the Thor, below.
 
 **Decided without asking**
 - The 1% low shows from 100 frames on: with fewer it is just the worst one.
@@ -60,3 +60,31 @@
 - Percent is written as the Dock writes it ("81%", not "81 %").
 - The power draw is read twice a second with the numbers; only temperature, battery and driver are slow.
 - The frame rate, 1% low and frame time have no warning color: the graph's bars show slow frames.
+
+### 2026-12-23: the device part on the Thor Max (the Nova and the cost still to come)
+
+The real App and game, a save of the owner's loaded (chapter 8, Nautilus Station), 1920x1080, Turnip. The App was Built in itself (only the changed hook, a second).
+
+**Seen**
+- Normal and Full with their rows in order, over the title, the save list, a loading screen and the field: `screenshots/03-46-thor-*.png` in the run's folder.
+- Against adb at the same moment, three times: GPU 75 to 76 % and 615 MHz against `75 %`, `615000000`; CPU "2.0 · 2.8 · 3.2 GHz" against 2016000, 2803200, 3187200; Temp within the sensors' own jumps (88 and 91 °C on screen, 86 to 94 read); Game "0.8 GB" against `VmRSS` 812188 kB; Memory's total as `MemTotal`. Its used part is Android's `availMem`, 0.5 GB more than `MemTotal` less `MemAvailable`, and the same as the Dock's.
+- The Dock opened over it says the same processor temperature (95 °C), CPU clocks, memory (6.2 of 14.9 GB), "Plugged in" and frame time.
+- Power: "Plugged in" with the charger; after `dumpsys battery unplug` it showed 1.8 and 3.0 W, then "Plugged in" again after `reset`. The cable was in all the while, so the watts are not the device's draw.
+- A level picked in the Dock took effect at once, and Minimal after Full was narrow again.
+
+**Found and fixed**
+- The driver's row never came: the Runtime's line it was read from is silenced on Android (`xrc_quiet.h`), and the test's fixture had it. It is now the GPU the Runtime says it took; "Turnip" and, with the option on the device's own, "The device's own" were both seen.
+
+**Temperature: the limits moved**
+- 58 readings over 10.8 minutes standing in the field, the hottest of the 26 processor sensors: 86.4 to 96.3 °C, 93.7 on average, all past 80. With 70 and 80 the row was always red.
+- Now a warning from 100 °C and bad from 108 °C: past what this scene holds, and at 108 the maker's own trip points begin on the CPU's cores (`trip_point_*_temp`: 108 to 115 there, 95 on the graphics chip's, whose sensors read about 70 to 77 in one look; thermal status 0). The Nova has not been looked at.
+
+**The graphics chip's files and SELinux**
+- The App showed load and clock, and SELinux logged each read as refused (`permissive=1`). On a device that enforces the maker's policy there is no GPU row: `docs/android-constraints.md`.
+
+**Unseen:** the Nova (GPU read by the App there, limits, fit, "Power" on battery); a real run on battery; a warning from the battery or the memory outside the preview.
+
+**Open decisions (owner)**
+- Temperature warns from 100 °C and is bad from 108 °C (the spec had 70 and 80).
+- Settled so for now: the width begins anew when another level is picked, and only grows within one.
+- Full at the top right lies over the game's minimap (Minimal partly too). Places come with ticket 49.

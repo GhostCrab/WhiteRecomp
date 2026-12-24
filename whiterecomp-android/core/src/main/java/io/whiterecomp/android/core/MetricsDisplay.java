@@ -109,8 +109,9 @@ public final class MetricsDisplay {
     private static final long GAP = 1_000_000;
     /** The 1% low is of this many frames at least: with fewer it is the worst one. */
     private static final int ENOUGH = 100;
-    /** Degrees: the processor's, then the battery's. */
-    private static final int CHIP_WARM = 70, CHIP_HOT = 80, BATTERY_WARM = 42, BATTERY_HOT = 45;
+    // Degrees. The processor's are its hottest sensor's, which this game holds between 86 and 96 °C in the field (the Thor Max,
+    // ticket 46): a warning is past that, and bad where the maker begins to hold the CPU's cores back (108 °C there)
+    private static final int CHIP_WARM = 100, CHIP_HOT = 108, BATTERY_WARM = 42, BATTERY_HOT = 45;
     /** The share of the device's memory in use. */
     private static final double MEMORY_FULL = 0.85;
 

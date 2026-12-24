@@ -19,7 +19,8 @@ import java.util.List;
  * graph too, in a deep blue; only what isn't takes a strong color. Color is never the only sign: a late frame's bar is higher, and a
  * number that isn't fine has a mark before its label, half as high as the text for a warning, as high for a bad one.
  *
- * <p>Its width only grows while it lives, so that a changing number doesn't make it jitter. Over the game it is drawn four times a
+ * <p>Its width only grows while the Player's choice stays, so that a changing number doesn't make it jitter; another choice
+ * ({@link #startOver}) begins it anew. Over the game it is drawn four times a
  * second, so drawing makes no objects: the graph's bars are laid out once, in {@link #show}.
  */
 final class MetricsView extends View {
@@ -58,6 +59,7 @@ final class MetricsView extends View {
     private final int[] barCount = new int[STATES];
     private List<MetricsDisplay.Entry> entries = Collections.emptyList();
     private int width;
+    private boolean over; // (the width is to begin anew with what comes next)
 
     MetricsView(Context context) {
         super(context);
@@ -73,6 +75,11 @@ final class MetricsView extends View {
         width = Math.round(NARROWEST * unit);
     }
 
+    /** The Player picked something else to see: the width goes by what comes next, not by what was there. */
+    void startOver() {
+        over = true;
+    }
+
     private Paint text(Context context, int color, int weight, Paint.Align align) {
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setColor(context.getColor(color));
@@ -84,8 +91,10 @@ final class MetricsView extends View {
     }
 
     void show(List<MetricsDisplay.Entry> now) {
-        if (now.equals(entries)) return;
+        if (now.equals(entries) && !over) return;
         int before = height(entries), wide = width;
+        if (over) width = Math.round(NARROWEST * unit);
+        over = false;
         entries = now;
         for (MetricsDisplay.Entry entry : now) {
             if (entry.item() == MetricsDisplay.Item.GRAPH) continue;

@@ -52,6 +52,7 @@ final class MetricsOverlay {
 
     void show(MetricsDisplay.Choice now) {
         stopReading();
+        if (view != null && !now.equals(choice)) view.startOver();
         choice = now;
         if (!now.shown()) {
             remove();

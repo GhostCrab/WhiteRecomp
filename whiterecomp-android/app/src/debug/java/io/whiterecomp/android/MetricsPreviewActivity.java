@@ -78,7 +78,7 @@ public final class MetricsPreviewActivity extends Activity {
         public DeviceMetrics.Readings read(Set<DeviceMetrics.Reading> wanted) {
             long gib = 1L << 30;
             return new DeviceMetrics.Readings(new DeviceMetrics.Frames(60, 1_000_000, 36_000, 8_000),
-                    new DeviceMetrics.Battery(81, 430, 4000, 1_850_000, false), Arrays.asList(83_000),
+                    new DeviceMetrics.Battery(81, 430, 4000, 1_850_000, false), Arrays.asList(109_000),
                     Arrays.asList(new DeviceMetrics.Core(3_000_000, 3_200_000), new DeviceMetrics.Core(2_400_000, 2_800_000)),
                     new DeviceMetrics.Memory(15 * gib, 2 * gib), new DeviceMetrics.Gpu(87, 680_000_000L), 4 * gib + gib / 3, "Turnip");
         }

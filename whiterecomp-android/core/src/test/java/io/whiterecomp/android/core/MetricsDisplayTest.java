@@ -148,9 +148,9 @@ class MetricsDisplayTest {
     }
 
     @Test
-    void theChipsTemperatureIsAWarningFrom70AndBadFrom80() {
+    void theChipsTemperatureIsAWarningFrom100AndBadFrom108() {
         Device device = new Device();
-        for (Object[] each : new Object[][] {{69_400, State.FINE}, {69_600, State.WARNING}, {79_400, State.WARNING}, {80_000, State.BAD}}) {
+        for (Object[] each : new Object[][] {{96_300, State.FINE}, {99_400, State.FINE}, {99_600, State.WARNING}, {107_400, State.WARNING}, {108_000, State.BAD}}) {
             device.sensors = List.of((Integer) each[0], 40_000);
             assertEquals(each[1], entry(Item.TEMPERATURE, device.readings()).state(), "at " + each[0]);
         }
@@ -242,16 +242,24 @@ class MetricsDisplayTest {
     }
 
     @Test
-    void theDriverIsTheOneTheRuntimeSaysItRunsOn() {
-        // (the lines as the Runtime writes them, vk_d3d9.c)
-        String turnip = "xrc: vulkan: GPU 0: Turnip Adreno (TM) 740 (5143:43050a01, integrated, Vulkan 1.4): score 101127\n"
+    void theDriverIsThatOfTheGpuTheRuntimeSaysItTook() {
+        // (as the Thor Max's ff13.log has them, ticket 46: xrc_log's lines; the Runtime's other words about the GPU are silenced on Android)
+        String turnip = "xrc: android: Vulkan through Mesa's Turnip driver (XRC_VK_DRIVER=system: the phone's own)\n"
+                + "xrc: vulkan: GPU 0: Turnip Adreno (TM) 740 (5143:43050a01, integrated, Vulkan 1.4): score 101277\n"
                 + "xrc: vulkan: GPU 0, the best score\n"
-                + "xrc: vulkan: Turnip Adreno (TM) 740: Vulkan 1.4 device, 1.3 instance; dynamic rendering\n"
-                + "xrc: vulkan: Turnip Adreno (TM) 740 (Vulkan 1.3)\n";
+                + "xrc: vk: anisotropic filtering 16x on every mipmapped texture\n";
         assertEquals("Turnip", DeviceMetrics.driver(log(2000, turnip), 1000));
-        assertEquals("The device's own", DeviceMetrics.driver(log(2000, "xrc: vulkan: Adreno (TM) 740 (Vulkan 1.3)\n"), 1000));
+        // (with the option on the device's own, the same day)
+        String own = "xrc: vulkan: GPU 0: Adreno (TM) 740 (5143:43050a01, integrated, Vulkan 1.3): score 101233\n"
+                + "xrc: vulkan: GPU 0, the best score\n";
+        assertEquals("The device's own", DeviceMetrics.driver(log(2000, own), 1000));
+        // (two, and the one chosen is the second)
+        String two = "xrc: vulkan: GPU 0: Turnip Adreno (TM) 740 (5143:43050a01, integrated, Vulkan 1.4): score 1\n"
+                + "xrc: vulkan: GPU 1: llvmpipe (LLVM 21) (10005:0000, cpu, Vulkan 1.4): score 2\n";
+        assertEquals("The device's own", DeviceMetrics.driver(log(2000, two + "xrc: vulkan: GPU 1, as chosen (Options > GPU: 10005:0000)\n"), 1000));
+        assertEquals("Turnip", DeviceMetrics.driver(log(2000, two + "xrc: vulkan: GPU 0 (XRC_VK_DEVICE)\n"), 1000));
         // (not said yet: the GPUs are only listed so far)
-        assertNull(DeviceMetrics.driver(log(2000, turnip.substring(0, turnip.indexOf("xrc: vulkan: GPU 0,"))), 1000));
+        assertNull(DeviceMetrics.driver(log(2000, two), 1000));
         // (the log of the game before this one)
         assertNull(DeviceMetrics.driver(log(999, turnip), 1000));
         assertNull(DeviceMetrics.driver(log(-1, ""), 1000));
