@@ -46,12 +46,14 @@
 //
 // The shift. The App hands over the entry's number with the sign and the battle of the picture it was tapped in, and the tap's
 // time (whiterecomp_shift_ask: a queue of one, the last tap stands). At the next frame's point everything is looked at again
-// and the game's function is called, or the tap is dropped: older than half a second (a held game runs no frames), another
+// and the game is asked for the shift, or the tap is dropped: older than half a second (a held game runs no frames), another
 // battle, another deck, the active entry, or a moment at which no shift is allowed (shift_allowed, which the deck's <allowed>
-// goes by too). Nothing is tried again. The game's handler of a shift (004c5f10) also stores the entry at the battle manager
-// +4dc before it calls the function; we don't, as that would be writing to the game's memory. The one other reader of that
-// word found in the game's code is the same handler's message 12, which shifts to the entry stored there once more: see
-// docs/upstream-touchpoints.md.
+// goes by too). Nothing is tried again.
+//
+// How it is asked: the way the game's own GUI shifts. 004be3d0(entry) posts message 10 into the battle manager's queue (the
+// one at [027fd208], the same object as [027fd20c]), and the game's handler of it, a frame or so later, stores the entry at
+// manager+4dc and calls its shift. So the game keeps that word right itself (its message 12 shifts to it once more), and the
+// deck's <active> moves when the game has shifted, not before.
 #include <android/log.h>
 #include <jni.h>
 #include <pthread.h>
@@ -472,7 +474,7 @@ static struct Shift { // (under the lock)
 	long long at_ms; // (by CLOCK_MONOTONIC, Android's uptime)
 } queued;
 
-static void shift_if_asked(XCtx *c) {
+static void shift_if_asked(XCtx *c) { // (our conditions first, as the game's post looks at less than we do)
 	pthread_mutex_lock(&lock);
 	struct Shift s = queued;
 	queued.asked = 0;
@@ -480,11 +482,11 @@ static void shift_if_asked(XCtx *c) {
 	if (!s.asked) return;
 	long long age = now_ms() - s.at_ms;
 	struct Deck d;
-	u32 manager = 0, pending = 0;
+	u32 manager = 0;
 	const char *dropped = NULL;
 	if (age > 500) dropped = "too old";
 	else if (!release_here()) dropped = "another release";
-	else if (!xrc_gui_battle_up() || at_title() || !(manager = follow(0x027fd20cu))) dropped = "no battle";
+	else if (!xrc_gui_battle_up() || at_title() || !(manager = follow(0x027fd20cu)) || follow(0x027fd208u) != manager) dropped = "no battle";
 	else if (battle_now(manager) != s.battle) dropped = "another battle";
 	else if (!deck_read(&d) || d.sign != s.sign) dropped = "another deck";
 	else if (s.index < 0 || (u32)s.index >= d.count || (u32)s.index == d.active) dropped = "not another entry of the deck";
@@ -494,12 +496,10 @@ static void shift_if_asked(XCtx *c) {
 		return;
 	}
 	u32 index = (u32)s.index;
-	word(manager + 0x4dcu, &pending); // (the game's handler's word, which we leave: in the log for the checks)
 	XCtx saved = *c;
-	c->ecx = manager;
-	u32 took = xrc_call_guest(c, 0x004e38d0u, 1, &index);
+	u32 posted = xrc_call_guest(c, 0x004be3d0u, 1, &index); // (cdecl; 0: the game's own post refused, its flag 6 down)
 	*c = saved;
-	LOG("state: shift from %u to %u, %lld ms after the tap: the game returned %u (its stored entry is %d)", d.active, index, age, took, (int)pending);
+	LOG("state: shift from %u to %u, %lld ms after the tap: %s", d.active, index, age, posted ? "posted to the game" : "the game took no message");
 }
 
 static void read_if_wanted(XCtx *c, int which) { // (after shift_if_asked, so that the picture has the shift)

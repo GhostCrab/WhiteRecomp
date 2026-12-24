@@ -33,7 +33,7 @@ The items below stand as written. Proved on the Thor Max; ticket 51's Comments h
 5. The game isn't paused: M+3c bit 8 clear. **The function doesn't refuse this.** Seen once; look at it again in this ticket's check
 6. The deck and the battle are the ones the tap was made on, and the tap is at most 0.5 s old by the wall clock: a game held by the Dock runs no frames, so a queued tap would wait through the pause
 
-**The call:** `xrc_call_guest(ctx, 0x004e38d0, 1, &index)` with ctx->ecx = M. The prototype first wrote the index at M+4dc itself, as the game's message handler 004c5f10 does. **We don't:** the owner's rule is that only the game's own functions write to the game's data. Try the call without that write first (untried in ticket 51). If the shift then isn't whole, have the game's handler do both, with its message built in memory of our own; if that doesn't hold up either, stop and write down what was seen. It returns 1, or 0 when refused. D+3c holds the new index at once, so the active mark follows the game's own state.
+**The call:** `004be3d0(index)`, the game's own post of a shift, not 004e38d0 (changed while building; why is in Comments). The game's handler then writes manager+4dc and calls 004e38d0, so we write nothing. The mark follows D+3c when the game has shifted, a frame or so later.
 
 **Greyed out** while 3, 4 or 5 doesn't hold. Nothing else was found that the game refuses: a shift, an attack, an Eidolon, its summoning and the battle's opening all take one.
 
@@ -64,24 +64,25 @@ The ticket stays open: nothing of it has been seen in a game, on a second screen
 
 **Built**
 
-- Hook `game-hooks/game_state.c`: the battle's lines now have the deck (`deck`, `paradigm`), and the App's `companionShift` puts a shift in a queue of one that the frame's point empties. It looks at everything again and calls 004e38d0, or drops the tap and logs why. "Allowed" in the picture and before the call is one function, `shift_allowed`.
+- Hook `game-hooks/game_state.c`: the battle's lines now have the deck (`deck`, `paradigm`), and the App's `companionShift` puts a shift in a queue of one that the frame's point empties. It looks at everything again and asks the game for the shift (004be3d0), or drops the tap and logs why. "Allowed" in the picture and before the call is one function, `shift_allowed`.
 - "The same battle" is the number of times the battle's display has come up, with the leader's handle (manager+14c). "The same deck" is a hash of its count and roles.
 - Core `BattlePage`: the deck, the active mark from the game, `tap`. `GameState.Deck`.
 - App `BattlePageView`: the deck in two columns left of the members, built again only when its entries change; more than six have their names on one line. `GameActivity.shiftParadigm`. The debug preview takes `--ei deck 0..8` and `--ez refused true`, and shifts its made-up deck at a tap.
 - Seam 1 `BattlePageTest`, seam 2 `game-state-check.sh --hook` (23 cases, all passed on the Nova, 2026-12-23). `:app:assembleDebug -PtestApp` builds.
 
-**What is missing without the write at manager+4dc** (read in the translated code; unseen in the game)
+**How the shift is asked, and why not by 004e38d0** (read in the translated code; unseen in the game)
 
-- 004e38d0 and 004e33c0 don't read the word: the shift itself takes the entry from its argument.
-- The word is written by the game's handler 004c5f10 for its message 10, and set to -1 in one other place (004d1e73). The one later reader found is the same handler's message 12: it calls 004e33c0 with the stored entry, without looking at flags 34 and 4b. What posts message 12 is not known.
-- So after a shift by tap the word holds -1, or the entry last shifted to through the game's own list. Should message 12 follow, the game would shift to that one (what -1 does there is unseen). The log line of every shift gives the stored entry.
+- Manager+4dc is written by the game's handler 004c5f10 for its message 10 and read again for its message 12, which shifts to the stored entry without looking at flags 34 and 4b. A call of 004e38d0 past the handler would leave an old entry there for message 12 to go back to.
+- The game has a function that posts message 10: 004be3d0(entry), called by its GUI (00c13c90). The hook calls that. The game builds the message in its own pool, its pump runs the handler a frame or so later, and the handler writes +4dc and calls 004e38d0. We build no message and write nothing. (Calling the handler with a block of ours was not an option: it frees the message into the game's pool.)
+- Message 12: 004be4f0 posts it and has no direct caller in the translated code; some posts take their id from data. With +4dc kept by the game, it shifts to the entry that is already active.
+- Not greyed for flag 6 (manager+38 bit 6), without which the post returns 0: it was never looked at in the game. The log then says "the game took no message".
 
 **Try on the Thor Max** (a new Build is needed; `adb logcat -s whiterecomp` running beside it)
 
 1. Load the copy of the later Save and walk into a fight. The Battle page has the whole deck in the order of the game's list, names and roles as there, the active one marked.
-2. Tap another: the game's scene, banner and sound; the game's HUD shows the new roles; the mark moves; the members' roles follow. The log has "shift from A to B ... returned 1".
+2. Tap another: the game's scene, banner and sound; the game's HUD shows the new roles; the mark moves; the members' roles follow. The log has "shift from A to B ... posted to the game".
 3. Tap the active one: nothing, no log line.
-4. Twenty shifts over several battles, by tap and by the controller in turn. After each, wait out the next ATB action or two: no shift back by itself (that would be message 12). Note the log's "stored entry" each time. Do the game's list and its quick shift start from the right entry afterwards?
+4. Twenty shifts over several battles, by tap and by the controller in turn. After each, wait out the next ATB action or two: no shift back by itself. Do the game's list and its quick shift start from the right entry afterwards?
 5. Press Start: the deck greys within a tick, a tap does nothing. Resume: it comes back, and no shift follows the dropped tap.
 6. Gestalt mode: greyed. Summoning an Eidolon, the battle's opening, during an attack, two quick taps: the last one stands.
 7. A time-stop technique if one is at hand: greyed. After it ends, watch for a shift by itself.

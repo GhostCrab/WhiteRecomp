@@ -30,9 +30,10 @@ extern struct Side {
 	int no_text;         // (the text lookup gives nothing)
 	int battle;          // (the battle's HUD is up)
 	int walks;           // (of the battle's units, by the game's iterator)
-	int shifts;          // (calls of the game's shift)
+	int shifts;          // (shift messages asked of the game's post)
 	u32 shifted_to;      // (the last one's entry)
-	int refuses;         // (the shift returns 0 and does nothing)
+	int refuses;         // (the post returns 0: no message)
+	int pending;         // (a message waits for the game's next update)
 	u32 units[300];      // (what that goes through, a 0 at its end)
 	long long ms;        // (the time on the clock)
 } side;
@@ -84,11 +85,11 @@ u32 xrc_call_guest(XCtx *c, u32 fn, int nargs, const u32 *args) {
 		if (at < 299u) at++;
 		memcpy(xrc_mem + c->ecx + 8, &side.units[at], 4);
 	} else if (fn == 0x0090a130u && nargs == 4) sprintf((char *)xrc_mem + args[0], "$opt_%u_%u", args[1], args[2]);
-	else if (fn == 0x004e38d0u && nargs == 1 && c->ecx == 0x24000000u) { // the shift: the deck's active entry, at once
+	else if (fn == 0x004be3d0u && nargs == 1) { // the game's post of a shift: handled at a later update
 		side.shifts++;
 		side.shifted_to = args[0];
 		if (!side.refuses) {
-			memcpy(xrc_mem + 0x25000000u + 0xd78u + 0x3cu, &args[0], 4);
+			side.pending = 1;
 			result = 1;
 		}
 	} else if (fn == 0x0090a200u && nargs == 2) sprintf((char *)xrc_mem + args[0], "$pc_%s", pc[args[1]]);
@@ -108,7 +109,15 @@ u32 xrc_call_guest(XCtx *c, u32 fn, int nargs, const u32 *args) {
 	c->eax = result;
 	return result;
 }
-static void update(XCtx *c) { side.updates++; c->eax = 77; }
+static void update(XCtx *c) {
+	side.updates++;
+	c->eax = 77;
+	if (side.pending) { // the game's handler of the message: it keeps the entry at manager+4dc and shifts the deck to it
+		side.pending = 0;
+		memcpy(xrc_mem + 0x24000000u + 0x4dcu, &side.shifted_to, 4);
+		memcpy(xrc_mem + 0x25000000u + 0xd78u + 0x3cu, &side.shifted_to, 4);
+	}
+}
 static void title(XCtx *c) { side.titles++; (void)c; }
 static void other(XCtx *c) { (void)c; }
 XFn xrc_translation_of(u32 addr) { return addr == 0x00e8b910u ? update : addr == 0x00a234d0u ? title : other; }
@@ -148,6 +157,7 @@ static void battle(void) {
 	there(0x027fd000u, 0x1000);
 	there(0x02833000u, 0x1000);
 	put(0x027fd20cu, MANAGER);
+	put(0x027fd208u, MANAGER);
 	put(MANAGER + 0x14cu, 4); // (the leader's handle, another in every battle)
 	put(MANAGER + 0x4dcu, 0xffffffffu);
 	put(0x028337b4u, BATTLE);
@@ -359,6 +369,8 @@ static void not_loaded(void) {
 #define FIGHT "state\tgame\nbattle\n"
 #define SAZH_FIGHTS "unit\t0\t14\t310\t910\t2\tSazh\tRavager\n"
 #define VANILLE_FIGHTS "unit\t1\t17\t825\t825\t2\tVanille\tRavager\n"
+#define SAZH_FIGHTS_AT(role, word) "unit\t0\t14\t310\t910\t" role "\tSazh\t" word "\n"
+#define VANILLE_FIGHTS_AT(role, word) "unit\t1\t17\t825\t825\t" role "\tVanille\t" word "\n"
 #define GUEST "unit\t\t\t50\t60\t\t\t\n"
 // The deck's lines: the battle (the how manieth since the game began, the leader's handle), the deck's sign, the active entry,
 // whether a shift is allowed; then each entry's three roles, their names and its own
@@ -485,11 +497,12 @@ static void shift(void) {
 	int walks = side.walks;
 	tap(0, 100); // (no ask with it: the queue is taken up at the frame's point all the same)
 	CHECK(side.shifts == 1 && side.shifted_to == 0);
-	CHECK(memcmp(before, xrc_mem + MANAGER, sizeof before) == 0); // (nothing written by us: the deck is the game's own doing)
-	put(DECK + 0x3cu, 1);
+	CHECK(memcmp(before, xrc_mem + MANAGER, sizeof before) == 0); // (nothing written by us, +4dc included: a message was posted)
 	CHECK(memcmp(deck, xrc_mem + BATTLE, sizeof deck) == 0);
 	CHECK(side.walks == walks);
-	NOT_CALLED(frame()); // (once)
+	NOT_CALLED(frame()); // (once; here the game handles it)
+	SAYS_DECK(FIGHT SAZH_FIGHTS_AT("1", "Commando") VANILLE_FIGHTS_AT("", "") GUEST DECK_LINES("0", "1")); // (the mark moves then)
+	put(DECK + 0x3cu, 1);
 	side.refuses = 1;
 	tap(0, 0);
 	CHECK(side.shifts == 2);
@@ -548,8 +561,12 @@ static void shift_other_battle(void) {
 	without_sign();
 	tap(0, 0);
 	CHECK(side.shifts == 1);
+	put(DECK + 0x3cu, 1);
+	put(0x027fd208u, MANAGER + 0x100u); // the post would go to another object than the one looked at
+	NOT_CALLED(tap(0, 0));
+	put(0x027fd208u, MANAGER);
 	put(0x027fd20cu, 0); // no battle manager
-	NOT_CALLED(tap(1, 0));
+	NOT_CALLED(tap(0, 0));
 }
 
 static void shift_refused(void) {

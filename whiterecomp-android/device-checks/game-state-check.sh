@@ -46,7 +46,7 @@ hook() {
 	check "nothing of a battle is read or kept once it is over" case_passes battle_over
 	check "a battle's pointers to nowhere and values that can't be leave their fields empty, and the walk ends" case_passes battle_nowhere
 	check "frames with no ask call nothing in a battle either" case_passes sign
-	check "a shift is the game's own function called once, with nothing written by the hook" case_passes shift
+	check "a shift is one message posted by the game's own function, with nothing written by the hook" case_passes shift
 	check "a shift older than half a second is dropped" case_passes shift_late
 	check "of two shifts at once the last alone is called" case_passes shift_twice
 	check "a shift for a deck that has changed is dropped" case_passes shift_deck
