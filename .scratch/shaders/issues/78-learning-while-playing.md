@@ -6,7 +6,7 @@
 
 **Blocked by:** 70 (Finding every combination in the game's files), 71 ("Prepare now", on a Shaders page)
 
-**Status:** needs-triage
+**Status:** wontfix
 
 ## What there is already
 
@@ -27,7 +27,13 @@
 - Nothing of the game's files or Upstream's code goes into the file: hashes, numbers and settings. Nothing is sent by itself
 - Other Players' lists are out of the spec's scope until the App is public
 
-## For the owner
+## Comments
+
+### 2026-12-24: the owner decided
+
+Not wanted: what has been collected is enough, and nobody plays the whole game through for this now. No location is needed either. The App compiles everything it can identify from the game itself on a fresh install, as if nothing had been played (ticket 74).
+
+## The questions it had
 
 1. Whether it is wanted now, after tickets 71 to 73, or later
 2. Whether the option is for every Player, or only for the owner's own testing
