@@ -75,7 +75,8 @@ final class ShadersPane implements TabbedPage.Content {
         }
         if (now.refused() > 0) Ui.below(pane, Ui.body(activity, "This driver refuses " + count(now.refused()) + "."), 8);
         if (now.missing().size() == 0) {
-            Ui.below(pane, Ui.body(activity, "Everything known so far is ready."), 8);
+            boolean all = now.leftOut() == 0 && now.refused() == 0;
+            Ui.below(pane, Ui.body(activity, all ? "Everything known so far is ready." : "Everything else known so far is ready."), 8);
             return;
         }
         Ui.below(pane, Ui.control(activity, 0, "Prepare now", Ui.Kind.PRIMARY, () -> {

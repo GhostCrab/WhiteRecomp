@@ -10,19 +10,19 @@
 
 **Status:** ready-for-agent
 
-- [ ] The page says how many combinations are ready out of how many are known, as "known so far". "Prepare now" makes those that are missing, for the driver and the options in use
-- [ ] A page of the App's shows the progress and about how long it still takes. No sound, no title, nothing of the game. It is done, stopped or left with one press
-- [ ] No Save, option, achievement or play time is touched
-- [ ] It works in batches: after each, the cache is saved and noted. Leaving, ending the App, an empty battery or a restart costs one batch at most, and the next time goes on from there
-- [ ] It uses all cores, keeps the screen on, and treats the battery as the Build does. If ticket 69 found that it works without a picture, it goes on in the background with a notification
-- [ ] When memory runs low, the process is ended and a new one goes on, without a word to the Player
-- [ ] A shader that ends the process is found by halving the batch, left out, named on the page and not tried again with the same driver version. All others are made
-- [ ] The space is checked before, with a sentence when it isn't enough
-- [ ] It can't run beside the game, a Build or an update of the App, and each says so
-- [ ] Afterwards, the walk of ticket 68 (`device-checks/shaders-walk.sh`) has nothing popping in and adds nothing to the device's list, also right after the App was started anew
+- [x] The page says how many combinations are ready out of how many are known, as "known so far". "Prepare now" makes those that are missing, for the driver and the options in use (Thor Max: from 0 of 1,370 to 1,370 of 1,370 with no list and no cache of its own)
+- [x] A page of the App's shows the progress and about how long it still takes. No sound, no title, nothing of the game. It is done, stopped or left with one press (Thor Max: bar, count and time, Stop, Home; the lower screen showed the device's own home; sound not listened for)
+- [x] No Save, option, achievement or play time is touched (Thor Max: `saves-state.sh compare` as it was after six preparings and a Play, and the last game's marks the same)
+- [ ] It works in batches: after each, the cache is saved and noted. Leaving, ending the App, an empty battery or a restart costs one batch at most, and the next time goes on from there **Thor Max: a Stop and a killed process went on from what was saved, nothing made twice. A cut now costs what came after the last save (5 s at least), not one batch; an ended App, an empty battery and a restart are unseen**
+- [ ] It uses all cores, keeps the screen on, and treats the battery as the Build does. If ticket 69 found that it works without a picture, it goes on in the background with a notification **Thor Max: it went on with Home pressed and with the screen off. The notification and a low battery are unseen**
+- [ ] When memory runs low, the process is ended and a new one goes on, without a word to the Player **JVM tests; a killed process (signal 9) was gone on from on the Thor Max. state=memory is unseen there**
+- [x] A shader that ends the process is found by halving the batch, left out, named on the page and not tried again with the same driver version. All others are made (Thor Max, with a made-up fault: the process ended by signal SEGV each time it compiled, until one shader was left out, named, and all others made)
+- [x] The space is checked before, with a sentence when it isn't enough (JVM tests alone)
+- [ ] It can't run beside the game, a Build or an update of the App, and each says so **Unseen on a device**
+- [ ] Afterwards, the walk of ticket 68 (`device-checks/shaders-walk.sh`) has nothing popping in and adds nothing to the device's list, also right after the App was started anew **To do on the Nova. On the Thor Max one Play to the field with the newest Save added nothing to the own list**
 - [x] JVM tests: what is missing, batches cut short, halving, space, battery. The hook has its own test, in seconds; the ledger has its rows (`ShaderPreparationTest` and its neighbours; the hook's test is ticket 69's)
-- [ ] A new Build is needed, and Home says so as it does today. With an old one the page says that too
-- [ ] The owner gets screenshots of the page and the progress
+- [ ] A new Build is needed, and Home says so as it does today. With an old one the page says that too **Thor Max: Home said it, and "Build again" brought the hook. The page's sentence for an old Build is unseen**
+- [ ] The owner gets screenshots of the page and the progress **In the run's folder, 71-01 to 71-05**
 
 ## Comments
 
@@ -65,3 +65,13 @@
 - A new driver that comes with an update shows as not ready by the pinned release (Turnip) or Android's build (the device's own), not by the driver itself before it has been loaded once
 - One cache for both drivers until ticket 72: another driver forgets the first one's
 - A library that saves by time and not by batch loses up to that time at a cut
+
+### 2026-12-24: on the Thor Max
+
+**Seen** (Turnip, 1,370 combinations, the starter list alone): reading the game's files took 23 s and 17 s (9.5 s with less to find), compiling 20 s. The compile process is covered by the Launcher a moment after its start and goes on with the screen off. Android records a fault in it as reason 1 (it ended itself), status 3 (the Runtime's crash handler), and a kill by signal 9 as reason 2, status 9. Each restart takes about 0.5 s, and the Launcher comes forward each time.
+
+**Fixed there:** Android dropped notifications sent many times a second (now one a second at most); the bar stayed at "Starting..." until the first batch was compiled; a Stop that waits for the last save says "Stopping..."; "Everything known so far is ready" stood under a count of what was left out.
+
+**The left-out test was a made-up fault:** which shader was left out means nothing. Its pack was wiped afterwards.
+
+**Left on the Thor Max:** the newest App and a Build it made, the pack at 1,370 of 1,370, the device's own list new and empty (the one before was wiped, as the owner allows)

@@ -130,6 +130,7 @@ public final class ShaderService extends WorkService {
 
     /** What the page and the notification say while it runs. */
     static String line(ShaderPreparation.Progress p) {
+        if (stopAsked) return "Stopping\u2026 What is done is being saved.";
         return p == null ? "Getting ready\u2026" : p.line();
     }
 

@@ -284,6 +284,7 @@ public final class ShaderPreparation {
             } catch (IOException gone) {
                 return startFailed(session);
             }
+            report(pack.standing(needed), 0);
             int sent = 0;
             ArrayDeque<Compiled> unsaved = new ArrayDeque<>(); // (compiled, and not yet on the storage for good)
             for (List<ShaderList.Combination> batch : batches) {
