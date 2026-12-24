@@ -174,6 +174,8 @@ The App makes the pack from my own game files on my device. It doesn't download 
 
 **What the first measurement decides.** By the ratio of the known ones, the whole game may need some 40,000 combinations and 600 MB for each driver, a projection from chapter 1 alone. The Runtime reads the whole cache into memory at its start, and the Nova has about 4 GB free. If that is too much, these are the ways on, and the owner gets the numbers before one is taken: the pack in parts by chapter, with the game's start taking those around the present one; or the list alone for the whole game, compiled while an area loads, with the driver's cache for what was met. Both keep the promise as far as an area's loading time allows it.
 
+**The owner, 2026-12-24:** everything that can be identified from the game itself is compiled on a fresh install, as if nothing had been played, and nothing is put first or split by chapter. So the first of the two ways above, the pack in parts by chapter, is off.
+
 **If the settings can't be read from the files,** preparing the likely ones covers about half of what is needed by today's simplest rule, and better rules may do more. Then the recorded lists carry the rest, "every shader" isn't reached, and the owner decides whether that is enough.
 
 **Settled while writing this, for the owner to look over:**

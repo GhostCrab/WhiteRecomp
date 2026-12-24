@@ -129,7 +129,7 @@ public final class ShaderPack {
         Files.createDirectories(folder);
         if (appendable) {
             try (java.io.FileOutputStream out = new java.io.FileOutputStream(folder.resolve("made.bin").toFile(), true)) {
-                out.write(ShaderList.of(fresh).records());
+                out.write(ShaderList.of(fresh).recordBytes());
                 out.getFD().sync();
             }
         } else {

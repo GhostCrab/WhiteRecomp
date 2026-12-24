@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core;
 
+import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -103,9 +104,20 @@ public final class ShaderList {
     }
 
     /** The records alone, as they follow a file's header. */
-    byte[] records() {
+    byte[] recordBytes() {
         byte[] whole = bytes();
         return Arrays.copyOfRange(whole, HEADER, whole.length);
+    }
+
+    /** The records, each 272 bytes, little-endian, in the list's order. */
+    Set<ByteBuffer> records() {
+        return records;
+    }
+
+    /** Puts one record behind the others, unless it is there. */
+    void add(ByteBuffer record) {
+        ((Buffer) record).rewind(); // (ByteBuffer's own rewind is newer than Android 10)
+        records.add(record);
     }
 
     /** The whole file. */
