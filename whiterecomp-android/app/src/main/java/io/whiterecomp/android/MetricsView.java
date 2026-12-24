@@ -15,8 +15,10 @@ import java.util.Map;
 /**
  * The Metrics display itself: the core's items (MetricsDisplay) on a dark see-through ground, as a table, a row each and the graph,
  * or as a pill, one line of them. It decides nothing about what is shown; it draws what {@link #show} is given (of a pill's line
- * that is too wide, what MetricsDisplay.fitting keeps of it), and draws again only when that is something else. It is a
- * plain View with no window of its own, so it can be shown anywhere; over the game it is MetricsOverlay's.
+ * that is too wide, what MetricsDisplay.fitting keeps of it, and of a table that is too high what MetricsDisplay.fittingHigh
+ * keeps), and draws again only when that is something else. It is a plain View with no window of its own, so it can be shown
+ * anywhere: over the game it is MetricsOverlay's, on the options page MetricsSample's. Every measure goes by the size picked
+ * ({@link #size}).
  *
  * <p>The look: the frame rate is large, every other row small, its label quiet and its value bright. What is fine stays calm, the
  * graph too, in a deep blue; only what isn't takes a strong color. Color is never the only sign: a late frame's bar is higher, and a
@@ -27,7 +29,7 @@ import java.util.Map;
  * second, so drawing makes no objects: the graph's bars are laid out once, in {@link #show}.
  */
 final class MetricsView extends View {
-    // The measures, in dp. Full's eleven rows and the graph come to 222: at twice the size that still fits the Thor Max's 468.
+    // The measures, in dp at 100%. Full's eleven rows and the graph come to 222: at twice the size that still fits the Thor Max's 468.
     private static final float SIDE = 9; // (between the ground's edge and what is on it)
     private static final float END = 6; // (the same above the first row and below the last: a row has some air of its own)
     private static final float ROUND = 8;
@@ -59,8 +61,11 @@ final class MetricsView extends View {
     private static final int GRAPH_FRAMES = 512; // (a frame's share of the graph's width, however many there are yet)
     private static final int STATES = MetricsDisplay.State.values().length;
 
-    private final float unit; // (a dp in pixels: every measure goes by it)
-    private final int side, bar;
+    private float unit; // (a dp in pixels, at the size picked: every measure goes by it)
+    private int side, bar;
+    private int percent = 100;
+    private int tallest = Integer.MAX_VALUE; // (how high a table may be)
+    private List<MetricsDisplay.Entry> rows = Collections.emptyList(); // (what of the table's there is room for)
     private final int ground, bright, calm; // (a value's color and a bar's, while they are fine)
     private final Paint shape = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint lines = new Paint(); // (no smoothing: the bars stand on whole pixels)
@@ -77,22 +82,44 @@ final class MetricsView extends View {
 
     MetricsView(Context context) {
         super(context);
-        unit = context.getResources().getDisplayMetrics().density;
-        side = Math.round(SIDE * unit);
-        bar = Math.max(1, Math.round(BAR * unit));
         ground = GROUND_ALPHA << 24 | context.getColor(R.color.background) & 0x00FFFFFF;
         bright = context.getColor(R.color.text);
         calm = context.getColor(R.color.ice_deep);
         label = text(context, R.color.text_quiet, 500, Paint.Align.LEFT);
         value = text(context, R.color.text, 700, Paint.Align.RIGHT);
+        measures();
+    }
+
+    private void measures() {
+        unit = getResources().getDisplayMetrics().density * percent / 100;
+        side = Math.round(SIDE * unit);
+        bar = Math.max(1, Math.round(BAR * unit));
+        label.setTextSize(TEXT * unit);
         lines.setStrokeWidth(bar);
         width = Math.round(NARROWEST * unit);
+        widths.clear();
+    }
+
+    /**
+     * How large it is to be, and how high a table may be there: what doesn't fit that is left out from the bottom up. A new
+     * size begins its widths anew.
+     *
+     * @param percent of the size it has by itself
+     * @param tallest in pixels
+     */
+    void size(int percent, int tallest) {
+        if (percent == this.percent && tallest == this.tallest) return;
+        this.tallest = tallest;
+        if (percent != this.percent) {
+            this.percent = percent;
+            measures();
+        }
+        layOut();
     }
 
     private Paint text(Context context, int color, int weight, Paint.Align align) {
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setColor(context.getColor(color));
-        paint.setTextSize(TEXT * unit);
         paint.setTypeface(Typeface.create(Typeface.SANS_SERIF, weight, false));
         paint.setFontFeatureSettings("tnum"); // (every digit as wide as the others)
         paint.setTextAlign(align);
@@ -101,22 +128,26 @@ final class MetricsView extends View {
 
     void show(MetricsDisplay.Style as, List<MetricsDisplay.Entry> now) {
         if (as == style && now.equals(entries)) return;
-        int wide = measuredWide(), high = measuredHigh();
         style = as;
         entries = now;
-        if (as == MetricsDisplay.Style.PILL) layOutPill();
+        layOut();
+    }
+
+    private void layOut() {
+        if (style == MetricsDisplay.Style.PILL) layOutPill();
         else layOutTable();
-        if (wide != measuredWide() || high != measuredHigh()) requestLayout();
+        if (getMeasuredWidth() != measuredWide() || getMeasuredHeight() != measuredHigh()) requestLayout();
         invalidate();
     }
 
     private void layOutTable() {
-        for (MetricsDisplay.Entry entry : entries) {
+        rows = MetricsDisplay.fittingHigh(entries, entry -> (int) Math.ceil(height(entry)), tallest - (int) Math.ceil(2 * END * unit));
+        for (MetricsDisplay.Entry entry : rows) {
             if (entry.item() == MetricsDisplay.Item.GRAPH) continue;
             value.setTextSize(textSize(entry));
             width = Math.max(width, (int) Math.ceil(label.measureText(entry.label()) + BETWEEN * unit + value.measureText(entry.value()) + 2 * side));
         }
-        for (MetricsDisplay.Entry entry : entries) {
+        for (MetricsDisplay.Entry entry : rows) {
             if (entry.item() == MetricsDisplay.Item.GRAPH) layOutBars(entry.bars(), width - side, width - 2 * side, GRAPH);
         }
     }
@@ -155,7 +186,7 @@ final class MetricsView extends View {
 
     private int measuredHigh() {
         if (entries.isEmpty()) return 0;
-        return style == MetricsDisplay.Style.PILL ? Math.round(PILL_HIGH * unit) : height(entries);
+        return style == MetricsDisplay.Style.PILL ? Math.round(PILL_HIGH * unit) : height(rows);
     }
 
     private static boolean head(MetricsDisplay.Entry entry) {
@@ -216,8 +247,8 @@ final class MetricsView extends View {
             return;
         }
         float top = END * unit;
-        for (int i = 0; i < entries.size(); i++) {
-            MetricsDisplay.Entry entry = entries.get(i);
+        for (int i = 0; i < rows.size(); i++) {
+            MetricsDisplay.Entry entry = rows.get(i);
             if (entry.item() == MetricsDisplay.Item.GRAPH) drawGraph(canvas, Math.round(top + GRAPH_AIR * unit));
             else drawRow(canvas, entry, top);
             top += height(entry);

@@ -15,16 +15,18 @@ import java.util.Set;
 
 /**
  * In the debug APK alone: the Metrics display over a picture, with made-up numbers, so that its look can be judged on a device
- * without the game. It is the game's own display (MetricsOverlay, MetricsView), in the same window and corner.
+ * without the game. It is the game's own display (MetricsOverlay, MetricsView), in the same window and place.
  *
  * <pre>
  * adb push shot.png /sdcard/Android/data/io.whiterecomp.android.test/files/shot.png
- * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.MetricsPreviewActivity --es picture shot.png [--es level minimal] [--es style pill] [--ez calm true]
+ * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.MetricsPreviewActivity --es picture shot.png [--es level minimal] [--es style pill] [--es place bottom-left] [--ei size 200] [--ez calm true]
  * </pre>
  *
  * (without {@code .test} for the App itself). The picture is a file's name in the App's own folder on shared storage; without
  * one the ground is black. {@code level} is one of the option's values ({@code minimal}, {@code normal}, {@code full}), the first
- * without it, and {@code style} likewise ({@code table}, {@code pill}). Started again, it shows the new ones. There is a warm
+ * without it, and {@code style} likewise ({@code table}, {@code pill}), {@code place} ({@code top-right} without it,
+ * {@code bottom-middle} and so on) and {@code size} in percent (100). Custom shows the frame rate and the graph here. Started
+ * again, it shows the new ones. There is a warm
  * battery (a warning), a hot processor (bad) and memory getting full (a warning) among the numbers, which Normal and Full show
  * in the table and every level in the pill; with {@code calm} all of them are fine.
  */
@@ -74,7 +76,12 @@ public final class MetricsPreviewActivity extends Activity {
         for (MetricsDisplay.Style each : MetricsDisplay.Style.values()) {
             if (each.id.equals(getIntent().getStringExtra("style"))) style = each;
         }
-        MetricsDisplay.Choice choice = new MetricsDisplay.Choice(style, level);
+        MetricsDisplay.Place place = MetricsDisplay.Place.TOP_RIGHT;
+        for (MetricsDisplay.Place each : MetricsDisplay.Place.values()) {
+            if (each.id.equals(getIntent().getStringExtra("place"))) place = each;
+        }
+        MetricsDisplay.Choice plain = new MetricsDisplay.Choice(style, level);
+        MetricsDisplay.Choice choice = new MetricsDisplay.Choice(style, level, place, getIntent().getIntExtra("size", 100), plain.own());
         calm = getIntent().getBooleanExtra("calm", false);
         getWindow().getDecorView().post(() -> metrics.show(choice)); // (the window is there then)
     }

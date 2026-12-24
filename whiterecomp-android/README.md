@@ -108,6 +108,7 @@ Settings' Options tab (`OptionsPane`) shows the core's `OptionsTable`: boosters,
 - In the Dock, the running game takes most choices at once: the core's `PlayingOptions` saves them and tells the Build's own hook (`game-hooks/options.c`). The others are marked "Next time you start the game". Each entry of `OptionsTable` says which it is.
 - Only in the Dock, under "While you play", and never saved: the free camera, Cinematography, and Return to Orphan's Cradle where the game allows it.
 - One process writes the file at a time: the Launcher's while no game runs, the game's while one does.
+- The group "Metrics on screen" is the App's own (the core's `MetricsDisplay`): level or Custom with a switch for each item, style, place and size, with a sample of it drawn by the display's own View (`MetricsSample`).
 - A new option is one entry in `OptionsTable`. Its header says what Upstream's launcher has that isn't there, and why.
 
 ### Shaders

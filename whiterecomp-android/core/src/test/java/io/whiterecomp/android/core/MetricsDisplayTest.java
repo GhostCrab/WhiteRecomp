@@ -3,6 +3,8 @@
 package io.whiterecomp.android.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import io.whiterecomp.android.core.DeviceMetrics.Battery;
@@ -17,6 +19,8 @@ import io.whiterecomp.android.core.MetricsDisplay.Choice;
 import io.whiterecomp.android.core.MetricsDisplay.Entry;
 import io.whiterecomp.android.core.MetricsDisplay.Item;
 import io.whiterecomp.android.core.MetricsDisplay.Level;
+import io.whiterecomp.android.core.MetricsDisplay.Offset;
+import io.whiterecomp.android.core.MetricsDisplay.Place;
 import io.whiterecomp.android.core.MetricsDisplay.State;
 import io.whiterecomp.android.core.MetricsDisplay.Style;
 import java.io.IOException;
@@ -590,5 +594,90 @@ class MetricsDisplayTest {
         assertEquals(new Choice(Style.TABLE, Level.OFF), MetricsDisplay.choice(new OptionsTableTest.FakeConfig("WHITERECOMP_METRICS=sideways\n")));
         assertEquals(NORMAL, MetricsDisplay.choice(new OptionsTableTest.FakeConfig("WHITERECOMP_METRICS=normal\n")));
         assertEquals(FULL, MetricsDisplay.choice(new OptionsTableTest.FakeConfig("WHITERECOMP_METRICS=full\n")));
+    }
+
+    // ---- Custom, place and size (ticket 49)
+
+    private static Choice own(Style style, Item... items) {
+        return new Choice(style, Level.CUSTOM, Place.TOP_RIGHT, 100, new java.util.HashSet<>(Arrays.asList(items)));
+    }
+
+    @Test
+    void customShowsItsOwnItemsInTheSameOrderAsTheLevels() {
+        assertEquals(List.of("Frame 16.7 ms", "Temp 68 °C", "Turnip"),
+                said(own(Style.TABLE, Item.DRIVER, Item.TEMPERATURE, Item.FRAME_TIME), new Device().readings()));
+        assertEquals(List.of(), said(own(Style.TABLE), new Device().readings()));
+        // (nothing to show: no window over the game. A pill still has its warnings to say)
+        assertFalse(own(Style.TABLE).shown());
+        assertTrue(own(Style.PILL).shown());
+    }
+
+    @Test
+    void customsPillHasNoFormForSomeItemsAndStillWarns() {
+        Device device = new Device();
+        assertEquals(List.of("81%"), words(MetricsDisplay.entries(own(Style.PILL, Item.GPU, Item.CPU, Item.BATTERY, Item.DRIVER), device.readings(), null)));
+        device.sensors = List.of(70_000);
+        assertEquals(List.of("70 °C", "81%"), words(MetricsDisplay.entries(own(Style.PILL, Item.BATTERY), device.readings(), null)));
+    }
+
+    @Test
+    void onlyWhatCustomShowsIsRead() {
+        Asked source = new Asked();
+        new MetricsDisplay.Feed(own(Style.TABLE, Item.GPU, Item.GRAPH), source).next();
+        assertEquals(List.of(EnumSet.of(Reading.GPU)), source.reads);
+    }
+
+    @Test
+    void placeSizeAndOwnItemsAreReadFromTheFile() throws Exception {
+        assertEquals(new Choice(Style.TABLE, Level.CUSTOM, Place.BOTTOM_MIDDLE, 150, EnumSet.of(Item.LOW, Item.MEMORY)),
+                MetricsDisplay.choice(new OptionsTableTest.FakeConfig("WHITERECOMP_METRICS=custom\nWHITERECOMP_METRICS_PLACE=bottom-middle\n"
+                        + "WHITERECOMP_METRICS_SIZE=150\nWHITERECOMP_METRICS_ITEMS=memory,low\n")));
+    }
+
+    @Test
+    void anUnknownValueInTheFileCountsAsTheDefault() throws Exception {
+        Choice usual = new Choice(Style.TABLE, Level.CUSTOM);
+        assertEquals(usual, MetricsDisplay.choice(new OptionsTableTest.FakeConfig("WHITERECOMP_METRICS=custom\nWHITERECOMP_METRICS_PLACE=middle\n"
+                + "WHITERECOMP_METRICS_SIZE=110\nWHITERECOMP_METRICS_ITEMS=sideways\n")));
+        // (the ones it knows count, beside one it doesn't; "none" is the Player's own empty set)
+        assertEquals(Set.of(Item.GPU), MetricsDisplay.choice(new OptionsTableTest.FakeConfig("WHITERECOMP_METRICS_ITEMS=sideways,gpu\n")).own());
+        assertEquals(Set.of(), MetricsDisplay.choice(new OptionsTableTest.FakeConfig("WHITERECOMP_METRICS_ITEMS=none\n")).own());
+    }
+
+    @Test
+    void theSixPlacesStandClearOfTheCutoutsAndTheCornerOnTheirOwnSide() {
+        // (cutouts: 10 at the left, 40 at the top, 20 at the right, 30 at the bottom; a corner of radius 100 is inside from 30 on)
+        java.util.function.BiFunction<Place, Integer, Offset> at = (place, radius) -> place.offset(8, 10, 40, 20, 30, radius);
+        assertEquals(new Offset(10, 40), at.apply(Place.TOP_LEFT, 0));
+        assertEquals(new Offset(0, 40), at.apply(Place.TOP_MIDDLE, 100));
+        assertEquals(new Offset(20, 40), at.apply(Place.TOP_RIGHT, 0));
+        assertEquals(new Offset(30, 30), at.apply(Place.BOTTOM_LEFT, 100));
+        assertEquals(new Offset(0, 30), at.apply(Place.BOTTOM_MIDDLE, 100));
+        assertEquals(new Offset(30, 30), at.apply(Place.BOTTOM_RIGHT, 100));
+        assertEquals(new Offset(8, 8), Place.BOTTOM_LEFT.offset(8, 0, 0, 0, 0, 0));
+        assertEquals(List.of(-1, 0, 1, -1, 0, 1), Arrays.stream(Place.values()).map(Place::side).collect(Collectors.toList()));
+    }
+
+    @Test
+    void aTableThatIsTooHighLosesItsRowsFromTheBottomUp() {
+        List<Entry> rows = MetricsDisplay.entries(FULL, new Device().readings(), steady(200, 16_700));
+        assertEquals(rows, MetricsDisplay.fittingHigh(rows, e -> 10, 10 * rows.size()));
+        assertEquals(rows.subList(0, rows.size() - 1), MetricsDisplay.fittingHigh(rows, e -> 10, 10 * rows.size() - 1));
+        assertEquals(rows.subList(0, 3), MetricsDisplay.fittingHigh(rows, e -> 10, 39));
+        // (a row that would fit below one that doesn't stays out too)
+        assertEquals(rows.subList(0, 1), MetricsDisplay.fittingHigh(rows, e -> e.item() == Item.GRAPH ? 100 : 1, 50));
+        // (the frame rate stays, whatever the room)
+        assertEquals(rows.subList(0, 1), MetricsDisplay.fittingHigh(rows, e -> 10, 0));
+    }
+
+    @Test
+    void theSampleShowsTheChoiceWithMadeUpNumbers() {
+        List<Entry> full = MetricsDisplay.sample(FULL);
+        assertEquals(List.of("FPS 60", "graph", "1% low 52", "Frame 16.7 ms", "GPU 87% 680 MHz", "CPU 3.0 · 2.4 GHz", "Temp 68 °C",
+                "Power 7.4 W", "Battery 81%", "Game 4.3 GB", "Memory 9.8 / 14.7 GB", "Turnip"),
+                full.stream().map(e -> e.item() == Item.GRAPH ? "graph" : (e.label() + " " + e.value()).trim()).collect(Collectors.toList()));
+        assertEquals(List.of("60 FPS", "68 °C"), words(MetricsDisplay.sample(PILL_NORMAL)));
+        assertEquals(List.of(Item.TEMPERATURE), items(MetricsDisplay.sample(own(Style.TABLE, Item.TEMPERATURE))));
+        assertEquals(List.of(), MetricsDisplay.sample(new Choice(Style.TABLE, Level.OFF)));
     }
 }
