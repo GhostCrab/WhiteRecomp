@@ -10,8 +10,10 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.SpannableString;
+import android.text.TextPaint;
 import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -36,6 +38,8 @@ final class CompanionParts {
         PICKED(CompanionStyle.PICKED, CompanionStyle.LIT, CompanionStyle.STRONG_EDGE_DP, CompanionStyle.INK),
         /** A switch that is on. */
         LIT(CompanionStyle.LIT, CompanionStyle.LIT, CompanionStyle.EDGE_DP, CompanionStyle.INK_ON_LIT),
+        /** The game is held: the only white block there is, so that it isn't taken for one more switch that is on. */
+        HELD(CompanionStyle.HELD, CompanionStyle.HELD, CompanionStyle.EDGE_DP, CompanionStyle.INK_ON_LIT),
         /** A member below a third of their HP; one who is down. */
         WARNING(CompanionStyle.WARNING_GROUND, CompanionStyle.WARNING, CompanionStyle.STRONG_EDGE_DP, CompanionStyle.INK),
         BAD(CompanionStyle.BAD_GROUND, CompanionStyle.BAD, CompanionStyle.STRONG_EDGE_DP, CompanionStyle.INK);
@@ -99,6 +103,42 @@ final class CompanionParts {
         return s;
     }
 
+    /** The digits of a large number in threes, as 1,402,620; anything else as it is. */
+    static String grouped(String digits) {
+        return digits.replaceAll("(?<=[0-9])(?=([0-9]{3})+$)", ",");
+    }
+
+    /**
+     * A line that is to be read whole: what is too wide gets narrower letters, as high as before, and an ellipsis only once
+     * they are at CompanionStyle.NARROWEST. For names and words of the game, whose length its language decides.
+     */
+    static final class Fitted extends TextView {
+        /** @param like whose words, type and color it takes over */
+        Fitted(TextView like) {
+            super(like.getContext());
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, like.getTextSize());
+            setTextColor(like.getTextColors());
+            setTypeface(like.getTypeface());
+            setFontFeatureSettings(like.getFontFeatureSettings());
+            setIncludeFontPadding(false);
+            setMaxLines(1);
+            setEllipsize(TextUtils.TruncateAt.END);
+            setText(like.getText());
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
+                TextPaint wide = new TextPaint(getPaint());
+                wide.setTextScaleX(1);
+                float needs = wide.measureText(getText().toString()) * 1.02f, room = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+                // (a little more than it measures: letters are set on whole pixels, and a hair too wide is an ellipsis)
+                setTextScaleX(needs <= room ? 1 : Math.max(CompanionStyle.NARROWEST, room / needs));
+            }
+            super.onMeasure(widthSpec, heightSpec);
+        }
+    }
+
     /** All that is on a page with nothing to show: why, in a sentence. */
     static TextView empty(Context c, CharSequence sentence) {
         TextView t = Ui.text(c, sentence, CompanionStyle.HEADING_SP, CompanionStyle.INK_QUIET, CompanionStyle.REGULAR);
@@ -106,6 +146,26 @@ final class CompanionParts {
         int side = Ui.dp(c, 60);
         t.setPadding(side, 0, side, 0);
         return t;
+    }
+
+    /** The same with what helps, or what will be here, in a quieter line below. */
+    static View empty(Context c, CharSequence sentence, CharSequence more) {
+        LinearLayout l = Ui.column(c);
+        l.setGravity(Gravity.CENTER);
+        TextView why = empty(c, sentence);
+        why.setTextColor(c.getColor(CompanionStyle.INK));
+        TextView then = empty(c, more);
+        then.setTextSize(CompanionStyle.BODY_SP);
+        l.addView(why);
+        LinearLayout.LayoutParams below = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        below.topMargin = Ui.dp(c, CompanionStyle.GAP_DP);
+        l.addView(then, below);
+        return l;
+    }
+
+    /** On a page that a game Built before it can't fill. */
+    static View needsNewBuild(Context c) {
+        return empty(c, "Needs a new Build.", "In the Launcher, open Builds and pick \u201cBuild again\u201d.");
     }
 
     // ---- cards, buttons, rows
@@ -193,6 +253,43 @@ final class CompanionParts {
             state.setTextColor(getContext().getColor(as.ink));
             state.setText(on ? "On" : "Off");
             setContentDescription(name + ": " + state.getText());
+        }
+    }
+
+    /** Which of its values a thing that a tap moves on stands at: a short dash for each, the present one full. */
+    static final class Steps extends View {
+        private static final int DASH_DP = 12, HIGH_DP = 4, BETWEEN_DP = 4;
+
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int count;
+        private int at, ink;
+
+        Steps(Context c, int count) {
+            super(c);
+            this.count = count;
+        }
+
+        /** @param ink a color, not its resource */
+        void show(int at, int ink) {
+            this.at = at;
+            this.ink = ink;
+            invalidate();
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            Context c = getContext();
+            setMeasuredDimension(count * Ui.dp(c, DASH_DP) + (count - 1) * Ui.dp(c, BETWEEN_DP), Ui.dp(c, HIGH_DP));
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int dash = Ui.dp(getContext(), DASH_DP), step = dash + Ui.dp(getContext(), BETWEEN_DP);
+            float round = getHeight() / 2f;
+            for (int i = 0; i < count; i++) {
+                paint.setColor(i == at ? ink : ink & 0x00FFFFFF | 0x50000000);
+                canvas.drawRoundRect(i * step, 0, i * step + dash, getHeight(), round, round, paint);
+            }
         }
     }
 

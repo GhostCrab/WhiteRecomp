@@ -71,3 +71,16 @@ The ticket stays open: the hook has not run in a game. The try on the Thor Max c
 - A name is asked for at most five times, a second apart.
 - The character shown alone stays through a change of page and Home, and goes back to all when that character leaves the party or the title is reached.
 
+
+### 2026-12-23: the look
+
+Judged on made-up pictures at 1240x1080 from the Nova's preview (`54-look-*.png`), with a tap on a card and back; not seen on the Thor Max.
+
+- **The cards share the whole page.** Five or six: two columns, three rows, the roles in two lines. Four: two rows, larger. Two or three: tall cards side by side. One: across the page.
+- **Up to three characters have their equipment on the card,** where all of it fits on every card. Otherwise "Tap for equipment" stands between play time and gil, and with one shown alone "Tap for the whole party".
+- **Long words** get narrower letters, down to 80 %, before they end in "…" (`CompanionParts.Fitted`). Six German roles and equipment names of 35 letters fit. The German words are typed in, not read from the game.
+- An item without a name is left out, as the core has it, with no gap in the list.
+- CP and gil have commas in threes: 1,402,620.
+- "No game is loaded." and "Not available in this Build." have a second, quieter line: "Load a Save or begin a new game.", "The game plays on without this page."
+
+**Open decisions (owner)**: equipment without a tap for up to three characters, and those words.
