@@ -143,7 +143,7 @@ The graph at a steady 60 fps in the field is calm: three screenshots ten seconds
 ### 2026-12-23: open decisions settled
 
 The owner's answers:
-- The graph "could stand to be a little smoother, maybe 3x as many updates". New work, done here: it moves twelve times a second (`MetricsFeed`), with the frames' real times, which the game's hook keeps anyway. Between two readings of the numbers only the graph is made anew, and without a graph nothing is asked for between them. JVM tests, seen to fail first. **Not seen or measured on a handheld yet**: the owner was playing on both. The box above stays open until they have seen it.
+- The graph "could stand to be a little smoother, maybe 3x as many updates". New work, done here: it moves twelve times a second (`MetricsFeed`), with the frames' real times, which the game's hook keeps anyway. Between two readings of the numbers only the graph is made anew, and without a graph nothing is asked for between them. JVM tests, seen to fail first. On the Nova it was drawn 119 times in 10 s. **The cost:** off and Full in turn within one running game, three times 20 s each, in the field at 4096x3072 with the graphics chip at 99 % and 680 MHz. Off 46.0, 45.4, 46.0 fps; Full 46.0, 45.5, 45.9 (the Runtime's 5 s lines): 0.02 fps apart on average, where the off stretches differ by 0.6. The App's own threads take about 1.0 s of one processor core in 20 s (5 %) for all of Full. The box above stays open until the owner has seen it.
 - A freeze of more than a second stays out of the graph. Confirmed.
 - The look, the place of "Show" and the whole-number frame rate. Confirmed.
 - The Metrics display's options are behind "Metrics" on the Dock's first page (commit d3a547a). New work, done.
