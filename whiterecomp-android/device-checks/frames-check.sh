@@ -18,7 +18,10 @@
 # Env: ORDER (default ABBA), SECONDS_EACH (default 60, in windows of 10), A and B (other libraries, by their paths on the
 # device), CFG_LINES (lines of ff13.cfg to add, between spaces; they count over the check's own lines of the same key),
 # A_LINES and B_LINES (lines for those runs alone, between spaces; over all of these), EARLIER (a file with the output of a run before, of the same two libraries,
-# judged together with this one). ANDROID_SERIAL and ADB: see adb.sh.
+# judged together with this one), A_PRESSES and B_PRESSES (buttons pressed in those runs once the field is reached, by the kernel's numbers, between
+# spaces, and the last of them once more before the check that the game is still there: what covers the minimap, which that check
+# reads, comes up this way, such as the Metrics display at Full with CFG_LINES=WHITERECOMP_BUTTONS=metrics=k101
+# B_PRESSES="309 309 309", ticket 46). ANDROID_SERIAL and ADB: see adb.sh.
 set -euo pipefail
 EARLIER=${EARLIER:+$(realpath "$EARLIER")} # (before the cd: it may be relative)
 cd "$(dirname "$0")/.."
@@ -45,13 +48,17 @@ one_run() { # one_run A|B: its line, "LIBRARY FPS OVER20 OVER34 WORST BUSY GPU",
 	open_app
 	need "the game starts" eval 'wait_for_log "Home'"'"'s next action: Play" && press Play && applog_says "xrc: gamepads: " 40'
 	need "the field is on the screen" load_newest_save
+	local presses=${A_PRESSES:-} button last=""
+	[[ $1 == A ]] || presses=${B_PRESSES:-}
+	for button in $presses; do pad_press "$button"; sleep 2; last=$button; done
 	have=$(window_count)
 	want=$((have + SETTLE + WINDOWS))
 	while (( $(window_count) < want )); do in_front GameActivity || need "the game stays in front" false; sleep 5; done
 	local over
 	over=$(adb shell dumpsys window windows | grep -cE 'Window #[0-9]+ .* Metrics\}' || true)
-	echo "      (the Metrics display's window: $over)" # (what a run with B_LINES for it rests on)
+	echo "      (the Metrics display's window: $over; $(adb shell "grep -a '^WHITERECOMP_METRICS' '$CFG' || echo no line of it" | tr -d '\r' | tr '\n' ' '))" # (what a run for it rests on)
 	gpu=$(adb shell 'for i in 1 2 3 4 5 6; do cat /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage; sleep 0.5; done' | tr -d '\r%' | awk '{ b += $1 } END { printf "%.0f", b / NR }')
+	[[ -z "$last" ]] || { pad_press "$last"; sleep 2; }
 	need "still in the field" on_the_field
 	local device
 	device=$(adb shell 'echo "$(cat /sys/class/power_supply/battery/temp) $(cat /sys/class/kgsl/kgsl-3d0/gpuclk) $(cat /sys/class/kgsl/kgsl-3d0/temp)"' | tr -d '\r' |

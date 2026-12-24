@@ -8,14 +8,14 @@
 
 **Status:** ready-for-agent
 
-- [ ] The Buttons page has the Operation in a group of the App's own, with no button at first. It can go on any button, the handhelds' extra ones too
-- [ ] A press changes the display at once, in the style, place and size picked. One press is one step, however long it is held
-- [ ] The new level is kept as if it was picked on the options page, which shows it
+- [x] The Buttons page has the Operation in a group of the App's own, with no button at first. It can go on any button, the handhelds' extra ones too (Nova: the page, an extra button given to it; a usual one by `ButtonMapTest`)
+- [x] A press changes the display at once, in the style, place and size picked. One press is one step, however long it is held (Nova: table and pill, one step for a 3 s hold. Place and size are ticket 49's; a press writes the level's line alone)
+- [x] The new level is kept as if it was picked on the options page, which shows it (Nova: `ff13.cfg` and the Dock's options page)
 - [ ] From Custom, a press goes to off, and the next to Minimal. The Player's own items stay as they were, for when Custom is picked again
-- [ ] A press while the Dock is open does nothing, and none is left over for the game when it closes
-- [ ] With a game Built before this, the button does nothing, and Home says that the Build is out of date
-- [ ] JVM tests for the steps from every level; the buttons' hook has its press in its own test, and the ledger its row
-- [ ] Tried on the Nova with one of its two extra buttons
+- [x] A press while the Dock is open does nothing, and none is left over for the game when it closes (Nova, and both hook tests)
+- [x] With a game Built before this, the button does nothing, and Home says that the Build is out of date (Nova, with the library from before)
+- [x] JVM tests for the steps from every level; the buttons' hook has its press in its own test, and the ledger its row (JVM and both hook tests passed on the Nova, ledger row)
+- [x] Tried on the Nova with one of its two extra buttons (the kernel's 309, sent over adb, not by a finger)
 
 ## Comments
 
@@ -48,3 +48,16 @@
 **Decided without asking**
 - The press counts as the button goes down, as the boosters' switches do.
 - From a level this App doesn't know (a file from a newer one) it reads Off, so a press gives Minimal.
+
+### 2026-12-23: the device part, on the Nova
+
+With ticket 48 and ticket 45's device part merged in (14bfd7e).
+
+- `buttons-check.sh --hook` and `--page`, `dock-check.sh --hook`: all passed. Against the hook as it was, the case `metrics` fails (9 lines) and `unknown` passes, which is the older library passing over the name.
+- The Buttons page: "The app", "Metrics on screen", "None"; the extra button 101 given to it (speed lost it). Screenshot `04-50-nova-buttons-page.png`.
+- In the field, table and pill: each press one level, shown at once (off, Minimal, Normal, Full, off), a 3 s hold one step. With the pill picked a press keeps the pill. The Dock's options page said "Normal" after the presses.
+- With the Dock open a press changed nothing; one held while the Dock closed changed nothing, and the next press counted.
+- The library from before this ticket (ticket 45's first hooks, its record with their id): Home said "This Build is from an older WhiteRecomp", and four presses at the title, one of 2 s, left `ff13.cfg` and the screen as they were, with no window.
+- Afterwards: the App's own library, record and `ff13.cfg` as before, the Saves compare as before, the App closed.
+
+**Still unticked:** "From Custom": Custom comes with ticket 49. `Level.next()`'s test covers every level there is and will cover it; that the Player's own items stay is to be seen then.

@@ -60,3 +60,23 @@
 - Percent is written as the Dock writes it ("81%", not "81 %").
 - The power draw is read twice a second with the numbers; only temperature, battery and driver are slow.
 - The frame rate, 1% low and frame time have no warning color: the graph's bars show slow frames.
+
+### The cost at Full, on the Nova
+
+2026-12-23, by ticket 50's agent. `frames-check.sh`, standing in the field with the newest save, `XRC_RESOLUTION=4096x3072` (the graphics chip at 99 %, 680 MHz), one game library in all runs, the table. B is off until the field is there, then three presses of the Metrics button bring Full (`B_PRESSES`, new: Full covers the minimap, which the script's check of the field reads, so it can't be on from the start). ABBA then BAAB, 60 s a run, judged together:
+
+| | fps | frames over 20 ms a run |
+|---|---|---|
+| A, off (45.9, 45.8, 45.8, 45.9) | 45.85 | 2216 |
+| B, Full (45.7, 45.8, 45.8, 45.7) | 45.75 | 2172 |
+
+**The difference, -0.10 fps, lies within what the runs without it differ by, 0.10** (slow frames: -44, where those differ by 123). So the window stays and ticket 47 is not needed. It is at the limit of that: no B run was faster than any A run, so a cost of about 0.1 fps (0.2 %) may be there.
+
+All four B runs had the window up and `WHITERECOMP_METRICS=full` when measured (the script prints both), all four A runs none. No run over 34 ms. Over the eight runs: battery 32 to 37 °C, graphics chip 70 to 78 °C, on the charger. These runs had the driver's row missing (below), so Full read the start of the log every two seconds throughout.
+
+### Seen on the Nova with Full up (ticket 50's agent)
+
+- The App itself reads the graphics chip: its log said "GPU 49% 550 MHz" and the display "50% 550 MHz" while the kernel's files over adb said 49 to 50 % at 550 MHz. CPU clocks, temperature, memory (game and device), battery and "Plugged in" showed too.
+- **Temperature at the default resolution (1280x960), standing in the field for about 8 minutes:** the display said 57 to 63 °C (hottest processor sensor over adb 59 to 63), so the chip stayed under 70 and the limits need not move for this. At 4096x3072 the graphics chip's own sensor was at 70 to 78 °C. Not seen: a battle, long play, off the charger, the Thor Max.
+- **The driver's row never appeared.** `DeviceMetrics.driver` looks for "xrc: vulkan: NAME (Vulkan 1.x)", and this game's `ff13.log` has no such line, only "xrc: vulkan: GPU 0: NAME (..., Vulkan 1.4): score N" and "xrc: vulkan: GPU 0, the best score". Not fixed here.
+- At a steady 60 fps much of the graph is in the warning color, as ticket 45 saw.
