@@ -32,8 +32,8 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * The Dock on the screen: a drawer that slides in at the right over the running game, with the game's frame rate, the device's numbers and three
- * actions, one of which shows the App's options in the drawer (OptionsPane), a little wider. What each button and touch does is the core's Dock; what the game does about it is the Build's own hook
+ * The Dock on the screen: a drawer that slides in at the right over the running game, with the game's frame rate, the device's numbers and four
+ * actions. Two of them show options in the drawer (OptionsPane), a little wider: the Metrics display's, and all the others. What each button and touch does is the core's Dock; what the game does about it is the Build's own hook
  * (game-hooks/dock.c), which opens the Dock too, through GameActivity.
  *
  * It is a window of its own. The game's draws nothing but the game and gives its keys and touches to native code (NativeActivity
@@ -50,6 +50,7 @@ final class DockDrawer {
     private final Dock dock;
     private final Supplier<DeviceMetrics.Frames> frames;
     private final OptionsPane options;
+    private final OptionsPane metricsOptions;
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private Window window; // (null: closed)
@@ -66,7 +67,8 @@ final class DockDrawer {
         this.activity = activity;
         this.frames = frames;
         dock = new Dock(game);
-        options = new OptionsPane(activity, null, null, playing, this::close);
+        options = new OptionsPane(activity, playing, this::close, false);
+        metricsOptions = new OptionsPane(activity, playing, this::close, true);
     }
 
     /** @return false when it can't open now: the game's screen is closing */
@@ -203,12 +205,12 @@ final class DockDrawer {
                 optionsColumn.removeAllViews();
                 return;
             }
-            options.show(optionsColumn);
+            page().show(optionsColumn);
             if (byController) optionsColumn.requestFocusFromTouch();
         }
 
         private boolean optionsKey(KeyEvent e, ButtonPress.Key key) {
-            if (options.takesKey(e)) return true;
+            if (page().takesKey(e)) return true;
             switch (dock.optionsKey(key)) {
                 case ANDROIDS: case MOVE: // (what no View takes moves the focus)
                     return super.dispatchKeyEvent(e);
@@ -256,7 +258,7 @@ final class DockDrawer {
             float hatX = e.getAxisValue(MotionEvent.AXIS_HAT_X), hatY = e.getAxisValue(MotionEvent.AXIS_HAT_Y), stickY = e.getAxisValue(MotionEvent.AXIS_Y);
             float left = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE));
             float right = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
-            if (dock.showsOptions()) return dock.optionsAxes(hatX, hatY, stickY, left, right) | options.takesMotion(e);
+            if (dock.showsOptions()) return dock.optionsAxes(hatX, hatY, stickY, left, right) | page().takesMotion(e);
             dock.axes(hatX, hatY, stickY, left, right);
             changed();
             return true;
@@ -280,9 +282,14 @@ final class DockDrawer {
 
     /** B, or the options' own Back: a page back in them, and then out. */
     private void back(boolean byController) {
-        if (options.back()) return;
+        if (page().back()) return;
         dock.leaveOptions(byController);
         changed();
+    }
+
+    /** The options that are shown, or were last. */
+    private OptionsPane page() {
+        return dock.page() == Dock.Item.METRICS ? metricsOptions : options;
     }
 
     private void switchPage() {
@@ -290,7 +297,7 @@ final class DockDrawer {
         window.showOptions(dock.showsOptions(), byController);
         if (dock.showsOptions()) {
             stopReading(); // (the numbers aren't in sight)
-            Log.i(LauncherActivity.TAG, "the Dock shows the options");
+            Log.i(LauncherActivity.TAG, dock.page() == Dock.Item.METRICS ? "the Dock shows the Metrics display's options" : "the Dock shows the options");
         } else {
             read();
         }

@@ -86,6 +86,23 @@ class DockTest {
     }
 
     @Test
+    void aGameThatTakesOptionsHasTheMetricsRightAfterPause() {
+        takesOptions = true;
+        dock.open(false, false);
+        assertEquals(List.of(Item.PAUSE, Item.METRICS, Item.OPTIONS, Item.QUIT), dock.items());
+        assertEquals("Metrics", dock.label(Item.METRICS));
+        press(DOWN, A);
+        assertEquals(Item.METRICS, dock.page());
+        assertEquals(List.of(), dock.items());
+        dock.leaveOptions(true);
+        assertNull(dock.page());
+        assertEquals(Item.METRICS, dock.focus());
+        press(DOWN, A);
+        assertEquals(Item.OPTIONS, dock.page());
+        assertEquals(List.of(), asked);
+    }
+
+    @Test
     void aFingerOpensItWithNothingChosenAndTheFirstPressOnlyShowsTheFocus() {
         dock.open(true, false);
         assertNull(dock.focus());
@@ -215,7 +232,7 @@ class DockTest {
     private void openOptions() {
         takesOptions = true;
         dock.open(false, false);
-        press(DOWN, A);
+        press(DOWN, DOWN, A);
         assertTrue(dock.showsOptions());
     }
 
@@ -223,7 +240,7 @@ class DockTest {
     void optionsOpenInTheDockAndThePausedGameStaysPaused() {
         takesOptions = true;
         dock.open(false, false);
-        press(A, DOWN, A);
+        press(A, DOWN, DOWN, A);
         assertTrue(dock.isOpen());
         assertTrue(dock.showsOptions());
         assertEquals(List.of(), dock.items());
@@ -291,7 +308,7 @@ class DockTest {
         assertFalse(dock.optionsAxes(0, 1, 0, 0, 0)); // (Android's from here on)
         dock.leaveOptions(true);
         dock.axes(0, 1, 0, 0, 0); // (still held: back in the Dock it moves nothing)
-        assertEquals(Item.OPTIONS, dock.focus());
+        assertEquals(Item.METRICS, dock.focus());
         dock.close();
         gone();
         assertEquals(List.of("input, axes held"), asked);

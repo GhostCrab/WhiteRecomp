@@ -290,7 +290,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     private List<TabbedPage.Tab> settings() {
         return List.of(
-                new TabbedPage.Tab("Options", new OptionsPane(this, OptionsPane.table(this), runtimeConfig(), null, null)),
+                new TabbedPage.Tab("Options", new OptionsPane(this, OptionsPane.table(this), runtimeConfig())),
                 // (its place in the list: LauncherPage.STORAGE)
                 new TabbedPage.Tab("Storage", new StoragePane(this, storage, places, this::lookAnew)),
                 // (its place in the list: LauncherPage.STEAM)

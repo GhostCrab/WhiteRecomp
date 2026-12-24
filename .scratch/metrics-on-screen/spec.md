@@ -124,7 +124,7 @@ PILL Full     ( 60 FPS ▂▂▅▂  1% low 52   68 °C   81 %  7.4 W   9.8 GB )
 
 ### The choice and where it is kept
 
-- **A group of its own on the options page,** "Metrics on screen", which the Launcher and the Dock both show: Show (off, Minimal, Normal, Full, Custom), Style, Items (with Custom alone), Place, Size (75 to 200 %). All of it takes effect at once in a running game. The Dock's first page stays as it is.
+- **A group of its own on the options page,** "Metrics on screen", which the Launcher and the Dock both show: Show (off, Minimal, Normal, Full, Custom), Style, Items (with Custom alone), Place, Size (75 to 200 %). All of it takes effect at once in a running game. In the Dock it is a page of its own, behind "Metrics" on the first page, between Pause and Options (the owner, 2026-12-23, after trying it), and not on the Options page there.
 - **A sample on that page** shows the present choice with made-up numbers, drawn by the same View as the display.
 - **By default** it is off. Switched on, it is a table, at the top right, at 100 %.
 - **It is kept with the other options,** in lines of the fork's own that the Runtime passes over, as the buttons' line is.
@@ -171,7 +171,7 @@ PILL Full     ( 60 FPS ▂▂▅▂  1% low 52   68 °C   81 %  7.4 W   9.8 GB )
 
 - The second screen: its metrics page, and hiding this display while that page is up. They belong to the Companion's spec; the core's part here is made so that it can use it.
 - peanuts-native's plain text style, its dot for throttling, its build tag and the GPU's time for a frame.
-- Any change to the Dock's own numbers or its first page.
+- Any change to the Dock's own numbers.
 - Metrics in the Launcher, during a Build or a download.
 - Recording numbers over time, or sharing them. The log has the frame rate every 30 seconds already.
 - A setting for how see-through it is, for colors, or for the limits of the warnings.
@@ -183,7 +183,7 @@ PILL Full     ( 60 FPS ▂▂▅▂  1% low 52   68 °C   81 %  7.4 W   9.8 GB )
 
 **Settled while writing this, for the owner to look over:**
 
-1. The options page has the choices, in the Launcher and in the Dock; the Dock's first page gets no new line or button
+1. The options page has the choices, in the Launcher and in the Dock; the Dock's first page gets no new line or button. **Changed by the owner on 2026-12-23:** they are behind a button of their own there, "Metrics"
 2. The page shows a sample of the display, because the Dock covers the default corner while you choose
 3. From Custom, the button goes to off and then through the fixed levels. Custom is picked again on the page
 4. CPU shows clocks, not a cap in percent; the GPU's time for a frame is left out

@@ -511,7 +511,7 @@ open_dock_options() { # the Dock's Options by touch, over the running game: a sw
 	adb shell input swipe 1275 500 1000 500 200
 	dock_says "is open" || { echo "      (the swipe didn't open the Dock: is the game library Built with game-hooks/dock.c?)"; return 1; }
 	sleep 0.3 # (it slides in for 150 ms, which no log or screen tells the end of)
-	touch_at 1010 462
+	touch_at 1010 674
 	SCREEN=""
 	soon log_has "the Dock shows the options"
 }
@@ -559,7 +559,7 @@ quit_from_dock() { # the Dock opened, down to Quit game, and down to Quit in its
 		[[ "$now" == "$before" || "$now" != *"is open" ]] || break
 	done
 	[[ "$now" != "$before" && "$now" == *"is open" ]] || { echo "      (Start + Select doesn't open the Dock)"; return 1; }
-	pad_dpad DOWN; pad_dpad DOWN; pad_press 304; pad_dpad DOWN; pad_press 304
+	pad_dpad DOWN; pad_dpad DOWN; pad_dpad DOWN; pad_press 304; pad_dpad DOWN; pad_press 304
 }
 start_and_select() { pad_events 315:1 314:1 0.15 314:0 315:0; } # which opens the Dock
 sound_history() { # Android's record of how loud its output was, silence left out: "SECONDS new|on" a line, by the device's clock (a line

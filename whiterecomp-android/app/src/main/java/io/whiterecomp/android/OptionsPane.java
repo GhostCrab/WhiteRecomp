@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * The options, in Settings' Options tab and in the Dock over the running game, over the core's OptionsTable: the first options,
@@ -30,7 +31,8 @@ import java.util.Map;
  * choice is written at once: in Settings never while the game runs (OptionsTable.choose), in the Dock with the running game told
  * as well (the core's PlayingOptions), and marked where that can only take it at its next start. The Dock's has one group more, for
  * while the game runs, and narrower rows. Settings' has the two that a Build is made with (the core's BuildOptions), from a file
- * of their own. Which rows there are can go by the values (OptionsTable.offered: Custom's switches), and the Metrics display's
+ * of their own. The Dock has two of these: one for the Metrics display alone, straight from its first page, and one for all the
+ * others. Which rows there are can go by the values (OptionsTable.offered: Custom's switches), and the Metrics display's
  * group begins with a sample of it (MetricsSample) while it is on, which stays in sight as far down as the group goes.
  */
 final class OptionsPane implements TabbedPage.Content {
@@ -42,6 +44,7 @@ final class OptionsPane implements TabbedPage.Content {
     private final OptionsTable.ConfigFile file;
     private final PlayingOptions playing; // (null in Settings)
     private final Runnable closeDock; // (null there too)
+    private final boolean ofMetrics; // (in the Dock: the Metrics display's options and no others, or all but those)
     private LinearLayout pane;
     private PaneScroll scroll;
     private ButtonsPane buttons; // (while the Buttons page is shown)
@@ -50,12 +53,24 @@ final class OptionsPane implements TabbedPage.Content {
     private int listScroll; // (how far down the list of options was when something was opened from it)
     private String problem = ""; // (why the last choice wasn't written: shown over its option)
 
-    OptionsPane(Activity activity, OptionsTable table, OptionsTable.ConfigFile file, PlayingOptions playing, Runnable closeDock) {
+    /** Settings' tab, with every option. */
+    OptionsPane(Activity activity, OptionsTable table, OptionsTable.ConfigFile file) {
+        this(activity, table, file, null, null, false);
+    }
+
+    /** A page of the Dock's: the Metrics display's options, or all the others. */
+    OptionsPane(Activity activity, PlayingOptions playing, Runnable closeDock, boolean ofMetrics) {
+        this(activity, null, null, playing, closeDock, ofMetrics);
+    }
+
+    private OptionsPane(Activity activity, OptionsTable table, OptionsTable.ConfigFile file, PlayingOptions playing, Runnable closeDock,
+            boolean ofMetrics) {
         this.activity = activity;
         this.table = table;
         this.file = file;
         this.playing = playing;
         this.closeDock = closeDock;
+        this.ofMetrics = ofMetrics;
     }
 
     /** The options for this device's screen, the one the game runs on. */
@@ -65,7 +80,9 @@ final class OptionsPane implements TabbedPage.Content {
     }
 
     private List<Option> options() {
-        if (playing != null) return playing.options();
+        if (playing != null) {
+            return playing.options().stream().filter(option -> (option.group() == Option.Group.METRICS) == ofMetrics).collect(Collectors.toList());
+        }
         List<Option> all = new ArrayList<>(table.options());
         all.addAll(BuildOptions.rows());
         return all;
@@ -135,7 +152,7 @@ final class OptionsPane implements TabbedPage.Content {
     /** @param focus the name of the row that gets the controller's focus; null: none does */
     private void showOptions(String focus) {
         pane.removeAllViews();
-        Ui.below(pane, Ui.heading(activity, advanced ? "Advanced options" : "Options"), 0);
+        Ui.below(pane, Ui.heading(activity, ofMetrics ? Option.Group.METRICS.label : advanced ? "Advanced options" : "Options"), 0);
         Map<Option, Option.Value> values;
         try {
             values = read();
@@ -152,7 +169,7 @@ final class OptionsPane implements TabbedPage.Content {
             if (option.group() != group) {
                 if (group == Option.Group.PLAYING) addReturn();
                 group = option.group();
-                Ui.below(pane, Ui.section(activity, group.label), 18);
+                if (!ofMetrics) Ui.below(pane, Ui.section(activity, group.label), 18); // (there it is the heading)
                 if (group == Option.Group.PLAYING) Ui.below(pane, Ui.body(activity, "Not kept: off again at the next start."), 4);
                 if (group == Option.Group.METRICS) sample = addSample(MetricsDisplay.choice(values));
             }
@@ -165,7 +182,7 @@ final class OptionsPane implements TabbedPage.Content {
             if (option.label().equals(focus)) row.requestFocus();
         }
         if (sample != null) scroll.pin(sample, last);
-        if (!advanced) {
+        if (!advanced && !ofMetrics) {
             Ui.below(pane, Ui.section(activity, Option.Group.CONTROLS.label), 18);
             View own = Ui.below(pane, Ui.control(activity, 0, BUTTONS, Ui.Kind.TONAL, this::openButtons), 8);
             if (BUTTONS.equals(focus)) own.requestFocus();

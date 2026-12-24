@@ -112,7 +112,7 @@ main() {
 			start | start:*) IFS=, read -ra lines <<<"${step#start}"; start_game "${lines[@]#:}" || exit 1 ;;
 			quit) quit_game || exit 1 ;;
 			dock) start_and_select ;;
-			options) start_and_select; dock_says "is open" || exit 1; pad_dpad DOWN; pad_press 304; soon log_has "the Dock shows the options" || exit 1 ;;
+			options) start_and_select; dock_says "is open" || exit 1; pad_dpad DOWN; pad_dpad DOWN; pad_press 304; soon log_has "the Dock shows the options" || exit 1 ;;
 			advanced) pad_dpad DOWN 2.5; pad_press 304; sleep 0.3 ;;
 			down:*) rows DOWN "${step#down:}" ;;
 			up:*) rows UP "${step#up:}" ;;

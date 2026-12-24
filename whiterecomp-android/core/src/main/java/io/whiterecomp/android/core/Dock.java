@@ -8,13 +8,14 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The Dock's three actions, and what a controller and a finger do in it (app/.../DockDrawer.java draws it over the running
+ * The Dock's four actions, and what a controller and a finger do in it (app/.../DockDrawer.java draws it over the running
  * game). It is open or closed. Once closed, the drawer slides off the screen, and only then does the game get its input back
  * ({@link #gone}).
  *
- * <p>Options shows the App's options in the drawer, in place of the rest ({@link #showsOptions}). The rows and the focus there
- * are the page's (app/.../OptionsPane.java); this class says what each button means to it. A game Built without the hook for that
- * gets the Runtime's own menu instead, once the drawer is gone.
+ * <p>Metrics shows the options of the Metrics display in the drawer, in place of the rest, and Options all the others
+ * ({@link #page}). The rows and the focus there are the page's (app/.../OptionsPane.java); this class says what each button means
+ * to it. A game Built without the hook for that has no Metrics here, and gets the Runtime's own menu for Options, once the drawer
+ * is gone.
  *
  * <p>Pause holds the game while the Dock is open: closing it by any way lets the game go on, so nobody is left with a
  * picture that stands still for no reason to be seen.
@@ -42,9 +43,10 @@ public final class Dock {
     }
 
     /** Something to press. STAY and QUIT_NOW are the answers to the question whether to quit. */
-    public enum Item { PAUSE, OPTIONS, QUIT, STAY, QUIT_NOW }
+    public enum Item { PAUSE, METRICS, OPTIONS, QUIT, STAY, QUIT_NOW }
 
-    private static final List<Item> ACTIONS = Collections.unmodifiableList(Arrays.asList(Item.PAUSE, Item.OPTIONS, Item.QUIT));
+    private static final List<Item> ACTIONS = Collections.unmodifiableList(Arrays.asList(Item.PAUSE, Item.METRICS, Item.OPTIONS, Item.QUIT));
+    private static final List<Item> WITHOUT_OPTIONS = Collections.unmodifiableList(Arrays.asList(Item.PAUSE, Item.OPTIONS, Item.QUIT));
     private static final List<Item> ANSWERS = Collections.unmodifiableList(Arrays.asList(Item.STAY, Item.QUIT_NOW));
 
     private final Game game;
@@ -53,7 +55,8 @@ public final class Dock {
     private boolean held; // (the game)
     private boolean asksToQuit;
     private boolean quitting;
-    private boolean options; // (the options are shown)
+    private List<Item> actions = ACTIONS; // (what this game has of them)
+    private Item page; // (whose options are shown, METRICS or OPTIONS; null: none)
     private boolean optionsWait; // (the D-pad or the stick was held as they opened, and isn't back in the middle yet)
     private boolean menuNext; // (the Runtime's menu opens once the drawer is off the screen)
     private boolean menuByController;
@@ -76,7 +79,8 @@ public final class Dock {
         open = true;
         focus = byTouch ? null : Item.PAUSE;
         asksToQuit = false;
-        options = false;
+        actions = game.takesOptions() ? ACTIONS : WITHOUT_OPTIONS;
+        page = null;
         menuNext = false;
         pressedHere.clear();
         this.axesHeld = axesHeld;
@@ -90,8 +94,8 @@ public final class Dock {
 
     /** From top to bottom; none once the game ends, or while the options are shown. */
     public List<Item> items() {
-        if (quitting || options) return Collections.emptyList();
-        return asksToQuit ? ANSWERS : ACTIONS;
+        if (quitting || page != null) return Collections.emptyList();
+        return asksToQuit ? ANSWERS : actions;
     }
 
     /** The one a controller's A presses; null for none yet. */
@@ -107,13 +111,19 @@ public final class Dock {
         return quitting;
     }
 
+    /** Whose options are shown in place of the actions, METRICS or OPTIONS; null for none. */
+    public Item page() {
+        return page;
+    }
+
     public boolean showsOptions() {
-        return options;
+        return page != null;
     }
 
     public String label(Item item) {
         switch (item) {
             case PAUSE: return held ? "Resume" : "Pause";
+            case METRICS: return "Metrics";
             case OPTIONS: return "Options";
             case QUIT: return "Quit game";
             case STAY: return "Cancel";
@@ -134,7 +144,7 @@ public final class Dock {
     public void close() {
         if (!open || quitting) return;
         open = false;
-        options = false;
+        page = null;
         hold(false);
     }
 
@@ -183,9 +193,9 @@ public final class Dock {
 
     /** B on the options' first page, or its Back: the Dock as it was. */
     public void leaveOptions(boolean byController) {
-        if (!options) return;
-        options = false;
-        focus = byController ? Item.OPTIONS : null;
+        if (page == null) return;
+        focus = byController ? page : null;
+        page = null;
     }
 
     /** @return whether the key goes no further: all of a controller's do, Android's own (the volume) don't */
@@ -278,10 +288,12 @@ public final class Dock {
             case PAUSE:
                 hold(!held);
                 break;
+            case METRICS:
+                show(item);
+                break;
             case OPTIONS:
                 if (game.takesOptions()) {
-                    options = true;
-                    optionsWait = pushed;
+                    show(item);
                     break;
                 }
                 menuNext = true;
@@ -301,6 +313,11 @@ public final class Dock {
                 game.quit();
                 break;
         }
+    }
+
+    private void show(Item its) {
+        page = its;
+        optionsWait = pushed;
     }
 
     private void hold(boolean on) {

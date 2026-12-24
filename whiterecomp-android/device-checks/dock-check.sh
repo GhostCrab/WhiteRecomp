@@ -150,7 +150,7 @@ game() {
 	echo "== the App's options in it"
 	start_and_select
 	need "the Dock opens again" dock_says "is open"
-	pad_dpad DOWN; pad_press $BTN_A
+	pad_dpad DOWN; pad_dpad DOWN; pad_press $BTN_A
 	check "Options shows the App's options (a game library Built without game-hooks/options.c fails here)" soon log_has "the Dock shows the options"
 	SCREEN=""
 	check "with what only counts while playing, and a mark on what waits" eval 'shows "Free camera: Off" && screen_has "Next time you start the game"'
@@ -174,7 +174,7 @@ game() {
 	echo "== quit"
 	start_and_select
 	need "the Dock opens once more" dock_says "is open"
-	pad_dpad DOWN; pad_dpad DOWN; pad_press $BTN_A; sleep 0.3
+	pad_dpad DOWN; pad_dpad DOWN; pad_dpad DOWN; pad_press $BTN_A; sleep 0.3
 	shot quit
 	pad_press $BTN_A; sleep 1
 	check "Quit asks first: A alone answers Cancel" game_process_up
