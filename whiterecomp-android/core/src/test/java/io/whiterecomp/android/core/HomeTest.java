@@ -9,6 +9,17 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class HomeTest {
+    @Test
+    void shadersThatWaitAreSaidUnderPlayAlone() {
+        Home play = new Home(Home.Action.PLAY, "Ready to play.");
+        assertEquals("Ready to play. Shaders wait to be prepared: Settings, Shaders.", play.shadersWait().line());
+        assertEquals("Ready to play. Shaders are being prepared.", play.shadersBeingPrepared().line());
+        assertEquals(Home.Action.PLAY, play.shadersWait().next());
+        Home build = new Home(Home.Action.BUILD, "The Build is running.");
+        assertEquals(build, build.shadersWait());
+        assertEquals(build, build.shadersBeingPrepared());
+    }
+
     private static final BuildRecord NOW = new BuildRecord("v0.0.43", "toolchain-kit-v0", new BuildOptions(2, false), "a1");
     private static final BuildRecord OLDER = new BuildRecord("v0.0.42", "toolchain-kit-v0", new BuildOptions(2, false), "a1");
 

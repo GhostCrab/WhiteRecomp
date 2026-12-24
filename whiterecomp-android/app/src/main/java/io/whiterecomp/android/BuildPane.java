@@ -45,7 +45,7 @@ final class BuildPane {
     /** Fills {@code pane}. Gives the control for the controller's focus; null while there is none. */
     View show(LinearLayout pane) {
         if (BuildService.running(activity)) return showRunning(pane);
-        if (ShaderService.running()) return showWaitsForShaders(pane);
+        if (ShaderService.running()) return showShaders(pane);
         Path files = BuildService.files(activity);
         boolean wanted = GameBuild.wanted(files);
         if (PrepareService.status().running() || wanted && !PrepareService.step(activity).done()) return prepare.show(pane);
@@ -56,13 +56,12 @@ final class BuildPane {
         return showIdle(pane);
     }
 
-    private View showWaitsForShaders(LinearLayout pane) {
-        Ui.below(pane, Ui.heading(activity, "Shaders are being prepared"), 0);
-        Ui.below(pane, Ui.body(activity, "A Build waits until that is over. What is prepared is kept if you stop it."), 6);
-        return Ui.below(pane, Ui.control(activity, 0, "Stop preparing", Ui.Kind.TONAL, () -> {
-            ShaderService.stopAndWait();
+    /** The step after the Build: its progress, which can be skipped. No other Build is begun beside it. */
+    private View showShaders(LinearLayout pane) {
+        return ShaderStepPart.show(pane, "The game is Built. You can use other apps meanwhile, but this is much faster with WhiteRecomp in front.", "Skip", () -> {
+            ShaderFiles.skip(activity);
             changed.run();
-        }), 14);
+        }, null, changed);
     }
 
     private Optional<BuildHistory.Entry> last() {

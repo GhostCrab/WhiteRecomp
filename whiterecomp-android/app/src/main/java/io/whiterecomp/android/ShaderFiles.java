@@ -2,6 +2,7 @@
 package io.whiterecomp.android;
 
 import android.content.Context;
+import android.os.SystemClock;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
@@ -15,6 +16,7 @@ import io.whiterecomp.android.core.Prepare;
 import io.whiterecomp.android.core.ShaderList;
 import io.whiterecomp.android.core.ShaderNeeds;
 import io.whiterecomp.android.core.ShaderPack;
+import io.whiterecomp.android.core.ShaderTurn;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -37,6 +39,7 @@ final class ShaderFiles {
     private static boolean lookedCan;
     private static String turnipFile = ""; // (the Turnip driver last read: path, size and time)
     private static String turnipIs;
+    private static String starter; // (the starter list's length, said once in a process: an update of the App starts a new one)
 
     private ShaderFiles() {}
 
@@ -171,9 +174,7 @@ final class ShaderFiles {
      */
     static List<ShaderList.Combination> needed(Context c, String antiAliasing) throws IOException {
         Shaders.placeStarter(c);
-        Optional<GameCombinations> game = combinations(c);
-        ShaderList files = game.isPresent() ? game.get().list(ShaderNeeds.samples(antiAliasing), settings(c).interlaced()) : new ShaderList();
-        return ShaderNeeds.of(antiAliasing, Shaders.list(c, ShaderList.STARTER), Shaders.list(c, ShaderList.OWN), files);
+        return ShaderNeeds.of(antiAliasing, Shaders.list(c, ShaderList.STARTER), Shaders.list(c, ShaderList.OWN), fromFiles(c, antiAliasing));
     }
 
     /** The list from the game's files; empty while the game isn't there. No Mod brings models yet. */
@@ -190,6 +191,111 @@ final class ShaderFiles {
     static boolean listWanted(Context c) throws IOException {
         Optional<GameCombinations> game = combinations(c);
         return game.isPresent() && !game.get().current();
+    }
+
+    // ---- whether shaders are to be prepared first (the core's ShaderTurn)
+
+    /** What the shaders are for now; null while there is no game library or no game to make them from. */
+    private static ShaderTurn turn(Context c, OptionsTable.ShaderSettings settings) throws IOException {
+        String path = GameLibrary.find(new AppFolder(c.getFilesDir())).orElse(null);
+        if (path == null || shared(c) == null) return null;
+        File library = new File(path);
+        return new ShaderTurn(folder(c).toPath(), new ShaderTurn.State(settings.driver(), version(c, settings.driver()), settings.antiAliasing(),
+                settings.interlaced(), lists(c), path + " " + library.length() + " " + library.lastModified()));
+    }
+
+    /**
+     * What changes with the lists that the App brings or makes: the starter list gets longer with an update of the App, the list from the
+     * game's files is made again with the files.
+     */
+    private static synchronized String lists(Context c) throws IOException {
+        if (starter == null) {
+            Shaders.placeStarter(c);
+            starter = "starter=" + Shaders.list(c, ShaderList.STARTER).size();
+        }
+        Optional<GameCombinations> game = combinations(c);
+        // (in one line, as ShaderTurn keeps it)
+        return starter + (game.isPresent() ? " " + game.get().stamp() : "");
+    }
+
+    /** The list from the game's files with the variants that the options need; empty while it isn't made. */
+    private static ShaderList fromFiles(Context c, String antiAliasing) throws IOException {
+        Optional<GameCombinations> game = combinations(c);
+        return game.isPresent() ? game.get().list(ShaderNeeds.samples(antiAliasing), settings(c).interlaced()) : new ShaderList();
+    }
+
+    /**
+     * Whether something is to be prepared before Play, or as the step after a Build. Nothing while it couldn't be: beside a Build or a move,
+     * with an older game library, without the game. A failure is logged and holds nothing up.
+     */
+    static ShaderTurn.Verdict look(Context c) {
+        long began = SystemClock.elapsedRealtime();
+        ShaderTurn.Verdict verdict = ShaderTurn.Verdict.NOTHING;
+        try {
+            if (shared(c) != null && ShaderService.busy(c) == null && GameFiles.look(new DeviceStorage(c)).state() == GameFiles.State.THERE) {
+                OptionsTable.ShaderSettings settings = settings(c);
+                ShaderTurn turn = turn(c, settings);
+                if (turn != null) verdict = turn.look(new ShaderTurn.Facts() {
+                    @Override
+                    public boolean prepares() {
+                        return libraryPrepares(c);
+                    }
+
+                    @Override
+                    public boolean listWanted() throws IOException {
+                        return ShaderFiles.listWanted(c);
+                    }
+
+                    @Override
+                    public List<ShaderList.Combination> brought() throws IOException {
+                        List<ShaderList.Combination> brought = ShaderNeeds.of(settings.antiAliasing(), Shaders.list(c, ShaderList.STARTER), fromFiles(c, settings.antiAliasing()));
+                        return ShaderNeeds.forDriver(settings.driver(), brought);
+                    }
+
+                    @Override
+                    public List<ShaderList.Combination> all() throws IOException {
+                        return ShaderNeeds.forDriver(settings.driver(), needed(c, settings.antiAliasing()));
+                    }
+                });
+            }
+        } catch (IOException | RuntimeException e) {
+            Log.w(LauncherActivity.TAG, "shaders: whether some are missing can't be told", e);
+        }
+        Log.i(LauncherActivity.TAG, "shaders: looked: " + verdict + " in " + (SystemClock.elapsedRealtime() - began) + " ms");
+        return verdict;
+    }
+
+    /** Stops a preparing and doesn't offer this state again. What is made stays. */
+    static void skip(Context c) {
+        ShaderService.stopAndWait();
+        try {
+            if (look(c) == ShaderTurn.Verdict.PREPARE) turn(c, settings(c)).skip();
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "shaders: the skip can't be noted", e);
+        }
+    }
+
+    /** Whether the Player has skipped shaders that still wait, for Home's line. */
+    static boolean skipped(Context c) {
+        try {
+            if (shared(c) == null || !ShaderTurn.anySkip(folder(c).toPath())) return false;
+            ShaderTurn turn = turn(c, settings(c));
+            return turn != null && turn.skipped();
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "shaders: the skip can't be read", e);
+            return false;
+        }
+    }
+
+    /** A preparing ran to its end: with the driver in use, no skip is left, and the next Play needn't look through the lists. */
+    static void prepared(Context c, String driver) {
+        try {
+            if (!driver.equals(settings(c).driver())) return;
+            ShaderTurn.prepared(folder(c).toPath());
+            look(c);
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "shaders: that they are prepared can't be noted", e);
+        }
     }
 
     /** Whether the Built game library can compile without playing; false with none. Looked at once for each library. */

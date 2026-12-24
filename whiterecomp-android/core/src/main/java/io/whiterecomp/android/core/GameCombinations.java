@@ -51,13 +51,17 @@ public final class GameCombinations {
 
     /** Whether the kept list is that of these files, these Mods and this rule. */
     public boolean current() throws IOException {
+        return Files.exists(folder.resolve(NOTE)) && madeFrom(source());
+    }
+
+    private boolean madeFrom(String source) throws IOException {
         String note;
         try {
             note = new String(Files.readAllBytes(folder.resolve(NOTE)), StandardCharsets.UTF_8);
         } catch (NoSuchFileException e) {
             return false;
         }
-        return note.equals(source()) && Files.isRegularFile(folder.resolve(MODELS)) && Files.isRegularFile(folder.resolve(EFFECTS));
+        return note.equals(source) && Files.isRegularFile(folder.resolve(MODELS)) && Files.isRegularFile(folder.resolve(EFFECTS));
     }
 
     /**
@@ -65,7 +69,8 @@ public final class GameCombinations {
      * first made of them. As cheap as {@link #current}.
      */
     public String stamp() throws IOException {
-        return (current() ? "made\n" : "unread\n") + source();
+        String source = source();
+        return (madeFrom(source) ? "made " : "unread ") + source.replace('\n', ' ').trim();
     }
 
     /**

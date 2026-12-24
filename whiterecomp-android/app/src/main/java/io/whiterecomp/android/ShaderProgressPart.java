@@ -16,7 +16,7 @@ import io.whiterecomp.android.core.ShaderPreparation;
 
 /**
  * How far a preparing of shaders is: the share made and the time left over a progress bar, the count below it, and a way to stop it. A part of
- * a page with a heading of its own, for the Shaders tab and, with ticket 73, for the Build's page as the step after a Build. What it shows is
+ * a page with a heading of its own, for the Shaders tab and, without its "Stop", for the step that can be skipped (ShaderStepPart). What it shows is
  * {@link ShaderService#status}. Its {@link Meter} shows how things stand on the Shaders tab too, so that nothing jumps when a preparing begins.
  */
 final class ShaderProgressPart {
@@ -86,11 +86,21 @@ final class ShaderProgressPart {
      * @return the control that stops it
      */
     static View show(LinearLayout column, Runnable ended) {
+        LinearLayout stop = Ui.control(column.getContext(), 0, "Stop", Ui.Kind.TONAL, () -> ShaderService.stop(column.getContext()));
+        show(column, "You can use other apps meanwhile, but it is much faster with WhiteRecomp in front. If you stop, what is done is kept.", stop, ended);
+        return Ui.below(column, stop, 14);
+    }
+
+    /** The same without a way to stop it, where the page has its own. */
+    static void show(LinearLayout column, String explanation, Runnable ended) {
+        show(column, explanation, null, ended);
+    }
+
+    private static void show(LinearLayout column, String explanation, LinearLayout stop, Runnable ended) {
         Context c = column.getContext();
         Ui.below(column, Ui.heading(c, "Preparing shaders"), 24);
         Meter meter = new Meter(column, 12);
-        Ui.below(column, Ui.body(c, "You can use other apps meanwhile. If you stop, what is done is kept."), 12);
-        LinearLayout stop = Ui.control(c, 0, "Stop", Ui.Kind.TONAL, () -> ShaderService.stop(c));
+        Ui.below(column, Ui.body(c, explanation), 12);
         meter.line.setKeepScreenOn(true);
         Ui.keepUpToDate(meter.line, () -> {
             ShaderService.Status now = ShaderService.status();
@@ -99,9 +109,8 @@ final class ShaderProgressPart {
             boolean stopping = ShaderService.stopAsked();
             meter.show((p == null ? 0 : p.percent()) + " %", p == null || stopping ? "" : p.timeLeft(), p == null ? 0 : p.done(), p == null ? 0 : p.total());
             // (pressed already: its label steps back, and it keeps the focus and its ring)
-            ((TextView) stop.getChildAt(0)).setTextColor(c.getColor(stopping ? R.color.text_quiet : R.color.text));
+            if (stop != null) ((TextView) stop.getChildAt(0)).setTextColor(c.getColor(stopping ? R.color.text_quiet : R.color.text));
             return p == null || stopping ? ShaderService.line(p) : p.step();
         }, ended);
-        return Ui.below(column, stop, 14);
     }
 }

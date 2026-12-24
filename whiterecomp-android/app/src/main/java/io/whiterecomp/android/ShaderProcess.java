@@ -113,7 +113,9 @@ final class ShaderProcess implements ShaderPreparation.Compiler {
         Session session = new Session(pipe, status);
         // (bound while it runs: Android takes a process whose screen is covered for one it may freeze or end first)
         context.bindService(new Intent(context, ShaderKeepService.class), session.keep, Context.BIND_AUTO_CREATE | Context.BIND_IMPORTANT);
-        context.startActivity(new Intent(context, ShaderGameActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        context.startActivity(new Intent(context, ShaderGameActivity.class)
+                // (no user's action: the Launcher takes a Home press for leaving, and this is none)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION | Intent.FLAG_ACTIVITY_NO_USER_ACTION));
         return session;
     }
 

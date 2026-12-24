@@ -129,6 +129,17 @@ public final class ShaderPack {
         }
     }
 
+    /** What changes with every change to the note of that version's pack, without reading it (ShaderTurn). */
+    static String stamp(Path shaders, String driver, Version version) {
+        try {
+            java.nio.file.attribute.BasicFileAttributes note = Files.readAttributes(shaders.resolve(driver).resolve(folderName(version.id())).resolve("pack.txt"),
+                    java.nio.file.attribute.BasicFileAttributes.class);
+            return note.size() + "@" + note.lastModifiedTime().toMillis();
+        } catch (IOException e) {
+            return "none";
+        }
+    }
+
     private void read() throws IOException {
         RuntimeConfig text = new RuntimeConfig(new String(bytes(folder.resolve("pack.txt")), StandardCharsets.UTF_8));
         cache = word(text, "cache");
@@ -334,6 +345,7 @@ public final class ShaderPack {
     public static long purge(Path shaders, String driver) throws IOException {
         if (!DRIVERS.contains(driver)) throw new IllegalArgumentException(driver);
         ShaderPack pack = open(shaders, driver, new Version("", ""));
+        Files.deleteIfExists(shaders.resolve(ShaderTurn.FILE)); // (a skip ends with a purge, also a rebuild's)
         Path old = pack.oldCache();
         long size = old == null ? 0 : sizeOf(old);
         pack.deleteOldCache();

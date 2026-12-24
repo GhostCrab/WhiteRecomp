@@ -10,14 +10,50 @@
 
 **Status:** ready-for-agent
 
-- [ ] Setup has the step "Shaders" after the Build. It starts by itself and can be skipped; skipped or done, setup is over
-- [ ] **The shaders are a step of the Build as the Player sees it** (the owner, 2026-12-24): whatever starts a Build in the Launcher, setup or Builds, it goes on into the shaders by itself when something is missing, as the next step with its own progress bar, in the look of the Build's. The packs stay through a Build, so with nothing missing the step is over at once. Skipped, it follows the rule for skips below, and the Build counts as done either way
-- [ ] A device that was set up before gets it at the next Play, not a setup again
-- [ ] At Play with something missing, the progress comes up with "Skip and play". When it is done, the game starts with no other press. With nothing missing, Play is as fast as before
-- [ ] Skipped, it doesn't come again until something has changed: the driver, its version, an option that matters, a longer list, or a purge. What was made until then is kept
-- [ ] After a skip, Home's line says that shaders wait, and where to prepare them. The button stays Play
-- [ ] The options that matter say so, in the Launcher and in the Dock: "Shaders are prepared at the next start"
-- [ ] The question about a Conflict and the Sync before Play come first, the shaders after them, and the game last. Leaving at any of them starts no game
-- [ ] It works with the controller: Skip has the focus at a place where Play pressed twice doesn't skip by mistake
-- [ ] JVM tests: setup with the step, skipped and done; Play for each thing that can change; a skip that holds and one that ends
-- [ ] The owner gets screenshots of both places
+- [x] Setup has the step "Shaders" after the Build. It starts by itself and can be skipped; skipped or done, setup is over **Thor Max: library put aside, Build in setup, the step began by itself, Skip, Done (73-07). JVM: SetupFlowTest**
+- [x] **The shaders are a step of the Build as the Player sees it** (the owner, 2026-12-24): whatever starts a Build in the Launcher, setup or Builds, it goes on into the shaders by itself when something is missing, as the next step with its own progress bar, in the look of the Build's. The packs stay through a Build, so with nothing missing the step is over at once. Skipped, it follows the rule for skips below, and the Build counts as done either way **Thor Max: "Build again" went on into them on the Builds page (73-06). Over at once with nothing missing: JVM tests alone**
+- [x] A device that was set up before gets it at the next Play, not a setup again **Thor Max, a device set up before: Play offered them after a purge. An App update itself: JVM tests alone**
+- [x] At Play with something missing, the progress comes up with "Skip and play". When it is done, the game starts with no other press. With nothing missing, Play is as fast as before **Thor Max: the page, the game 0.3 s after the preparing with no press; "Skip and play" started it. Play with nothing missing: 121 ms the first time after a change, then 8 to 9 ms (the App's own log); before this ticket Play looked at nothing**
+- [x] Skipped, it doesn't come again until something has changed: the driver, its version, an option that matters, a longer list, or a purge. What was made until then is kept **JVM: ShaderTurnTest, each change. Thor Max: after a skip the next Play started the game (8 ms)**
+- [x] After a skip, Home's line says that shaders wait, and where to prepare them. The button stays Play **Thor Max (73-05)**
+- [x] The options that matter say so, in the Launcher and in the Dock: "Shaders are prepared at the next start" **Thor Max: Settings (73-01) and the Dock (73-04), at Anti-aliasing**
+- [ ] The question about a Conflict and the Sync before Play come first, the shaders after them, and the game last. Leaving at any of them starts no game **Unseen: the automatic Sync is off on both handhelds. In the code Play asks the sync first, the shaders second (LauncherActivity.play). Seen: B and Home on the progress page started no game**
+- [x] It works with the controller: Skip has the focus at a place where Play pressed twice doesn't skip by mistake **Thor Max: at Play the focus was on a row that does nothing and A there skipped nothing; on the Builds page the D-pad reached "Skip"**
+- [x] JVM tests: setup with the step, skipped and done; Play for each thing that can change; a skip that holds and one that ends **`SetupFlowTest`, `ShaderTurnTest`, `HomeTest`**
+- [x] The owner gets screenshots of both places **In the run's folder, 73-01 to 73-08**
+
+## Comments
+
+### 2026-12-24: the logic part, tried on the Thor Max
+
+**What was built**
+
+- **Core:** `ShaderTurn` decides whether something is to be prepared first, keeps the skip and the last "nothing missing" in `files/shaders/play.txt`, and marks that a Build is followed by the shaders. `OptionsTable.preparesShaders` is the one place that says which options need other shaders: the graphics driver, anti-aliasing, interlaced 3D (ticket 69: no other graphics option does)
+- **App:** `ShaderStepPart` (progress, a row, "Skip") is used by the page at Play (`ShaderPlayPage`), the Builds page and setup's new step "Shaders". The dialog "Stop and play" is gone: Play during a preparing shows the page
+- **Nothing is held up** with an older game library, beside a Build or a move, or without the game
+
+**For ticket 74**
+
+- The App's list goes into `ShaderFiles.lists()` (the stamp that ends a skip) and into `Facts.brought()` in `ShaderFiles.look`
+- `ShaderSettings` now has `interlaced`
+- `ShaderFiles.look` runs on the screen's thread, at Play and as setup draws. With some 46,000 combinations the first look after a change reads two lists of 13 MB: time it, and move it to a thread if it shows
+
+**Seen on the Thor Max** (Turnip, about 1,430 combinations): a preparing takes about 37 s, 16 s of it reading the game's files. No file `-` was made by a Play with today's code; the one of 27 MB from 10:13 (a library from before ticket 69) was deleted. Saves and options as before (`saves-thor-2`)
+
+**Unseen:** an old Build with this App (JVM test alone), a preparing that fails or is stopped from the notification (the page's "Try again"), the low battery, a Build that ends while the App isn't in front, the Nova's screen. `home-check.sh` now expects "Step 8 of 8" and was not run
+
+**Decided without asking**
+
+- **What play has met holds nothing up:** the device's own list counts for Play only with anti-aliasing that nothing was ever prepared for. The game compiled the rest as it played
+- **One skip is kept, not one for each driver:** skipped with Turnip, then changed to the other driver and back, it is offered again
+- **A purge of either driver ends a skip**
+- **The focus is on a row that does nothing,** and "Skip" takes no press in its first 0.7 s (a double tap)
+- **Leaving (Home, another App, B) ends the wait at Play:** the preparing goes on, no game follows, and Play shows the page again
+- **After a Build the preparing starts from whatever page the Launcher is on;** Home says "Shaders are being prepared"
+- **A preparing begun on the Shaders tab is shown on the Builds page with "Skip" too,** in place of "Stop preparing"
+- **Interlaced 3D says that shaders are prepared** although no list has its variants before ticket 74
+
+**Open decisions (owner)**
+
+1. **The wording,** with the screenshots: "Before you play", "No need to wait", "Skip and play"
+2. **A Build lets the screen go off, and the shaders after it can only begin with the App in front.** Put down during the Build, the handheld waits there until WhiteRecomp is opened. Keeping the screen on during a Build that the shaders follow would get story 6 whole

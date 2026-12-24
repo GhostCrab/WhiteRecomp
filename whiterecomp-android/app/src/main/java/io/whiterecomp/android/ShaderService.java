@@ -24,16 +24,26 @@ import java.util.function.Consumer;
 
 /**
  * Prepares the game's shaders (the core's ShaderPreparation) with the App out of sight and the screen off (WorkService). The Shaders page
- * starts it and reads how far it is from {@link #status}. What ends it keeps what is made: it goes on from there the next time.
+ * starts it, as Play, setup and a Build do (ShaderStepPart), and each reads how far it is from {@link #status}. What ends it keeps what is
+ * made: it goes on from there the next time.
  */
 public final class ShaderService extends WorkService {
     private static final String STOP = "stop";
     private static final String DRIVER = "driver"; // (in the intent; without it, the one the game is set to)
 
-    /** @param progress null before there is something to say; {@code problem} why the last run ended too early, else empty */
-    record Status(boolean running, ShaderPreparation.Progress progress, String problem) {}
+    /**
+     * @param progress null before there is something to say; {@code problem} why the last run ended too early, else empty
+     * @param driver whose pack the last run was for; null before one has ended
+     * @param done it ran to its end, with nothing left missing
+     */
+    record Status(boolean running, ShaderPreparation.Progress progress, String problem, String driver, boolean done) {
+        /** The last run stopped, or a fault ended it: it doesn't begin again by itself. */
+        boolean endedShort() {
+            return !running && driver != null && !done;
+        }
+    }
 
-    private static volatile Status status = new Status(false, null, "");
+    private static volatile Status status = new Status(false, null, "", null, false);
     private static volatile boolean stopAsked;
     private static volatile boolean hurried;
 
@@ -55,7 +65,7 @@ public final class ShaderService extends WorkService {
         if (status.running()) return;
         stopAsked = false;
         hurried = false;
-        status = new Status(true, null, "");
+        status = new Status(true, null, "", null, false);
         context.startForegroundService(new Intent(context, ShaderService.class).putExtra(DRIVER, driver));
     }
 
@@ -74,7 +84,7 @@ public final class ShaderService extends WorkService {
     }
 
     /** Why nothing may be prepared now (ShaderPreparation.Device). */
-    private static String busy(Context c) {
+    static String busy(Context c) {
         if (GameProcess.runsOrStarts(c)) return "Shaders are prepared while no game runs. Quit the game first.";
         if (BuildService.running(c) || PrepareService.status().running()) return "The Build is running. Prepare the shaders after it.";
         if (Updates.status().stage() == Updates.Stage.INSTALLING) return "An update of WhiteRecomp is being installed. Prepare the shaders after it.";
@@ -112,21 +122,27 @@ public final class ShaderService extends WorkService {
         String asked = intent == null ? null : intent.getStringExtra(DRIVER);
         perform(startId, () -> {
             String problem = "";
+            String driver = asked;
+            boolean done = false;
             try {
-                problem = prepare(asked).problem();
+                if (driver == null) driver = ShaderFiles.settings(this).driver();
+                ShaderPreparation.Result result = prepare(driver);
+                problem = result.problem();
+                done = result.kind() == ShaderPreparation.Kind.DONE;
             } catch (IOException | InterruptedException | RuntimeException e) {
                 Log.w(LauncherActivity.TAG, "shaders: preparing ended", e);
                 problem = "Preparing the shaders ended: " + e.getMessage();
             } finally {
                 ShaderProcess.end(this);
                 ShaderFiles.restoreLog(this);
-                status = new Status(false, null, problem);
+                if (done) ShaderFiles.prepared(this, driver);
+                status = new Status(false, null, problem, driver == null ? "" : driver, done);
             }
         });
         return START_NOT_STICKY;
     }
 
-    private ShaderPreparation.Result prepare(String asked) throws IOException, InterruptedException {
+    private ShaderPreparation.Result prepare(String driver) throws IOException, InterruptedException {
         DeviceStorage storage = new DeviceStorage(this);
         GameFiles game = GameFiles.look(storage);
         File shared = ShaderFiles.shared(this);
@@ -137,7 +153,6 @@ public final class ShaderService extends WorkService {
         LogShare.keepBadGame(this, new GameTraces(this, shared), LastGame.look(new GameTraces(this, shared), false));
         ShaderFiles.takeOver(this);
         OptionsTable.ShaderSettings settings = ShaderFiles.settings(this);
-        String driver = asked == null ? settings.driver() : asked;
         ShaderPack pack = ShaderFiles.pack(this, driver);
         ShaderPreparation preparation = new ShaderPreparation(new Device(), new GameSource(Paths.get(game.folder())), new ShaderProcess(this, driver, pack),
                 pack, needed(driver, settings.antiAliasing()), settings.antiAliasing(), this::at);
@@ -179,7 +194,7 @@ public final class ShaderService extends WorkService {
         if (progress.stage() != logged) Log.i(LauncherActivity.TAG, "shaders: " + progress.stage() + " " + progress.done() + " of " + progress.total());
         logged = progress.stage();
         boolean changed = status.progress() == null || status.progress().stage() != progress.stage();
-        status = new Status(true, progress, "");
+        status = new Status(true, progress, "", null, false);
         keepAwake(progress.stage() != ShaderPreparation.Stage.PAUSED && progress.stage() != ShaderPreparation.Stage.WAITING);
         // (Android drops an App's notifications that come many times a second, as the reading of the files would send them)
         if (changed || SystemClock.elapsedRealtime() - told >= 1000) {

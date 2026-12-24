@@ -101,7 +101,8 @@ final class OptionsPane implements TabbedPage.Content {
     }
 
     private static String note(Option option) {
-        return option.needsRebuild() ? option.note() + " Takes a new Build." : option.note();
+        if (option.needsRebuild()) return option.note() + " Takes a new Build.";
+        return OptionsTable.preparesShaders(option) ? option.note() + " Shaders are prepared at the next start." : option.note();
     }
 
     @Override

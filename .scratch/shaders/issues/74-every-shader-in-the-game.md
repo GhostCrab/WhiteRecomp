@@ -76,5 +76,5 @@
 
 - **All on a device:** the reading's time and memory, the compiling of the whole set, the walks
 - **The walks can't go by "the device's list grows by nothing":** the Runtime writes down what is on neither list it was given, prepared or not. What grows has to be compared with the files' list (`gameShaders --check`)
-- **Play and setup** (ticket 73): its question whether something is missing has to count a list that isn't made yet, and `GameCombinations.stamp` among what it knows a state by
+- **Joined with ticket 73** (in the merge): `ShaderTurn` takes a list that is still to be made for something to prepare, knows a state by `GameCombinations.stamp` too, and counts the files' list among what the App brings. JVM test; how long that question takes at Play on a handheld is unseen. With a file of the game's that can't be read the list is never made, so every Play offers the preparing until it is skipped
 - **MSAA takes twice as many.** The list holds each scene draw with one sample as well as with several, as ticket 70's rule does; whether the game draws the former under MSAA isn't known

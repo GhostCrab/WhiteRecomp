@@ -127,6 +127,7 @@ public final class OptionsTable {
             Arrays.asList(new Value("turnip", "Turnip"), new Value("system", "The device's own")), Takes.AT_THE_NEXT_START, false);
 
     private static final Option ANTI_ALIASING = antiAliasing();
+    private static final Option INTERLACE = off(Group.GRAPHICS, "Interlaced 3D", "Faster, a little softer. Not with MSAA.", "XRC_INTERLACE");
     private static final Option SHADER_WAIT = shaderWait();
 
     private static final Option ANISOTROPIC = keyed(Group.GRAPHICS, true, "Anisotropic filtering", "Sharper ground and walls at a distance.",
@@ -134,6 +135,11 @@ public final class OptionsTable {
 
     static final Option GAME_SPEED = keyed(Group.BOOSTERS, false, "Game speed", "Everything but the movies runs faster. With a button for it (Buttons, below), only once you press that.", "XRC_BOOST_SPEED",
             OptionLines::speed, "1", speeds());
+
+    /** Whether another value of it can need other shaders, or another pack of them. */
+    public static boolean preparesShaders(Option option) {
+        return option.equals(DRIVER) || option.equals(ANTI_ALIASING) || option.equals(INTERLACE);
+    }
 
     /** Whether the page has that option's row while the options have those values. */
     public static boolean offered(Option option, Map<Option, Value> values) {
@@ -239,7 +245,7 @@ public final class OptionsTable {
         Collections.addAll(all, frameRate(), shadows(), ANTI_ALIASING, DRIVER,
                 keyed(Group.GRAPHICS, true, "Effects resolution", "Fire, sparks and magic. Lower is faster in battle.", "XRC_VK_HALF_FX",
                         OptionLines::numeral, "0", Arrays.asList(new Value("0", "Full"), new Value("1", "Half"), new Value("2", "Quarter"))),
-                off(Group.GRAPHICS, "Interlaced 3D", "Faster, a little softer. Not with MSAA.", "XRC_INTERLACE"),
+                INTERLACE,
                 ANISOTROPIC,
                 SHADER_WAIT,
                 percent(Group.GRAPHICS, "Field of view", "Higher shows more, lower zooms in.", "XRC_FOV", 80, 150),
@@ -414,15 +420,14 @@ public final class OptionsTable {
     }
 
     /**
-     * The settings that say which combinations the next game needs: the driver ("turnip" or "system"), the anti-aliasing and interlaced 3D, as
-     * Play will set them.
+     * The settings that say which combinations the next game needs: the driver ("turnip" or "system"), the anti-aliasing and whether the 3D is
+     * interlaced, as Play will set them.
      */
     public record ShaderSettings(String driver, String antiAliasing, boolean interlaced) {}
 
     public ShaderSettings shaderSettings(ConfigFile file) throws IOException {
         RuntimeConfig config = new RuntimeConfig(file.read());
-        String interlace = config.get("XRC_INTERLACE");
-        return new ShaderSettings(DRIVER.in(config).id(), ANTI_ALIASING.in(config).id(), interlace != null && OptionLines.flag(interlace).equals("1"));
+        return new ShaderSettings(DRIVER.in(config).id(), ANTI_ALIASING.in(config).id(), INTERLACE.in(config).id().equals("1"));
     }
 
     /**

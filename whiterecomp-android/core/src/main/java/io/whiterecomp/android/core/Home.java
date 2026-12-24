@@ -47,6 +47,19 @@ public record Home(Action next, String line, List<String> log, SyncNeed saves) {
         return new Home(next, line, log, saves);
     }
 
+    /** The same, saying that the Player skipped shaders that are still to be prepared (ShaderTurn), and where to do it. */
+    public Home shadersWait() {
+        return saying("Shaders wait to be prepared: Settings, Shaders.");
+    }
+
+    public Home shadersBeingPrepared() {
+        return saying("Shaders are being prepared.");
+    }
+
+    private Home saying(String more) {
+        return next == Action.PLAY ? new Home(next, line + " " + more, log, saves) : this;
+    }
+
     /**
      * Looks at the device.
      *
