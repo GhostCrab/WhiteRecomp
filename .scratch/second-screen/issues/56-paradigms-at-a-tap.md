@@ -49,16 +49,16 @@ The items below stand as written. Proved on the Thor Max; ticket 51's Comments h
 
 **Ticket 51's answer is read first.** It says whether the shift goes by the game's function, by pressed buttons, or not at all. The items below are written for the first; in the other cases they are gone over before anything is built.
 
-- [ ] The whole deck, up to as many as the game allows, in its order, each with its name and roles, large enough for a thumb
-- [ ] The active one is marked from the game's own state, also after a shift by the controller, and never before the game has shifted
-- [ ] A tap on another shifts at once, with no question, and with the game's own scene and sound. A tap on the active one does nothing
-- [ ] While the game wouldn't allow a shift, all are greyed out and a tap does nothing
+- [x] The whole deck, up to as many as the game allows, in its order, each with its name and roles, large enough for a thumb (Thor Max 2026-12-24: all six of the chapter 7 deck, in the order and with the names and roles of the game's list; seven and eight on made-up pictures alone)
+- [x] The active one is marked from the game's own state, also after a shift by the controller, and never before the game has shifted (Thor Max: after every shift by tap and by controller the mark was on the entry the game had)
+- [ ] A tap on another shifts at once, with no question, and with the game's own scene and sound. A tap on the active one does nothing (Thor Max: at once, with the game's scene and banner; a tap on the active one did nothing. The sound can't be heard by an agent: unticked for that alone)
+- [x] While the game wouldn't allow a shift, all are greyed out and a tap does nothing (Thor Max: greyed and no shift under the game's pause, in gestalt mode and under the Dock's Pause; under the Companion's Pause the page says that the game is paused. A time-stop technique: unseen)
 - [x] A tap that can't be carried out within half a second is dropped, and so is one whose deck or battle has changed since. Nothing is tried again (hook test cases `shift_late`, `shift_deck`, `shift_battle`, JVM `aTapThatComesTooLateIsDropped`; not seen in a game)
 - [x] The call is made on the game's own thread, after the game's own conditions were looked at once more (at the once-a-frame point; hook test cases `shift`, `shift_refused`; not seen in a game)
 - [x] JVM tests: decks of none to eight, allowed and not, taps that come too late, the active one after a shift by controller. The hook's own test has an old action and another release (`BattlePageTest`; `game_state_hook_test.c`: `shift_late`, `shift_release`)
-- [ ] On the Thor Max, with a copy of a later Save: twenty shifts in a row, by tap and by controller in turn, over several battles, with no wrong one and no crash; and the awkward moments of ticket 51
+- [x] On the Thor Max, with a copy of a later Save: twenty shifts in a row, by tap and by controller in turn, over several battles, with no wrong one and no crash; and the awkward moments of ticket 51 (2026-12-24, see Comments; a member down and a tutorial are unseen)
 - [ ] **What it costs:** the battle page up against the Companion switched off, by the frames check there is, within what two runs without it differ by. The figures are in Comments
-- [ ] The ledger has its rows. The owner gets a screenshot, and is asked to fight with it: that is theirs to judge
+- [ ] The ledger has its rows. The owner gets a screenshot, and is asked to fight with it: that is theirs to judge (ledger row and screenshots are there; the fight is the owner's)
 
 **Care:** The rules for test Saves, as in ticket 51.
 
@@ -129,3 +129,17 @@ Judged on made-up pictures at 1240x1080 from the Nova's preview (`56-look-*.png`
 
 - While the game is held the deck is greyed and a tap queues nothing (JVM `BattlePageTest`; unseen in a game).
 - `display-cost.sh companion` asks both save folders for the test copy's name and removes only what it put there, and its presses in the Dock wait for the log to say that it is open (both against stand-ins for adb and logcat on the PC; not run on the Thor Max).
+
+### 2026-12-24: tried on the Thor Max
+
+A Build of `second-screen-integration` (last c2b4c4b), the chapter 7 copy as `ff13-12.dat`, game speed 1.5x. **No shift by tap went wrong, none came back by itself, the game never refused the message ("took no message": no line), no crash.**
+
+- 39 shifts by tap, each posted 3 to 33 ms after the finger left, and the game had that entry within about 0.1 s. With the controller in turn: twenty in a row without a wrong one, over two battles, and more before and after.
+- **Awkward moments:** the battle's opening, during a shift, during attacks, two quick taps (the last stands), a tap with the Dock opened at once after it: whole. An Eidolon summoned (Odin): a tap during the summoning and one beside Odin shifted; one during the transformation into gestalt mode was taken too; in gestalt mode all greyed and a tap did nothing. The game's pause and the Dock's Pause: greyed, nothing on resume. Retry goes back to the field before the fight; the next battle with the same deck took a tap at once. A member down and a tutorial: unseen.
+- **Flag 6** (manager+38 bit 6) stood in every moment looked at, so `shift_allowed` doesn't take it in.
+- The Dock open without its Pause holds nothing: the battle goes on and a tap shifts.
+- After the review's fixes: under the Companion's Pause the Battle and Party tabs say "The game is paused." with the white block in the bar, under the Dock's Pause the deck is greyed (Party: the sentence), and resuming brings nothing late.
+- How it was seen: a line in the log on each change of the deck's active entry, "allowed" and flag 6, in a Build of the worktree alone. It is not in the code, and the last Build on the Thor Max is without it.
+- The check scripts on the Thor Max: `play.sh load` says "the field doesn't come up" in this dark room although it has (two of three tries), and `fight` sometimes ends on another paradigm than Solidarity (a D-pad press lost). A D-pad press held 0.15 s steps the paradigm list twice; 0.04 s steps it once.
+- Unseen: the sound; a dropped tap inside the game (every refusal here was the page's greying, so the hook's own "dropped" never ran in a game: its test has those).
+- Screenshots: `56-thor-battle-page`, `56-thor-shift-beside-main`, `56-thor-gestalt-greyed`, `56-thor-held-by-dock`, and `56-thor-deck-beside-game-list` (with the look before the redesign).
