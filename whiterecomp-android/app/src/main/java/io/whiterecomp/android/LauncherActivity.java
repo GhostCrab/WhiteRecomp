@@ -26,8 +26,12 @@ import io.whiterecomp.android.core.LastGame;
 import io.whiterecomp.android.core.LauncherPage;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.SetupFlow;
+import io.whiterecomp.android.core.ShaderTurn;
+import io.whiterecomp.android.core.build.BuildHistory;
+import io.whiterecomp.android.core.build.GameBuild;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -47,6 +51,8 @@ import java.util.function.Consumer;
  * ended is followed by another sync (SaveSync).
  * With a second screen and its option on, the game starts on the first screen also when the Launcher is on the second, where the
  * Companion goes (CompanionScreen).
+ * Shaders that are missing come between: after the sync, Play shows their progress (ShaderPlayPage) and the game follows by itself,
+ * unless the Player skips or leaves. A Build goes on into them too, on its page or setup's (the core's ShaderTurn).
  * Back on Home, the core tells how that game ended (LastGame.java); the log of one that ended badly is kept for sharing (LogShare).
  * The Launcher can be in front before the game's
  * process is gone, and Android writes its record a moment after that: until then it looks again, twice a second.
@@ -91,6 +97,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private Metered.Asking metered;
     private final Runnable lookAtMetered = this::askAboutMetered;
     private boolean savesLookedAt; // (since the Launcher came forward)
+    private final Handler turns = new Handler(Looper.getMainLooper()); // (not cleared as the Launcher pauses)
     /** How long Play waits for the saves before the game starts without them. */
     private static final long SYNC_MILLIS = 20_000;
     /** In an intent: the page to open, by its kind's name, and its tab. */
@@ -249,9 +256,9 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         handler.postDelayed(look, millis);
     }
 
-    /** Home says that a Build runs, until it doesn't. */
+    /** Home says that a Build runs, or that shaders are being prepared, until it doesn't. */
     private void followTheBuild() {
-        if (building && inFront) lookIn(2000);
+        if ((building || ShaderService.running()) && inFront) lookIn(2000);
     }
 
     /** The game's place is another, or a move of its files, setup's Prepare step or a Build began or ended: the page is drawn anew, whichever it is. */
@@ -271,7 +278,25 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         AppFolder folder = new AppFolder(getFilesDir());
         building = BuildService.running(this);
         lastGame = LastGame.look(traces(), looksLeft > 0);
-        return Home.look(storage, folder, folder.lastBuild(), BuildService.now(this), building, lastGame).with(SaveSync.of(this).need());
+        goOnFromTheBuild();
+        Home found = Home.look(storage, folder, folder.lastBuild(), BuildService.now(this), building, lastGame).with(SaveSync.of(this).need());
+        if (ShaderService.running()) return found.shadersBeingPrepared();
+        return found.next() == Home.Action.PLAY && ShaderFiles.skipped(this) ? found.shadersWait() : found;
+    }
+
+    /** A Build that was asked for is done: the shaders are its next step. Only from the screen, where the compiling can be started. */
+    private void goOnFromTheBuild() {
+        if (!inFront || building || PrepareService.status().running()) return;
+        Path shaders = ShaderFiles.folder(this).toPath();
+        if (!ShaderTurn.followsBuild(shaders) || GameBuild.wanted(BuildService.files(this))) return;
+        try {
+            if (BuildService.history(this).last().map(BuildHistory.Entry::result).orElse(null) != BuildHistory.Result.DONE) return;
+            ShaderTurn.followed(shaders);
+        } catch (IOException e) {
+            Log.w(TAG, "shaders: the step after the Build can't be taken", e);
+            return;
+        }
+        if (!ShaderService.running() && ShaderFiles.look(this) == ShaderTurn.Verdict.PREPARE) ShaderService.run(this);
     }
 
     private GameTraces traces() {
@@ -302,6 +327,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 break;
             }
             case SETUP: page = setupPage(wide); break;
+            case SHADERS_AT_PLAY: page = new ShaderPlayPage(this, this::goHome, this::skipAndPlay, this::prepareForPlayAgain, () -> shadersEnded(15)); break;
             case SETTINGS: page = new TabbedPage(this, "Settings", settings(), wide, next.tab(), this::picked, this::goHome); break;
             case BUILDS: page = new TabbedPage(this, "Builds", builds(), false, next.tab(), this::picked, this::goHome); break;
         }
@@ -377,13 +403,16 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         SetupFlow.Results now = setupResults();
         // (nobody has to know about it: it begins by itself. Only from the screen, which Android lets start such work)
         if (SetupFlow.buildsByItself(now) && inFront) BuildService.beginInSetup(this);
-        return new SetupPage(this, SetupFlow.now(now), wide, new StoragePane(this, storage, places, this::lookAnew), steam, download, new PreparePane(this::lookAnew), build,
-                then -> DeviceFacts.look(this, storage, then), this);
+        SetupFlow.Step step = SetupFlow.now(now);
+        if (step == SetupFlow.Step.SHADERS && inFront && !ShaderService.running() && !ShaderService.status().endedShort()) ShaderService.run(this);
+        return new SetupPage(this, step, wide, new StoragePane(this, storage, places, this::lookAnew), steam, download, new PreparePane(this::lookAnew), build,
+                then -> DeviceFacts.look(this, storage, then), this, this::lookAnew);
     }
 
     private SetupFlow.Results setupResults() {
         boolean library = GameLibrary.find(new AppFolder(getFilesDir())).isPresent();
-        return new SetupFlow.Results(welcomedMark().exists(), GameFiles.look(storage), Steam.account(this).signedIn(), PrepareService.step(this).done(), library);
+        return new SetupFlow.Results(welcomedMark().exists(), GameFiles.look(storage), Steam.account(this).signedIn(), PrepareService.step(this).done(), library,
+                library && ShaderFiles.look(this) == ShaderTurn.Verdict.PREPARE);
     }
 
     private File welcomedMark() {
@@ -407,14 +436,6 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             home = now;
             logNextAction();
             show(LauncherPage.Kind.HOME);
-        } else if (action == Home.Action.PLAY && ShaderService.running()) {
-            // (the focus is on leaving it as it is: A again must not stop it by mistake)
-            ConfirmDialog.showUnasked(this, "Shaders are being prepared", "The game can't run beside that. What is prepared so far is kept.", "Stop and play",
-                    "Keep preparing", () -> {
-                        ShaderService.stopAndWait();
-                        waitsLeft = 50;
-                        play(false);
-                    });
         } else if (action == Home.Action.PLAY) {
             waitsLeft = 50; // (5 s: a process that hangs as it ends doesn't make the button do nothing for good)
             play(false);
@@ -427,16 +448,24 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     /** @param synced the saves have had their turn */
     private void play(boolean synced) {
+        play(synced, false);
+    }
+
+    /** @param prepared the shaders have had theirs: prepared or skipped */
+    private void play(boolean synced, boolean prepared) {
         GameRunFile marks = new GameRunFile(getFilesDir());
         boolean running = GameProcess.running(this);
         boolean leaving = running && GameRun.parse(marks.read()).leaving();
         // (a game started into a process that is ending would end with it, and one whose folder gets another name now loses it)
         if ((leaving || MoveService.renames(this)) && waitsLeft-- > 0) {
-            handler.postDelayed(() -> play(synced), 100);
+            handler.postDelayed(() -> play(synced, prepared), 100);
             return;
         }
         if (!running || leaving) { // (never under a running game, whose Dock writes ff13.cfg too)
             if (!synced && syncBeforePlay()) return;
+            ShaderFiles.restoreLog(this); // (kept for this game, a preparing's log would come back over its own)
+            ShaderFiles.takeOver(this); // (done long ago, but for a Play right after the App's update)
+            if (!prepared && shadersFirst()) return;
             GameProcess.starts();
             if (GameFiles.look(storage).state() != GameFiles.State.THERE) { // (a repair put the game aside since Play was pressed: DownloadService)
                 GameProcess.startsNot();
@@ -444,8 +473,6 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 logNextAction();
                 return;
             }
-            ShaderFiles.restoreLog(this); // (kept for this game, a preparing's log would come back over its own)
-            ShaderFiles.takeOver(this); // (done long ago, but for a Play right after the App's update)
             prepareOptions();
             Shaders.prepareForPlay(this);
             // (its ending may have become known only now: pressed right after a crash)
@@ -453,9 +480,65 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             tellSyncOfPlay();
             marks.delete();
         }
+        if (shown.kind() == LauncherPage.Kind.SHADERS_AT_PLAY) show(LauncherPage.Kind.HOME); // (what lies under the game)
         // (a game already in the task is brought forward by this too, and what was above it goes: singleTask)
         UpdateInstaller.takeBack(this); // (Android would end the game for it)
         startActivities(new Intent[] {new Intent(this, UnderGameActivity.class), new Intent(this, GameActivity.class)}, whereTheGameGoes());
+    }
+
+    // ---- the shaders that Play waits for
+
+    /** Whether the game has to wait: something is missing and wasn't skipped, or a preparing runs, which the game can't run beside. */
+    private boolean shadersFirst() {
+        if (!ShaderService.running()) {
+            if (ShaderFiles.look(this) != ShaderTurn.Verdict.PREPARE) return false;
+            ShaderService.run(this);
+        }
+        show(LauncherPage.SHADERS_AT_PLAY);
+        return true;
+    }
+
+    private void prepareForPlayAgain() {
+        ShaderService.run(this);
+        show(LauncherPage.SHADERS_AT_PLAY);
+    }
+
+    private void skipAndPlay() {
+        ShaderFiles.skip(this);
+        waitsLeft = 50;
+        play(true, true);
+    }
+
+    /**
+     * The preparing that Play waited for is over. The game follows only while the Player is here; as the compiling process ends, the
+     * Launcher can take a moment to be in front again.
+     */
+    private void shadersEnded(int looks) {
+        if (shown.kind() != LauncherPage.Kind.SHADERS_AT_PLAY) return;
+        ShaderService.Status ended = ShaderService.status();
+        if (!ended.done()) {
+            show(shown); // (stopped, or a fault: the page says so)
+        } else if (inFront && playerHere) {
+            waitsLeft = 50;
+            boolean itsDriver = false;
+            try {
+                itsDriver = ended.driver().equals(ShaderFiles.settings(this).driver());
+            } catch (IOException e) {
+                Log.w(TAG, "shaders: the options can't be read", e);
+            }
+            play(true, itsDriver); // (else the one for the driver in use is still to be looked at)
+        } else if (looks > 0) {
+            turns.postDelayed(() -> shadersEnded(looks - 1), 200);
+        } else {
+            goHome();
+        }
+    }
+
+    /** Home, or another App: whoever leaves while Play waits gets no game later. The preparing goes on. */
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (shown.kind() == LauncherPage.Kind.SHADERS_AT_PLAY) goHome();
     }
 
     /**

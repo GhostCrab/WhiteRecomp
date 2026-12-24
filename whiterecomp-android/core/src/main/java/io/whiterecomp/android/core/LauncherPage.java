@@ -7,7 +7,7 @@ package io.whiterecomp.android.core;
  * or that it is done.
  */
 public record LauncherPage(Kind kind, int tab) {
-    public enum Kind { HOME, SETUP, SETTINGS, BUILDS }
+    public enum Kind { HOME, SETUP, SETTINGS, BUILDS, SHADERS_AT_PLAY }
 
     /** The page of a Launcher that was just opened. */
     public static final LauncherPage OPENED = new LauncherPage(Kind.HOME, 0);
@@ -27,6 +27,9 @@ public record LauncherPage(Kind kind, int tab) {
     /** Settings, on its Shaders tab. */
     public static final LauncherPage SHADERS = new LauncherPage(Kind.SETTINGS, 5);
 
+    /** The progress of the shaders that Play waits for. */
+    public static final LauncherPage SHADERS_AT_PLAY = new LauncherPage(Kind.SHADERS_AT_PLAY, 0);
+
     /** Builds, on its Now tab: how the last Build went. */
     public static final LauncherPage BUILD_NOW = new LauncherPage(Kind.BUILDS, 0);
 
@@ -37,7 +40,8 @@ public record LauncherPage(Kind kind, int tab) {
      */
     public static LauncherPage restored(String kind, int tab) {
         for (Kind k : Kind.values()) {
-            if (k.name().equals(kind)) return new LauncherPage(k, Math.max(0, tab));
+            // (that the game is to follow isn't kept: the Player presses Play again)
+            if (k.name().equals(kind) && k != Kind.SHADERS_AT_PLAY) return new LauncherPage(k, Math.max(0, tab));
         }
         return OPENED;
     }

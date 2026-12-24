@@ -17,9 +17,10 @@ class SetupFlowTest {
     private boolean signedIn;
     private boolean prepared;
     private boolean library;
+    private boolean shadersDue;
 
     private Step now() {
-        return SetupFlow.now(new SetupFlow.Results(welcomed, GameFiles.look(storage), signedIn, prepared, library));
+        return SetupFlow.now(new SetupFlow.Results(welcomed, GameFiles.look(storage), signedIn, prepared, library, shadersDue));
     }
 
     @Test
@@ -40,7 +41,7 @@ class SetupFlowTest {
     }
 
     private boolean buildsByItself() {
-        return SetupFlow.buildsByItself(new SetupFlow.Results(welcomed, GameFiles.look(storage), signedIn, prepared, library));
+        return SetupFlow.buildsByItself(new SetupFlow.Results(welcomed, GameFiles.look(storage), signedIn, prepared, library, shadersDue));
     }
 
     @Test
@@ -60,6 +61,28 @@ class SetupFlowTest {
         storage.gameIn(GAME_FOLDER);
         library = true;
         assertFalse(buildsByItself());
+    }
+
+    @Test
+    void theShadersFollowTheBuildAndAreSkippedOrDone() {
+        storage.gameIn(GAME_FOLDER);
+        shadersDue = true; // (nothing of them is made, and there is no game library to make them with yet)
+        assertEquals(Step.PREPARE, now());
+        library = true;
+        assertEquals(Step.SHADERS, now());
+        shadersDue = false; // (prepared, or skipped)
+        assertEquals(Step.DONE, now());
+    }
+
+    @Test
+    void homeSaysPlayWhileSetupIsAtTheShaders() {
+        GameLibraryTest.FakeFolder folder = new GameLibraryTest.FakeFolder();
+        storage.gameIn(GAME_FOLDER);
+        folder.files.put("game/libmain.so", 1L);
+        library = true;
+        shadersDue = true;
+        assertEquals(Step.SHADERS, now());
+        assertEquals(Home.Action.PLAY, home(folder).next());
     }
 
     @Test

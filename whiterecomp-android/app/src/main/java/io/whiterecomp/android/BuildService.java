@@ -17,6 +17,7 @@ import android.os.SystemClock;
 import android.util.Log;
 import io.whiterecomp.android.core.BuildOptions;
 import io.whiterecomp.android.core.BuildRecord;
+import io.whiterecomp.android.core.ShaderTurn;
 import io.whiterecomp.android.core.build.BuildHistory;
 import io.whiterecomp.android.core.build.BuildNotice;
 import io.whiterecomp.android.core.build.BuildProgress;
@@ -93,6 +94,11 @@ public final class BuildService extends WorkService {
     static synchronized void begin(Context context) throws IOException {
         if (running(context) || ShaderService.running()) return; // (never beside the preparing of shaders: the Builds page says so)
         takenUp = 0;
+        try {
+            ShaderTurn.buildBegan(ShaderFiles.folder(context).toPath()); // (its next step is the shaders: the Launcher sees to that)
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "shaders: that they follow this Build can't be noted", e);
+        }
         GameBuild.want(files(context));
         if (PrepareService.step(context).done()) start(context);
         else PrepareService.run(context);

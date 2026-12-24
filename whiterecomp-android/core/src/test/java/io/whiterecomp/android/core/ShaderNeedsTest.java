@@ -41,9 +41,17 @@ class ShaderNeedsTest {
                 return false;
             }
         };
-        assertEquals(new OptionsTable.ShaderSettings("turnip", "fxaa4"), new OptionsTable(1, 1).shaderSettings(config));
+        assertEquals(new OptionsTable.ShaderSettings("turnip", "fxaa4", false), new OptionsTable(1, 1).shaderSettings(config));
         file[0] = "XRC_VK_DRIVER=system\nXRC_FXAA=0\nXRC_GAME_ARGS=-MSAA=2\n";
         assertEquals("system", new OptionsTable(1, 1).shaderSettings(config).driver());
+        file[0] = "XRC_INTERLACE=1\n";
+        assertEquals(true, new OptionsTable(1, 1).shaderSettings(config).interlaced());
+    }
+
+    @Test
+    void theOptionsThatCanNeedOtherShaders() {
+        assertEquals(java.util.List.of("Anti-aliasing", "Graphics driver", "Interlaced 3D"),
+                new OptionsTable(1, 1).options().stream().filter(OptionsTable::preparesShaders).map(Option::label).collect(java.util.stream.Collectors.toList()));
     }
 
     @Test

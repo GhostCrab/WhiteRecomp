@@ -14,6 +14,7 @@ public final class SetupFlow {
         DOWNLOAD("Download"),
         PREPARE("Prepare"),
         BUILD("Build"),
+        SHADERS("Shaders"),
         DONE("Done");
 
         /** The step's name for the Player. */
@@ -31,8 +32,9 @@ public final class SetupFlow {
      * @param signedIn the App can download from the Player's Steam account
      * @param prepared what a Build needs is unpacked on the device
      * @param library the game library is Built
+     * @param shadersDue shaders are to be prepared with it (ShaderTurn): something is missing, and the Player hasn't skipped it
      */
-    public record Results(boolean welcomed, GameFiles files, boolean signedIn, boolean prepared, boolean library) {}
+    public record Results(boolean welcomed, GameFiles files, boolean signedIn, boolean prepared, boolean library, boolean shadersDue) {}
 
     private SetupFlow() {}
 
@@ -47,7 +49,7 @@ public final class SetupFlow {
         }
         if (!gameThere) return r.signedIn() ? Step.DOWNLOAD : Step.STEAM;
         if (!r.library()) return r.prepared() ? Step.BUILD : Step.PREPARE;
-        return Step.DONE;
+        return r.shadersDue() ? Step.SHADERS : Step.DONE;
     }
 
     /**
