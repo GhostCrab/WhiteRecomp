@@ -13,12 +13,16 @@ import java.util.Optional;
 
 /**
  * Whether shaders are to be prepared before something goes on: the game at Play, or setup and a Build, whose next step they are. It
- * remembers two things in {@code shaders/}, outside the drivers' folders: the state that the Player skipped, and the state in which nothing
- * was last found missing, so that Play with nothing missing reads no list and no pack.
+ * remembers three things in {@code shaders/}, outside the drivers' folders: the state that the Player skipped, the state in which nothing
+ * was last found missing, and the one in which what was skipped was last found missing, so that a look at a state seen before reads no list
+ * and no pack.
  *
  * <p>A skip holds for one state alone ({@link State}): another driver or version of it, another option that needs other shaders, a longer
  * list, or a purge (ShaderPack.purge deletes the record) ends it for good. What Play itself has met since is no reason to hold it up: the
  * game compiled that into the pack as it played. So the device's own list counts only for anti-aliasing that nothing was ever prepared for.
+ *
+ * <p>A skip is kept only while something is missing: one noted as a preparing ends, or whose rest the game has compiled since, is dropped by
+ * the next look, which reads the lists for that. Looks run off the screen's thread.
  */
 public final class ShaderTurn {
     /** The record's name in {@link ShaderPack#FOLDER}; ShaderPack.purge deletes it. */
@@ -26,6 +30,7 @@ public final class ShaderTurn {
     private static final String AFTER_BUILD = "after-build";
     private static final String SKIPPED = "skipped=";
     private static final String READY = "ready=";
+    private static final String MISSING = "missing=";
 
     /**
      * What the shaders are for, as cheap to say as it can be: nothing here reads a list or a large file.
@@ -88,12 +93,17 @@ public final class ShaderTurn {
         String ready = readyKey();
         if (ready.equals(word(READY))) return Verdict.NOTHING;
         String skipped = word(SKIPPED);
-        if (skipped.equals(skipKey())) return Verdict.SKIPPED;
+        boolean held = skipped.equals(skipKey());
+        if (held && ready.equals(word(MISSING))) return Verdict.SKIPPED;
         if (facts.prepares() && missing(facts)) {
-            if (!skipped.isEmpty()) keep("", word(READY)); // (another state: that skip is over)
+            if (held) {
+                keep(skipped, "", ready);
+                return Verdict.SKIPPED;
+            }
+            if (!skipped.isEmpty()) keep("", word(READY), ""); // (another state: that skip is over)
             return Verdict.PREPARE;
         }
-        keep("", ready);
+        keep("", ready, "");
         return Verdict.NOTHING;
     }
 
@@ -109,7 +119,7 @@ public final class ShaderTurn {
 
     /** The Player doesn't want to wait: what was made until now stays, and this state isn't offered again. */
     public void skip() throws IOException {
-        keep(skipKey(), "");
+        keep(skipKey(), "", "");
     }
 
     /** A preparing for the state in use ran to its end: no skip is left of it. */
@@ -176,16 +186,16 @@ public final class ShaderTurn {
         return "";
     }
 
-    private void keep(String skipped, String ready) throws IOException {
+    private void keep(String skipped, String ready, String missing) throws IOException {
         synchronized (ShaderTurn.class) { // (a press of Skip can come while a look is at work on another thread)
-            write(skipped, ready);
+            write(skipped, ready, missing);
         }
     }
 
-    private void write(String skipped, String ready) throws IOException {
+    private void write(String skipped, String ready, String missing) throws IOException {
         Files.createDirectories(shaders);
         Path whole = shaders.resolve(FILE + ".new");
-        Files.write(whole, (SKIPPED + skipped + "\n" + READY + ready + "\n").getBytes(StandardCharsets.UTF_8));
+        Files.write(whole, (SKIPPED + skipped + "\n" + READY + ready + "\n" + MISSING + missing + "\n").getBytes(StandardCharsets.UTF_8));
         Files.move(whole, shaders.resolve(FILE), StandardCopyOption.ATOMIC_MOVE);
     }
 }

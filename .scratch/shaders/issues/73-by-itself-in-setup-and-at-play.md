@@ -118,3 +118,8 @@
 - Its kind is named "Preparing shaders is over" in Android's settings
 
 **Found, not built:** "Skip" pressed as a preparing is ending notes the skip after everything was made, and Home then says "Some shaders aren't prepared yet" over a whole pack until something changes or a preparing runs. The Thor Max was in that state before this try (the Shaders tab said 46,525 of 46,525); the preparing here ended it
+
+### 2026-12-24: a skip with nothing missing
+
+- **Fixed,** the fault found above: a skip is kept only while something is missing. A look reads the lists for a skipped state once and drops the skip when nothing is missing, so Home's line goes by what is missing, and a device left in that state comes right at its next look without a preparing. Looks stay off the screen's thread (`ShaderTurnTest`: the skip noted after the last batch and after the record was deleted, and one whose rest was compiled since; both failed first)
+- **Seen:** the App installed on both handhelds, Home says "Ready to play." on each (80-08, 80-09). Neither was in the faulty state any more, so the self-repair is **unseen on a device** (JVM tests alone)

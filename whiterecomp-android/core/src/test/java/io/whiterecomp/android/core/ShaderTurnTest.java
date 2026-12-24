@@ -160,6 +160,7 @@ class ShaderTurnTest {
     void aSkipHoldsAndReadsNothing() throws Exception {
         assertEquals(Verdict.PREPARE, look());
         turn().skip();
+        assertEquals(Verdict.SKIPPED, look()); // (looked at once: whether something is missing)
         asked = 0;
         assertEquals(Verdict.SKIPPED, look());
         assertEquals(0, asked);
@@ -211,6 +212,28 @@ class ShaderTurnTest {
         turn().skip();
         prepare();
         ShaderTurn.prepared(shaders);
+        assertEquals(Verdict.NOTHING, look());
+    }
+
+    /** The last batch is noted and the record of a skip deleted, and only then does the press of "Skip" note one. */
+    @Test
+    void aSkipPressedAsAPreparingEndsLeavesNothingBehind() throws Exception {
+        assertEquals(Verdict.PREPARE, look());
+        prepare();
+        ShaderTurn.prepared(shaders);
+        turn().skip();
+        assertEquals(Verdict.NOTHING, look());
+        asked = 0;
+        assertEquals(Verdict.NOTHING, look());
+        assertEquals(0, asked);
+    }
+
+    /** As after play has compiled the rest. */
+    @Test
+    void aSkipOfWhatIsNoLongerMissingIsNotKept() throws Exception {
+        turn().skip();
+        assertEquals(Verdict.SKIPPED, look());
+        prepare();
         assertEquals(Verdict.NOTHING, look());
     }
 
