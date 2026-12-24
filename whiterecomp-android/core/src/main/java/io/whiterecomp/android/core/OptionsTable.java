@@ -127,6 +127,7 @@ public final class OptionsTable {
             Arrays.asList(new Value("turnip", "Turnip"), new Value("system", "The device's own")), Takes.AT_THE_NEXT_START, false);
 
     private static final Option ANTI_ALIASING = antiAliasing();
+    private static final Option SHADER_WAIT = shaderWait();
 
     private static final Option ANISOTROPIC = keyed(Group.GRAPHICS, true, "Anisotropic filtering", "Sharper ground and walls at a distance.",
             "XRC_VK_ANISO", text -> OptionLines.number(text) >= 2 ? "16" : "0", "16", Arrays.asList(new Value("0", "Off"), new Value("16", "16x")));
@@ -240,7 +241,7 @@ public final class OptionsTable {
                         OptionLines::numeral, "0", Arrays.asList(new Value("0", "Full"), new Value("1", "Half"), new Value("2", "Quarter"))),
                 off(Group.GRAPHICS, "Interlaced 3D", "Faster, a little softer. Not with MSAA.", "XRC_INTERLACE"),
                 ANISOTROPIC,
-                shaderWait(),
+                SHADER_WAIT,
                 percent(Group.GRAPHICS, "Field of view", "Higher shows more, lower zooms in.", "XRC_FOV", 80, 150),
                 percent(Group.GRAPHICS, "Brightness", "The game's picture, not the cutscenes'.", "XRC_GAME_BRIGHTNESS", 50, 150),
                 percent(Group.GRAPHICS, "Contrast", "The game's picture, not the cutscenes'.", "XRC_GAME_CONTRAST", 50, 150),
@@ -351,6 +352,11 @@ public final class OptionsTable {
     }
 
     // ---- the file
+
+    /** "Something that isn't ready", which the Shaders page shows too. */
+    public Option shaderWaitOption() {
+        return SHADER_WAIT;
+    }
 
     /** Every option the file keeps, in the screen's order. */
     public List<Option> options() {

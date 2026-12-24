@@ -71,6 +71,7 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
         ShaderFiles.request(this).delete(); // (a request left over would make this game one that only compiles: game-hooks/prepare.c)
         marks.add(asked ? GameRun.started(Process.myPid(), System.currentTimeMillis()) : GameRun.BROUGHT_BACK);
         if (asked) saves = SaveSyncService.watch(this);
+        ShaderFiles.givePack(this); // (before the library's startup, which reads the environment once)
         super.onCreate(saved); // (runs the stub loader, and through it the game's own startup)
         if (asked) startCompanion();
     }

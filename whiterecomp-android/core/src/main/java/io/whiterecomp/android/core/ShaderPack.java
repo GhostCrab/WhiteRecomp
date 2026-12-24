@@ -2,68 +2,126 @@
 package io.whiterecomp.android.core;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
- * What has been prepared for the driver: which combinations are in its cache, which shaders are left out, and when. The cache itself is the
- * Runtime's {@code vk_pipelines.bin}; this is the App's note of what went into it, in a folder of its own ({@code pack.txt}, {@code KEY=value}
- * lines, and {@code made.bin}, a list in the Runtime's format).
+ * The **Shader pack** of one graphics driver: what is compiled for it, and the App's note of what that is. Each driver has a folder of its own in
+ * {@code shaders/} in the App's private folder, and what lies in it, and how large that is, is this class's business alone: everyone else asks
+ * it for the settings that make the game compile into it ({@link #gameSettings}), and for its standing and size.
  *
- * <p>The note holds for one driver and one version of it alone ({@link #see}). A note that no longer fits the cache is forgotten, so that
- * what it claimed is made again.
+ * <p>In a driver's folder is one folder for each version of the driver that there is a pack of: the Runtime's cache ({@code vk_pipelines.bin}),
+ * and the note of what went into it ({@code pack.txt}, {@code KEY=value} lines, and {@code made.bin}, a list in the Runtime's format). The pack
+ * of an earlier version stays beside the new one until that is done ({@link #finished}), for a Player who goes back to the earlier version.
+ *
+ * <p>The lists of combinations (ShaderList) are no part of a pack: nothing here touches them.
  */
 public final class ShaderPack {
     /** Its place in the App's private folder. */
     public static final String FOLDER = "shaders";
+    /** The drivers there are, by the option's values (OptionsTable), which are their folders' names. */
+    public static final String TURNIP = "turnip", SYSTEM = "system";
+    public static final List<String> DRIVERS = Collections.unmodifiableList(Arrays.asList(TURNIP, SYSTEM));
 
-    private final Path folder;
-    private String driver = "";
-    private String cache = ""; // (the driver's version: the cache's own header)
+    /** The Runtime's cache, in a pack and, where the App before the packs left it, beside the Runtime's own files. */
+    public static final String CACHE = "vk_pipelines.bin";
+    /** Behind a folder's name once it is being deleted, so that what is cut off in the middle is never taken for a pack. */
+    private static final String GONE = ".gone";
+
+    /**
+     * One version of a driver.
+     *
+     * @param id the same exactly as long as the driver is
+     * @param label what the Player reads about it
+     */
+    public record Version(String id, String label) {}
+
+    private final Path driverFolder;
+    private final Path folder; // (this version's)
+    private String version;
+    private String label;
+    private String cache = ""; // (the driver's own word on its version: the cache's header)
     private long cacheBytes;
     private long madeAt;
     private int refused;
     private int strikes;
+    private final Set<String> options = new LinkedHashSet<>(); // (the values of anti-aliasing that a preparing was done for)
     private ShaderList made = new ShaderList();
     private boolean appendable; // (made.bin is there and whole: a batch is added at its end)
     private final Set<Long> leftOut = new LinkedHashSet<>(); // (pixel shaders that ended the process)
     private final Set<Long> absent = new LinkedHashSet<>(); // (shaders the lists name that aren't in the game's files)
     private final List<List<Long>> suspects = new ArrayList<>(); // (pixel shaders of a batch that ended the process, halved)
 
-    private ShaderPack(Path folder) {
+    private ShaderPack(Path driverFolder, Path folder, Version version) {
+        this.driverFolder = driverFolder;
         this.folder = folder;
+        this.version = version.id();
+        this.label = version.label();
     }
 
-    /** What the folder has; an empty one for what can't be read, which only means making it again. */
-    public static ShaderPack open(Path folder) {
-        ShaderPack pack = new ShaderPack(folder);
+    /**
+     * The pack of that driver and version; an empty one when there is none, or none that can be read, which only means making it again.
+     * Nothing is written.
+     *
+     * @param shaders the folder {@link #FOLDER}
+     */
+    public static ShaderPack open(Path shaders, String driver, Version version) {
+        Path driverFolder = shaders.resolve(driver);
+        return openAt(driverFolder, driverFolder.resolve(folderName(version.id())), version);
+    }
+
+    private static ShaderPack openAt(Path driverFolder, Path folder, Version version) {
+        ShaderPack pack = new ShaderPack(driverFolder, folder, version);
         try {
             pack.read();
         } catch (IOException e) {
-            return new ShaderPack(folder);
+            return new ShaderPack(driverFolder, folder, version);
         }
         return pack;
     }
 
+    private static String folderName(String version) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(version.getBytes(StandardCharsets.UTF_8));
+            StringBuilder name = new StringBuilder();
+            for (int i = 0; i < 8; i++) name.append(String.format("%02x", digest[i] & 0xff));
+            return name.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new AssertionError(e); // (every Java has it)
+        }
+    }
+
     private void read() throws IOException {
         RuntimeConfig text = new RuntimeConfig(new String(bytes(folder.resolve("pack.txt")), StandardCharsets.UTF_8));
-        driver = word(text, "driver");
         cache = word(text, "cache");
         cacheBytes = number(text, "cache_bytes");
         madeAt = number(text, "made_at");
         refused = (int) number(text, "refused");
         strikes = (int) number(text, "strikes");
+        if (!word(text, "label").isEmpty()) label = word(text, "label");
+        for (String option : word(text, "options").split(",")) {
+            if (!option.isEmpty()) options.add(option);
+        }
         leftOut.addAll(hashes(word(text, "left_out")));
         absent.addAll(hashes(word(text, "absent")));
         for (String group : word(text, "suspects").split(";")) {
@@ -75,29 +133,39 @@ public final class ShaderPack {
     }
 
     /**
-     * Looks at the driver and its cache as they are now, and forgets what no longer holds: another driver or version of it forgets all, a cache
-     * that is gone or smaller than it was noted forgets what was made. It is forgotten on the storage too.
-     *
-     * @param driverNow the driver the game is set to, with its version as far as the App knows one
-     * @param cacheHead the first bytes of the cache file; empty when there is none
-     * @param cacheSize the cache file's size; 0 when there is none
+     * What makes the game, and the preparing, compile into this pack, as settings of the game's (the Runtime's environment). Its folder is
+     * made, for the Runtime writes into it.
      */
-    public void see(String driverNow, byte[] cacheHead, long cacheSize) throws IOException {
-        if (!look(driverNow, cacheHead, cacheSize)) return;
+    public Map<String, String> gameSettings() throws IOException {
+        Files.createDirectories(folder);
+        return Collections.singletonMap("XRC_VK_PCACHE", cacheFile().toString());
+    }
+
+    /** The file that the driver's cache is in, for the request to the game's library (game-hooks/prepare.c). */
+    public Path cacheFile() {
+        return folder.resolve(CACHE);
+    }
+
+    /**
+     * Looks at the cache as it is now, and forgets what no longer holds: a cache of another driver or version of it forgets all, a cache that
+     * is gone or smaller than it was noted forgets what was made. It is forgotten on the storage too.
+     */
+    public void see() throws IOException {
+        if (!look()) return;
         Files.deleteIfExists(folder.resolve("made.bin"));
         appendable = false;
         save();
     }
 
     /**
-     * The same without touching the storage, for the page: a driver that is picked and put back costs nothing.
+     * The same without touching the storage, for the page.
      *
      * @return whether anything was forgotten
      */
-    public boolean look(String driverNow, byte[] cacheHead, long cacheSize) {
-        String version = version(cacheHead);
-        boolean otherDriver = !driver.equals(driverNow) || !cache.isEmpty() && !version.isEmpty() && !cache.equals(version);
-        boolean cacheLost = made.size() > 0 && (version.isEmpty() || cacheSize < cacheBytes - cacheBytes / 10);
+    public boolean look() {
+        String header = version(head(cacheFile()));
+        boolean otherDriver = !cache.isEmpty() && !header.isEmpty() && !cache.equals(header);
+        boolean cacheLost = made.size() > 0 && (header.isEmpty() || writtenBytes() < cacheBytes - cacheBytes / 10);
         if (!otherDriver && !cacheLost) return false;
         if (otherDriver) {
             leftOut.clear();
@@ -105,26 +173,182 @@ public final class ShaderPack {
             strikes = 0;
         }
         made = new ShaderList();
+        options.clear();
         appendable = false;
         refused = 0;
         madeAt = 0;
         cacheBytes = 0;
         cache = "";
-        driver = driverNow;
         return true;
     }
 
-    public Path folder() {
-        return folder;
+    /** The bytes of the cache as it is, which the writing of a new one needs free beside it. */
+    public long writtenBytes() {
+        try {
+            return Files.size(cacheFile());
+        } catch (IOException e) {
+            return 0;
+        }
+    }
+
+    private static byte[] head(Path cache) {
+        try (InputStream in = Files.newInputStream(cache)) {
+            byte[] head = new byte[32];
+            int n = 0;
+            for (int read; n < head.length && (read = in.read(head, n, head.length - n)) >= 0;) n += read;
+            return n == head.length ? head : new byte[0];
+        } catch (IOException e) {
+            return new byte[0];
+        }
+    }
+
+    // ---- the whole of a driver's folder
+
+    /** The bytes that the driver's packs take: this version's and any earlier one's. */
+    public long size() throws IOException {
+        return sizeOf(driverFolder);
+    }
+
+    /** The newest pack of another version of this driver; empty when there is none. */
+    public Optional<ShaderPack> earlier() throws IOException {
+        ShaderPack newest = null;
+        for (Path other : otherVersions()) {
+            ShaderPack pack = openAt(driverFolder, other, new Version("", ""));
+            if (newest == null || pack.madeAt > newest.madeAt) newest = pack;
+        }
+        return Optional.ofNullable(newest);
+    }
+
+    /**
+     * A preparing is done: all that the options need is in this version's cache. The options are noted, and the packs of earlier versions go.
+     *
+     * @param antiAliasing the option's value
+     */
+    public void finished(String antiAliasing) throws IOException {
+        if (options.add(antiAliasing)) save();
+        for (Path other : otherVersions()) delete(other);
+    }
+
+    private List<Path> otherVersions() throws IOException {
+        if (!Files.isDirectory(driverFolder)) return new ArrayList<>();
+        try (Stream<Path> all = Files.list(driverFolder)) {
+            return all.filter(p -> Files.isDirectory(p) && !p.equals(folder)).collect(Collectors.toList());
+        }
+    }
+
+    /**
+     * Deletes the driver's packs, of every version. The other driver's and the lists stay.
+     *
+     * @return the bytes that this gave
+     */
+    public static long purge(Path shaders, String driver) throws IOException {
+        if (!DRIVERS.contains(driver)) throw new IllegalArgumentException(driver);
+        Path packs = shaders.resolve(driver);
+        Path gone = shaders.resolve(driver + GONE);
+        if (Files.isDirectory(gone)) delete(gone); // (of a purge that was cut off)
+        if (!Files.isDirectory(packs)) return 0;
+        long size = sizeOf(packs);
+        // (renamed first, in one step: a purge that is cut off leaves no half of a pack behind)
+        Files.move(packs, gone, StandardCopyOption.ATOMIC_MOVE);
+        delete(gone);
+        return size;
+    }
+
+    /** Deletes what a purge that was cut off left. */
+    public static void clearPurged(Path shaders) throws IOException {
+        for (String driver : DRIVERS) {
+            Path gone = shaders.resolve(driver + GONE);
+            if (Files.isDirectory(gone)) delete(gone);
+        }
+    }
+
+    private static long sizeOf(Path folder) throws IOException {
+        if (!Files.isDirectory(folder)) return 0;
+        long all = 0;
+        try (Stream<Path> below = Files.walk(folder)) {
+            for (Path p : below.collect(Collectors.toList())) {
+                try {
+                    if (Files.isRegularFile(p)) all += Files.size(p);
+                } catch (NoSuchFileException e) {
+                    // (a game or a preparing renamed it meanwhile)
+                }
+            }
+        }
+        return all;
+    }
+
+    private static void delete(Path folder) throws IOException {
+        List<Path> below;
+        try (Stream<Path> all = Files.walk(folder)) {
+            below = all.collect(Collectors.toList());
+        }
+        Collections.reverse(below); // (what is in a folder before the folder)
+        for (Path p : below) Files.deleteIfExists(p);
+    }
+
+    // ---- taking over what the App before the packs left
+
+    /**
+     * Takes over what a device has from before the packs: the cache beside the Runtime's own files, and the one note of a preparing in
+     * {@code shaders/}. They go into the pack of the driver they are of. What is cut off in the middle is done again the next time: the cache
+     * is copied beside its place and renamed into it before the old one goes, and the old note goes last. With nothing left over it does nothing.
+     *
+     * @param oldCache where the cache was
+     * @param playedWith the driver of the last game, as far as anything says: a cache is its, unless the note's header is the cache's
+     * @param now the present version of a driver
+     * @param oldName how the note named the present version of a driver
+     */
+    public static void takeOver(Path shaders, Path oldCache, String playedWith, Function<String, Version> now, Function<String, String> oldName) throws IOException {
+        Path note = shaders.resolve("pack.txt");
+        RuntimeConfig text = new RuntimeConfig(new String(bytes(note), StandardCharsets.UTF_8));
+        String named = word(text, "driver");
+        String noteDriver = named.split("@", 2)[0];
+        boolean noted = DRIVERS.contains(noteDriver);
+        Version noteVersion = !noted ? null : named.equals(oldName.apply(noteDriver)) ? now.apply(noteDriver)
+                : new Version(named, "an earlier version");
+
+        if (Files.exists(oldCache)) {
+            boolean notes = noted && version(head(oldCache)).equals(word(text, "cache"));
+            String driver = notes ? noteDriver : playedWith;
+            ShaderPack pack = open(shaders, driver, notes ? noteVersion : now.apply(driver));
+            if (!Files.exists(pack.cacheFile())) {
+                Files.createDirectories(pack.folder);
+                Path taking = pack.folder.resolve(CACHE + ".taking");
+                Files.copy(oldCache, taking, StandardCopyOption.REPLACE_EXISTING);
+                try (FileChannel written = FileChannel.open(taking, StandardOpenOption.WRITE)) {
+                    written.force(true);
+                }
+                Files.move(taking, pack.cacheFile(), StandardCopyOption.ATOMIC_MOVE);
+            }
+            Files.delete(oldCache);
+        }
+        if (!noted) return;
+        ShaderPack pack = open(shaders, noteDriver, noteVersion);
+        if (!Files.exists(pack.folder.resolve("pack.txt"))) {
+            Files.createDirectories(pack.folder);
+            Path made = shaders.resolve("made.bin");
+            if (Files.exists(made)) Files.move(made, pack.folder.resolve("made.bin"), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            String kept = new String(bytes(note), StandardCharsets.UTF_8) + "label=" + noteVersion.label() + "\n";
+            write(pack.folder.resolve("pack.txt"), kept.getBytes(StandardCharsets.UTF_8));
+        }
+        Files.deleteIfExists(shaders.resolve("made.bin"));
+        Files.delete(note);
+    }
+
+    /** A file for what a preparing reads, which is no part of any pack and goes when the preparing ends. */
+    Path scratch() throws IOException {
+        Path shaders = driverFolder.getParent();
+        Files.createDirectories(shaders);
+        return shaders.resolve("code.tmp");
     }
 
     /** A batch is in the cache, which is written: note it. */
-    public void made(ShaderList batch, int refusedNow, byte[] cacheHead, long cacheSize, long now) throws IOException {
+    public void made(ShaderList batch, int refusedNow, long now) throws IOException {
         List<ShaderList.Combination> fresh = batch.combinations().stream().filter(c -> !made.contains(c)).collect(Collectors.toList());
         made.add(batch);
         refused += refusedNow;
-        cache = version(cacheHead);
-        cacheBytes = cacheSize;
+        cache = version(head(cacheFile()));
+        cacheBytes = writtenBytes();
         madeAt = now;
         Files.createDirectories(folder);
         if (appendable) {
@@ -183,8 +407,14 @@ public final class ShaderPack {
         return madeAt;
     }
 
-    public long cacheBytes() {
-        return cacheBytes;
+    /** The driver's version of this pack, as the Player reads it. */
+    public String label() {
+        return label;
+    }
+
+    /** The values of anti-aliasing that a preparing was done for. */
+    public Set<String> options() {
+        return options;
     }
 
     /** How many combinations the driver refused: tried, and not tried again with the same version. */
@@ -211,7 +441,7 @@ public final class ShaderPack {
 
     private void save() throws IOException {
         Files.createDirectories(folder);
-        String text = "driver=" + driver + "\ncache=" + cache + "\ncache_bytes=" + cacheBytes + "\nmade_at=" + madeAt + "\nrefused=" + refused
+        String text = "version=" + version + "\nlabel=" + label + "\noptions=" + String.join(",", options) + "\ncache=" + cache + "\ncache_bytes=" + cacheBytes + "\nmade_at=" + madeAt + "\nrefused=" + refused
                 + "\nstrikes=" + strikes + "\nleft_out=" + words(leftOut) + "\nabsent=" + words(absent) + "\nsuspects="
                 + suspects.stream().map(ShaderPack::words).collect(Collectors.joining(";")) + "\n";
         write(folder.resolve("pack.txt"), text.getBytes(StandardCharsets.UTF_8));

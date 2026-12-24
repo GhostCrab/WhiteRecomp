@@ -85,6 +85,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private LastGame lastGame;
     private boolean building; // (a Build runs)
     private boolean inFront; // (between onResume and onPause)
+    private static volatile boolean playerHere; // (the Launcher is what the Player last touched, of all that is on the screens)
     private int waitsLeft; // (for a game that is still leaving, before the next may start)
     private Dialog syncing; // (what is shown while Play waits for the saves; null when it doesn't)
     private Metered.Asking metered;
@@ -105,6 +106,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         storage = new DeviceStorage(this);
+        new Thread(() -> ShaderFiles.takeOver(getApplicationContext()), "shader-packs").start(); // (a large cache takes seconds to copy)
         places = new PlacePicker(this, storage, saved, this::lookAnew);
         download = new DownloadPane(this, storage, this::lookAnew);
         steam = new SteamPane(this, storage, download, this::lookAnew);
@@ -196,6 +198,17 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         handler.removeCallbacksAndMessages(null);
         metered.leave();
         stopWaitingForSaves(); // (gone to another app: nothing starts by itself later)
+    }
+
+    /** Also false with another App beside the Launcher on a second screen, while the Player is in that one. */
+    @Override
+    public void onTopResumedActivityChanged(boolean top) {
+        super.onTopResumedActivityChanged(top);
+        playerHere = top;
+    }
+
+    static boolean playerIsHere() {
+        return playerHere;
     }
 
     @Override
@@ -428,6 +441,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 return;
             }
             ShaderFiles.restoreLog(this); // (kept for this game, a preparing's log would come back over its own)
+            ShaderFiles.takeOver(this); // (done long ago, but for a Play right after the App's update)
             prepareOptions();
             Shaders.prepareForPlay(this);
             // (its ending may have become known only now: pressed right after a crash)

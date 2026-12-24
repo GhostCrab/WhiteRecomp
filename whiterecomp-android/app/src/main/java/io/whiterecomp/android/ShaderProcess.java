@@ -18,6 +18,7 @@ import android.util.Log;
 import io.whiterecomp.android.core.KeptLog;
 import io.whiterecomp.android.core.PrepareStatus;
 import io.whiterecomp.android.core.ShaderList;
+import io.whiterecomp.android.core.ShaderPack;
 import io.whiterecomp.android.core.ShaderPreparation;
 import java.io.File;
 import java.io.FileDescriptor;
@@ -25,6 +26,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The process ":shaders", in which the game's library compiles (ShaderGameActivity), seen from the Launcher's: started with a request
@@ -36,10 +38,12 @@ final class ShaderProcess implements ShaderPreparation.Compiler {
 
     private final Context context;
     private final String driver; // ("turnip" or "system")
+    private final ShaderPack pack; // (its, which is compiled into)
 
-    ShaderProcess(Context context, String driver) {
+    ShaderProcess(Context context, String driver, ShaderPack pack) {
         this.context = context;
         this.driver = driver;
+        this.pack = pack;
     }
 
     private static String name(Context c) {
@@ -75,7 +79,9 @@ final class ShaderProcess implements ShaderPreparation.Compiler {
     @Override
     public ShaderPreparation.Session start(ShaderList todo) throws IOException {
         // (Android starts an Activity only for an App that is in front: WorkService's own notification isn't that)
-        if (!GameProcess.appInFront(context)) return null;
+        // And only while the Player is in the Launcher: the process's screen comes over it for a moment, and who has left for another App
+        // is not pulled back
+        if (!LauncherActivity.playerIsHere()) return null;
         end(context);
         File folder = ShaderFiles.folder(context);
         File shared = ShaderFiles.shared(context);
@@ -87,15 +93,18 @@ final class ShaderProcess implements ShaderPreparation.Compiler {
         Files.write(list.toPath(), todo.bytes());
         Files.deleteIfExists(status.toPath());
         Files.deleteIfExists(pipe.toPath());
-        Files.deleteIfExists(new File(shared, ShaderFiles.CACHE + ".prepare.tmp").toPath());
+        Map<String, String> settings = pack.gameSettings();
+        Files.deleteIfExists(new File(pack.cacheFile() + ".prepare.tmp").toPath());
         try {
             Os.mkfifo(pipe.getPath(), 0600);
         } catch (ErrnoException e) {
             throw new IOException("the stream of shaders can't be made", e);
         }
         KeptLog.keep(shared.toPath());
-        DeviceStorage.write(ShaderFiles.request(context), "shaders=" + pipe.getPath() + "\nlist=" + list.getPath() + "\ncache=" + new File(shared, ShaderFiles.CACHE).getPath()
+        StringBuilder request = new StringBuilder("shaders=" + pipe.getPath() + "\nlist=" + list.getPath() + "\ncache=" + pack.cacheFile()
                 + "\nstatus=" + status.getPath() + "\nenv.XRC_VK_DRIVER=" + driver + "\n");
+        settings.forEach((key, value) -> request.append("env.").append(key).append('=').append(value).append('\n'));
+        DeviceStorage.write(ShaderFiles.request(context), request.toString());
         Session session = new Session(pipe, status);
         // (bound while it runs: Android takes a process whose screen is covered for one it may freeze or end first)
         context.bindService(new Intent(context, ShaderKeepService.class), session.keep, Context.BIND_AUTO_CREATE | Context.BIND_IMPORTANT);

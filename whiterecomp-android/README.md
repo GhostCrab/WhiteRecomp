@@ -121,6 +121,7 @@ What the graphics driver compiles is a **combination**: a vertex and a pixel sha
 - **The device's own list** (`vk_pipelist.bin` in the App's folder) is the Runtime's: every combination the game has needed there.
 - **The starter list** (`app/src/main/assets/starter-list.bin`) comes with the App. At Play `Shaders` puts it into the App's folder, and `ff13.cfg` names it (`XRC_VK_PLIST_SEED`). The Runtime only reads it. It holds hashes and drawing settings, no code.
 - **What a list can't do:** the game loads an area's shaders right before it draws them, so on a new driver many are known and still come late (ticket 68's Comments have the numbers). The option "Something that isn't ready" makes the game wait for them instead.
+- **A Shader pack** is what the App has compiled ahead for one driver. Each driver has a folder of its own in the private folder (`files/shaders/turnip`, `files/shaders/system`), with one pack for each version of the driver that there is one of; the game is told at its start which cache to use. The pack of an earlier version goes once the new one is done. The lists are no part of a pack. What is in a driver's folder is the business of the core's `ShaderPack` alone.
 - **The shared log** says how many combinations were known when the last game started, and how many came new. A Player's Build has none of the Runtime's own lines about it.
 
 **To bring more with the next version of the App,** copy the lists of handhelds that have been played on, and put them in:

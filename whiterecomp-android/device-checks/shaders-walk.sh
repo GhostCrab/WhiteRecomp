@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # What pops in, on a graphics driver that has compiled nothing yet: the newest save loaded, and a fixed way walked, with the device's own
-# list of shader combinations and its driver's cache put aside. Do it once without and once with what is to be judged, and compare. First
+# list of shader combinations and its Shader packs put aside. Do it once without and once with what is to be judged, and compare. First
 # done in ticket 68, whose Comments have its numbers.
 #
 #   device-checks/shaders-walk.sh NAME [KEY=VALUE,...]          with these lines in ff13.cfg; a minute and a half (from whiterecomp-android/)
@@ -12,7 +12,8 @@
 #
 # It prints how much the device's list grew, and leaves NAME-list.bin, NAME.log and the film NAME.mp4 in CACHE. A list that has been where
 # the walk goes grows by nothing whatever else is true: that shows the list works, not how much it covers. The save is the owner's:
-# loaded, never written. List, cache, ff13.cfg and the last game's marks come back at the end, also when the run is cut short.
+# loaded, never written. List, packs, ff13.cfg and the last game's marks come back at the end, also when the run is cut short.
+# With WHITERECOMP_PACK=keep the packs stay in place and the list alone is put aside: the walk on what has been prepared.
 # Env: CACHE (default ${TMPDIR:-/tmp}/whiterecomp-walk), WHITERECOMP_BUNDLE for --counters. ANDROID_SERIAL and ADB: see adb.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -21,7 +22,11 @@ CACHE=${CACHE:-${TMPDIR:-/tmp}/whiterecomp-walk}
 FILES=/sdcard/Android/data/$PKG/files
 FILM=/sdcard/whiterecomp-walk.mp4
 
-lists_back() { adb shell "for f in vk_pipelist.bin vk_pipelines.bin; do test ! -e $FILES/\$f.aside || mv $FILES/\$f.aside $FILES/\$f; done"; }
+# (the packs are in the App's private folder, which run-as reaches; vk_pipelines.bin beside the Runtime's files is what an App before them left)
+lists_back() {
+	adb shell "for f in vk_pipelist.bin vk_pipelines.bin; do test ! -e $FILES/\$f.aside || mv $FILES/\$f.aside $FILES/\$f; done" &&
+		adb shell "run-as $PKG sh -c 'test ! -e files/shaders.aside || { rm -rf files/shaders && mv files/shaders.aside files/shaders; }'"
+}
 put_back() {
 	adb shell "am force-stop $PKG; rm -f $FILM" || true
 	lists_back && cfg_back && last_game_back || echo "NOT PUT BACK: the device's shader list, cache or ff13.cfg is still beside it as .aside; run this script again with the device connected"
@@ -61,6 +66,7 @@ main() {
 	lists_back # (what a cut-off run left aside)
 	last_game_aside
 	adb shell "for f in vk_pipelist.bin vk_pipelines.bin; do test ! -e $FILES/\$f || mv $FILES/\$f $FILES/\$f.aside; done"
+	[[ "${WHITERECOMP_PACK:-}" == keep ]] || adb shell "run-as $PKG sh -c 'test ! -e files/shaders || mv files/shaders files/shaders.aside'"
 	bash device-checks/play.sh "start${2:+:$2}"
 	adb shell screenrecord --size 640x480 --bit-rate 6000000 --time-limit 120 "$FILM" & film=$!
 	bash device-checks/play.sh load wait:3

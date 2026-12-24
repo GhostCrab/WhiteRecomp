@@ -2,25 +2,37 @@
 package io.whiterecomp.android;
 
 import android.content.Context;
+import android.system.ErrnoException;
+import android.system.Os;
 import android.util.Log;
+import io.whiterecomp.android.core.DeviceMetrics;
 import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.KeptLog;
+import io.whiterecomp.android.core.OptionsTable;
+import io.whiterecomp.android.core.Prepare;
 import io.whiterecomp.android.core.ShaderList;
 import io.whiterecomp.android.core.ShaderNeeds;
 import io.whiterecomp.android.core.ShaderPack;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
+import java.util.Map;
+import java.util.zip.CRC32;
 
-/** Where the preparing of shaders has its files, what it goes by, and whether the game library can do it. */
+/**
+ * Where the Shader packs and the preparing of shaders have their files (the core's ShaderPack), what they go by, and whether the game library can
+ * prepare.
+ */
 final class ShaderFiles {
-    /** The driver's cache, in the App's folder on shared storage, as the Runtime names it by itself. */
-    static final String CACHE = "vk_pipelines.bin";
     /** The request's name in the App's private folder (game-hooks/prepare.c). */
     static final String REQUEST = "shader-prepare.txt";
 
     private static String looked = ""; // (the library last looked at: path, size and time)
     private static boolean lookedCan;
+    private static String turnipFile = ""; // (the Turnip driver last read: path, size and time)
+    private static String turnipIs;
 
     private ShaderFiles() {}
 
@@ -37,10 +49,99 @@ final class ShaderFiles {
         return c.getExternalFilesDir(null);
     }
 
-    /** The driver the game is set to, with its version as far as the App can know it: Turnip comes with the Build, the other with Android. */
-    static String driver(Context c, String setting) {
-        return setting + "@" + (setting.equals("turnip") ? new AppFolder(c.getFilesDir()).lastBuild().map(b -> b.upstreamTag()).orElse("?")
-                : android.os.Build.FINGERPRINT);
+    /** What the options say of shaders, read from ff13.cfg; the defaults while it can't be read. */
+    static OptionsTable.ShaderSettings settings(Context c) throws IOException {
+        return new OptionsTable(1, 1).shaderSettings(new RuntimeConfigFile(shared(c), () -> false));
+    }
+
+    /** The pack of a driver ("turnip" or "system") in its present version. */
+    static ShaderPack pack(Context c, String driver) {
+        return ShaderPack.open(folder(c).toPath(), driver, version(c, driver));
+    }
+
+    /**
+     * A driver's version as far as the App can know it without loading it. Turnip is the file that came with the release's Bundle, so
+     * another release with the same file is the same driver; the device's own changes with Android.
+     */
+    static ShaderPack.Version version(Context c, String driver) {
+        if (!driver.equals(ShaderPack.TURNIP)) {
+            return new ShaderPack.Version(android.os.Build.FINGERPRINT, "Android " + android.os.Build.VERSION.RELEASE + " (" + android.os.Build.DISPLAY + ")");
+        }
+        String release = release(c);
+        String file = turnip(c);
+        return new ShaderPack.Version(file != null ? file : release, "Turnip from release " + release);
+    }
+
+    private static String release(Context c) {
+        return new AppFolder(c.getFilesDir()).lastBuild().map(b -> b.upstreamTag()).orElse("?");
+    }
+
+    /** The Turnip driver by its size and sum, where the library takes it from (game-hooks/turnip_assets.c); null when it can't be read. */
+    private static synchronized String turnip(Context c) {
+        File driver = new File(c.getFilesDir(), Prepare.FOLDER + "/bundle/cross/android_arm64/turnip/libvulkan_freedreno.so");
+        if (!driver.isFile()) return null;
+        String now = driver.getPath() + " " + driver.length() + " " + driver.lastModified();
+        if (!now.equals(turnipFile)) {
+            CRC32 sum = new CRC32();
+            try (InputStream in = new FileInputStream(driver)) {
+                byte[] part = new byte[1 << 16];
+                for (int n; (n = in.read(part)) > 0;) sum.update(part, 0, n);
+            } catch (IOException e) {
+                Log.w(LauncherActivity.TAG, "the Turnip driver can't be read", e);
+                return null;
+            }
+            turnipFile = now;
+            turnipIs = "turnip-" + driver.length() + "-" + Long.toHexString(sum.getValue());
+        }
+        return turnipIs;
+    }
+
+    /**
+     * Before the game's library starts in this process: the settings that make it compile into the pack of the driver it is set to. They are
+     * in the environment, which wins over ff13.cfg, and not written there: an App from before the packs finds the cache where it always was.
+     * A failure is logged, and the game starts with the cache beside its own files.
+     */
+    static void givePack(Context c) {
+        try {
+            for (Map.Entry<String, String> setting : pack(c, settings(c).driver()).gameSettings().entrySet()) {
+                Os.setenv(setting.getKey(), setting.getValue(), true);
+            }
+        } catch (IOException | ErrnoException e) {
+            Log.w(LauncherActivity.TAG, "shaders: the game can't be given its pack", e);
+        }
+    }
+
+    /**
+     * What an App before the packs left goes into them (ShaderPack.takeOver); nothing to do after that. Not under a running game, which writes
+     * its cache. A failure is logged, and the next time tries again.
+     */
+    static synchronized void takeOver(Context c) {
+        File shared = shared(c);
+        if (shared == null || GameProcess.running(c) || ShaderProcess.running(c)) return;
+        try {
+            File cache = new File(shared, ShaderPack.CACHE);
+            ShaderPack.clearPurged(folder(c).toPath());
+            String lastGame = DeviceMetrics.driver(new LogFile(KeptLog.gameLog(shared.toPath()).toFile()), 0);
+            String playedWith = lastGame == null ? settings(c).driver() : lastGame.equals("Turnip") ? ShaderPack.TURNIP : ShaderPack.SYSTEM;
+            ShaderPack.takeOver(folder(c).toPath(), cache.toPath(), playedWith, driver -> version(c, driver),
+                    driver -> driver + "@" + (driver.equals(ShaderPack.TURNIP) ? release(c) : android.os.Build.FINGERPRINT));
+            // (what the Runtime, or a preparing before the packs, was writing when it ended)
+            new File(shared, ShaderPack.CACHE + ".tmp").delete();
+            new File(shared, ShaderPack.CACHE + ".prepare.tmp").delete();
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "shaders: what was compiled before can't be taken over", e);
+        }
+    }
+
+    /**
+     * Deletes a driver's packs (ShaderPack.purge), but not beside a game or a preparing, which write them.
+     *
+     * @return the bytes that this gave; -1 while something is in the way
+     */
+    static long purge(Context c, String driver) throws IOException {
+        if (GameProcess.runsOrStarts(c) || ShaderService.running() || ShaderProcess.running(c)) return -1;
+        takeOver(c); // (or what is left from before would come back into it)
+        return ShaderPack.purge(folder(c).toPath(), driver);
     }
 
     /** What the options need of what is known so far. */

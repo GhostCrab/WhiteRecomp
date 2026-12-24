@@ -15,9 +15,7 @@ import io.whiterecomp.android.core.ShaderPack;
 import io.whiterecomp.android.core.ShaderPreparation;
 import java.io.File;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 import java.nio.file.Paths;
-import java.util.Arrays;
 
 /**
  * Prepares the game's shaders (the core's ShaderPreparation) with the App out of sight and the screen off (WorkService). The Shaders page
@@ -25,6 +23,7 @@ import java.util.Arrays;
  */
 public final class ShaderService extends WorkService {
     private static final String STOP = "stop";
+    private static final String DRIVER = "driver"; // (in the intent; without it, the one the game is set to)
 
     /** @param progress null before there is something to say; {@code problem} why the last run ended too early, else empty */
     record Status(boolean running, ShaderPreparation.Progress progress, String problem) {}
@@ -42,12 +41,40 @@ public final class ShaderService extends WorkService {
         return status.running();
     }
 
-    static synchronized void run(Context context) {
+    static void run(Context context) {
+        run(context, null);
+    }
+
+    /** @param driver whose pack to prepare, "turnip" or "system"; null: the one the game is set to */
+    static synchronized void run(Context context, String driver) {
         if (status.running()) return;
         stopAsked = false;
         hurried = false;
         status = new Status(true, null, "");
-        context.startForegroundService(new Intent(context, ShaderService.class));
+        context.startForegroundService(new Intent(context, ShaderService.class).putExtra(DRIVER, driver));
+    }
+
+    /**
+     * Deletes a driver's pack and makes it again. Cut off, it leaves a pack that the next preparing goes on with. Nothing is deleted while
+     * something is in the way of making it.
+     *
+     * @return what is in the way, in a sentence for the Player; empty when it was begun
+     */
+    static String rebuild(Context context, String driver) throws IOException {
+        String why = busy(context);
+        if (why != null) return why;
+        if (ShaderFiles.purge(context, driver) < 0) return "Not while the game runs or shaders are being prepared.";
+        run(context, driver);
+        return "";
+    }
+
+    /** Why nothing may be prepared now (ShaderPreparation.Device). */
+    private static String busy(Context c) {
+        if (GameProcess.runsOrStarts(c)) return "Shaders are prepared while no game runs. Quit the game first.";
+        if (BuildService.running(c) || PrepareService.status().running()) return "The Build is running. Prepare the shaders after it.";
+        if (Updates.status().stage() == Updates.Stage.INSTALLING) return "An update of WhiteRecomp is being installed. Prepare the shaders after it.";
+        if (MoveService.status().running() || DownloadService.status().running()) return "The game's files are being moved or downloaded. Prepare the shaders after that.";
+        return null;
     }
 
     static boolean stopAsked() {
@@ -77,10 +104,11 @@ public final class ShaderService extends WorkService {
             return START_NOT_STICKY;
         }
         show(0);
+        String asked = intent == null ? null : intent.getStringExtra(DRIVER);
         perform(startId, () -> {
             String problem = "";
             try {
-                problem = prepare().problem();
+                problem = prepare(asked).problem();
             } catch (IOException | InterruptedException | RuntimeException e) {
                 Log.w(LauncherActivity.TAG, "shaders: preparing ended", e);
                 problem = "Preparing the shaders ended: " + e.getMessage();
@@ -93,7 +121,7 @@ public final class ShaderService extends WorkService {
         return START_NOT_STICKY;
     }
 
-    private ShaderPreparation.Result prepare() throws IOException, InterruptedException {
+    private ShaderPreparation.Result prepare(String asked) throws IOException, InterruptedException {
         DeviceStorage storage = new DeviceStorage(this);
         GameFiles game = GameFiles.look(storage);
         File shared = ShaderFiles.shared(this);
@@ -102,10 +130,12 @@ public final class ShaderService extends WorkService {
         }
         // (a game that ended badly keeps its log for sharing before anything else is logged)
         LogShare.keepBadGame(this, new GameTraces(this, shared), LastGame.look(new GameTraces(this, shared), false));
-        OptionsTable.ShaderSettings settings = new OptionsTable(1, 1).shaderSettings(new RuntimeConfigFile(shared, () -> false));
-        ShaderPreparation preparation = new ShaderPreparation(new Device(shared), new GameSource(Paths.get(game.folder())),
-                new ShaderProcess(this, settings.driver()), ShaderPack.open(ShaderFiles.folder(this).toPath()), ShaderFiles.driver(this, settings.driver()),
-                ShaderFiles.needed(this, settings.antiAliasing()), this::at);
+        ShaderFiles.takeOver(this);
+        OptionsTable.ShaderSettings settings = ShaderFiles.settings(this);
+        String driver = asked == null ? settings.driver() : asked;
+        ShaderPack pack = ShaderFiles.pack(this, driver);
+        ShaderPreparation preparation = new ShaderPreparation(new Device(), new GameSource(Paths.get(game.folder())), new ShaderProcess(this, driver, pack),
+                pack, ShaderFiles.needed(this, settings.antiAliasing()), settings.antiAliasing(), this::at);
         long began = SystemClock.elapsedRealtime();
         ShaderPreparation.Result result = preparation.run();
         Log.i(LauncherActivity.TAG, "shaders: preparing ended: " + result.kind() + " " + result.problem() + ", after " + (SystemClock.elapsedRealtime() - began) + " ms");
@@ -156,32 +186,10 @@ public final class ShaderService extends WorkService {
         super.onDestroy();
     }
 
-    /** The first bytes of the driver's cache, where its version stands; empty when there is none. */
-    static byte[] head(File cache) {
-        try (RandomAccessFile in = new RandomAccessFile(cache, "r")) {
-            byte[] head = new byte[32];
-            int n = in.read(head);
-            return n == head.length ? head : Arrays.copyOf(head, Math.max(0, n));
-        } catch (IOException e) {
-            return new byte[0];
-        }
-    }
-
     private final class Device implements ShaderPreparation.Device {
-        private final File cache;
-
-        Device(File shared) {
-            cache = new File(shared, ShaderFiles.CACHE);
-        }
-
         @Override
         public String busy() {
-            Context c = ShaderService.this;
-            if (GameProcess.runsOrStarts(c)) return "Shaders are prepared while no game runs. Quit the game first.";
-            if (BuildService.running(c) || PrepareService.status().running()) return "The Build is running. Prepare the shaders after it.";
-            if (Updates.status().stage() == Updates.Stage.INSTALLING) return "An update of WhiteRecomp is being installed. Prepare the shaders after it.";
-            if (MoveService.status().running() || DownloadService.status().running()) return "The game's files are being moved or downloaded. Prepare the shaders after that.";
-            return null;
+            return ShaderService.busy(ShaderService.this);
         }
 
         @Override
@@ -191,17 +199,7 @@ public final class ShaderService extends WorkService {
 
         @Override
         public long freeBytes() {
-            return new DeviceStorage(ShaderService.this).freeBytes(cache.getPath());
-        }
-
-        @Override
-        public long cacheSize() {
-            return cache.length();
-        }
-
-        @Override
-        public byte[] cacheHead() {
-            return head(cache);
+            return new DeviceStorage(ShaderService.this).freeBytes(getFilesDir().getPath());
         }
 
         @Override

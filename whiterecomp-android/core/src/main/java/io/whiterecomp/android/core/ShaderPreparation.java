@@ -37,13 +37,8 @@ public final class ShaderPreparation {
         /** The battery is low, and no charger is plugged in. */
         boolean batteryLow();
 
-        /** Where the cache is. */
+        /** Where the packs are. */
         long freeBytes();
-
-        /** The cache file's size, 0 when there is none, and its first 32 bytes, empty then. */
-        long cacheSize();
-
-        byte[] cacheHead();
 
         /** In milliseconds from any beginning. */
         long now();
@@ -189,38 +184,46 @@ public final class ShaderPreparation {
     private final ShaderPack pack;
     private final Consumer<Progress> shown;
     private final List<ShaderList.Combination> needed;
+    private final String antiAliasing;
     private Code code; // (the shaders read so far)
     private int startStrikes;
     private long compileMillis;
     private long compiled;
 
     /**
-     * @param driver the driver the game is set to, with its version as far as the App knows one
+     * @param pack of the driver to prepare for, in its present version
      * @param needed the combinations that the options need (ShaderNeeds)
+     * @param antiAliasing the option's value that they are for
      */
-    public ShaderPreparation(Device device, Source source, Compiler compiler, ShaderPack pack, String driver, List<ShaderList.Combination> needed, Consumer<Progress> shown)
+    public ShaderPreparation(Device device, Source source, Compiler compiler, ShaderPack pack, List<ShaderList.Combination> needed, String antiAliasing, Consumer<Progress> shown)
             throws IOException {
         this.device = device;
         this.source = source;
         this.compiler = compiler;
         this.pack = pack;
         this.needed = needed;
+        this.antiAliasing = antiAliasing;
         this.shown = shown;
-        pack.see(driver, device.cacheHead(), device.cacheSize());
+        pack.see();
     }
 
     public Result run() throws IOException, InterruptedException {
-        try (Code read = new Code(pack.folder().resolve("code.tmp"))) {
+        try (Code read = new Code(pack.scratch())) {
             code = read;
             while (true) {
                 if (device.stopped()) return stopped();
                 ShaderPack.Standing now = pack.standing(needed);
-                if (now.missing().size() == 0) return new Result(Kind.DONE, "");
+                if (now.missing().size() == 0) {
+                    if (now.known() > 0) pack.finished(antiAliasing); // (with no list to go by, an earlier version's pack stays)
+                    return new Result(Kind.DONE, "");
+                }
                 String why = device.busy();
                 if (why != null) return problem(why);
-                long space = device.cacheSize() + now.missing().size() * BYTES_EACH + SPARE_BYTES;
+                // (an earlier version's pack stays meanwhile, and takes its room already)
+                long space = pack.writtenBytes() + now.missing().size() * BYTES_EACH + SPARE_BYTES;
                 if (device.freeBytes() < space) {
-                    return problem("Not enough free space. Preparing needs about " + StorageChoice.sizeRoundedUp(space) + " free; make some room and try again.");
+                    return problem("Not enough free space. Preparing needs about " + StorageChoice.sizeRoundedUp(space) + " free; make some room and try again."
+                            + (pack.earlier().isPresent() ? " Purge would delete the pack of the earlier driver version." : ""));
                 }
                 waitForPower(now);
                 if (!read(now)) return problem("A file of the game couldn't be read. Check the game's files on the Storage page.");
@@ -380,7 +383,7 @@ public final class ShaderPreparation {
     private void note(ArrayDeque<Compiled> unsaved, int sent, long saved) throws IOException {
         while (!unsaved.isEmpty() && sent - unsaved.size() < saved) {
             Compiled done = unsaved.removeFirst();
-            pack.made(ShaderList.of(done.batch), done.refused, device.cacheHead(), device.cacheSize(), device.wallClock());
+            pack.made(ShaderList.of(done.batch), done.refused, device.wallClock());
         }
     }
 
