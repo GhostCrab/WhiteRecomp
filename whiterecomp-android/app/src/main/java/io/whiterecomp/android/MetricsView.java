@@ -63,7 +63,7 @@ final class MetricsView extends View {
     // The colors, beside the App's own (res/values/colors.xml). On this ground over pure white, a label has a contrast of 4.8, a
     // value of 9.7, a warning of 6.5 and a bad one of 3.8.
     private static final int GROUND_ALPHA = 0xCC;
-    private static final int WARNING = 0xFFFFC107;
+    private static final int WARNING = 0xFFFFC107; // (the metrics page has these too, by color())
     private static final int BAD = 0xFFFF6B5E;
     private static final int TINT_ALPHA = 0x3C; // (a warning's box)
 
@@ -80,8 +80,7 @@ final class MetricsView extends View {
     private final Paint shape = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint lines = new Paint(); // (no smoothing: the bars stand on whole pixels)
     private final Paint label, value;
-    private final float[][] bars = new float[STATES][]; // (for each state its bars as upright lines, from the graph's own top)
-    private final int[] barCount = new int[STATES];
+    private final Graph graph = new Graph();
     private List<MetricsDisplay.Entry> entries = Collections.emptyList();
     private MetricsDisplay.Style style = MetricsDisplay.Style.TABLE;
     private int width; // (the table's)
@@ -172,7 +171,7 @@ final class MetricsView extends View {
             width = Math.max(width, (int) Math.ceil(label.measureText(entry.label()) + BETWEEN * unit + value.measureText(entry.value()) + 2 * side));
         }
         for (MetricsDisplay.Entry entry : rows) {
-            if (entry.item() == MetricsDisplay.Item.GRAPH) layOutBars(entry.bars(), width - side, width - 2 * side, GRAPH);
+            if (entry.item() == MetricsDisplay.Item.GRAPH) graph.layOut(entry.bars(), width - side, width - 2 * side, Math.round(GRAPH * unit), bar);
         }
     }
 
@@ -186,7 +185,7 @@ final class MetricsView extends View {
             MetricsDisplay.Entry entry = line.get(i);
             int wide = wideInThePill(entry);
             lefts[i] = x;
-            if (entry.item() == MetricsDisplay.Item.GRAPH) layOutBars(entry.bars(), x + wide, wide, PILL_GRAPH_HIGH);
+            if (entry.item() == MetricsDisplay.Item.GRAPH) graph.layOut(entry.bars(), x + wide, wide, Math.round(PILL_GRAPH_HIGH * unit), bar);
             x += wide + between;
         }
         pillWidth = line.isEmpty() ? 0 : x - between + end;
@@ -238,30 +237,6 @@ final class MetricsView extends View {
         float height = 2 * END * unit;
         for (MetricsDisplay.Entry entry : of) height += height(entry);
         return Math.round(height);
-    }
-
-    /**
-     * The newest frame at the right edge. Neighbours share a bar (the core's columns), as wide as {@link #BAR}.
-     *
-     * @param right where the graph ends, {@code wide} how wide it is
-     * @param tall how high, in dp
-     */
-    private void layOutBars(List<MetricsGraph.Bar> frames, int right, int wide, float tall) {
-        int room = Math.min(GRAPH_FRAMES, Math.max(1, wide / bar));
-        List<MetricsGraph.Bar> columns = MetricsGraph.columns(frames, Math.max(1, Math.round((float) frames.size() * room / GRAPH_FRAMES)));
-        for (int state = 0; state < STATES; state++) {
-            barCount[state] = 0;
-            if (bars[state] == null || bars[state].length < 4 * room) bars[state] = new float[4 * room];
-        }
-        int high = Math.round(tall * unit);
-        float x = right - (columns.size() - 0.5f) * bar;
-        for (MetricsGraph.Bar column : columns) {
-            int state = column.state().ordinal(), at = 4 * barCount[state]++;
-            bars[state][at] = bars[state][at + 2] = x;
-            bars[state][at + 1] = high - Math.max(1, Math.round(column.height() * high));
-            bars[state][at + 3] = high;
-            x += bar;
-        }
     }
 
     @Override
@@ -369,19 +344,57 @@ final class MetricsView extends View {
     private void drawGraph(Canvas canvas, float top) {
         canvas.save();
         canvas.translate(0, top);
-        drawBars(canvas, MetricsDisplay.State.FINE);
-        drawBars(canvas, MetricsDisplay.State.WARNING);
-        drawBars(canvas, MetricsDisplay.State.BAD);
+        graph.draw(canvas, lines, calm);
         canvas.restore();
     }
 
-    private void drawBars(Canvas canvas, MetricsDisplay.State state) {
-        lines.setColor(color(state, calm));
-        canvas.drawLines(bars[state.ordinal()], 0, 4 * barCount[state.ordinal()], lines);
+    /** @param otherwise the color of what is fine */
+    static int color(MetricsDisplay.State state, int otherwise) {
+        return state == MetricsDisplay.State.BAD ? BAD : state == MetricsDisplay.State.WARNING ? WARNING : otherwise;
     }
 
-    /** @param otherwise the color of what is fine */
-    private static int color(MetricsDisplay.State state, int otherwise) {
-        return state == MetricsDisplay.State.BAD ? BAD : state == MetricsDisplay.State.WARNING ? WARNING : otherwise;
+    /**
+     * A graph's bars as upright lines from its own top, one set for each state: laid out once, so that drawing them makes no
+     * objects. The metrics page's too (CompanionMetricsView).
+     */
+    static final class Graph {
+        private final float[][] bars = new float[STATES][];
+        private final int[] count = new int[STATES];
+
+        /**
+         * The newest frame at the right edge. Neighbours share a bar (the core's columns).
+         *
+         * @param right where the graph ends, {@code wide} how wide and {@code high} how high it is, {@code bar} how wide a bar
+         *     is, all in pixels
+         */
+        void layOut(List<MetricsGraph.Bar> frames, int right, int wide, int high, int bar) {
+            int room = Math.min(GRAPH_FRAMES, Math.max(1, wide / bar));
+            List<MetricsGraph.Bar> columns = MetricsGraph.columns(frames, Math.max(1, Math.round((float) frames.size() * room / GRAPH_FRAMES)));
+            for (int state = 0; state < STATES; state++) {
+                count[state] = 0;
+                if (bars[state] == null || bars[state].length < 4 * room) bars[state] = new float[4 * room];
+            }
+            float x = right - (columns.size() - 0.5f) * bar;
+            for (MetricsGraph.Bar column : columns) {
+                int state = column.state().ordinal(), at = 4 * count[state]++;
+                bars[state][at] = bars[state][at + 2] = x;
+                bars[state][at + 1] = high - Math.max(1, Math.round(column.height() * high));
+                bars[state][at + 3] = high;
+                x += bar;
+            }
+        }
+
+        /**
+         * @param lines with the width of a bar
+         * @param calm the color of a frame that is in time
+         */
+        void draw(Canvas canvas, Paint lines, int calm) {
+            for (MetricsDisplay.State state : MetricsDisplay.State.values()) {
+                int of = state.ordinal();
+                if (count[of] == 0) continue;
+                lines.setColor(color(state, calm));
+                canvas.drawLines(bars[of], 0, 4 * count[of], lines);
+            }
+        }
     }
 }

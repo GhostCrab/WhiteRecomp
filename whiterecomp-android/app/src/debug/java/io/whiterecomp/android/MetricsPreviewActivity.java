@@ -14,6 +14,7 @@ import java.io.File;
 import java.util.Arrays;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 /**
  * In the debug APK alone: the Metrics display over a picture, with made-up numbers, so that its look can be judged on a device
@@ -44,7 +45,7 @@ public final class MetricsPreviewActivity extends Activity {
         picture.setBackgroundColor(0xFF000000);
         picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
         setContentView(picture);
-        metrics = new MetricsOverlay(this, choice -> new MetricsFeed(choice, new MadeUp()));
+        metrics = new MetricsOverlay(this, choice -> new MetricsFeed(choice, new MadeUp(() -> calm, true)));
         showPicture();
     }
 
@@ -83,18 +84,28 @@ public final class MetricsPreviewActivity extends Activity {
      * Sixty frames a second as a game held to them has them, each up to a quarter late and made up by the next; and among them two
      * hitches and a slow stretch, so that all three colors show.
      */
-    private final class MadeUp implements MetricsFeed.Source {
+    static final class MadeUp implements MetricsFeed.Source {
+        private final BooleanSupplier calm;
+        private final boolean graph; // (false: a game Built before each frame's time was kept)
+
+        MadeUp(BooleanSupplier calm, boolean graph) {
+            this.calm = calm;
+            this.graph = graph;
+        }
+
         @Override
         public DeviceMetrics.Readings read(Set<DeviceMetrics.Reading> wanted) {
+            boolean fine = calm.getAsBoolean();
             long gib = 1L << 30;
             return new DeviceMetrics.Readings(new DeviceMetrics.Frames(60, 1_000_000, 36_000, 8_000),
-                    new DeviceMetrics.Battery(81, calm ? 300 : 430, 4000, 1_850_000, false), Arrays.asList(calm ? 62_000 : 109_000),
+                    new DeviceMetrics.Battery(81, fine ? 300 : 430, 4000, 1_850_000, false), Arrays.asList(fine ? 62_000 : 109_000),
                     Arrays.asList(new DeviceMetrics.Core(3_000_000, 3_200_000), new DeviceMetrics.Core(2_400_000, 2_800_000)),
-                    new DeviceMetrics.Memory(15 * gib, (calm ? 6 : 2) * gib), new DeviceMetrics.Gpu(87, 680_000_000L), 4 * gib + gib / 3, "Turnip");
+                    new DeviceMetrics.Memory(15 * gib, (fine ? 6 : 2) * gib), new DeviceMetrics.Gpu(87, 680_000_000L), 4 * gib + gib / 3, "Turnip");
         }
 
         @Override
         public long[] intervals() {
+            if (!graph) return null;
             long[] intervals = new long[512];
             Random random = new Random(45);
             long before = 0;

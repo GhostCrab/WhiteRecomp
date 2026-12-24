@@ -23,5 +23,11 @@ final class CompanionStyle {
     static final int INK_ON_LIT = R.color.on_white;
     static final int INK_QUIET = R.color.text_quiet;
 
+    // The metrics page. The frame rate and its graph have the room; the graph takes what the rest leaves.
+    static final float METRICS_RATE_SP = 88, METRICS_TEXT_SP = 18;
+    static final int METRICS_RATE_HIGH_DP = 84, METRICS_ROW_DP = 30, METRICS_BAR_DP = 2;
+    /** A frame in time in the graph, as in the Metrics display, whose colors for a number that isn't fine the page has too. */
+    static final int GRAPH_CALM = R.color.ice_deep;
+
     private CompanionStyle() {}
 }
