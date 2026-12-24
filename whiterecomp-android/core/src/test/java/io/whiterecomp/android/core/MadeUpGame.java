@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,20 +38,96 @@ final class MadeUpGame {
         return b.array();
     }
 
+    /** A vertex shader that reads these inputs: usage and number of each (Direct3D's: 0 position, 5 coordinates, 10 color), in registers from 0. */
+    static byte[] reading(int number, int[]... inputs) {
+        ByteBuffer b = ByteBuffer.allocate(4 * (5 + 3 * inputs.length)).order(ByteOrder.LITTLE_ENDIAN);
+        b.putInt(0xfffe0300);
+        b.putInt(0x0002fffe).put("CTAB".getBytes(StandardCharsets.US_ASCII)).putInt(number);
+        for (int i = 0; i < inputs.length; i++) b.putInt(0x0200001f).putInt(0x80000000 | inputs[i][0] | inputs[i][1] << 16).putInt(0x900f0000 | i);
+        b.putInt(0x0000ffff);
+        return b.array();
+    }
+
+    /** A mesh: the material it is drawn with, by its own name or by {@code reference} to another file's, its flag byte, and its vertex shape. */
+    static byte[] mesh(String name, String reference, int flags, int stride, int[]... elements) {
+        ByteBuffer decl = ByteBuffer.allocate(16 + 16 * elements.length);
+        decl.putInt(elements.length).putInt(3).putInt(stride).putInt(0);
+        // (each: place, how it is stored, how many components, what it is)
+        for (int[] e : elements) decl.putInt(e[0]).putInt(e[1]).putInt(e[2]).putShort((short) e[3]).putShort((short) 0);
+        ByteBuffer head = ByteBuffer.allocate(16);
+        head.put(2, (byte) 2).put(3, (byte) flags);
+        return container("MESH", chunk("HEAD", head.array()), chunk("STR\0", text(name)), chunk("RSID", text(reference)),
+                chunk("STMS", new byte[16]), chunk("STMS", decl.array()));
+    }
+
+    /** A model block with its meshes. */
+    static byte[] model(byte[]... meshes) {
+        byte[] body = container("MDLC", container("MDL\0", meshes));
+        ByteBuffer b = ByteBuffer.allocate(0x50 + body.length).order(ByteOrder.LITTLE_ENDIAN);
+        b.put("SEDBwrb".getBytes(StandardCharsets.US_ASCII));
+        b.putInt(0x10, b.capacity());
+        b.position(0x50);
+        b.put(body);
+        return b.array();
+    }
+
+    private static byte[] text(String text) {
+        return Arrays.copyOf(text.getBytes(StandardCharsets.US_ASCII), Math.max(16, (text.length() / 16 + 1) * 16));
+    }
+
+    private static byte[] chunk(String tag, byte[] payload) {
+        ByteBuffer b = ByteBuffer.allocate(16 + payload.length);
+        b.put(tag.getBytes(StandardCharsets.US_ASCII)).putInt(0).putInt(16 + payload.length).putInt(16 + payload.length).put(payload);
+        return b.array();
+    }
+
+    private static byte[] container(String tag, byte[]... children) {
+        byte[] body = join(children);
+        ByteBuffer b = ByteBuffer.allocate(32 + body.length);
+        b.put(tag.getBytes(StandardCharsets.US_ASCII)).putInt(0).putInt(32 + body.length).putInt(32 + body.length).putInt(children.length);
+        b.position(32);
+        b.put(body);
+        return b.array();
+    }
+
     static byte[] join(byte[]... parts) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         for (byte[] part : parts) out.write(part, 0, part.length);
         return out.toByteArray();
     }
 
-    /** A material's shader block: one vertex shader and its pixel shaders. */
+    /** A material's shader block: one vertex shader and its pixel shaders, in files named after the material. */
     static byte[] material(byte[]... shaders) {
-        byte[] body = join(shaders);
-        ByteBuffer b = ByteBuffer.allocate(0x40 + body.length).order(ByteOrder.LITTLE_ENDIAN);
+        return materialNamed("m", shaders);
+    }
+
+    static byte[] materialNamed(String name, byte[]... shaders) {
+        return flagged(name, 0x18, shaders);
+    }
+
+    /** The same with this word of flags in its parameters' block. */
+    static byte[] flagged(String name, int flags, byte[]... shaders) {
+        ByteArrayOutputStream files = new ByteArrayOutputStream();
+        for (int i = 0; i < shaders.length; i++) {
+            String file = name + "_000." + (shaders[i][2] == -2 ? "vpo" : "fpo");
+            // (a file: the place of its code, a number, the name's length, the name, and the code behind it)
+            ByteBuffer b = ByteBuffer.allocate(16 + 12 + 32 + shaders[i].length);
+            b.put("FILE".getBytes(StandardCharsets.US_ASCII)).putInt(0).putInt(b.capacity()).putInt(b.capacity());
+            b.putInt(12 + 32).putInt(12).putInt(32).put(Arrays.copyOf(file.getBytes(StandardCharsets.US_ASCII), 32)).put(shaders[i]);
+            files.write(b.array(), 0, b.capacity());
+        }
+        // (the parameters: the last block, whose size to the next one is 0; its first two bytes are the flags, little-endian)
+        ByteBuffer parameters = ByteBuffer.allocate(32);
+        parameters.put("PRAM".getBytes(StandardCharsets.US_ASCII)).putInt(0).putInt(32).putInt(0).put((byte) flags).put((byte) (flags >> 8));
+        files.write(parameters.array(), 0, 32);
+        ByteBuffer b = ByteBuffer.allocate(0x50 + files.size()).order(ByteOrder.LITTLE_ENDIAN);
         b.put("SEDBshd".getBytes(StandardCharsets.US_ASCII));
         b.putInt(0x10, b.capacity());
-        b.position(0x40);
-        b.put(body);
+        b.position(0x30);
+        b.put("SHD\0".getBytes(StandardCharsets.US_ASCII));
+        b.order(ByteOrder.BIG_ENDIAN).putInt(0x40, shaders.length + 1);
+        b.position(0x50);
+        b.put(files.toByteArray());
         return b.array();
     }
 

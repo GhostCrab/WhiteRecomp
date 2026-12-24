@@ -4,6 +4,10 @@ package io.whiterecomp.android.core;
 import static io.whiterecomp.android.core.MadeUpGame.PIXEL;
 import static io.whiterecomp.android.core.MadeUpGame.VERTEX;
 import static io.whiterecomp.android.core.MadeUpGame.join;
+import static io.whiterecomp.android.core.MadeUpGame.materialNamed;
+import static io.whiterecomp.android.core.MadeUpGame.mesh;
+import static io.whiterecomp.android.core.MadeUpGame.model;
+import static io.whiterecomp.android.core.MadeUpGame.reading;
 import static io.whiterecomp.android.core.MadeUpGame.material;
 import static io.whiterecomp.android.core.MadeUpGame.shader;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -12,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -152,6 +158,46 @@ class GameShadersTest {
         assertThrows(IllegalStateException.class, () -> GameShaders.read(folder, s -> {
             throw new IllegalStateException("cancelled");
         }));
+    }
+
+    @Test
+    void aMeshIsDrawnByItsMaterialsShadersWithItsOwnVertexShape() throws IOException {
+        // (position as SHORT4 and coordinates as two half floats in 20 bytes; the shader wants a color too, which the mesh hasn't)
+        byte[] vertex = reading(1, new int[] {0, 0}, new int[] {10, 0}, new int[] {5, 0});
+        new MadeUpGame()
+                .file("chr/a.trb", join(materialNamed("skin", vertex, shader(PIXEL, 2)), materialNamed("hair", vertex, shader(PIXEL, 3)),
+                        model(mesh("skin", "", 3, 20, new int[] {0, 4, 4, 0}, new int[] {8, 2, 2, 8}))))
+                .write(folder);
+
+        GameShaders.Found found = read(folder);
+
+        GameShaders.Draw draw = found.draws().keySet().iterator().next();
+        assertEquals(1, found.draws().size());
+        assertEquals(new GameShaders.Pair(GameShaders.hash(vertex, 0, vertex.length), hash(PIXEL, 2)), new GameShaders.Pair(draw.vertex(), draw.pixel()));
+        assertEquals(Set.of(0x18), found.draws().get(draw)); // (the material's flag word)
+        assertEquals(3, draw.layout().attributes());
+        assertEquals(2, draw.layout().buffers());
+        ByteBuffer block = draw.layout().block().duplicate().order(ByteOrder.LITTLE_ENDIAN);
+        // register, buffer, format, 0, place, 0: position, color (zeros from buffer 15), coordinates
+        assertEquals(0x0000_0000_0007_0000L, block.getLong(0));
+        assertEquals(0x0000_0000_00ff_0f01L, block.getLong(8));
+        assertEquals(0x0000_0008_000f_0002L, block.getLong(16));
+        assertEquals(20, block.getShort(128));
+        assertEquals(15, block.get(134));
+    }
+
+    @Test
+    void aMeshThatNamesAMaterialOfAnotherFileIsDrawnWithIt() throws IOException {
+        byte[] vertex = reading(1, new int[] {0, 0});
+        new MadeUpGame()
+                .file("bg/area.trb", model(mesh("rock", "stone", 0, 12, new int[] {0, 1, 3, 0})))
+                .zoneFile("z001u", "bg/shared.trb", materialNamed("stone", vertex, shader(PIXEL, 2)))
+                .write(folder);
+
+        GameShaders.Found found = read(folder);
+
+        assertEquals(1, found.draws().size());
+        assertEquals(2, found.draws().keySet().iterator().next().layout().block().get(2)); // FLOAT3
     }
 
     private static long hash(boolean pixel, int number) {
