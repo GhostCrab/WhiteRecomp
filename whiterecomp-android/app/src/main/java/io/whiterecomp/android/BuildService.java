@@ -3,7 +3,6 @@ package io.whiterecomp.android;
 
 import android.app.ActivityManager;
 import android.app.Notification;
-import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
@@ -209,27 +208,16 @@ public final class BuildService extends WorkService {
             Log.i(LauncherActivity.TAG, "the Build begins");
             BuildHistory.Entry ended = mine.run();
             Log.i(LauncherActivity.TAG, "the Build ended: " + ended.result() + ", " + ended.compiled() + " of " + ended.units() + " files compiled, " + ended.times() + " " + ended.problem());
-            BuildNotice.of(ended, GameProcess.appInFront(this)).ifPresent(this::tell);
+            boolean inFront = GameProcess.appInFront(this);
+            // (looked for only where a notification is to say it: the Launcher in front sees to the shaders itself)
+            boolean shadersFollow = !inFront && ended.result() == BuildHistory.Result.DONE && ShaderFiles.follows(this);
+            BuildNotice.of(ended, inFront, shadersFollow)
+                    .ifPresent(notice -> Notifications.tell(this, NOTICE, NOTICE_CHANNEL, "The Build is over", notice.title(), notice.text(), notice.page()));
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "the Build's history can't be kept", e);
         } finally {
             build = null;
         }
-    }
-
-    /** Without a word where the Player doesn't allow notifications. */
-    private void tell(BuildNotice notice) {
-        Log.i(LauncherActivity.TAG, "tells that the Build is over: " + notice.title());
-        NotificationManager notifications = getSystemService(NotificationManager.class);
-        notifications.createNotificationChannel(new NotificationChannel(NOTICE_CHANNEL, "The Build is over", NotificationManager.IMPORTANCE_DEFAULT));
-        notifications.notify(NOTICE, new Notification.Builder(this, NOTICE_CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle(notice.title())
-                .setContentText(notice.text())
-                .setStyle(new Notification.BigTextStyle().bigText(notice.text()))
-                .setContentIntent(PendingIntent.getActivity(this, NOTICE, LauncherActivity.at(this, notice.page()), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
-                .setAutoCancel(true)
-                .build());
     }
 
     private void at(BuildProgress now) {

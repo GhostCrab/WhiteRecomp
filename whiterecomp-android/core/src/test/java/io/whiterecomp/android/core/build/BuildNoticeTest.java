@@ -18,14 +18,22 @@ class BuildNoticeTest {
 
     @Test
     void aBuildThatIsDoneLeadsHome() {
-        BuildNotice notice = BuildNotice.of(ended(Result.DONE, ""), false).get();
+        BuildNotice notice = BuildNotice.of(ended(Result.DONE, ""), false, false).get();
         assertEquals("The Build is done", notice.title());
         assertEquals(LauncherPage.OPENED, notice.page());
     }
 
     @Test
+    void oneThatShadersFollowSaysThatWhiteRecompHasToBeOpenedForThem() {
+        assertEquals("FINAL FANTASY XIII is Built for this device.", BuildNotice.of(ended(Result.DONE, ""), false, false).get().text());
+        assertEquals("FINAL FANTASY XIII is Built for this device. Open WhiteRecomp to prepare its shaders.",
+                BuildNotice.of(ended(Result.DONE, ""), false, true).get().text());
+        assertEquals("no", BuildNotice.of(ended(Result.FAILED, "no"), false, true).get().text());
+    }
+
+    @Test
     void oneThatFailedSaysWhyAndLeadsToItsLog() {
-        BuildNotice notice = BuildNotice.of(ended(Result.FAILED, "page_0001.c doesn't compile."), false).get();
+        BuildNotice notice = BuildNotice.of(ended(Result.FAILED, "page_0001.c doesn't compile."), false, false).get();
         assertEquals("The Build failed", notice.title());
         assertEquals("page_0001.c doesn't compile.", notice.text());
         assertEquals(LauncherPage.BUILD_NOW, notice.page());
@@ -33,13 +41,13 @@ class BuildNoticeTest {
 
     @Test
     void withTheAppInFrontNothingIsTold() {
-        assertEquals(Optional.empty(), BuildNotice.of(ended(Result.DONE, ""), true));
-        assertEquals(Optional.empty(), BuildNotice.of(ended(Result.FAILED, "no"), true));
+        assertEquals(Optional.empty(), BuildNotice.of(ended(Result.DONE, ""), true, true));
+        assertEquals(Optional.empty(), BuildNotice.of(ended(Result.FAILED, "no"), true, true));
     }
 
     @Test
     void oneThatWasCancelledOrGoesOnLaterIsNotToldOf() {
-        assertEquals(Optional.empty(), BuildNotice.of(ended(Result.CANCELLED, ""), false));
-        assertEquals(Optional.empty(), BuildNotice.of(ended(Result.CUT_SHORT, ""), false));
+        assertEquals(Optional.empty(), BuildNotice.of(ended(Result.CANCELLED, ""), false, true));
+        assertEquals(Optional.empty(), BuildNotice.of(ended(Result.CUT_SHORT, ""), false, true));
     }
 }

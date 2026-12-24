@@ -2,6 +2,7 @@
 package io.whiterecomp.android;
 
 import android.app.Notification;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
@@ -17,6 +18,7 @@ import io.whiterecomp.android.core.ShaderList;
 import io.whiterecomp.android.core.ShaderNeeds;
 import io.whiterecomp.android.core.ShaderPack;
 import io.whiterecomp.android.core.ShaderPreparation;
+import io.whiterecomp.android.core.build.ShaderNotice;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Paths;
@@ -28,10 +30,13 @@ import java.util.function.Consumer;
  * Prepares the game's shaders (the core's ShaderPreparation), going on with the App out of sight and the screen off (WorkService), though the
  * compiling process is only started while the Player is in the Launcher. The Shaders page
  * starts it, as Play, setup and a Build do (ShaderStepPart), and each reads how far it is from {@link #status}. What ends it keeps what is
- * made: it goes on from there the next time.
+ * made: it goes on from there the next time. With the App out of sight, a notification says how it ended (the core's ShaderNotice).
  */
 public final class ShaderService extends WorkService {
     static final String NOT_NOW = "Not while the game runs or shaders are being prepared.";
+    /** The notification that a preparing is over, and its kind (Notifications.tell). */
+    private static final int NOTICE = 10;
+    private static final String NOTICE_CHANNEL = "shaders-over";
     private static final String STOP = "stop";
     private static final String DRIVER = "driver"; // (in the intent; without it, the one the game is set to)
 
@@ -104,6 +109,11 @@ public final class ShaderService extends WorkService {
         stopAsked = true;
     }
 
+    /** The Player is in the App again, and sees how the preparing went. */
+    static void takeNoticeAway(Context context) {
+        context.getSystemService(NotificationManager.class).cancel(NOTICE);
+    }
+
     /** Ends it and waits for that: a compiling process that doesn't stop by itself in a few seconds is ended. */
     static void stopAndWait(Context context) {
         hurried = true;
@@ -125,25 +135,26 @@ public final class ShaderService extends WorkService {
             perform(startId, () -> {});
             return START_NOT_STICKY;
         }
+        takeNoticeAway(this); // (the last one's)
         show(0);
         String asked = intent == null ? null : intent.getStringExtra(DRIVER);
         perform(startId, () -> {
-            String problem = "";
             String driver = asked;
-            boolean done = false;
+            ShaderPreparation.Result result = new ShaderPreparation.Result(ShaderPreparation.Kind.STOPPED, "");
             try {
                 if (driver == null) driver = ShaderFiles.settings(this).driver();
-                ShaderPreparation.Result result = prepare(driver);
-                problem = result.problem();
-                done = result.kind() == ShaderPreparation.Kind.DONE;
+                result = prepare(driver);
             } catch (IOException | InterruptedException | RuntimeException e) {
                 Log.w(LauncherActivity.TAG, "shaders: preparing ended", e);
-                problem = "Preparing the shaders ended: " + e.getMessage();
+                result = new ShaderPreparation.Result(ShaderPreparation.Kind.PROBLEM, "Preparing the shaders ended: " + e.getMessage());
             } finally {
+                boolean done = result.kind() == ShaderPreparation.Kind.DONE;
                 ShaderProcess.end(this);
                 ShaderFiles.restoreLog(this);
                 if (done) ShaderFiles.prepared(this, driver);
-                status = new Status(false, null, problem, driver == null ? "" : driver, done);
+                status = new Status(false, null, result.problem(), driver == null ? "" : driver, done);
+                ShaderNotice.of(result, stopAsked, GameProcess.appInFront(this)).ifPresent(
+                        notice -> Notifications.tell(this, NOTICE, NOTICE_CHANNEL, "Preparing shaders is over", notice.title(), notice.text(), notice.page()));
             }
         });
         return START_NOT_STICKY;

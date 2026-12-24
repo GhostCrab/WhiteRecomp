@@ -94,3 +94,27 @@
 - **The owner:** "Getting ready to play" stays as it is; one skip is kept, not one for each driver; a purge of either driver ends a skip (all confirmed)
 - **The owner, new work:** a preparing that ends tells so in a notification when the App isn't in front, also when it fails, as a Build does; the notification of a finished Build says to open WhiteRecomp for the shaders when some are to be prepared
 - **The order of the Conflict's question, the Sync before Play and the shaders** is to be seen in ticket 34, with the Sync on
+
+### 2026-12-24: a preparing tells that it is over (the owner's new work)
+
+**What was built**
+
+- **Core:** `ShaderNotice` beside `BuildNotice`: "The shaders are ready" / "FINAL FANTASY XIII can be played." (opens Home), or "Preparing the shaders failed" with the problem's sentence (opens the Shaders tab). None with the App in front, none for one that was stopped or skipped. It is asked once, when the whole preparing ends, so a compiling process that ends tells nothing, and nor does a wait for a charger (`ShaderNoticeTest`)
+- **The Build's:** "The Build is done" adds "Open WhiteRecomp to prepare its shaders." when shaders are to be prepared next (`BuildNoticeTest`); the Build's process looks for that itself, only when the App isn't in front
+- Both go through `Notifications.tell`. The permission is as it was
+
+**Seen**
+
+- **Setup's Welcome step** (Thor Max, the test App): the line on notifications, then Android's question at "Start" (80-01, 80-02). Allowed and refused (the test App cleared in between), setup went on to "Where the game goes" both times (80-03, 80-04). The test App was taken off again; it wasn't there before
+- **The notification** (Thor Max, the real App): anti-aliasing to MSAA 2x, "Prepare now", Home while it compiled: "The shaders are ready" about 90 s later (80-05). Pressed, it opened Home with "Ready to play." (80-06). Back on FXAA 4x, `ff13.cfg` is as before and the pack is whole (46,525 of 46,525; 508 MB with the MSAA 2x part, 444 MB before)
+- **Nova:** the same App installed, no Build needed: Home says "Ready to play." (80-07)
+
+**Unseen:** the notification of a preparing that failed, and the Build's with the new sentence (JVM tests alone); that none comes with the App in front or after Stop on a device
+
+**Decided without asking**
+
+- One that Android ends (its 6 hour limit) tells nothing, like one that was stopped
+- The notification goes when the Player is back in the Launcher or a new preparing starts, as the Build's does
+- Its kind is named "Preparing shaders is over" in Android's settings
+
+**Found, not built:** "Skip" pressed as a preparing is ending notes the skip after everything was made, and Home then says "Some shaders aren't prepared yet" over a whole pack until something changes or a preparing runs. The Thor Max was in that state before this try (the Shaders tab said 46,525 of 46,525); the preparing here ended it

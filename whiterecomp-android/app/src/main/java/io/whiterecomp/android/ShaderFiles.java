@@ -237,6 +237,56 @@ final class ShaderFiles {
     }
 
     /**
+     * For the notification of a Build that is done, asked in the Build's process: whether shaders are to be prepared as its next step. The
+     * Launcher's look says nothing while a Build runs, and this is that Build. A failure is logged and says no.
+     */
+    static boolean follows(Context c) {
+        try {
+            return ShaderTurn.awaitsBuild(folder(c).toPath()) && shared(c) != null && verdict(c).orElse(null) == ShaderTurn.Verdict.PREPARE;
+        } catch (IOException | RuntimeException e) {
+            Log.w(LauncherActivity.TAG, "shaders: whether they follow the Build can't be told", e);
+            return false;
+        }
+    }
+
+    /** The core's look, with nothing asked of what is in the way; empty without a game library or the game. */
+    private static Optional<ShaderTurn.Verdict> verdict(Context c) throws IOException {
+        if (GameFiles.look(new DeviceStorage(c)).state() != GameFiles.State.THERE) return Optional.empty();
+        OptionsTable.ShaderSettings settings = settings(c);
+        ShaderTurn turn = turn(c, settings);
+        if (turn == null) return Optional.empty();
+        return Optional.of(turn.look(new ShaderTurn.Facts() {
+            @Override
+            public boolean prepares() {
+                return libraryPrepares(c);
+            }
+
+            @Override
+            public boolean listWanted() throws IOException {
+                return ShaderFiles.listWanted(c);
+            }
+
+            @Override
+            public String files() throws IOException {
+                Optional<GameCombinations> game = combinations(c);
+                return game.isPresent() ? game.get().files() : "";
+            }
+
+            @Override
+            public List<ShaderList.Combination> brought() throws IOException {
+                List<ShaderList.Combination> brought = ShaderNeeds.of(settings.antiAliasing(), settings.interlaced(), Shaders.list(c, ShaderList.STARTER),
+                        fromFiles(c, settings.antiAliasing()));
+                return ShaderNeeds.forDriver(settings.driver(), brought);
+            }
+
+            @Override
+            public List<ShaderList.Combination> all() throws IOException {
+                return ShaderNeeds.forDriver(settings.driver(), needed(c, settings.antiAliasing()));
+            }
+        }));
+    }
+
+    /**
      * Whether something is to be prepared before Play, or as the step after a Build. Nothing while it couldn't be: beside a Build or a move,
      * with an older game library, without the game. A failure is logged and holds nothing up.
      */
@@ -245,39 +295,10 @@ final class ShaderFiles {
         ShaderTurn.Verdict verdict = ShaderTurn.Verdict.NOTHING;
         boolean looked = false;
         try {
-            if (shared(c) != null && ShaderService.busy(c) == null && GameFiles.look(new DeviceStorage(c)).state() == GameFiles.State.THERE) {
-                OptionsTable.ShaderSettings settings = settings(c);
-                ShaderTurn turn = turn(c, settings);
-                looked = turn != null;
-                if (turn != null) verdict = turn.look(new ShaderTurn.Facts() {
-                    @Override
-                    public boolean prepares() {
-                        return libraryPrepares(c);
-                    }
-
-                    @Override
-                    public boolean listWanted() throws IOException {
-                        return ShaderFiles.listWanted(c);
-                    }
-
-                    @Override
-                    public String files() throws IOException {
-                        Optional<GameCombinations> game = combinations(c);
-                        return game.isPresent() ? game.get().files() : "";
-                    }
-
-                    @Override
-                    public List<ShaderList.Combination> brought() throws IOException {
-                        List<ShaderList.Combination> brought = ShaderNeeds.of(settings.antiAliasing(), settings.interlaced(), Shaders.list(c, ShaderList.STARTER),
-                                fromFiles(c, settings.antiAliasing()));
-                        return ShaderNeeds.forDriver(settings.driver(), brought);
-                    }
-
-                    @Override
-                    public List<ShaderList.Combination> all() throws IOException {
-                        return ShaderNeeds.forDriver(settings.driver(), needed(c, settings.antiAliasing()));
-                    }
-                });
+            if (shared(c) != null && ShaderService.busy(c) == null) {
+                Optional<ShaderTurn.Verdict> found = verdict(c);
+                looked = found.isPresent();
+                verdict = found.orElse(verdict);
             }
         } catch (IOException | RuntimeException e) {
             Log.w(LauncherActivity.TAG, "shaders: whether some are missing can't be told", e);

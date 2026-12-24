@@ -182,6 +182,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         looksLeft = LOOKS;
         savesLookedAt = false;
         BuildService.takeNoticeAway(this);
+        ShaderService.takeNoticeAway(this);
         if (!ShaderService.running()) ShaderFiles.restoreLog(this); // (of a preparing that the App didn't see the end of)
         boolean moving = MoveService.continueUnfinished(this);
         DownloadService.continueUnfinished(this);
