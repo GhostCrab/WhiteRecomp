@@ -17,6 +17,7 @@ import io.whiterecomp.android.core.MetricsFeed;
 import io.whiterecomp.android.core.MetricsPage;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.PlayingOptions;
+import io.whiterecomp.android.core.QuickActions;
 import java.io.IOException;
 import java.util.Set;
 
@@ -59,6 +60,8 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     private boolean hasSwitches = true; // (until the game library says otherwise)
     private Companion companion; // (null: nobody asked for a game, as the next)
     private CompanionScreen secondScreen;
+    private boolean held; // (the game, by the Dock's Pause or the Companion's)
+    private boolean optionsAsked; // (the Companion's "Options", while the Dock it asked for isn't open yet)
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -83,6 +86,17 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
         secondScreen = new CompanionScreen(this, companion, () -> !isFinishing() && (frames() != null || !countsFrames), CompanionPages.of(this), this::refreshDock, false);
     }
 
+    /** Something was tapped on the second screen that shows there or in the Dock. */
+    void companionChanged() {
+        if (secondScreen != null) secondScreen.sync();
+        refreshDock();
+    }
+
+    /** The Companion's page "Actions". */
+    QuickActions quickActions() {
+        return new QuickActions(companion, playing());
+    }
+
     private void refreshDock() {
         if (dock != null) dock.refresh();
     }
@@ -91,6 +105,7 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     public Integer speed() {
         if (!hasSwitches) return null;
         try {
+            companionFilm(); // (a library that lacks the later methods counts as one without any)
             return companionSpeed();
         } catch (UnsatisfiedLinkError e) { // (a game library Built without game-hooks/companion.c)
             hasSwitches = false;
@@ -115,6 +130,37 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
         } catch (UnsatisfiedLinkError e) { // (a game library Built without game-hooks/game_state.c)
             return GameState.OLD_BUILD;
         }
+    }
+
+    @Override
+    public void useSpeed(int hundredths) {
+        if (hasSwitches) companionUseSpeed(hundredths);
+    }
+
+    @Override
+    public boolean film() {
+        return hasSwitches && companionFilm();
+    }
+
+    @Override
+    public boolean held() {
+        return held;
+    }
+
+    @Override
+    public void holdGame(boolean on) {
+        hold(on);
+        held = on;
+    }
+
+    @Override
+    public void openOptions() {
+        if (dock != null && dock.isUp()) {
+            dock.showOptions();
+            return;
+        }
+        optionsAsked = true;
+        askForDock(); // (the hook calls openDock back)
     }
 
     @Override
@@ -168,6 +214,8 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
         runOnUiThread(() -> {
             if (dock == null) dock = new DockDrawer(this, this, this::frames, playing(), this::dockOpen);
             if (!dock.open(byTouch, axesHeld)) takeInput(axesHeld);
+            else if (optionsAsked) dock.showOptions();
+            optionsAsked = false;
         });
     }
 
@@ -286,8 +334,9 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     }
 
     // ---- what the Dock asks of the game: game-hooks/dock.c, options.c and frames.c have the other half, by these names and signatures
-    @Override
-    public native void hold(boolean on);
+    private native void hold(boolean on);
+
+    private native void askForDock();
 
     /** In a game library without options.c alone. */
     @Override
@@ -323,6 +372,10 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     private native int companionSpeed();
 
     private native void companionSwitchSpeed();
+
+    private native void companionUseSpeed(int hundredths);
+
+    private native boolean companionFilm();
 
     // (game-hooks/game_state.c has this one)
     private native byte[] companionGame();

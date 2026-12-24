@@ -107,7 +107,13 @@ final class CompanionScreen implements DisplayManager.DisplayListener {
         Display on = companion.up() ? find() : null;
         if (window != null && (on == null || window.getDisplay().getDisplayId() != on.getDisplayId() || !window.isShowing())) remove();
         if (window == null && on != null) add(on);
-        if (view != null) view.update(companion.bar(), companion.page());
+        show();
+    }
+
+    private void show() {
+        if (view == null) return;
+        view.update(companion.bar(), companion.page());
+        view.dim(companion.dimmed());
     }
 
     void destroy() {
@@ -127,7 +133,7 @@ final class CompanionScreen implements DisplayManager.DisplayListener {
             } else if (window != null && !window.isShowing()) { // (Android takes it away when its display changes)
                 sync();
             } else if (view != null) {
-                view.update(companion.bar(), companion.page());
+                show();
                 view.tick();
             }
             main.postDelayed(this, TICK_MS);
@@ -175,6 +181,11 @@ final class CompanionScreen implements DisplayManager.DisplayListener {
     }
 
     private final CompanionView.Taps taps = new CompanionView.Taps() {
+        @Override
+        public boolean touched() {
+            return companion.touched();
+        }
+
         @Override
         public void pick(Companion.Page page) {
             companion.pick(page);

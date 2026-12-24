@@ -13,9 +13,13 @@ import android.util.Log;
 import android.view.View;
 import io.whiterecomp.android.core.Companion;
 import io.whiterecomp.android.core.GameState;
+import io.whiterecomp.android.core.MetricsDisplay;
 import io.whiterecomp.android.core.MetricsFeed;
 import io.whiterecomp.android.core.MetricsPage;
+import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.PartyPage;
+import io.whiterecomp.android.core.PlayingOptions;
+import io.whiterecomp.android.core.QuickActions;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -31,7 +35,7 @@ import java.util.stream.Collectors;
  * second screen. It is the Companion's own view and core (CompanionView, Companion).
  *
  * <pre>
- * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.CompanionPreviewActivity [--es page actions] [--ez turbo true] [--ei speed 400] [--ez oldbuild true] [--es save companion.png] [--ei dpi 320] [--ez second true]
+ * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.CompanionPreviewActivity [--es page actions] [--ez film true] [--ez paused true] [--ez turbo true] [--ei speed 400] [--ez oldbuild true] [--es save companion.png] [--ei dpi 320] [--ez second true]
  *     [--ez calm true] [--ez nograph true]
  *     [--es game none|release|oldbuild] [--ez six true] [--ei member 14]
  * </pre>
@@ -52,6 +56,7 @@ public final class CompanionPreviewActivity extends Activity {
     private Companion companion;
     private CompanionScreen second;
     private Integer speed;
+    private boolean held;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final MetricsPage metrics = new MetricsPage(choice -> {}); // (there is no display to hide here)
     private CompanionView onScreen; // (null: the pages are in a window on the second screen)
@@ -78,12 +83,33 @@ public final class CompanionPreviewActivity extends Activity {
             }
 
             @Override
+            public boolean held() {
+                return held;
+            }
+
+            @Override
+            public void holdGame(boolean on) {
+                held = on;
+            }
+
+            @Override
+            public void openOptions() {
+                Log.i(LauncherActivity.TAG, "the preview's game: the Dock's options");
+            }
+
+            @Override
+            public boolean film() {
+                return getIntent().getBooleanExtra("film", false);
+            }
+
+            @Override
             public void metricsPage(boolean upAndLit) {
                 metrics.upAndLit(upAndLit);
             }
         }, true);
         int member = getIntent().getIntExtra("member", -1);
         if (member >= 0) party.tap(member);
+        held = getIntent().getBooleanExtra("paused", false);
         List<CompanionPageView> pages = pages();
         companion.pages(pages.stream().map(CompanionPageView::page).collect(Collectors.toList()));
         String page = getIntent().getStringExtra("page");
@@ -111,11 +137,69 @@ public final class CompanionPreviewActivity extends Activity {
         }
     }
 
+    private void redraw() {
+        if (second != null) second.sync();
+        else if (onScreen != null) show(onScreen);
+    }
+
+    private void show(CompanionView view) {
+        view.update(companion.bar(), companion.page());
+        view.dim(companion.dimmed());
+    }
+
+    /** The options over a made-up game, with an ff13.cfg in memory that has lines as the App writes them. */
+    private PlayingOptions madeUpOptions() {
+        String[] text = {"XRC_BOOST=1\nXRC_BOOST_STATS=1\nXRC_BOOST_CPX=2\n"};
+        return new PlayingOptions(new OptionsTable(1920, 1080, true), new OptionsTable.ConfigFile() {
+            @Override
+            public String read() {
+                return text[0];
+            }
+
+            @Override
+            public void write(String now) {
+                text[0] = now;
+            }
+
+            @Override
+            public boolean gameRuns() {
+                return false;
+            }
+        }, new PlayingOptions.Game() {
+            @Override
+            public String option(String key) {
+                return null;
+            }
+
+            @Override
+            public void setOption(String key, String value) {}
+
+            @Override
+            public void useSpeed(int hundredths) {
+                if (speed != null && speed != 100) speed = hundredths;
+            }
+
+            @Override
+            public void showMetrics(MetricsDisplay.Choice choice) {}
+
+            @Override
+            public void companionOption(boolean on) {}
+
+            @Override
+            public boolean canReturnToCradle() {
+                return false;
+            }
+
+            @Override
+            public void returnToCradle() {}
+        });
+    }
+
     /** The Companion's pages with made-up contents; a page holds one View, so each showing has its own. */
     private List<CompanionPageView> pages() {
         boolean calm = getIntent().getBooleanExtra("calm", false);
         boolean graph = !getIntent().getBooleanExtra("nograph", false);
-        return Arrays.asList(new PartyPageView(this::madeUpGame, party),
+        return Arrays.asList(new PartyPageView(this::madeUpGame, party), new ActionsPage(new QuickActions(companion, madeUpOptions()), this::redraw),
                 new CompanionMetricsPage(choice -> new MetricsFeed(choice, new MetricsPreviewActivity.MadeUp(() -> calm, graph)), metrics));
     }
 
@@ -143,21 +227,26 @@ public final class CompanionPreviewActivity extends Activity {
         CompanionView[] made = new CompanionView[1];
         made[0] = new CompanionView(context, new CompanionView.Taps() {
             @Override
+            public boolean touched() {
+                return companion.touched();
+            }
+
+            @Override
             public void pick(Companion.Page page) {
                 companion.pick(page);
-                made[0].update(companion.bar(), companion.page());
+                show(made[0]);
             }
 
             @Override
             public void turbo() {
                 companion.tapTurbo();
-                made[0].update(companion.bar(), companion.page());
+                show(made[0]);
             }
 
             @Override
             public void speed() {
                 companion.tapSpeed();
-                made[0].update(companion.bar(), companion.page());
+                show(made[0]);
             }
 
             @Override
@@ -165,7 +254,7 @@ public final class CompanionPreviewActivity extends Activity {
                 finish();
             }
         }, pages);
-        made[0].update(companion.bar(), companion.page());
+        show(made[0]);
         return made[0];
     }
 
@@ -216,6 +305,7 @@ public final class CompanionPreviewActivity extends Activity {
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
+            show(onScreen);
             onScreen.tick();
             main.postDelayed(this, 100);
         }

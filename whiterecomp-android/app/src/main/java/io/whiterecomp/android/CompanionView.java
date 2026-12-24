@@ -3,6 +3,7 @@ package io.whiterecomp.android;
 
 import android.content.Context;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -24,6 +25,9 @@ import java.util.stream.Collectors;
 final class CompanionView extends LinearLayout {
     /** A finger on a tab, or on one of the bar's three. */
     interface Taps {
+        /** A finger came down anywhere here. @return true when that only woke the dimmed screen: the touch does nothing else */
+        boolean touched();
+
         void pick(Companion.Page page);
 
         void turbo();
@@ -41,9 +45,12 @@ final class CompanionView extends LinearLayout {
     private final Map<CompanionPageView, View> views = new HashMap<>(); // (each made when it is first up)
     private CompanionPageView up; // (the page that is up; null: there is none)
     private boolean onScreen;
+    private final Taps taps;
+    private boolean waking; // (the touch that woke it, until its finger is up)
 
     CompanionView(Context window, Taps taps, List<CompanionPageView> pages) {
         super(CompanionStyle.on(window));
+        this.taps = taps;
         Context c = getContext(); // (the style's own: every measure on the Companion goes by it)
         setOrientation(VERTICAL);
         setBackgroundColor(c.getColor(CompanionStyle.GROUND));
@@ -80,6 +87,20 @@ final class CompanionView extends LinearLayout {
         return at;
     }
 
+    /** Everything on the second screen dimmed, or lit again. */
+    void dim(boolean on) {
+        CompanionParts.dim(this, on);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            waking = taps.touched();
+            if (waking) dim(false);
+        }
+        return waking || super.dispatchTouchEvent(e);
+    }
+
     /** The window came on the screen, or left it. */
     void shown(boolean on) {
         onScreen = on;
@@ -112,7 +133,7 @@ final class CompanionView extends LinearLayout {
     }
 
     /** A name, what it stands at below, and lit while on. */
-    private static final class Switch extends LinearLayout {
+    static final class Switch extends LinearLayout {
         private final String name;
         private final TextView title;
         private final TextView value;

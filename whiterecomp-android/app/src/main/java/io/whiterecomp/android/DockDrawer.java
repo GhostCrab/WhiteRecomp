@@ -96,6 +96,22 @@ final class DockDrawer {
         return true;
     }
 
+    /** Whether its window is on the screen, sliding out too. */
+    boolean isUp() {
+        return window != null;
+    }
+
+    /** The options at once: the Companion's "Options", over an open Dock. */
+    void showOptions() {
+        if (window == null || window.leaving) return;
+        if (dock.page() == Dock.Item.METRICS) { // (the other page's rows are built anew by way of the actions)
+            dock.leaveOptions(false);
+            changed();
+        }
+        dock.toOptions();
+        changed();
+    }
+
     /** Something that its actions say was changed from outside: the Companion's button on the second screen. */
     void refresh() {
         changed();

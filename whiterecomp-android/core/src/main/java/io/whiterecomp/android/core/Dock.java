@@ -22,7 +22,8 @@ import java.util.Set;
  * shows it again (Companion.java). The Dock stays open.
  *
  * <p>Pause holds the game while the Dock is open: closing it by any way lets the game go on, so nobody is left with a
- * picture that stands still for no reason to be seen.
+ * picture that stands still for no reason to be seen. The Companion's Pause is the same hold: the Dock says "Resume" over it, and
+ * takes it back as it closes.
  *
  * <p>Buttons may be held as it opens and closes. A press counts as it is let go, and only one that began here. What the game
  * must not get afterwards is the hook's part (game-hooks/dock.c); it is told whether the D-pad or a trigger, on a controller
@@ -32,7 +33,10 @@ public final class Dock {
     /** The running game, as the Dock needs it. */
     public interface Game {
         /** The picture and the sound stop where they are, or go on from there. */
-        void hold(boolean on);
+        void holdGame(boolean on);
+
+        /** Whether it is held, by this Dock or by the Companion's Pause. */
+        boolean held();
 
         /** Whether it takes a change of its options as it runs: the Build's own hook does (game-hooks/options.c). */
         boolean takesOptions();
@@ -61,7 +65,6 @@ public final class Dock {
     private final Game game;
     private boolean open;
     private Item focus; // (null: nobody has used a controller here yet)
-    private boolean held; // (the game)
     private boolean asksToQuit;
     private boolean quitting;
     private List<Item> actions = ACTIONS; // (what this game has of them)
@@ -135,7 +138,7 @@ public final class Dock {
 
     public String label(Item item) {
         switch (item) {
-            case PAUSE: return held ? "Resume" : "Pause";
+            case PAUSE: return game.held() ? "Resume" : "Pause";
             case METRICS: return "Metrics";
             case SECOND_SCREEN: return game.companionEntry() == Companion.DockEntry.SHOW ? "Show second screen" : "Hide second screen";
             case OPTIONS: return "Options";
@@ -203,6 +206,14 @@ public final class Dock {
         if (pushed) return optionsWait;
         optionsWait = false;
         return false;
+    }
+
+    /** The options' page, from wherever the open Dock is: the Companion's "Options". */
+    public void toOptions() {
+        if (!open || quitting || !game.takesOptions()) return;
+        asksToQuit = false;
+        focus = null;
+        show(Item.OPTIONS);
     }
 
     /** B on the options' first page, or its Back: the Dock as it was. */
@@ -300,7 +311,7 @@ public final class Dock {
         if (!open) return;
         switch (item) {
             case PAUSE:
-                hold(!held);
+                hold(!game.held());
                 break;
             case METRICS:
                 show(item);
@@ -340,8 +351,6 @@ public final class Dock {
     }
 
     private void hold(boolean on) {
-        if (held == on) return;
-        held = on;
-        game.hold(on);
+        if (game.held() != on) game.holdGame(on);
     }
 }

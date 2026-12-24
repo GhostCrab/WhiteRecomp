@@ -33,7 +33,7 @@ extern struct Side { // (what the stand-ins give, and what reached them)
 	int asked, by_touch, axes_held; // openDock's calls
 	int stepped;              // (stepMetrics' calls)
 	int no_dock;              // (an App without openDock)
-	JNINativeMethod natives[12];
+	JNINativeMethod natives[16];
 	int no_options;           // (an App without the options page: its class lacks their methods)
 	int no_frames;            // (an App that doesn't know of the frames' numbers)
 	jlong frame_times[4];     // (what the App gets of them)
@@ -222,7 +222,7 @@ static int failures;
 enum { DOWN = AKEY_EVENT_ACTION_DOWN, UP = AKEY_EVENT_ACTION_UP, FINGER = AINPUT_SOURCE_TOUCHSCREEN, PAD = AINPUT_SOURCE_GAMEPAD | AINPUT_SOURCE_KEYBOARD };
 
 static void *native(const char *name) {
-	for (int i = 0; i < 12 && side.natives[i].name; i++) if (strcmp(side.natives[i].name, name) == 0) return side.natives[i].fnPtr;
+	for (int i = 0; i < 16 && side.natives[i].name; i++) if (strcmp(side.natives[i].name, name) == 0) return side.natives[i].fnPtr;
 	EXPECT(!"a native method of that name");
 	return NULL;
 }

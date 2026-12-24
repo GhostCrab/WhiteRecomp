@@ -6,6 +6,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.LongSupplier;
 
 /**
  * The Companion on a device's second screen: whether it is up, what the bar under its pages shows, and what a tap on that
@@ -19,7 +20,13 @@ import java.util.Set;
  * <p>Which of its pages is up is chosen here too: the one picked by its tab, which stays picked for as long as the game runs,
  * else the party's page, else the first there is.
  *
- * <p>Turbo presses while the Dock isn't open. The Build's own hook presses (game-hooks/buttons.c), as if turbo's button were
+ * <p>Pause is the Dock's own hold, so it lasts until it is taken back here, or until the Dock was opened and closed (Dock.java).
+ * It is also taken back with whatever takes the Companion away for good (Hide, its screen, the option), so that no picture
+ * stands still with nothing to say why. Home leaves it.
+ *
+ * <p>While a film cutscene plays, the whole second screen is dimmed. A tap then wakes it for a few seconds and does nothing else.
+ *
+ * <p>Turbo presses while the Dock isn't open and the game isn't held. The Build's own hook presses (game-hooks/buttons.c), as if turbo's button were
  * held; that button works by itself as before.
  *
  * <p>All its methods are for one thread, the App's main one.
@@ -36,9 +43,24 @@ public final class Companion {
         /** Between normal and the speed picked, 2x if none was, as the button for it does. */
         void switchSpeed();
 
+        /** Whether the game is held, here or by the Dock's Pause. */
+        boolean held();
+
+        /** The picture and the sound stop where they are, or go on from there: the Dock's own hold. */
+        void holdGame(boolean on);
+
+        /** The Dock's page of options, on the main screen. */
+        void openOptions();
+
+        /** Whether a film cutscene is playing. */
+        boolean film();
+
         /** Whether the metrics page is on the second screen and lit: the Metrics display is hidden then (MetricsPage). */
         default void metricsPage(boolean upAndLit) {}
     }
+
+    /** How long a tap keeps the screen lit while a film goes on. */
+    static final long AWAKE_MS = 4000;
 
     /** A display as Android names it: {@code type} is its own hidden kind (Display.getType), 0 where that can't be read. */
     public record Screen(int id, boolean forPresentations, int type) {}
@@ -73,9 +95,16 @@ public final class Companion {
     private boolean pressing; // (what the game was last told)
     private final Set<Page> pages = EnumSet.noneOf(Page.class);
     private Page picked; // (by its tab; null: none yet)
+    private final LongSupplier clock; // (milliseconds, never back)
+    private long awakeUntil = Long.MIN_VALUE; // (a tap's few seconds)
     private boolean metricsUp; // (what the game was last told)
 
     public Companion(Game game, boolean optionOn) {
+        this(game, optionOn, () -> System.nanoTime() / 1_000_000);
+    }
+
+    Companion(Game game, boolean optionOn, LongSupplier clock) {
+        this.clock = clock;
         this.game = game;
         this.optionOn = optionOn;
     }
@@ -95,12 +124,14 @@ public final class Companion {
     public void option(boolean on) {
         if (on && !optionOn) hidden = false;
         optionOn = on;
+        if (!on) release();
         settle();
     }
 
     /** A second screen is there, or not any more. */
     public void screen(boolean there) {
         screenThere = there;
+        if (!there) release();
         settle();
     }
 
@@ -124,6 +155,7 @@ public final class Companion {
     /** The bar's "Hide", or the Dock's. */
     public void hide() {
         hidden = true;
+        release();
         settle();
     }
 
@@ -153,7 +185,25 @@ public final class Companion {
     }
 
     public void tapSpeed() {
-        if (up() && game.speed() != null) game.switchSpeed();
+        if (takesTaps()) game.switchSpeed();
+    }
+
+    public void tapPause() {
+        if (!takesTaps()) return;
+        game.holdGame(!game.held());
+        settle();
+    }
+
+    public void tapOptions() {
+        if (takesTaps()) game.openOptions();
+    }
+
+    /** A finger came down on the second screen, anywhere. @return true when it woke a dimmed screen: it does nothing else then */
+    public boolean touched() {
+        boolean woke = dim();
+        awakeUntil = clock.getAsLong() + AWAKE_MS;
+        settle();
+        return woke;
     }
 
     // ---- what is to be shown
@@ -161,6 +211,25 @@ public final class Companion {
     /** Whether its window is to be on the second screen. */
     public boolean up() {
         return optionOn && screenThere && inFront && drawn && !hidden;
+    }
+
+    /** Whether what is tapped on it does something: it is up, over a game Built with its hook. */
+    boolean takesTaps() {
+        return up() && game.speed() != null;
+    }
+
+    public boolean paused() {
+        return game.speed() != null && game.held();
+    }
+
+    /** Also looks: a film's start and end come with no event of their own. */
+    public boolean dimmed() {
+        settle();
+        return dim();
+    }
+
+    private boolean dim() {
+        return takesTaps() && game.film() && clock.getAsLong() >= awakeUntil;
     }
 
     /** The page that is up, or will be once the Companion is; null when there is none. */
@@ -187,18 +256,23 @@ public final class Companion {
         return new Bar(true, turbo, OptionLines.speed(Math.round(speed / 25f)) + "x", speed > 100);
     }
 
+    /** Takes a hold back that has nothing on the screen to say so any more; while the Dock is open it is the Dock's. */
+    private void release() {
+        if (!dockOpen && game.held()) game.holdGame(false); // (only a Build with the hooks is ever held from here)
+    }
+
     /**
      * After every change: the game told when the metrics page comes or goes; turbo off with whatever takes its switch out of
      * sight, and the game told when it presses differently.
      */
     private void settle() {
-        boolean metrics = shows(Page.METRICS); // (a dimmed one counts as not there, once the Companion dims)
+        boolean metrics = shows(Page.METRICS) && !dim(); // (a dimmed one counts as not there)
         if (metrics != metricsUp) {
             metricsUp = metrics;
             game.metricsPage(metrics);
         }
         if (!up()) turbo = false;
-        boolean press = turbo && !dockOpen;
+        boolean press = turbo && !dockOpen && !game.held();
         if (press == pressing) return;
         pressing = press;
         game.turbo(press);

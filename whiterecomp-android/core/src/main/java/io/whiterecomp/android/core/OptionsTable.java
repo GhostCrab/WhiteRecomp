@@ -131,7 +131,7 @@ public final class OptionsTable {
     private static final Option ANISOTROPIC = keyed(Group.GRAPHICS, true, "Anisotropic filtering", "Sharper ground and walls at a distance.",
             "XRC_VK_ANISO", text -> OptionLines.number(text) >= 2 ? "16" : "0", "16", Arrays.asList(new Value("0", "Off"), new Value("16", "16x")));
 
-    private static final Option GAME_SPEED = keyed(Group.BOOSTERS, false, "Game speed", "Everything but the movies runs faster. With a button for it (Buttons, below), only once you press that.", "XRC_BOOST_SPEED",
+    static final Option GAME_SPEED = keyed(Group.BOOSTERS, false, "Game speed", "Everything but the movies runs faster. With a button for it (Buttons, below), only once you press that.", "XRC_BOOST_SPEED",
             OptionLines::speed, "1", speeds());
 
     /** Whether the page has that option's row while the options have those values. */

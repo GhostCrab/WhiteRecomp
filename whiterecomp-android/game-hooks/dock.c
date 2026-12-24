@@ -403,6 +403,14 @@ static void JNICALL quit_game(JNIEnv *env, jobject self) {
 	else end_game(NULL);
 }
 
+// The Companion's "Options" (app/.../CompanionScreen.java): the Dock is asked for as by a finger, so the buttons are kept from
+// the game from this moment on
+static void JNICALL ask_from_app(JNIEnv *env, jobject self) {
+	(void)env;
+	(void)self;
+	if (vm != NULL) ask_for_dock(1);
+}
+
 // Called by the stub loader, by this name: keep both in step
 __attribute__((visibility("default"))) void whiterecomp_dock_start(ANativeActivity *from);
 void whiterecomp_dock_start(ANativeActivity *from) {
@@ -424,6 +432,11 @@ void whiterecomp_dock_start(ANativeActivity *from) {
 	if (ok) whiterecomp_frames_start(env, game_activity); // (an App that doesn't know it has the Dock all the same)
 	if (ok) whiterecomp_companion_start(env, game_activity); // (likewise)
 	if (ok) whiterecomp_state_start(env, game_activity); // (likewise)
+	if (ok) { // (likewise)
+		static const JNINativeMethod ask[] = {{"askForDock", "()V", (void *)ask_from_app}};
+		(*env)->RegisterNatives(env, game_activity, ask, 1);
+		if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+	}
 	(*env)->DeleteLocalRef(env, game_activity);
 	if (!ok) return; // (an App without the Dock, or without its options: the menu opens as before)
 	int32_t density = ACONFIGURATION_DENSITY_MEDIUM;

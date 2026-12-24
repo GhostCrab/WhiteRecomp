@@ -62,6 +62,8 @@ hook() {
 	check "turbo held by the Companion presses as its button does, and waits for the Dock" case_passes turbo_outside
 	check "the Companion's speed switch works with Boosters off, and turns no booster on" case_passes speed_outside
 	check "a speed switched as the game starts isn't undone" case_passes speed_outside_early
+	check "a speed picked on the Companion is taken at once only while a faster one is on" case_passes speed_use
+	check "a film is seen while its player is asked for frames" case_passes film
 	clean_up
 	trap - EXIT # (the other parts have one of their own)
 }

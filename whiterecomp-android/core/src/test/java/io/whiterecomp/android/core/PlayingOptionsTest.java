@@ -33,6 +33,11 @@ class PlayingOptionsTest {
         }
 
         @Override
+        public void useSpeed(int hundredths) {
+            told.add("use speed " + hundredths);
+        }
+
+        @Override
         public void setOption(String key, String value) {
             told.add(key + "=" + value);
             running.put(key, value);
@@ -83,6 +88,16 @@ class PlayingOptionsTest {
     private boolean waits(String label, String value) throws IOException {
         playing.read();
         return playing.waits(option(label), value(label, value));
+    }
+
+    // ---- the speed picked on the Companion
+
+    @Test
+    void theSpeedPickedForTheSwitchIsSavedAndSwitchesNothingOn() throws IOException {
+        told.clear();
+        playing.pickSwitchSpeed(value("Game speed", "4x"));
+        assertEquals(List.of("use speed 400", "XRC_BOOST=1"), told);
+        assertEquals("4x", shown("Game speed"));
     }
 
     // ---- the App's own
@@ -347,6 +362,9 @@ class PlayingOptionsTest {
             }
 
             @Override
+            public void useSpeed(int hundredths) {}
+
+            @Override
             public void showMetrics(MetricsDisplay.Choice choice) {}
 
             @Override
@@ -376,6 +394,9 @@ class PlayingOptionsTest {
             public void setOption(String key, String value) {
                 told.add(key + "=" + value);
             }
+
+            @Override
+            public void useSpeed(int hundredths) {}
 
             @Override
             public void showMetrics(MetricsDisplay.Choice choice) {}

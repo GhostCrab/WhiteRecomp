@@ -5,13 +5,14 @@ import io.whiterecomp.android.core.PartyPage;
 import java.util.Arrays;
 import java.util.List;
 
-/** The Companion's pages, one line each; the tabs' order is Companion.Page's. */
+/** The Companion's pages, one line each; the tabs' order is Companion.Page's. A page whose core class is the game's to make is given the game. */
 final class CompanionPages {
     private CompanionPages() {}
 
     static List<CompanionPageView> of(GameActivity game) {
         return Arrays.asList(
                 new PartyPageView(game::readGame, new PartyPage()),
+                new ActionsPage(game.quickActions(), game::companionChanged),
                 new CompanionMetricsPage(game::metricsFeed, game.metricsRule()));
     }
 }
