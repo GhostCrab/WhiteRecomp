@@ -19,6 +19,59 @@
 - [ ] **Turbo:** a tap has Accept pressed 10 times a second until the next tap. Clearly lit while on. It waits while the Dock is open, and is off at a game's start, after Home, and when the Companion is hidden or gone. The turbo button works by itself as before
 - [ ] **Speed:** a tap goes between normal and the picked speed, 2x if none was. The switch shows the speed the game runs at, also after a change by a button or in the Dock. With "Boosters" off it works too, and no other booster goes on
 - [ ] With a game Built before this, the switches say that a new Build is needed, and Home says that the Build is out of date
-- [ ] The core decides what is shown and what a tap does; JVM tests for turbo's and the speed's every way on and off, hiding, the display coming and going, and one screen
-- [ ] The hooks' own tests have turbo held from outside and the speed switched with "Boosters" off; the ledger has its rows and the Android constraints what the second display does
+- [x] The core decides what is shown and what a tap does; JVM tests for turbo's and the speed's every way on and off, hiding, the display coming and going, and one screen (JVM tests: `CompanionTest`, and new cases in `DockTest`, `OptionsTableTest`, `PlayingOptionsTest`)
+- [x] The hooks' own tests have turbo held from outside and the speed switched with "Boosters" off; the ledger has its rows and the Android constraints what the second display does (`buttons-check.sh --hook` passed on the Nova, cases `turbo_outside`, `speed_outside`, `speed_outside_early`; ledger row "Companion: turbo and the game speed"; three rows in the Android constraints)
 - [ ] On the Nova nothing of it is seen. The owner gets a screenshot of the lower screen
+
+## Comments
+
+### 2026-12-23: the logic, with a plain look
+
+The ticket stays open: what only the Thor Max can show is unseen, and the look is a later step.
+
+**Built**
+
+- Core `Companion`: whether it is up, the bar (turbo, speed), the taps, the Dock's entry, which display is the second one. Seam 1: `CompanionTest`.
+- Core `Dock`: the item between Metrics and Options. `OptionsTable`: the option "Second screen" (`WHITERECOMP_SECOND_SCREEN`), in the table of a device with a second screen alone. `PlayingOptions`: a change of it goes to the App, not to the game.
+- App: `CompanionScreen` (the Presentation, the displays, ten refreshes a second), `CompanionView` (page above, bar below), `CompanionStyle`, `CompanionPageView`, `CompanionPages`; `GameActivity`, `DockDrawer`, `LauncherActivity` (Play from the lower screen).
+- Hooks: `companion.c` (new), turbo held from outside and the speed switch in `buttons.c`, started by `dock.c`. Seam 2: `buttons-check.sh --hook`.
+- Debug APK: `CompanionPreviewActivity`, the Companion with a made-up game, on the screen, as a 1240x1080 picture, or in a window on a second display (its header has the commands).
+
+**Seen on the Nova** (Android 13, one screen)
+
+- Home says "This Build is from an older WhiteRecomp." with the Build from before. A new Build from the App took under a minute and links; the game starts with it, 60 FPS in the opening, the Dock has Pause, Metrics, Options, Quit game, and Settings' Options has no "Second screen" row (between "Size" and "Controls"). No crash in the log.
+- With the test App on a simulated second display (`overlay_display_devices` 1240x1080/320, removed again): the window comes up there, taps switch turbo and speed, the focus stays on the first display, the window goes with the display (turbo off) and comes back with it, "Hide" takes it away. A simulated display stands in for the Thor Max's only so far: the preview takes it although it isn't built in.
+
+**Unseen, for the Thor Max** (every unticked item)
+
+- That `Display.getType()` answers built in for "Screen-2"; if not there is no Companion at all. Its density (`dumpsys display`): the preview assumes 320.
+- In the real game: turbo pressing, the speed switch with "Boosters" off, the controller and the sound after taps, Home, screen lock, Hide and Show from the Dock, a game Built before this.
+- The Launcher on the lower screen: Play with `setLaunchDisplayId(0)`. The game shares the Launcher's task (`singleTask`), and whether Android moves that task to the upper screen has not been seen.
+- The Dock with five items on the upper screen.
+
+**For the later tickets**
+
+- A page: a core class that decides what is on it, a `CompanionPageView` in its own file (`view`, `update` ten times a second, `shown`), and one line in `CompanionPages.of(game)`.
+- `CompanionStyle`: every measure, color and type size.
+- `CompanionView` owns the page that is up (`up`, now the first): 53's tabs go there, and the choice of page goes into the core `Companion`, which 55's pin and 57's "hide the Metrics display" need.
+- `Companion.up()` is "something is on the second screen": nothing is read for it otherwise. `CompanionScreen.sync()` is to be called after any change of the core's state from outside; `GameActivity` passes such changes on (`companionOption`, `showCompanion`, `dockOpen`).
+- 53: the boosters and the speed pick go through `GameActivity.playing()` (`PlayingOptions.choose`), pause through the hook's `hold`; turbo must wait then, as it does for the Dock (`Companion.dock`).
+- 54: a hook file of its own beside `companion.c`, started from `whiterecomp_companion_start` or from `dock.c`; a game Built without it shows as `UnsatisfiedLinkError`, as `GameActivity.speed()` handles it.
+- 57: `MetricsFeed`, `MetricsView` and `GameActivity.metricsFeed` are what the Metrics display uses.
+
+**Release notes**: no new permission, Upstream release, kit, storage layout or endpoint. `ff13.cfg` gets the line `WHITERECOMP_SECOND_SCREEN` once the option is changed. A new Build is needed for the switches. A failure leaves the second screen empty and the game playing.
+
+**Open decisions (owner)**
+
+- The words, for the look step and you: "TURBO", "On", "Off", "SPEED", "Hide", "Needs a new Build", the option's line "Turbo and the game speed on the other screen while you play." (to be widened when pages come).
+
+**Decided without asking**
+
+- "Second screen" is on the options' first page, under "Screen", not behind Advanced.
+- Switching the option off and on again shows the Companion, also after "Hide".
+- The Dock stays open after "Show second screen" or "Hide second screen".
+- Turbo stays lit while it waits for the Dock.
+- The second screen stays awake while the Companion is on it.
+- The speed switch shows the Runtime's note at the top left of the game, as the speed's button does.
+- Where Android doesn't say that a display is built in, or refuses the window, there is no Companion.
+- From the lower screen, going back to a running game also goes to the upper one.

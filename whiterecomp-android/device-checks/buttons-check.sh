@@ -11,6 +11,7 @@
 #   --refused      left without choosing by touch, and Accept, which is never left without a button
 #   --game    the real game with Accept and Cancel swapped, turbo and the game speed on the extra buttons: by its log, and by its
 #             title's menu and list of saves, on the Nova's 1280x960 screen. No save is loaded or written
+#   (--hook also covers the Companion's two switches, game-hooks/companion.c: turbo held from outside, and the speed with Boosters off)
 # Prints PASS or FAIL per check; exits non-zero when any check fails.
 #
 #   device-checks/buttons-check.sh [--hook | --page | --controller | --refused | --game]           (all without an argument; from whiterecomp-android/)
@@ -29,7 +30,7 @@ BTN_A=304 BTN_B=305 BTN_C=306 BTN_X=307 BTN_Z=309 BTN_START=315 KEY_F24=194 # (t
 part=${1:-}
 
 build_test() { # build_test OUTPUT: the test program, from the hook and each part of buttons_hook_test.c
-	hook_test_build "$1" buttons.c buttons_hook_test.c xrc_android_player "" CASES STAND_IN STAND_IN_TOUCH STAND_IN_PLAYER
+	hook_test_build "$1" "buttons.c companion.c" buttons_hook_test.c xrc_android_player "" CASES STAND_IN STAND_IN_TOUCH STAND_IN_PLAYER
 }
 case_passes() { hook_test_passes "$SCRATCH/buttons_test" "$1"; } # case_passes NAME: one case of buttons_hook_test.c, on the device
 clean_up() { # what the hook's test left, here and on the device
@@ -58,6 +59,9 @@ hook() {
 	check "a speed changed there as the game starts waits for its button too" case_passes picked_early
 	check "the App is told of a press for the Metrics display once, and not while the Dock is open" case_passes metrics
 	check "a name the hook doesn't know is passed over" case_passes unknown
+	check "turbo held by the Companion presses as its button does, and waits for the Dock" case_passes turbo_outside
+	check "the Companion's speed switch works with Boosters off, and turns no booster on" case_passes speed_outside
+	check "a speed switched as the game starts isn't undone" case_passes speed_outside_early
 	clean_up
 	trap - EXIT # (the other parts have one of their own)
 }

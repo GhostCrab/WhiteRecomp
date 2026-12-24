@@ -105,6 +105,13 @@ public final class OptionsTable {
      */
     private static final String METRICS_LAST = "WHITERECOMP_METRICS_LAST";
 
+    /**
+     * Whether the Companion is shown on a second screen while the game runs (Companion.java). A line of the fork's own, which
+     * the Runtime passes over. It is in the table of a device with a second screen alone.
+     */
+    static final Option SECOND_SCREEN = keyed(Group.SCREEN, false, "Second screen", "Turbo and the game speed on the other screen while you play.",
+            "WHITERECOMP_SECOND_SCREEN", OptionLines::flagUnlessZero, "1", Arrays.asList(new Value("0", "Off"), new Value("1", "On")));
+
     /** The Runtime's second, read-only list of shader combinations (ShaderList.java). */
     private static final String STARTER_LIST = "XRC_VK_PLIST_SEED";
 
@@ -211,8 +218,16 @@ public final class OptionsTable {
     private final List<Option> rows; // (all of them)
     private final List<Option> options; // (those the file keeps)
 
-    /** @param width the screen's size in pixels, either way up: its own size is the default resolution */
+    /** For a device with one screen. */
     public OptionsTable(int width, int height) {
+        this(width, height, false);
+    }
+
+    /**
+     * @param width the screen's size in pixels, either way up: its own size is the default resolution
+     * @param secondScreen whether the device has a second screen of its own, which the option "Second screen" is about
+     */
+    public OptionsTable(int width, int height, boolean secondScreen) {
         List<Option> all = new ArrayList<>();
         resolution = resolution(Math.max(width, height), Math.min(width, height));
         boosters = keyed(Group.BOOSTERS, false, "Boosters", "The ones below. Off turns each of them off.", BOOST, OptionLines::boosterFlag, "0", OFF_ON);
@@ -257,6 +272,8 @@ public final class OptionsTable {
         all.add(METRICS_PLACE);
         all.add(METRICS_SIZE);
 
+        if (secondScreen) all.add(SECOND_SCREEN);
+
         Collections.addAll(all,
                 percent(Group.SCREEN, "HUD size", "The battle display, menus and button prompts.", "XRC_GUI_SCALE", 50, 200),
                 off(Group.SCREEN, "Stretch to fill", "No black bars, but the picture is distorted.", "XRC_STRETCH"),
@@ -298,6 +315,11 @@ public final class OptionsTable {
     }
 
     // ---- for ButtonMap, whose switches need the boosters
+
+    /** Whether the file has the option "Second screen" on, as it is by default. */
+    public static boolean secondScreenOn(ConfigFile file) throws IOException {
+        return SECOND_SCREEN.in(new RuntimeConfig(file.read())).id().equals("1");
+    }
 
     static boolean boostersOn(RuntimeConfig config) {
         String text = config.get(BOOST);

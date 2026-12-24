@@ -6,12 +6,14 @@ import android.os.Bundle;
 import android.os.FileObserver;
 import android.os.Process;
 import android.util.Log;
+import io.whiterecomp.android.core.Companion;
 import io.whiterecomp.android.core.DeviceMetrics;
 import io.whiterecomp.android.core.Dock;
 import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.GameRun;
 import io.whiterecomp.android.core.MetricsDisplay;
 import io.whiterecomp.android.core.MetricsFeed;
+import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.PlayingOptions;
 import java.io.IOException;
 import java.util.Set;
@@ -30,13 +32,16 @@ import java.util.Set;
  * what this process reads of the device (DeviceReadings). A button given to it steps through its levels: the buttons' hook tells
  * {@link #stepMetrics}.
  *
+ * <p>On a device with a second screen the Companion is there (CompanionScreen), while the option is on: what it shows and does is
+ * the core's Companion, and its switches end in the Build's own hook (game-hooks/companion.c), by the native methods here.
+ *
  * While it runs, the Launcher's process is told of every save it writes, for Steam Cloud (SaveSyncService).
  *
  * It leaves marks of the run (the core's GameRun), from which Home tells afterwards how the game ended. It starts a game
  * only when Play asked for one: when Android makes this Activity again by itself, after it ended the process of a game
  * left in the background, it closes at once, and the Player reads on Home what happened.
  */
-public final class GameActivity extends NativeActivity implements Dock.Game, PlayingOptions.Game {
+public final class GameActivity extends NativeActivity implements Dock.Game, PlayingOptions.Game, Companion.Game {
     private GameRunFile marks;
     private boolean asked;
     private boolean finished;
@@ -47,6 +52,9 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     private boolean keepsFrames = true;
     private MetricsOverlay metrics; // (null: not started)
     private boolean inFront;
+    private boolean hasSwitches = true; // (until the game library says otherwise)
+    private Companion companion; // (null: nobody asked for a game, as the next)
+    private CompanionScreen secondScreen;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -55,6 +63,71 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
         marks.add(asked ? GameRun.started(Process.myPid(), System.currentTimeMillis()) : GameRun.BROUGHT_BACK);
         if (asked) saves = SaveSyncService.watch(this);
         super.onCreate(saved); // (runs the stub loader, and through it the game's own startup)
+        if (asked) startCompanion();
+    }
+
+    // ---- the Companion on a second screen
+
+    private void startCompanion() {
+        boolean on = true;
+        try {
+            on = OptionsTable.secondScreenOn(config());
+        } catch (IOException e) { // (the default then)
+            Log.w(LauncherActivity.TAG, "the second screen's option can't be read", e);
+        }
+        companion = new Companion(this, on);
+        secondScreen = new CompanionScreen(this, companion, () -> !isFinishing() && (frames() != null || !countsFrames), CompanionPages.of(this), this::refreshDock, false);
+    }
+
+    private void refreshDock() {
+        if (dock != null) dock.refresh();
+    }
+
+    @Override
+    public Integer speed() {
+        if (!hasSwitches) return null;
+        try {
+            return companionSpeed();
+        } catch (UnsatisfiedLinkError e) { // (a game library Built without game-hooks/companion.c)
+            hasSwitches = false;
+            return null;
+        }
+    }
+
+    @Override
+    public void turbo(boolean on) {
+        if (hasSwitches) companionTurbo(on); // (the core asks for it only where speed() answered)
+    }
+
+    @Override
+    public void switchSpeed() {
+        if (hasSwitches) companionSwitchSpeed();
+    }
+
+    @Override
+    public Companion.DockEntry companionEntry() {
+        return companion == null ? Companion.DockEntry.NONE : companion.dockEntry();
+    }
+
+    @Override
+    public void showCompanion(boolean show) {
+        if (companion == null) return;
+        if (show) companion.show();
+        else companion.hide();
+        secondScreen.sync();
+    }
+
+    @Override
+    public void companionOption(boolean on) {
+        if (companion == null) return;
+        companion.option(on);
+        secondScreen.sync();
+    }
+
+    private void dockOpen(boolean open) {
+        if (companion == null) return;
+        companion.dock(open);
+        secondScreen.sync();
     }
 
     /**
@@ -80,7 +153,7 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
      */
     void openDock(boolean byTouch, boolean axesHeld) {
         runOnUiThread(() -> {
-            if (dock == null) dock = new DockDrawer(this, this, this::frames, playing());
+            if (dock == null) dock = new DockDrawer(this, this, this::frames, playing(), this::dockOpen);
             if (!dock.open(byTouch, axesHeld)) takeInput(axesHeld);
         });
     }
@@ -217,11 +290,19 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     /** The time of each of the last 512 frames at most, in microseconds, the oldest first; null before the second. */
     private native long[] frameHistory();
 
+    // (game-hooks/companion.c has these, by these names and signatures)
+    private native void companionTurbo(boolean on);
+
+    private native int companionSpeed();
+
+    private native void companionSwitchSpeed();
+
     @Override
     protected void onStart() {
         super.onStart();
         inFront = true;
         if (dock != null) dock.shown(true);
+        if (secondScreen != null) secondScreen.shown(true);
         if (metrics != null) metrics.shown(true);
         else if (asked) getWindow().getDecorView().post(this::startMetrics); // (runs once the window is there)
     }
@@ -231,6 +312,7 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
         inFront = false;
         if (dock != null) dock.shown(false);
         if (metrics != null) metrics.shown(false);
+        if (secondScreen != null) secondScreen.shown(false);
         super.onStop();
     }
 
@@ -256,6 +338,7 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
         if (isFinishing()) markFinished(); // (swiped away, which doesn't come through finish(); super may not return)
         if (dock != null) dock.destroy();
         if (metrics != null) metrics.destroy();
+        if (secondScreen != null) secondScreen.destroy();
         if (saves != null) saves.stopWatching();
         super.onDestroy();
         Process.killProcess(Process.myPid());

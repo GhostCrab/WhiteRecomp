@@ -2,7 +2,8 @@
 // The game's side of the Dock (ticket 13): linked into the game by the Build (device-checks/game_build.sh, or the App's own
 // Build later). The Dock itself is the App's (app/.../DockDrawer.java), a window over the game's. This file opens it, keeps the
 // controller from the game meanwhile, and does what the Dock is asked: hold the game, quit. It also tells the App of a press for
-// the Metrics display, for buttons.c. Its options are options.c's and its frame numbers frames.c's, which this file starts.
+// the Metrics display, for buttons.c. Its options are options.c's, its frame numbers frames.c's and the Companion's switches
+// companion.c's, all of which this file starts.
 //
 // The stub loader (app/src/main/jni/game_loader.c) calls whiterecomp_dock_start before the game starts. From then on:
 //   - Every way into the Runtime's menu goes through xrc_menu_show: Start + Select (or XRC_MENU_COMBO's pair) from
@@ -71,6 +72,7 @@ int whiterecomp_options_start(JNIEnv *env, jclass activity); // (options.c's, as
 void whiterecomp_options_frame(void);
 long long whiterecomp_played_100ns(void); // (for frames.c, whose the next two are)
 void whiterecomp_frames_start(JNIEnv *env, jclass activity);
+void whiterecomp_companion_start(JNIEnv *env, jclass activity); // (companion.c's)
 void whiterecomp_frames_frame(void);
 
 static JavaVM *vm; // (NULL: no Dock)
@@ -419,6 +421,7 @@ void whiterecomp_dock_start(ANativeActivity *from) {
 		if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 	}
 	if (ok) whiterecomp_frames_start(env, game_activity); // (an App that doesn't know it has the Dock all the same)
+	if (ok) whiterecomp_companion_start(env, game_activity); // (likewise)
 	(*env)->DeleteLocalRef(env, game_activity);
 	if (!ok) return; // (an App without the Dock, or without its options: the menu opens as before)
 	int32_t density = ACONFIGURATION_DENSITY_MEDIUM;

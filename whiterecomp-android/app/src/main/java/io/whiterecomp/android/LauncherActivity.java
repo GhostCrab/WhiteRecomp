@@ -2,6 +2,7 @@
 package io.whiterecomp.android;
 
 import android.app.Activity;
+import android.app.ActivityOptions;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
@@ -9,6 +10,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.Display;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -22,6 +24,7 @@ import io.whiterecomp.android.core.GameRun;
 import io.whiterecomp.android.core.Home;
 import io.whiterecomp.android.core.LastGame;
 import io.whiterecomp.android.core.LauncherPage;
+import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.SetupFlow;
 import java.io.File;
 import java.io.IOException;
@@ -42,6 +45,8 @@ import java.util.function.Consumer;
  * that the game doesn't have by itself into ff13.cfg (the core's OptionsTable, which Settings' Options tab shows).
  * With the saves' automatic sync switched on, Play first waits for it and then asks about each Conflict (ConflictQuestion), and the game that has
  * ended is followed by another sync (SaveSync).
+ * With a second screen and its option on, the game starts on the first screen also when the Launcher is on the second, where the
+ * Companion goes (CompanionScreen).
  * Back on Home, the core tells how that game ended (LastGame.java); the log of one that ended badly is kept for sharing (LogShare).
  * The Launcher can be in front before the game's
  * process is gone, and Android writes its record a moment after that: until then it looks again, twice a second.
@@ -420,7 +425,23 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         }
         // (a game already in the task is brought forward by this too, and what was above it goes: singleTask)
         UpdateInstaller.takeBack(this); // (Android would end the game for it)
-        startActivities(new Intent[] {new Intent(this, UnderGameActivity.class), new Intent(this, GameActivity.class)});
+        startActivities(new Intent[] {new Intent(this, UnderGameActivity.class), new Intent(this, GameActivity.class)}, whereTheGameGoes());
+    }
+
+    /**
+     * With the Launcher open on the lower screen, the game goes to the upper one while the option "Second screen" is on: Android
+     * shows the Companion's window on a second screen alone. Null: where the Launcher is, as ever.
+     */
+    @SuppressWarnings("deprecation") // (the newer way to ask for this screen is Android 11's)
+    private Bundle whereTheGameGoes() {
+        if (getWindowManager().getDefaultDisplay().getDisplayId() == Display.DEFAULT_DISPLAY || CompanionScreen.find(this) == null) return null;
+        try {
+            if (!OptionsTable.secondScreenOn(runtimeConfig())) return null;
+        } catch (IOException e) {
+            Log.w(TAG, "the second screen's option can't be read", e);
+            return null;
+        }
+        return ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle();
     }
 
     // ---- the saves (SaveSync), which nothing here asks Steam for until the Player has switched the automatic sync on
@@ -526,7 +547,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     private void goBackToRunningGame() {
         if (gameRuns()) {
-            startActivity(new Intent(this, GameActivity.class));
+            startActivity(new Intent(this, GameActivity.class), whereTheGameGoes());
         }
     }
 

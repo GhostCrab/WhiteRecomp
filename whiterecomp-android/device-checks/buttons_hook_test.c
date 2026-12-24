@@ -25,6 +25,9 @@ extern struct Side { // (what the stand-ins give, and what reached them)
 extern int xrc_boost_speed;
 extern unsigned xrc_boost_press, xrc_osd_hot, xrc_env_gen;
 void whiterecomp_pick_speed(int hundredths);
+void whiterecomp_hold_turbo(int on);
+int whiterecomp_speed(void);
+void whiterecomp_switch_speed(void);
 int xrc_android_player(short axis[6], unsigned char btn[15]);
 int xrc_touch_pad(short axis[6], unsigned char btn[15]);
 void xrc_input_release_all(void);
@@ -186,6 +189,70 @@ int main(int argc, char **argv) {
 		side.btn[0] = 1; // (A itself still accepts)
 		look();
 		EXPECT(btn[0]);
+	} else if (strcmp(name, "turbo_outside") == 0) { // held by the Companion: with no line in ff13.cfg, with one, and not while the Dock is open
+		side.btn[2] = 0;
+		for (int with_a_line = 0; with_a_line < 2; with_a_line++) {
+			if (with_a_line) {
+				side.line = "turbo_a=k98";
+				xrc_env_gen++;
+			}
+			side.ms += 1000;
+			whiterecomp_hold_turbo(1);
+			int presses = 0, was = 0;
+			for (int i = 0; i < 120; i++, side.ms += i % 3 ? 17 : 16) {
+				look();
+				presses += btn[0] && !was;
+				was = btn[0];
+				xrc_android_player(axis, NULL); // (a look at the sticks alone changes nothing)
+			}
+			EXPECT(presses == 20);
+			side.ms += 1000; // (a fresh press is down at once)
+			side.dock = 1;
+			look();
+			EXPECT(!btn[0]);
+			side.dock = 0;
+			look();
+			EXPECT(btn[0]);
+			whiterecomp_hold_turbo(0);
+			look();
+			EXPECT(!btn[0]);
+		}
+		key(C, 306, DOWN); // (turbo's own button works as before, also beside it)
+		look();
+		EXPECT(btn[0]);
+		whiterecomp_hold_turbo(1);
+		whiterecomp_hold_turbo(0);
+		look();
+		EXPECT(btn[0]);
+	} else if (strcmp(name, "speed_outside") == 0) { // the Companion's switch, with Boosters off and no button for it
+		side.boosters = 0;
+		look();
+		EXPECT(whiterecomp_speed() == 100);
+		whiterecomp_switch_speed();
+		EXPECT(whiterecomp_speed() == 200 && xrc_boost_speed == 200); // (none picked: 2x)
+		EXPECT(xrc_boost_press == 0); // (no booster goes on)
+		whiterecomp_switch_speed();
+		EXPECT(whiterecomp_speed() == 100);
+		whiterecomp_pick_speed(400); // (the Dock's options)
+		EXPECT(whiterecomp_speed() == 400);
+		whiterecomp_switch_speed();
+		EXPECT(whiterecomp_speed() == 100);
+		whiterecomp_switch_speed();
+		EXPECT(whiterecomp_speed() == 400 && xrc_boost_press == 0);
+	} else if (strcmp(name, "speed_outside_early") == 0) { // tapped before the game has started at normal speed: it isn't undone
+		side.line = "speed=k98";
+		side.speed_line = "4";
+		side.boosters = 0;
+		xrc_boost_speed = 400;
+		side.speed_picked = 0;
+		look();
+		whiterecomp_switch_speed();
+		EXPECT(whiterecomp_speed() == 100);
+		whiterecomp_switch_speed();
+		EXPECT(whiterecomp_speed() == 400);
+		side.boosters = 1;
+		look();
+		EXPECT(whiterecomp_speed() == 400);
 	} else if (strcmp(name, "speed") == 0) {
 		side.line = "speed=k98";
 		press_once();

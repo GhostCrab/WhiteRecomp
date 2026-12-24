@@ -107,6 +107,20 @@ class OptionsTableTest {
     }
 
     @Test
+    void theSecondScreenHasARowOnADeviceWithOneAloneAndIsOnByDefault() throws IOException {
+        assertTrue(table.options().stream().noneMatch(o -> o.label().equals("Second screen")), "one screen");
+        OptionsTable two = new OptionsTable(1920, 1080, true);
+        Option second = two.options().stream().filter(o -> o.label().equals("Second screen")).findFirst().orElseThrow();
+        assertFalse(second.advanced());
+        assertEquals("On", two.read(new FakeConfig(null)).get(second).label());
+        assertTrue(OptionsTable.secondScreenOn(new FakeConfig(null)));
+        FakeConfig config = new FakeConfig("XRC_FPS=30\n");
+        two.choose(config, second, second.values().get(0));
+        assertEquals("XRC_FPS=30\nWHITERECOMP_SECOND_SCREEN=0\n", config.text);
+        assertFalse(OptionsTable.secondScreenOn(config));
+    }
+
+    @Test
     void whatUpstreamLeavesOutOnAndroidIsNotOffered() throws IOException {
         for (Option option : table.options()) {
             for (Option.Value value : option.values()) {

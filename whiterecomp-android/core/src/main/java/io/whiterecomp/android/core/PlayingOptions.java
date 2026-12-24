@@ -33,6 +33,9 @@ public final class PlayingOptions {
         /** The Metrics display is to show this from now on: the App's own, not the game's. */
         void showMetrics(MetricsDisplay.Choice choice);
 
+        /** The Companion's option, "Second screen", is now this: the App's own too. */
+        void companionOption(boolean on);
+
         /** Whether it is away from Orphan's Cradle, with Airship on, after the ending. */
         boolean canReturnToCradle();
 
@@ -74,6 +77,10 @@ public final class PlayingOptions {
         table.choose(file, option, value);
         if (option.group() == Group.METRICS) {
             game.showMetrics(MetricsDisplay.choice(file));
+            return;
+        }
+        if (option.equals(OptionsTable.SECOND_SCREEN)) {
+            game.companionOption(value.id().equals("1"));
             return;
         }
         if (!option.takes().atOnce(started, value.id())) return;

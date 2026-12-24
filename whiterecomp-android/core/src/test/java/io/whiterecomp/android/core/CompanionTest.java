@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Seam 1 (the core behind its ports): when the Companion is up, what its bar shows and what its taps do, and every way turbo and
+// the game speed go on and off.
+package io.whiterecomp.android.core;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.whiterecomp.android.core.Companion.Bar;
+import io.whiterecomp.android.core.Companion.DockEntry;
+import io.whiterecomp.android.core.Companion.Screen;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.Test;
+
+class CompanionTest {
+    /** The running game: what it was asked, and the speed it runs at (hundredths); null as a Build from before this. */
+    private static final class Game implements Companion.Game {
+        final List<String> asked = new ArrayList<>();
+        Integer speed = 100;
+        int picked = 200;
+
+        @Override
+        public Integer speed() {
+            return speed;
+        }
+
+        @Override
+        public void turbo(boolean on) {
+            asked.add(on ? "turbo on" : "turbo off");
+        }
+
+        @Override
+        public void switchSpeed() {
+            asked.add("switch speed");
+            speed = speed == 100 ? picked : 100;
+        }
+    }
+
+    private final Game game = new Game();
+
+    /** On a device with a second screen, the option on, the game in front and drawing. */
+    private Companion up() {
+        Companion companion = new Companion(game, true);
+        companion.screen(true);
+        companion.front(true);
+        companion.drawn();
+        return companion;
+    }
+
+    // ---- when it is up
+
+    @Test
+    void comesUpByItselfOnceTheGameDraws() {
+        Companion companion = new Companion(game, true);
+        companion.screen(true);
+        companion.front(true);
+        assertFalse(companion.up());
+        companion.drawn();
+        assertTrue(companion.up());
+    }
+
+    @Test
+    void hasNoneOfItOnADeviceWithOneScreen() {
+        Companion companion = new Companion(game, true);
+        companion.front(true);
+        companion.drawn();
+        assertFalse(companion.up());
+        assertEquals(DockEntry.NONE, companion.dockEntry());
+    }
+
+    @Test
+    void isGoneOnHomeAndBackWithTheGame() {
+        Companion companion = up();
+        companion.front(false);
+        assertFalse(companion.up());
+        companion.front(true);
+        assertTrue(companion.up());
+    }
+
+    @Test
+    void goesAndComesWithItsScreen() {
+        Companion companion = up();
+        companion.screen(false);
+        assertFalse(companion.up());
+        assertEquals(DockEntry.NONE, companion.dockEntry());
+        companion.screen(true);
+        assertTrue(companion.up());
+    }
+
+    @Test
+    void isHiddenByItsButtonAndShownFromTheDock() {
+        Companion companion = up();
+        assertEquals(DockEntry.HIDE, companion.dockEntry());
+        companion.hide();
+        assertFalse(companion.up());
+        assertEquals(DockEntry.SHOW, companion.dockEntry());
+        companion.front(false);
+        companion.front(true);
+        assertFalse(companion.up(), "still hidden after Home");
+        companion.show();
+        assertTrue(companion.up());
+    }
+
+    @Test
+    void theNextGameBeginsWithItShown() {
+        up().hide();
+        assertTrue(up().up());
+    }
+
+    @Test
+    void isNotThereWithTheOptionOff() {
+        Companion companion = new Companion(game, false);
+        companion.screen(true);
+        companion.front(true);
+        companion.drawn();
+        assertFalse(companion.up());
+        assertEquals(DockEntry.NONE, companion.dockEntry());
+        companion.option(true);
+        assertTrue(companion.up());
+        companion.option(false);
+        assertFalse(companion.up());
+    }
+
+    @Test
+    void switchingTheOptionOnAgainShowsItAlsoAfterHide() {
+        Companion companion = up();
+        companion.hide();
+        companion.option(false);
+        companion.option(true);
+        assertTrue(companion.up());
+    }
+
+    // ---- turbo
+
+    @Test
+    void aTapHasTurboOnUntilTheNext() {
+        Companion companion = up();
+        assertFalse(companion.bar().turbo());
+        companion.tapTurbo();
+        assertTrue(companion.bar().turbo());
+        companion.tapTurbo();
+        assertFalse(companion.bar().turbo());
+        assertEquals(List.of("turbo on", "turbo off"), game.asked);
+    }
+
+    @Test
+    void turboWaitsWhileTheDockIsOpenAndStaysLit() {
+        Companion companion = up();
+        companion.tapTurbo();
+        companion.dock(true);
+        assertTrue(companion.bar().turbo());
+        companion.dock(false);
+        assertEquals(List.of("turbo on", "turbo off", "turbo on"), game.asked);
+    }
+
+    @Test
+    void turboTappedWhileTheDockIsOpenPressesOnlyAfterwards() {
+        Companion companion = up();
+        companion.dock(true);
+        companion.tapTurbo();
+        assertEquals(List.of(), game.asked);
+        companion.dock(false);
+        assertEquals(List.of("turbo on"), game.asked);
+    }
+
+    @Test
+    void turboGoesOffOnHomeWhenHiddenWhenTheScreenGoesAndWithTheOption() {
+        List<Consumer<Companion>> ways = List.of(c -> c.front(false), Companion::hide, c -> c.screen(false), c -> c.option(false));
+        for (Consumer<Companion> way : ways) {
+            Companion companion = up();
+            companion.tapTurbo();
+            game.asked.clear();
+            way.accept(companion);
+            assertFalse(companion.bar().turbo());
+            assertEquals(List.of("turbo off"), game.asked);
+            companion.front(true);
+            companion.screen(true);
+            companion.option(true);
+            companion.show();
+            assertFalse(companion.bar().turbo(), "not on again by itself");
+            assertEquals(List.of("turbo off"), game.asked);
+        }
+    }
+
+    @Test
+    void turboIsOffAtAGamesStart() {
+        assertFalse(up().bar().turbo());
+        assertEquals(List.of(), game.asked);
+    }
+
+    @Test
+    void aTapDoesNothingWhileItIsNotUp() {
+        Companion companion = up();
+        companion.hide();
+        companion.tapTurbo();
+        companion.tapSpeed();
+        assertFalse(companion.bar().turbo());
+        assertEquals(List.of(), game.asked);
+    }
+
+    // ---- speed
+
+    @Test
+    void aTapGoesBetweenNormalAndThePickedSpeed() {
+        game.picked = 400;
+        Companion companion = up();
+        assertEquals("1x", companion.bar().speed());
+        assertFalse(companion.bar().fast());
+        companion.tapSpeed();
+        assertEquals("4x", companion.bar().speed());
+        assertTrue(companion.bar().fast());
+        companion.tapSpeed();
+        assertEquals("1x", companion.bar().speed());
+    }
+
+    @Test
+    void theSwitchShowsTheSpeedTheGameRunsAtAlsoWhenChangedElsewhere() {
+        Companion companion = up();
+        game.speed = 125; // (a button, or the Dock)
+        assertEquals("1.25x", companion.bar().speed());
+        game.speed = 250;
+        assertEquals("2.5x", companion.bar().speed());
+        assertTrue(companion.bar().fast());
+    }
+
+    @Test
+    void theSpeedStaysWhenTheCompanionIsHidden() {
+        Companion companion = up();
+        companion.tapSpeed();
+        companion.hide();
+        assertEquals(200, (int) game.speed);
+    }
+
+    @Test
+    void aBuildFromBeforeThisHasNeitherSwitch() {
+        game.speed = null;
+        Companion companion = up();
+        Bar bar = companion.bar();
+        assertFalse(bar.switches());
+        companion.tapTurbo();
+        companion.tapSpeed();
+        assertFalse(companion.bar().turbo());
+        assertEquals(List.of(), game.asked);
+    }
+
+    // ---- which screen is the second one
+
+    private static final int INTERNAL = Companion.INTERNAL, EXTERNAL = 2, WIFI = 3, OVERLAY = 4;
+
+    @Test
+    void theDevicesOwnSecondScreenIsTheOne() {
+        assertEquals(Optional.of(4), Companion.secondScreen(0, List.of(new Screen(0, false, INTERNAL), new Screen(4, true, INTERNAL))));
+    }
+
+    @Test
+    void televisionsAndCastAndSimulatedDisplaysAreNone() {
+        for (int type : new int[] {0, EXTERNAL, WIFI, OVERLAY, 5}) {
+            assertEquals(Optional.empty(), Companion.secondScreen(0, List.of(new Screen(0, false, INTERNAL), new Screen(2, true, type))));
+        }
+    }
+
+    @Test
+    void theGamesOwnScreenIsNeverTheSecondAndAGameElsewhereHasNone() {
+        assertEquals(Optional.empty(), Companion.secondScreen(0, List.of(new Screen(0, true, INTERNAL))));
+        // (Android allows such a window on a display that isn't the first alone)
+        assertEquals(Optional.empty(), Companion.secondScreen(4, List.of(new Screen(0, true, INTERNAL), new Screen(4, true, INTERNAL))));
+    }
+
+    @Test
+    void aDisplayNotNamedForPresentationsIsNone() {
+        assertEquals(Optional.empty(), Companion.secondScreen(0, List.of(new Screen(0, false, INTERNAL), new Screen(4, false, INTERNAL))));
+    }
+}

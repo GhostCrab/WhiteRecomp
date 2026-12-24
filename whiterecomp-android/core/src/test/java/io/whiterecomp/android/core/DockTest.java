@@ -19,6 +19,7 @@ class DockTest {
 
     private final List<String> asked = new ArrayList<>();
     private boolean takesOptions; // (false: a game Built without the hook for it)
+    private Companion.DockEntry companion = Companion.DockEntry.NONE;
     private final Dock dock = new Dock(new Dock.Game() {
         @Override
         public void hold(boolean on) {
@@ -33,6 +34,17 @@ class DockTest {
         @Override
         public void showMenu(boolean byController) {
             asked.add(byController ? "menu, controller" : "menu, touch");
+        }
+
+        @Override
+        public Companion.DockEntry companionEntry() {
+            return companion;
+        }
+
+        @Override
+        public void showCompanion(boolean show) {
+            asked.add(show ? "show the Companion" : "hide the Companion");
+            companion = show ? Companion.DockEntry.HIDE : Companion.DockEntry.SHOW;
         }
 
         @Override
@@ -100,6 +112,47 @@ class DockTest {
         press(DOWN, A);
         assertEquals(Item.OPTIONS, dock.page());
         assertEquals(List.of(), asked);
+    }
+
+    @Test
+    void withASecondScreenTheCompanionIsHiddenAndShownBetweenMetricsAndOptions() {
+        takesOptions = true;
+        companion = Companion.DockEntry.HIDE;
+        dock.open(false, false);
+        assertEquals(List.of(Item.PAUSE, Item.METRICS, Item.SECOND_SCREEN, Item.OPTIONS, Item.QUIT), dock.items());
+        assertEquals("Hide second screen", dock.label(Item.SECOND_SCREEN));
+        press(DOWN, DOWN, A);
+        assertEquals("Show second screen", dock.label(Item.SECOND_SCREEN));
+        assertEquals(Item.SECOND_SCREEN, dock.focus());
+        assertTrue(dock.isOpen(), "the Dock stays, so the change is seen");
+        dock.press(Item.SECOND_SCREEN);
+        assertEquals(List.of("hide the Companion", "show the Companion"), asked);
+    }
+
+    @Test
+    void withoutASecondScreenOrWithTheOptionOffItHasNoSuchItem() {
+        takesOptions = true;
+        dock.open(false, false);
+        assertFalse(dock.items().contains(Item.SECOND_SCREEN));
+        dock.press(Item.SECOND_SCREEN);
+        assertEquals(List.of(), asked);
+    }
+
+    @Test
+    void aPressOnItAfterItsScreenWentDoesNothing() {
+        companion = Companion.DockEntry.HIDE;
+        dock.open(false, false);
+        press(DOWN);
+        companion = Companion.DockEntry.NONE;
+        press(A);
+        assertEquals(List.of(), asked);
+    }
+
+    @Test
+    void aGameWithoutOptionsHasTheCompanionBeforeOptionsToo() {
+        companion = Companion.DockEntry.SHOW;
+        dock.open(false, false);
+        assertEquals(List.of(Item.PAUSE, Item.SECOND_SCREEN, Item.OPTIONS, Item.QUIT), dock.items());
     }
 
     @Test

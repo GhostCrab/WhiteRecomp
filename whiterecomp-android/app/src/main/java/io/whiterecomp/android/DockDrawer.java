@@ -29,11 +29,13 @@ import io.whiterecomp.android.core.DeviceMetrics;
 import io.whiterecomp.android.core.Dock;
 import io.whiterecomp.android.core.PlayingOptions;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * The Dock on the screen: a drawer that slides in at the right over the running game, with the game's frame rate, the device's numbers and four
- * actions. Two of them show options in the drawer (OptionsPane), a little wider: the Metrics display's, and all the others. What each button and touch does is the core's Dock; what the game does about it is the Build's own hook
+ * actions, five with a second screen. Two of them show options in the drawer (OptionsPane), a little wider: the Metrics display's, and all the others. What each button and touch does is the core's Dock; what the game does about it is the Build's own hook
  * (game-hooks/dock.c), which opens the Dock too, through GameActivity.
  *
  * It is a window of its own. The game's draws nothing but the game and gives its keys and touches to native code (NativeActivity
@@ -49,6 +51,7 @@ final class DockDrawer {
     private final Activity activity;
     private final Dock dock;
     private final Supplier<DeviceMetrics.Frames> frames;
+    private final Consumer<Boolean> openChanged;
     private final OptionsPane options;
     private final OptionsPane metricsOptions;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -58,14 +61,18 @@ final class DockDrawer {
     private LinearLayout actions;
     private Dock.Item shownFocus; // (what the actions show now)
     private List<Dock.Item> shownItems;
-    private String shownPause;
+    private List<String> shownLabels;
     private HandlerThread reader; // (null: nothing is read)
     private boolean logged; // (the first numbers of this opening are in the App's log: the device checks read them there)
 
-    /** @param frames gives the game's, or null when it has none to tell; asked on the thread that reads the device */
-    DockDrawer(Activity activity, Dock.Game game, Supplier<DeviceMetrics.Frames> frames, PlayingOptions playing) {
+    /**
+     * @param frames gives the game's, or null when it has none to tell; asked on the thread that reads the device
+     * @param openChanged told that the Dock is open, and that it is closed again
+     */
+    DockDrawer(Activity activity, Dock.Game game, Supplier<DeviceMetrics.Frames> frames, PlayingOptions playing, Consumer<Boolean> openChanged) {
         this.activity = activity;
         this.frames = frames;
+        this.openChanged = openChanged;
         dock = new Dock(game);
         options = new OptionsPane(activity, playing, this::close, false);
         metricsOptions = new OptionsPane(activity, playing, this::close, true);
@@ -77,6 +84,7 @@ final class DockDrawer {
         if (activity.isFinishing() || activity.getWindow().getDecorView().getWindowToken() == null) return false;
         window = new Window();
         dock.open(byTouch, axesHeld);
+        openChanged.accept(true);
         fill();
         activity.getWindowManager().addView(window, placing());
         hideSystemBars();
@@ -86,6 +94,11 @@ final class DockDrawer {
         read();
         Log.i(LauncherActivity.TAG, "the Dock is open");
         return true;
+    }
+
+    /** Something that its actions say was changed from outside: the Companion's button on the second screen. */
+    void refresh() {
+        changed();
     }
 
     /** The game's screen came to the front, or left it: nothing is read for nobody. */
@@ -272,7 +285,7 @@ final class DockDrawer {
         if (window == null || window.leaving) return;
         if (!dock.isOpen()) slideOut();
         else if (dock.showsOptions() != window.optionsShown) switchPage();
-        else if (dock.focus() != shownFocus || !dock.items().equals(shownItems) || !dock.label(Dock.Item.PAUSE).equals(shownPause)) fill();
+        else if (dock.focus() != shownFocus || !dock.items().equals(shownItems) || !labels().equals(shownLabels)) fill();
     }
 
     private void close() {
@@ -304,10 +317,14 @@ final class DockDrawer {
         fill();
     }
 
+    private List<String> labels() {
+        return dock.items().stream().map(dock::label).collect(Collectors.toList());
+    }
+
     private void fill() {
         shownFocus = dock.focus();
         shownItems = dock.items();
-        shownPause = dock.label(Dock.Item.PAUSE);
+        shownLabels = labels();
         actions.removeAllViews();
         if (dock.isQuitting()) {
             Ui.below(actions, Ui.heading(activity, "The game is closing…"), 0);
@@ -353,6 +370,7 @@ final class DockDrawer {
             activity.getWindowManager().removeViewImmediate(window);
             window = null;
             dock.gone();
+            openChanged.accept(false);
             Log.i(LauncherActivity.TAG, "the Dock is closed");
         });
     }

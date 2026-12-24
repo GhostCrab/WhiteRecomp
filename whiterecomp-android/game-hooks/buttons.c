@@ -15,6 +15,8 @@
 //     left out there and added after the mapping
 //   - the boosters: a switch does what its row in the game's menu does (xrc_boost_press, xrc_boost_speed)
 // A press for the Metrics display is the App's to act on: dock.c tells it (whiterecomp_metrics_pressed).
+// The Companion on a second screen has two switches that end here (companion.c): turbo held from outside, which presses as if
+// turbo's button were held, with or without that line, and the game speed switched as its button does it, also with Boosters off.
 // The Dock comes first (dock.c), also without that line: while it is open, the game gets a controller with nothing pressed.
 // The Runtime's own menu, and Start + Select which opens the Dock, take the buttons as they are on the controller.
 // Checked on a device by device-checks/buttons-check.sh. The Runtime's touchpoints: docs/upstream-touchpoints.md, "Buttons".
@@ -41,6 +43,9 @@ enum { AXES = 6, BUTTONS = 15, FULL = 32767, HALF = 16383 };
 int whiterecomp_dock_takes(unsigned char btn[BUTTONS], long long now_ms); // (dock.c's, not the Runtime's)
 void whiterecomp_metrics_pressed(void);                                   // (dock.c's too)
 void whiterecomp_pick_speed(int hundredths); // (for options.c)
+void whiterecomp_hold_turbo(int on);          // (for companion.c, as the next two)
+int whiterecomp_speed(void);
+void whiterecomp_switch_speed(void);
 int __real_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]);
 int __wrap_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]);
 int __real_xrc_touch_pad(short axis[AXES], unsigned char btn[BUTTONS]);
@@ -82,6 +87,7 @@ static struct {
 } button_of[OPERATIONS];
 static atomic_int slow_start; // (1: the speed picked in the options is still to be taken back, until its button is pressed)
 static atomic_int picked;     // (the speed picked in the Dock's options, in hundredths; 0: none there yet)
+static atomic_int turbo_held; // (by the Companion)
 
 static int operation_of(const char *name, size_t length, int count) {
 	for (int i = 0; i < count; i++)
@@ -195,6 +201,8 @@ static int turbo_down(int held) {
 	return (now - start) / 50 % 2 == 0;
 }
 
+void whiterecomp_hold_turbo(int on) { atomic_store(&turbo_held, on); }
+
 // ---- the boosters' switches
 
 // With a button for the game speed, the game starts at normal speed (the owner's choice). The game takes the speed picked in
@@ -230,6 +238,17 @@ static void switch_booster(int operation) {
 	fprintf(stderr, "whiterecomp: buttons: %s pressed\n", operations[operation].name);
 }
 
+// ---- the Companion's speed switch
+
+int whiterecomp_speed(void) { return __atomic_load_n(&xrc_boost_speed, __ATOMIC_ACQUIRE); }
+
+// As the button for it, and whatever the option "Boosters" says: options.c has the game take the speed either way. A press while
+// the game is still to start at normal speed counts, rather than being undone by that
+void whiterecomp_switch_speed(void) {
+	if (atomic_exchange(&slow_start, 0)) xrc_boost_speed_value();
+	switch_booster(SPEED);
+}
+
 // ---- the controller as the game reads it
 
 // The on-screen buttons aren't among the controllers' here: added below, whatever the buttons are given
@@ -249,6 +268,8 @@ int __wrap_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]) {
 		if (whiterecomp_dock_takes(btn, now_ms())) {
 			if (axis) memset(axis, 0, AXES * sizeof *axis);
 			if (btn) memset(btn, 0, BUTTONS);
+		} else if (btn) {
+			btn[0] |= turbo_down(atomic_load(&turbo_held));
 		}
 		return any;
 	}
@@ -277,7 +298,7 @@ int __wrap_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]) {
 		if (operations[i].axis) pad_axis[operations[i].axis] = (short)pressed[i];
 		else pad_btn[operations[i].button] = pressed[i] > HALF;
 	}
-	pad_btn[0] |= turbo_down(pressed[TURBO_A] > HALF);
+	pad_btn[0] |= turbo_down(pressed[TURBO_A] > HALF || (!dock && atomic_load(&turbo_held)));
 	for (int i = SPEED; i < OPERATIONS; i++) {
 		// (while the Dock is open a switch counts as held: one still held as it closes is no new press)
 		int down = dock || pressed[i] > HALF, was = atomic_exchange(&button_of[i].was, down);

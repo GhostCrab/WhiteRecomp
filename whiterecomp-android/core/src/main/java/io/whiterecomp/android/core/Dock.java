@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -8,7 +9,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The Dock's four actions, and what a controller and a finger do in it (app/.../DockDrawer.java draws it over the running
+ * The Dock's four actions, a fifth on a device with a second screen, and what a controller and a finger do in it (app/.../DockDrawer.java draws it over the running
  * game). It is open or closed. Once closed, the drawer slides off the screen, and only then does the game get its input back
  * ({@link #gone}).
  *
@@ -16,6 +17,9 @@ import java.util.Set;
  * ({@link #page}). The rows and the focus there are the page's (app/.../OptionsPane.java); this class says what each button means
  * to it. A game Built without the hook for that has no Metrics here, and gets the Runtime's own menu for Options, once the drawer
  * is gone.
+ *
+ * <p>With a second screen and the option "Second screen" on, an action between Metrics and Options hides the Companion there, or
+ * shows it again (Companion.java). The Dock stays open.
  *
  * <p>Pause holds the game while the Dock is open: closing it by any way lets the game go on, so nobody is left with a
  * picture that stands still for no reason to be seen.
@@ -40,10 +44,15 @@ public final class Dock {
 
         /** The game gets the buttons and touches again. */
         void takeInput(boolean axesHeld);
+
+        /** Whether the Companion on a second screen can be shown or hidden from here (Companion.java). */
+        Companion.DockEntry companionEntry();
+
+        void showCompanion(boolean show);
     }
 
     /** Something to press. STAY and QUIT_NOW are the answers to the question whether to quit. */
-    public enum Item { PAUSE, METRICS, OPTIONS, QUIT, STAY, QUIT_NOW }
+    public enum Item { PAUSE, METRICS, SECOND_SCREEN, OPTIONS, QUIT, STAY, QUIT_NOW }
 
     private static final List<Item> ACTIONS = Collections.unmodifiableList(Arrays.asList(Item.PAUSE, Item.METRICS, Item.OPTIONS, Item.QUIT));
     private static final List<Item> WITHOUT_OPTIONS = Collections.unmodifiableList(Arrays.asList(Item.PAUSE, Item.OPTIONS, Item.QUIT));
@@ -95,7 +104,11 @@ public final class Dock {
     /** From top to bottom; none once the game ends, or while the options are shown. */
     public List<Item> items() {
         if (quitting || page != null) return Collections.emptyList();
-        return asksToQuit ? ANSWERS : actions;
+        if (asksToQuit) return ANSWERS;
+        if (game.companionEntry() == Companion.DockEntry.NONE) return actions;
+        List<Item> with = new ArrayList<>(actions);
+        with.add(with.indexOf(Item.OPTIONS), Item.SECOND_SCREEN);
+        return Collections.unmodifiableList(with);
     }
 
     /** The one a controller's A presses; null for none yet. */
@@ -124,6 +137,7 @@ public final class Dock {
         switch (item) {
             case PAUSE: return held ? "Resume" : "Pause";
             case METRICS: return "Metrics";
+            case SECOND_SCREEN: return game.companionEntry() == Companion.DockEntry.SHOW ? "Show second screen" : "Hide second screen";
             case OPTIONS: return "Options";
             case QUIT: return "Quit game";
             case STAY: return "Cancel";
@@ -290,6 +304,11 @@ public final class Dock {
                 break;
             case METRICS:
                 show(item);
+                break;
+            case SECOND_SCREEN:
+                Companion.DockEntry entry = game.companionEntry();
+                // (its screen may have gone while the Dock was open: the press does nothing then)
+                if (entry != Companion.DockEntry.NONE) game.showCompanion(entry == Companion.DockEntry.SHOW);
                 break;
             case OPTIONS:
                 if (game.takesOptions()) {

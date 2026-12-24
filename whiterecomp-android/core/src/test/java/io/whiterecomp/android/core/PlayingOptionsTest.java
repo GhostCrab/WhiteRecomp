@@ -39,6 +39,11 @@ class PlayingOptionsTest {
         }
 
         @Override
+        public void companionOption(boolean on) {
+            told.add(on ? "Companion on" : "Companion off");
+        }
+
+        @Override
         public void showMetrics(MetricsDisplay.Choice choice) {
             told.add("metrics " + choice.level() + (choice.style() == MetricsDisplay.Style.PILL ? " pill" : ""));
         }
@@ -345,6 +350,9 @@ class PlayingOptionsTest {
             public void showMetrics(MetricsDisplay.Choice choice) {}
 
             @Override
+            public void companionOption(boolean on) {}
+
+            @Override
             public boolean canReturnToCradle() {
                 return false;
             }
@@ -354,6 +362,42 @@ class PlayingOptionsTest {
         });
         assertThrows(IOException.class, () -> unsaved.choose(option("Vibration"), value("Vibration", "Off")));
         assertEquals(List.of(), told);
+    }
+
+    @Test
+    void theSecondScreenIsTheAppsToChangeAndTheGameIsntTold() throws IOException {
+        PlayingOptions withTwo = new PlayingOptions(new OptionsTable(1920, 1080, true), file, new PlayingOptions.Game() {
+            @Override
+            public String option(String key) {
+                return null;
+            }
+
+            @Override
+            public void setOption(String key, String value) {
+                told.add(key + "=" + value);
+            }
+
+            @Override
+            public void showMetrics(MetricsDisplay.Choice choice) {}
+
+            @Override
+            public void companionOption(boolean on) {
+                told.add(on ? "Companion on" : "Companion off");
+            }
+
+            @Override
+            public boolean canReturnToCradle() {
+                return false;
+            }
+
+            @Override
+            public void returnToCradle() {}
+        });
+        Option second = withTwo.options().stream().filter(o -> o.label().equals("Second screen")).findFirst().orElseThrow();
+        withTwo.choose(second, second.values().get(0));
+        withTwo.choose(second, second.values().get(1));
+        assertEquals(List.of("Companion off", "Companion on"), told);
+        assertTrue(file.text.contains("WHITERECOMP_SECOND_SCREEN=1\n"));
     }
 
     @Test

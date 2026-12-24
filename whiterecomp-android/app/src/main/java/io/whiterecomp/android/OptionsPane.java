@@ -76,7 +76,7 @@ final class OptionsPane implements TabbedPage.Content {
     /** The options for this device's screen, the one the game runs on. */
     static OptionsTable table(Context context) {
         Display.Mode screen = context.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY).getMode();
-        return new OptionsTable(screen.getPhysicalWidth(), screen.getPhysicalHeight());
+        return new OptionsTable(screen.getPhysicalWidth(), screen.getPhysicalHeight(), CompanionScreen.find(context) != null);
     }
 
     private List<Option> options() {

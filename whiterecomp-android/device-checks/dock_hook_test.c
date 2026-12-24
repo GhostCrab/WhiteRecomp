@@ -94,6 +94,7 @@ void xrc_touch_init(void) { side.touches += 10; }
 int xrc_airship_can_return(void) { return side.returns == 0; }
 void xrc_airship_return(void) { side.returns++; }
 void whiterecomp_pick_speed(int hundredths) { side.speed = hundredths; } // (buttons.c's)
+void whiterecomp_companion_start(JNIEnv *env, jclass activity) { (void)env; (void)activity; } // (companion.c's)
 void xrc_menu_show(int on) { side.menus += on ? 1 : 100; }
 void xrc_exit_now(int code) { side.exits = code == 0 ? 1 : -1; }
 void xrc_android_frame(void) { side.frames++; }
