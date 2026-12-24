@@ -31,6 +31,7 @@ extern struct Side { // (what the stand-ins give, and what reached them)
 	atomic_int frames, mixes, sounds, menus, windows_lost;
 	int exits;
 	int asked, by_touch, axes_held; // openDock's calls
+	int stepped;              // (stepMetrics' calls)
 	int no_dock;              // (an App without openDock)
 	JNINativeMethod natives[12];
 	int no_options;           // (an App without the options page: its class lacks their methods)
@@ -46,6 +47,7 @@ extern struct Side { // (what the stand-ins give, and what reached them)
 	void *callback_data;
 } side;
 void whiterecomp_dock_start(ANativeActivity *from);
+void whiterecomp_metrics_pressed(void);
 int whiterecomp_dock_takes(unsigned char btn[15], long long now_ms);
 void xrc_menu_show(int on);
 int xrc_menu_key(int scancode, int down, int repeat);
@@ -158,6 +160,7 @@ static jclass object_class(JNIEnv *env, jobject object) { (void)env; return obje
 static jmethodID method(JNIEnv *env, jclass class, const char *name, const char *signature) {
 	(void)env;
 	(void)class;
+	if (strcmp(name, "stepMetrics") == 0 && strcmp(signature, "()V") == 0) return side.no_frames ? NULL : (jmethodID)&side.stepped;
 	return !side.no_dock && strcmp(name, "openDock") == 0 && strcmp(signature, "(ZZ)V") == 0 ? (jmethodID)&side : NULL;
 }
 static jint register_natives(JNIEnv *env, jclass class, const JNINativeMethod *methods, jint count) {
@@ -187,7 +190,10 @@ static void set_longs(JNIEnv *env, jlongArray array, jsize from, jsize count, co
 static void call(JNIEnv *env, jobject object, jmethodID id, ...) {
 	(void)env;
 	(void)object;
-	(void)id;
+	if (id == (jmethodID)&side.stepped) {
+		side.stepped++;
+		return;
+	}
 	va_list arguments;
 	va_start(arguments, id);
 	side.by_touch = va_arg(arguments, int);
@@ -363,6 +369,8 @@ int main(int argc, char **argv) {
 		dock_closed(0);
 		xrc_menu_show(0); // (closing it is the Runtime's own)
 		EXPECT(side.menus == 100 && side.asked == 1);
+		whiterecomp_metrics_pressed(); // (buttons.c's call: on to the App)
+		EXPECT(side.stepped == 1 && side.asked == 1);
 		EXPECT(xrc_menu_key(58, 1, 0) == 1 && side.asked == 2); // (a keyboard's F1)
 		EXPECT(xrc_menu_key(58, 1, 1) == 1 && xrc_menu_key(58, 0, 0) == 1 && side.asked == 2 && side.menu_keys == 0);
 		dock_closed(0);
@@ -528,6 +536,8 @@ int main(int argc, char **argv) {
 		frame_times();
 		EXPECT(times[0] == 512 && times[1] > 0 && times[1] < 1000000);
 	} else if (strcmp(name, "old_app") == 0) { // one that doesn't know the frames' numbers has the Dock all the same
+		whiterecomp_metrics_pressed(); // (nor the button for the Metrics display)
+		EXPECT(side.stepped == 0);
 		draw(3, 1);
 		EXPECT(side.frames == 3);
 		xrc_menu_show(1);

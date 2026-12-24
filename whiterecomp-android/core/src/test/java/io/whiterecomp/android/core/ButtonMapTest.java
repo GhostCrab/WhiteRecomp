@@ -59,7 +59,7 @@ class ButtonMapTest {
     @Test
     void withNothingInTheFileTheGamesOwnOperationsHaveTheirUsualButtonsAndTheOthersNone() throws IOException {
         List<Row> rows = map.read(file);
-        assertEquals(24, rows.size());
+        assertEquals(25, rows.size());
         assertEquals(16, rows.stream().filter(r -> r.button() != null).count());
         assertTrue(rows.stream().noneMatch(Row::changed));
         assertEquals("A", on("Accept"));
@@ -68,7 +68,25 @@ class ButtonMapTest {
         eachButtonHasOneOperation();
     }
 
+    @Test
+    void theMetricsDisplayHasAnOperationInAGroupOfTheAppsOwnWithNoButtonAtFirst() throws IOException {
+        ButtonMap.Operation metrics = row("Metrics on screen").operation();
+        assertEquals("The app", metrics.group().label);
+        assertEquals("None", on("Metrics on screen"));
+        assertEquals(1, map.read(file).stream().filter(r -> r.operation().group() == metrics.group()).count());
+    }
+
     // ---- giving a button
+
+    @Test
+    void theMetricsDisplaysStepGoesOnAnyButtonAndTurnsNothingElseOn() throws IOException {
+        assertEquals(Answer.DONE, give("Metrics on screen", Z));
+        assertEquals("WHITERECOMP_BUTTONS=metrics=k101\n", file.text);
+        assertEquals(Answer.DONE, give("Metrics on screen", Y)); // (a usual one: Main menu gets the other)
+        assertEquals("Extra button 101", on("Main menu"));
+        assertEquals("WHITERECOMP_BUTTONS=y=k101,metrics=y\n", file.text);
+        eachButtonHasOneOperation();
+    }
 
     @Test
     void anExtraButtonIsGivenToAnOperationThatHadNone() throws IOException {

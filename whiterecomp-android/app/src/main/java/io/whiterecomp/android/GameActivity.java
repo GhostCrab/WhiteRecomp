@@ -26,7 +26,8 @@ import java.util.Set;
  * without the hook never asks, and one without those two lacks their methods alone.
  *
  * <p>The Metrics display (MetricsOverlay) is over it too, while the option is on, with the frames' numbers frames.c gives and
- * what this process reads of the device (DeviceReadings).
+ * what this process reads of the device (DeviceReadings). A button given to it steps through its levels: the buttons' hook tells
+ * {@link #stepMetrics}.
  *
  * While it runs, the Launcher's process is told of every save it writes, for Steam Cloud (SaveSyncService).
  *
@@ -39,6 +40,7 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
     private boolean asked;
     private boolean finished;
     private DockDrawer dock; // (null: not opened yet)
+    private PlayingOptions playing; // (null: not asked for yet)
     private FileObserver saves; // (only held: SaveSyncService.watch. Null with the saves' sync off)
     private boolean countsFrames = true; // (until the game library says otherwise, as the next)
     private boolean keepsFrames = true;
@@ -77,9 +79,29 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
      */
     void openDock(boolean byTouch, boolean axesHeld) {
         runOnUiThread(() -> {
-            if (dock == null) dock = new DockDrawer(this, this, this::frames, new PlayingOptions(OptionsPane.table(this), config(), this));
+            if (dock == null) dock = new DockDrawer(this, this, this::frames, playing());
             if (!dock.open(byTouch, axesHeld)) takeInput(axesHeld);
         });
+    }
+
+    /**
+     * The button for the Metrics display was pressed. Called by the hook, by name and signature, on the game's thread; never
+     * while the Dock is open.
+     */
+    void stepMetrics() {
+        runOnUiThread(() -> {
+            try {
+                playing().stepMetrics();
+            } catch (IOException e) {
+                Log.w(LauncherActivity.TAG, "the Metrics display's option can't be changed", e);
+            }
+        });
+    }
+
+    /** One for the Dock and the button, for the whole life of the game. */
+    private PlayingOptions playing() {
+        if (playing == null) playing = new PlayingOptions(OptionsPane.table(this), config(), this);
+        return playing;
     }
 
     /** This process is the game's: nobody else writes the file while it lives. */

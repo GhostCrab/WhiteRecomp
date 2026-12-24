@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Which button does what (ticket 24): linked into the game by the Build (device-checks/game_build.sh, or the App's own
 // Build later). It reads WHITERECOMP_BUTTONS from ff13.cfg, which the App's Buttons page writes (the core's ButtonMap.java
-// says what is in it, and has the operations by the same names): the game's own 16 inputs, turbo, and the boosters'
-// switches, each with the button that does it. Without that line every call goes to the Runtime unchanged. The Dock's options
+// says what is in it, and has the operations by the same names): the game's own 16 inputs, turbo, the boosters'
+// switches and the Metrics display's step, each with the button that does it. Without that line every call goes to the Runtime unchanged. The Dock's options
 // page changes the line while the game runs (options.c), and it is read again then.
 //
 // The game reads one merged controller through xrc_android_player (xrc_android.c), and -Wl,--wrap sends its calls here,
@@ -14,6 +14,7 @@
 //   - xrc_touch_pad, with which xrc_android_player adds the on-screen buttons: those keep their own meaning, so they are
 //     left out there and added after the mapping
 //   - the boosters: a switch does what its row in the game's menu does (xrc_boost_press, xrc_boost_speed)
+// A press for the Metrics display is the App's to act on: dock.c tells it (whiterecomp_metrics_pressed).
 // The Dock comes first (dock.c), also without that line: while it is open, the game gets a controller with nothing pressed.
 // The Runtime's own menu, and Start + Select which opens the Dock, take the buttons as they are on the controller.
 // Checked on a device by device-checks/buttons-check.sh. The Runtime's touchpoints: docs/upstream-touchpoints.md, "Buttons".
@@ -38,6 +39,7 @@ extern unsigned xrc_osd_hot;      // (1: the next change is shown at the top lef
 // The Runtime's numbering: axes 0 to 3 the sticks, 4 and 5 the triggers; buttons as SDL has them (5 is Guide)
 enum { AXES = 6, BUTTONS = 15, FULL = 32767, HALF = 16383 };
 int whiterecomp_dock_takes(unsigned char btn[BUTTONS], long long now_ms); // (dock.c's, not the Runtime's)
+void whiterecomp_metrics_pressed(void);                                   // (dock.c's too)
 void whiterecomp_pick_speed(int hundredths); // (for options.c)
 int __real_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]);
 int __wrap_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]);
@@ -49,7 +51,7 @@ int32_t __real_AKeyEvent_getKeyCode(const AInputEvent *event);
 int32_t __wrap_AKeyEvent_getKeyCode(const AInputEvent *event);
 
 // ---- the operations
-enum { USUAL = 16, TURBO_A = USUAL, SPEED, OTHER_BOOSTERS, OPERATIONS = OTHER_BOOSTERS + 6 };
+enum { USUAL = 16, TURBO_A = USUAL, SPEED, OTHER_BOOSTERS, METRICS = OTHER_BOOSTERS + 6, OPERATIONS };
 static const struct {
 	const char *name;
 	int button;       // (the usual 14 that are buttons to the Runtime: which)
@@ -61,6 +63,7 @@ static const struct {
 	{"right", 14, 0, 0}, {"lt", 0, 4, 0}, {"rt", 0, 5, 0},
 	{"turbo_a", 0, 0, 0}, {"speed", 0, 0, 0},
 	{"stats", 0, 0, 2}, {"gil", 0, 0, 4}, {"one_hit", 0, 0, 8}, {"cp", 0, 0, 16}, {"cpx", 0, 0, 32}, {"drops", 0, 0, 64},
+	{"metrics", 0, 0, 0},
 };
 
 // Each operation's button: a usual one by its place in the list above, or one outside them
@@ -75,7 +78,7 @@ typedef struct {
 static _Atomic(const Map *) map; // (never changed: a new line makes a new one, and the old stays, as another thread may be reading it)
 static struct {
 	atomic_int held; // (OUTSIDE)
-	atomic_int was;  // (a booster's switch: held at the last look)
+	atomic_int was;  // (a switch, the boosters' and the metrics': held at the last look)
 } button_of[OPERATIONS];
 static atomic_int slow_start; // (1: the speed picked in the options is still to be taken back, until its button is pressed)
 static atomic_int picked;     // (the speed picked in the Dock's options, in hundredths; 0: none there yet)
@@ -276,8 +279,11 @@ int __wrap_xrc_android_player(short axis[AXES], unsigned char btn[BUTTONS]) {
 	}
 	pad_btn[0] |= turbo_down(pressed[TURBO_A] > HALF);
 	for (int i = SPEED; i < OPERATIONS; i++) {
-		int down = pressed[i] > HALF, was = atomic_exchange(&button_of[i].was, down);
-		if (down && !was && xrc_boost_on() && !xrc_menu_is_open()) switch_booster(i);
+		// (while the Dock is open a switch counts as held: one still held as it closes is no new press)
+		int down = dock || pressed[i] > HALF, was = atomic_exchange(&button_of[i].was, down);
+		if (dock || !down || was || xrc_menu_is_open()) continue;
+		if (i == METRICS) whiterecomp_metrics_pressed();
+		else if (xrc_boost_on()) switch_booster(i);
 	}
 
 	if (axis) {

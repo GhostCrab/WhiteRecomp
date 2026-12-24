@@ -37,7 +37,7 @@ final class MetricsOverlay {
     private final Function<MetricsDisplay.Choice, MetricsDisplay.Feed> feeds;
     private final Handler main = new Handler(Looper.getMainLooper());
 
-    private MetricsDisplay.Choice choice = new MetricsDisplay.Choice(MetricsDisplay.Level.OFF);
+    private MetricsDisplay.Choice choice = new MetricsDisplay.Choice(MetricsDisplay.Style.TABLE, MetricsDisplay.Level.OFF);
     private MetricsView view; // (null: off)
     private HandlerThread reader; // (null: nothing is read)
     private boolean inFront = true;
@@ -160,12 +160,12 @@ final class MetricsOverlay {
 
     private void fill(HandlerThread thread, List<MetricsDisplay.Entry> entries) {
         if (reader != thread || view == null) return; // (stopped meanwhile)
-        view.show(entries);
+        view.show(choice.style(), entries);
         if (entries.stream().map(MetricsOverlay::row).allMatch(logged::contains)) return;
         StringBuilder said = new StringBuilder("the Metrics display shows");
         for (MetricsDisplay.Entry entry : entries) {
             logged.add(row(entry));
-            said.append(entry.item() == MetricsDisplay.Item.GRAPH ? " [graph of " + entry.bars().size() + "]" : " [" + (entry.label() + " " + entry.value()).trim() + "]");
+            said.append(entry.item() == MetricsDisplay.Item.GRAPH ? " [graph of " + entry.bars().size() + "]" : " [" + (entry.label() + " " + entry.value() + " " + entry.unit()).trim() + "]");
         }
         Log.i(LauncherActivity.TAG, said.toString());
     }

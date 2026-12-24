@@ -19,17 +19,19 @@ import java.util.Set;
  *
  * <pre>
  * adb push shot.png /sdcard/Android/data/io.whiterecomp.android.test/files/shot.png
- * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.MetricsPreviewActivity --es picture shot.png [--es level minimal]
+ * adb shell am start -n io.whiterecomp.android.test/io.whiterecomp.android.MetricsPreviewActivity --es picture shot.png [--es level minimal] [--es style pill] [--ez calm true]
  * </pre>
  *
  * (without {@code .test} for the App itself). The picture is a file's name in the App's own folder on shared storage; without
  * one the ground is black. {@code level} is one of the option's values ({@code minimal}, {@code normal}, {@code full}), the first
- * without it. Started again, it shows the new ones. Normal and Full have a warm battery (a warning), a hot processor (bad) and
- * memory getting full (a warning) among their numbers.
+ * without it, and {@code style} likewise ({@code table}, {@code pill}). Started again, it shows the new ones. There is a warm
+ * battery (a warning), a hot processor (bad) and memory getting full (a warning) among the numbers, which Normal and Full show
+ * in the table and every level in the pill; with {@code calm} all of them are fine.
  */
 public final class MetricsPreviewActivity extends Activity {
     private ImageView picture;
     private MetricsOverlay metrics;
+    private volatile boolean calm; // (read on the overlay's thread)
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -68,19 +70,24 @@ public final class MetricsPreviewActivity extends Activity {
         for (MetricsDisplay.Level each : MetricsDisplay.Level.values()) {
             if (each.id.equals(id)) level = each;
         }
-        MetricsDisplay.Choice choice = new MetricsDisplay.Choice(level);
+        MetricsDisplay.Style style = MetricsDisplay.Style.TABLE;
+        for (MetricsDisplay.Style each : MetricsDisplay.Style.values()) {
+            if (each.id.equals(getIntent().getStringExtra("style"))) style = each;
+        }
+        MetricsDisplay.Choice choice = new MetricsDisplay.Choice(style, level);
+        calm = getIntent().getBooleanExtra("calm", false);
         getWindow().getDecorView().post(() -> metrics.show(choice)); // (the window is there then)
     }
 
     /** Sixty frames a second, with a slow frame and a very slow one now and then, so that all three colors show. */
-    private static final class MadeUp implements MetricsDisplay.Feed.Source {
+    private final class MadeUp implements MetricsDisplay.Feed.Source {
         @Override
         public DeviceMetrics.Readings read(Set<DeviceMetrics.Reading> wanted) {
             long gib = 1L << 30;
             return new DeviceMetrics.Readings(new DeviceMetrics.Frames(60, 1_000_000, 36_000, 8_000),
-                    new DeviceMetrics.Battery(81, 430, 4000, 1_850_000, false), Arrays.asList(109_000),
+                    new DeviceMetrics.Battery(81, calm ? 300 : 430, 4000, 1_850_000, false), Arrays.asList(calm ? 62_000 : 109_000),
                     Arrays.asList(new DeviceMetrics.Core(3_000_000, 3_200_000), new DeviceMetrics.Core(2_400_000, 2_800_000)),
-                    new DeviceMetrics.Memory(15 * gib, 2 * gib), new DeviceMetrics.Gpu(87, 680_000_000L), 4 * gib + gib / 3, "Turnip");
+                    new DeviceMetrics.Memory(15 * gib, (calm ? 6 : 2) * gib), new DeviceMetrics.Gpu(87, 680_000_000L), 4 * gib + gib / 3, "Turnip");
         }
 
         @Override

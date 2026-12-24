@@ -9,12 +9,14 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.ToIntFunction;
 
 /**
  * What the Metrics display says: from the readings, the game's frame times and the Player's choice, the items to show in order, each
- * with its label, its value and its state. The shell only draws them (app/.../MetricsView.java), over the running game
- * (app/.../MetricsOverlay.java), and whatever else shows the same: the second screen's page, later. {@link Feed} says when what
- * is read, so that the shell asks a device for no more than is shown.
+ * with its label, its value and its state. It is a table of rows or a pill, one short line, which warns by itself: what gets warm
+ * or full is in it at a level that leaves it out, and goes again once it is clearly over. The shell only draws them
+ * (app/.../MetricsView.java), over the running game (app/.../MetricsOverlay.java), and whatever else shows the same: the second
+ * screen's page, later. {@link Feed} says when what is read, so that the shell asks a device for no more than is shown.
  *
  * <p>The numbers are the Dock's (DeviceMetrics), so the two agree. The graph has a bar for each of the last frames: its state
  * is its time against the middle one of them, so a game that runs at 30 aims at 33 ms. The frame times come from the Build's own
@@ -43,22 +45,63 @@ public final class MetricsDisplay {
         }
     }
 
-    /** How much of it the Player picked (the option "Show", OptionsTable). */
-    public enum Level {
-        OFF("off", "Off", Collections.emptyList()),
-        MINIMAL("minimal", "Minimal", Arrays.asList(Item.FPS, Item.GRAPH)),
-        NORMAL("normal", "Normal", Arrays.asList(Item.FPS, Item.GRAPH, Item.LOW, Item.FRAME_TIME, Item.TEMPERATURE, Item.POWER, Item.BATTERY)),
-        FULL("full", "Full", Arrays.asList(Item.values()));
+    /** Which of the two ways it looks (the option "Style", OptionsTable). */
+    public enum Style {
+        TABLE("table", "Table"),
+        PILL("pill", "Pill");
 
         /** As ff13.cfg has it. */
         public final String id;
         public final String label;
-        private final List<Item> items;
 
-        Level(String id, String label, List<Item> items) {
+        Style(String id, String label) {
             this.id = id;
             this.label = label;
-            this.items = items;
+        }
+
+        /** The items this style has a form for, in the order it shows them: the others can't be picked for it. */
+        public List<Item> items() {
+            return this == PILL ? PILL_ORDER : Collections.unmodifiableList(Arrays.asList(Item.values()));
+        }
+
+        static Style of(String id) {
+            return Arrays.stream(values()).filter(style -> style.id.equals(id)).findFirst().orElse(TABLE);
+        }
+    }
+
+    private static final List<Item> PILL_ORDER = Collections.unmodifiableList(
+            Arrays.asList(Item.FPS, Item.GRAPH, Item.LOW, Item.TEMPERATURE, Item.BATTERY, Item.POWER, Item.MEMORY));
+    /** What the pill shows at any level once it isn't fine. */
+    private static final Set<Item> WARNS = Collections.unmodifiableSet(EnumSet.of(Item.TEMPERATURE, Item.BATTERY, Item.MEMORY));
+
+    /** How much of it the Player picked (the option "Show", OptionsTable). */
+    public enum Level {
+        OFF("off", "Off", Collections.emptyList(), Collections.emptyList()),
+        MINIMAL("minimal", "Minimal", Arrays.asList(Item.FPS, Item.GRAPH), Arrays.asList(Item.FPS)),
+        NORMAL("normal", "Normal", Arrays.asList(Item.FPS, Item.GRAPH, Item.LOW, Item.FRAME_TIME, Item.TEMPERATURE, Item.POWER, Item.BATTERY),
+                Arrays.asList(Item.FPS, Item.TEMPERATURE)),
+        FULL("full", "Full", Arrays.asList(Item.values()), PILL_ORDER);
+
+        /** As ff13.cfg has it. */
+        public final String id;
+        public final String label;
+        private final List<Item> table, pill;
+
+        Level(String id, String label, List<Item> table, List<Item> pill) {
+            this.id = id;
+            this.label = label;
+            this.table = table;
+            this.pill = pill;
+        }
+
+        /** What a press of the button makes of it (ButtonMap): one on through these, and to off from any other, as Custom is. */
+        Level next() {
+            switch (this) {
+                case OFF: return MINIMAL;
+                case MINIMAL: return NORMAL;
+                case NORMAL: return FULL;
+                default: return OFF;
+            }
         }
 
         static Level of(String id) {
@@ -67,20 +110,24 @@ public final class MetricsDisplay {
     }
 
     /** The Player's choice of what to see. */
-    public record Choice(Level level) {
+    public record Choice(Style style, Level level) {
         public boolean shown() {
             return level != Level.OFF;
         }
 
-        /** In the order they are shown in. */
+        /** Those of the level, in the order they are shown in. A pill's warnings come beside them. */
         public List<Item> items() {
-            return level.items;
+            return style == Style.PILL ? level.pill : level.table;
         }
 
         /** What a device and its game are to be asked for, the frames' times aside. */
         public Set<Reading> readings() {
             Set<Reading> readings = EnumSet.noneOf(Reading.class);
             for (Item item : items()) Collections.addAll(readings, item.reads);
+            if (style == Style.PILL && shown()) {
+                for (Item item : WARNS) Collections.addAll(readings, item.reads);
+                readings.remove(Reading.GAME_MEMORY); // (the pill has the device's memory alone)
+            }
             return readings;
         }
     }
@@ -98,10 +145,12 @@ public final class MetricsDisplay {
     /**
      * One row of an item as it is shown.
      *
-     * @param label empty for the graph, as is its value; the driver's is its name, which says what it is, with no value
+     * @param label empty for the graph, as is its value; the driver's is its name, which says what it is, with no value; empty in
+     *     the pill where the value says what it is
+     * @param unit what follows the value: the pill's frame rate has one, empty for every other
      * @param bars the graph's, the oldest first; empty for every other item
      */
-    public record Entry(Item item, String label, String value, State state, List<Bar> bars) {}
+    public record Entry(Item item, String label, String value, String unit, State state, List<Bar> bars) {}
 
     /** How many frames the graph and what goes by it look back on. */
     private static final int FRAMES = 512;
@@ -114,73 +163,129 @@ public final class MetricsDisplay {
     private static final int CHIP_WARM = 100, CHIP_HOT = 108, BATTERY_WARM = 42, BATTERY_HOT = 45;
     /** The share of the device's memory in use. */
     private static final double MEMORY_FULL = 0.85;
+    /** How far under its limit a pill's warning has to be to go: degrees, degrees and a share. */
+    private static final int CHIP_CLEAR = 3, BATTERY_CLEAR = 1;
+    private static final double MEMORY_CLEAR = 0.02;
+
+    /** The share of the screen's width that the pill takes at most ({@link #fitting}). */
+    public static final double PILL_WIDEST = 0.75;
 
     /** The choice the file has; off when it has none, or one this App doesn't know. */
     public static Choice choice(OptionsTable.ConfigFile file) throws IOException {
-        return new Choice(Level.of(OptionsTable.METRICS_SHOW.in(new RuntimeConfig(file.read())).id()));
+        RuntimeConfig config = new RuntimeConfig(file.read());
+        return new Choice(Style.of(OptionsTable.METRICS_STYLE.in(config).id()), Level.of(OptionsTable.METRICS_SHOW.in(config).id()));
+    }
+
+    /** As {@link #entries(Choice, DeviceMetrics.Readings, long[], List)}, with nothing shown before. */
+    public static List<Entry> entries(Choice choice, DeviceMetrics.Readings readings, long[] intervals) {
+        return entries(choice, readings, intervals, Collections.emptyList());
     }
 
     /**
-     * The items of that choice for which there is something to show, in order.
+     * The items of that choice for which there is something to show, in order; for the pill, those that warn as well.
      *
      * @param intervals the last frames' times in microseconds, the oldest first; null when the game doesn't tell them
+     * @param before what was shown last: a pill's warning stays until it is clearly over, so that it doesn't flicker at its limit
      */
-    public static List<Entry> entries(Choice choice, DeviceMetrics.Readings readings, long[] intervals) {
+    public static List<Entry> entries(Choice choice, DeviceMetrics.Readings readings, long[] intervals, List<Entry> before) {
+        if (!choice.shown()) return Collections.emptyList();
+        boolean pill = choice.style() == Style.PILL;
         List<Entry> entries = new ArrayList<>();
         DeviceMetrics.Rate rate = readings.frames() == null ? null : DeviceMetrics.rate(readings.frames());
         DeviceMetrics.Battery battery = readings.battery();
         long[] kept = frames(intervals);
-        for (Item item : choice.items()) {
+        for (Item item : choice.style().items()) {
+            boolean picked = choice.items().contains(item);
+            if (!picked && !(pill && WARNS.contains(item))) continue;
+            State held = !pill ? State.FINE : before.stream().filter(e -> e.item() == item).map(Entry::state).findFirst().orElse(State.FINE);
+            List<Entry> of = new ArrayList<>(2);
             switch (item) {
                 case FPS:
-                    if (rate != null) add(entries, item, "FPS", Long.toString(Math.round(rate.fps())), State.FINE);
+                    if (rate == null) break;
+                    String fps = Long.toString(Math.round(rate.fps()));
+                    if (pill) of.add(new Entry(item, "", fps, "FPS", State.FINE, Collections.emptyList()));
+                    else add(of, item, "FPS", fps, State.FINE);
                     break;
                 case GRAPH:
-                    if (kept.length > 0) entries.add(new Entry(item, "", "", State.FINE, bars(kept)));
+                    if (kept.length > 0) of.add(new Entry(item, "", "", "", State.FINE, bars(kept)));
                     break;
                 case LOW:
-                    if (kept.length >= ENOUGH) add(entries, item, "1% low", Long.toString(Math.round(onePercentLow(kept))), State.FINE);
+                    if (kept.length >= ENOUGH) add(of, item, "1% low", Long.toString(Math.round(onePercentLow(kept))), State.FINE);
                     break;
                 case FRAME_TIME:
-                    if (rate != null) add(entries, item, "Frame", DeviceMetrics.number(rate.frame()) + " ms", State.FINE);
+                    if (rate != null) add(of, item, "Frame", DeviceMetrics.number(rate.frame()) + " ms", State.FINE);
                     break;
                 case GPU:
-                    add(entries, item, "GPU", gpu(readings.gpu()), State.FINE);
+                    add(of, item, "GPU", gpu(readings.gpu()), State.FINE);
                     break;
                 case CPU:
-                    add(entries, item, "CPU", DeviceMetrics.clocks(readings.cores()), State.FINE);
+                    add(of, item, "CPU", DeviceMetrics.clocks(readings.cores()), State.FINE);
                     break;
                 case TEMPERATURE:
                     double chip = DeviceMetrics.hottestDegrees(readings.processorSensors());
-                    if (chip > 0) add(entries, item, "Temp", DeviceMetrics.degrees(chip), state(chip, CHIP_WARM, CHIP_HOT));
+                    if (chip > 0) add(of, item, pill ? "" : "Temp", DeviceMetrics.degrees(chip), state(chip, CHIP_WARM, CHIP_HOT, CHIP_CLEAR, held));
                     break;
                 case POWER:
-                    if (battery != null) add(entries, item, "Power", DeviceMetrics.power(battery), State.FINE);
+                    // (the pill has no room to say that a charger is in)
+                    if (battery != null && !(pill && battery.pluggedIn())) add(of, item, pill ? "" : "Power", DeviceMetrics.power(battery), State.FINE);
                     break;
                 case BATTERY:
-                    if (battery != null) addBattery(entries, battery);
+                    if (battery != null) addBattery(of, battery, pill, held);
                     break;
                 case MEMORY:
-                    addMemory(entries, readings.gameMemory(), readings.memory());
+                    if (!pill) addGameMemory(of, readings.gameMemory());
+                    addMemory(of, readings.memory(), pill, held);
                     break;
                 case DRIVER:
-                    if (readings.driver() != null) entries.add(new Entry(item, readings.driver(), "", State.FINE, Collections.emptyList()));
+                    if (readings.driver() != null) of.add(new Entry(item, readings.driver(), "", "", State.FINE, Collections.emptyList()));
                     break;
                 default:
                     throw new AssertionError(item);
+            }
+            for (Entry entry : of) {
+                if (picked || entry.state() != State.FINE) entries.add(entry);
             }
         }
         return Collections.unmodifiableList(entries);
     }
 
-    private static void add(List<Entry> entries, Item item, String label, String value, State state) {
-        if (!value.isEmpty()) entries.add(new Entry(item, label, value, state, Collections.emptyList()));
+    /**
+     * What of a line stays when it has only that much room, for whatever draws the pill: the core knows no pixels, so it is given
+     * each item's width. Items give way from the line's end, all that is fine first, then warnings, then what is bad. The frame
+     * rate stays whatever the room.
+     *
+     * @param wide each item's width
+     * @param between the gap between two
+     * @param room what the line may take: {@link #PILL_WIDEST} of the screen's width, less what stands at its ends
+     */
+    public static List<Entry> fitting(List<Entry> line, ToIntFunction<Entry> wide, int between, int room) {
+        List<Entry> kept = new ArrayList<>(line);
+        int width = -between;
+        for (Entry entry : kept) width += wide.applyAsInt(entry) + between;
+        for (State state : State.values()) {
+            for (int i = kept.size() - 1; i >= 0 && width > room; i--) {
+                Entry entry = kept.get(i);
+                if (entry.item() == Item.FPS || entry.state() != state) continue;
+                width -= wide.applyAsInt(entry) + between;
+                kept.remove(i);
+            }
+        }
+        return kept;
     }
 
-    /** Of the number as it is shown, so that a "70" is never in the color of a 69. */
-    private static State state(double degrees, int warm, int hot) {
+    private static void add(List<Entry> entries, Item item, String label, String value, State state) {
+        if (!value.isEmpty()) entries.add(new Entry(item, label, value, "", state, Collections.emptyList()));
+    }
+
+    /**
+     * Of the number as it is shown, so that a "70" is never in the color of a 69.
+     *
+     * @param clear how far under a limit it has to be to leave the state {@code held}
+     */
+    private static State state(double degrees, int warm, int hot, int clear, State held) {
         long shown = Math.round(degrees);
-        return shown >= hot ? State.BAD : shown >= warm ? State.WARNING : State.FINE;
+        if (shown >= hot || held == State.BAD && shown >= hot - clear) return State.BAD;
+        return shown >= warm || held != State.FINE && shown >= warm - clear ? State.WARNING : State.FINE;
     }
 
     private static String gpu(DeviceMetrics.Gpu gpu) {
@@ -191,21 +296,27 @@ public final class MetricsDisplay {
     }
 
     /** The level; the battery's temperature goes with it only when that is what is wrong. */
-    private static void addBattery(List<Entry> entries, DeviceMetrics.Battery battery) {
+    private static void addBattery(List<Entry> entries, DeviceMetrics.Battery battery, boolean pill, State held) {
         List<String> parts = new ArrayList<>();
         Integer tenths = battery.tenthsOfDegree();
-        State state = tenths == null ? State.FINE : state(tenths / 10.0, BATTERY_WARM, BATTERY_HOT);
+        State state = tenths == null ? State.FINE : state(tenths / 10.0, BATTERY_WARM, BATTERY_HOT, BATTERY_CLEAR, held);
         if (state != State.FINE) parts.add(DeviceMetrics.degrees(tenths / 10.0));
         if (battery.percent() != null) parts.add(battery.percent() + "%");
-        add(entries, Item.BATTERY, "Battery", String.join(" · ", parts), state);
+        add(entries, Item.BATTERY, pill ? "" : "Battery", String.join(" · ", parts), state);
     }
 
-    private static void addMemory(List<Entry> entries, Long game, DeviceMetrics.Memory device) {
+    private static void addGameMemory(List<Entry> entries, Long game) {
         if (game != null) add(entries, Item.MEMORY, "Game", DeviceMetrics.number(game / DeviceMetrics.GB) + " GB", State.FINE);
+    }
+
+    /** The device's: what is in use of all it has, in the pill what is in use alone. */
+    private static void addMemory(List<Entry> entries, DeviceMetrics.Memory device, boolean pill, State held) {
         if (device == null || device.total() <= 0) return;
         long used = device.total() - device.available();
-        State state = device.low() ? State.BAD : used >= MEMORY_FULL * device.total() ? State.WARNING : State.FINE;
-        add(entries, Item.MEMORY, "Memory", DeviceMetrics.number(used / DeviceMetrics.GB) + " / " + DeviceMetrics.number(device.total() / DeviceMetrics.GB) + " GB", state);
+        double full = MEMORY_FULL - (held == State.FINE ? 0 : MEMORY_CLEAR);
+        State state = device.low() ? State.BAD : used >= full * device.total() ? State.WARNING : State.FINE;
+        String inUse = DeviceMetrics.number(used / DeviceMetrics.GB);
+        add(entries, Item.MEMORY, pill ? "" : "Memory", pill ? inUse + " GB" : inUse + " / " + DeviceMetrics.number(device.total() / DeviceMetrics.GB) + " GB", state);
     }
 
     /** The frame rate at the frame time that 99 of 100 frames stay under. */
@@ -282,7 +393,7 @@ public final class MetricsDisplay {
             int now = tick;
             tick = (tick + 1) % SLOW;
             if (now % NUMBERS != 0) {
-                shown = withTheGraph(shown, entries(choice, readings, graphed ? source.intervals() : null));
+                shown = withTheGraph(shown, entries(choice, readings, graphed ? source.intervals() : null, shown));
                 return shown;
             }
             Set<Reading> wanted = choice.readings();
@@ -290,7 +401,7 @@ public final class MetricsDisplay {
             DeviceMetrics.Readings read = source.read(wanted);
             if (now == 0) slow = read;
             readings = withTheSlow(read, slow);
-            shown = entries(choice, readings, graphed ? source.intervals() : null);
+            shown = entries(choice, readings, graphed ? source.intervals() : null, shown);
             return shown;
         }
 
@@ -307,7 +418,7 @@ public final class MetricsDisplay {
         /** The numbers as they were, with the graph as it is now. */
         private List<Entry> withTheGraph(List<Entry> numbers, List<Entry> now) {
             List<Entry> mixed = new ArrayList<>();
-            for (Item item : choice.items()) {
+            for (Item item : choice.style().items()) {
                 for (Entry entry : item == Item.GRAPH ? now : numbers) {
                     if (entry.item() == item) mixed.add(entry);
                 }

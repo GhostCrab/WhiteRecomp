@@ -245,7 +245,7 @@ final class ButtonsPane {
     }
 
     private void askToResetAll() {
-        question = ConfirmDialog.show(activity, "All back to the usual buttons?", "Turbo and the boosters' switches will have no button.",
+        question = ConfirmDialog.show(activity, "All back to the usual buttons?", "Turbo, the boosters' switches and Metrics on screen will have no button.",
                 "Put back", this::resetAll);
     }
 

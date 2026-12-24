@@ -19,6 +19,7 @@ extern struct Side { // (what the stand-ins give, and what reached them)
 	unsigned char btn[15], touch_btn[15];
 	int menu_open, boosters, speed_picked, releases;
 	int dock;                     // (dock.c's answer: the Dock has the controller)
+	int metrics;                  // (presses the App was told of, for the Metrics display)
 	long long ms;                 // the time on the clock
 } side;
 extern int xrc_boost_speed;
@@ -45,6 +46,7 @@ int whiterecomp_dock_takes(unsigned char btn[15], long long now_ms) { // (Start 
 	if (!side.dock && btn && now_ms == side.ms) btn[6] = 0;
 	return side.dock;
 }
+void whiterecomp_metrics_pressed(void) { side.metrics++; }
 int xrc_menu_is_open(void) { return side.menu_open; }
 int xrc_boost_on(void) { return side.boosters; }
 void xrc_input_release_all(void) { side.releases++; }
@@ -276,6 +278,59 @@ int main(int argc, char **argv) {
 		side.axis[5] = 32767;
 		look();
 		EXPECT(xrc_boost_press == (32 | 64));
+	} else if (strcmp(name, "metrics") == 0) { // the App is told of each press once; a booster off or on is no matter
+		side.line = "metrics=k98";
+		side.boosters = 0;
+		look();
+		EXPECT(side.metrics == 0);
+		press_once();
+		EXPECT(side.metrics == 1);
+		key(C, 306, DOWN);
+		for (int i = 0; i < 200; i++, side.ms += 16) look(); // (held for three seconds)
+		EXPECT(side.metrics == 2);
+		EXPECT(!btn[0] && btn[2] && btn[14]); // (nothing of it for the game)
+		key(C, 306, UP);
+		look();
+		side.menu_open = 1;
+		press_once();
+		EXPECT(side.metrics == 2);
+		side.menu_open = 0;
+		side.dock = 1;
+		press_once();
+		EXPECT(side.metrics == 2);
+		key(C, 306, DOWN);
+		look();
+		side.dock = 0;
+		look(); look(); // (still held as the Dock closes)
+		EXPECT(side.metrics == 2);
+		key(C, 306, UP);
+		look();
+		press_once();
+		EXPECT(side.metrics == 3);
+		side.line = "y=none,metrics=y"; // (on a usual button, which the game then doesn't get)
+		xrc_env_gen++;
+		side.btn[3] = 1;
+		look();
+		EXPECT(side.metrics == 4 && !btn[3]);
+		side.dock = 1;
+		look();
+		side.dock = 0;
+		look(); // (a usual one held through the Dock)
+		EXPECT(side.metrics == 4 && !btn[3]);
+		side.btn[3] = 0;
+		look();
+		side.btn[3] = 1;
+		look();
+		EXPECT(side.metrics == 5);
+	} else if (strcmp(name, "unknown") == 0) { // a name this hook doesn't have, as an older one finds "metrics": passed over
+		side.line = "later=k98";
+		look();
+		EXPECT(key(C, 306, DOWN) == C && btn[2] && btn[14]);
+		side.line = "y=none,later=y";
+		xrc_env_gen++;
+		side.btn[3] = 1;
+		look();
+		EXPECT(!btn[3] && btn[2] && side.metrics == 0 && xrc_boost_press == 0);
 	} else {
 		EXPECT(!"a case of this test");
 	}
