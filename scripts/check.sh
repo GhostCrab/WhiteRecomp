@@ -12,7 +12,7 @@
 #                               finished CI run on main failed (gh, when it is there and online)
 #
 # Steps:
-#   1. no forbidden files in git's index (scripts/check-no-sources.sh); with --staged also that the commit names GitHub's private
+#   1. no forbidden files in git's index (scripts/check-no-sources.sh), and that check refuses what it should (scripts/check-no-sources-test.sh); with --staged also that the commit names GitHub's private
 #      address (scripts/check-author.sh; .githooks/pre-push looks at every commit that is pushed)
 #   2. relative links in the agent docs resolve, backticked paths they name exist, and every agent doc is UTF-8
 #   3. the fork's workflows and shell scripts linted: actionlint (with shellcheck on their run: blocks) on the
@@ -67,6 +67,7 @@ staged_files=$([[ $staged == 1 ]] && git diff --cached --name-only)
 
 step "no forbidden files"
 sh scripts/check-no-sources.sh || flunk
+if said=$(bash scripts/check-no-sources-test.sh 2>&1); then echo "ok, and it refuses what it should"; else printf '%s\n' "$said"; flunk; fi
 
 if [[ $staged == 1 ]]; then
 	step "the commit's address is GitHub's private one"

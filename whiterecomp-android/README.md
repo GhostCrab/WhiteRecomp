@@ -253,6 +253,8 @@ Each script's header is its manual: what it checks, its options and environment 
 | `on-device-build.sh` | The whole Build through `adb shell`, against Upstream's flags | 19 to 20 minutes for the Build; with `--hooks`, 10 seconds for a changed hook, into the App too |
 | `frames-check.sh` | What a change costs in frames: two game libraries in turn, A B B A, standing in the field | 8 minutes |
 | `play.sh` | Nothing by itself: it presses the running game's on-screen buttons or the Nova's controller, loads the newest save, opens the Dock, and takes screenshots | |
+| `runtime-copy.sh` | Nothing by itself: the game with one changed file of the **Runtime**, for a measurement, without a Build | seconds |
+| `shaders-walk.sh` | What pops in on a graphics driver that has compiled nothing yet: by how much the device's list of combinations grows, what came late, and a film | 1 minute; with the walk 1 and a half |
 | `saves-state.sh` | The owner's Saves, Backups and options are the same after work on a device as before; it only reads | seconds |
 
 `scripts/check.sh` runs what needs no device: the manifest, the flags, the hooks' compile, and two of the scripts end to end against a fake device (`device-checks/test/`), which catches a script's own bugs in seconds.

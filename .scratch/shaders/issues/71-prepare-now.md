@@ -19,7 +19,7 @@
 - [ ] A shader that ends the process is found by halving the batch, left out, named on the page and not tried again with the same driver version. All others are made
 - [ ] The space is checked before, with a sentence when it isn't enough
 - [ ] It can't run beside the game, a Build or an update of the App, and each says so
-- [ ] Afterwards, the walk of ticket 68 has nothing popping in and adds nothing to the device's list, also right after the App was started anew
+- [ ] Afterwards, the walk of ticket 68 (`device-checks/shaders-walk.sh`) has nothing popping in and adds nothing to the device's list, also right after the App was started anew
 - [ ] JVM tests: what is missing, batches cut short, halving, space, battery. The hook has its own test, in seconds; the ledger has its rows
 - [ ] A new Build is needed, and Home says so as it does today. With an old one the page says that too
 - [ ] The owner gets screenshots of the page and the progress

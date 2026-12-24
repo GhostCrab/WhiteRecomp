@@ -113,3 +113,8 @@
 **Decided without asking**
 
 - **The default isn't put on a later ticket.** Ticket 71 brings the Shaders page, where this choice goes, and its walk shows whether anything is left to wait for
+
+### 2026-12-23: retro
+
+- **The measurement is a script now:** `device-checks/shaders-walk.sh`, with `device-checks/runtime-copy.sh` for the changed Runtime file. Tried on the Nova up to the area's appearing: the list grew by 0, 186 listed but late, things missing for 2.6 s, as before
+- **How much one run differs from the next:** with the starter list, 24,900, 30,900 and 35,000 draws were left out by the area's appearing in three runs, against 49,400 and 50,000 without it in two. The combinations that came late (186 or 187) and the time (2.6 s) hardly change. So only the last two are good for comparing single runs

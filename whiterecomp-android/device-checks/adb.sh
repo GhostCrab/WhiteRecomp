@@ -293,6 +293,8 @@ on_screen() { # what is on the screen now, read afresh: each text, then each con
 	sed -n 's/.* text="\([^"][^"]*\)".*/\1/p' <<<"$SCREEN" | indent
 	grep -F 'clickable="true"' <<<"$SCREEN" | sed -n 's/.*content-desc="\([^"][^"]*\)".*/press: \1/p' | indent
 }
+# (out here: scripts/check.sh takes a helper that names one of the Nova's for one of them too)
+FURTHER_DOWN="further down the page: press_below"
 press_node() { # press_node <attribute text> <another it must have> <name for the message> [long]: the helpers above; up to 5 tries
 	local node x1 y1 x2 y2
 	[[ -n "$3" ]] || { echo "      (nothing named to press)"; return 1; } # (it would press the first control without a name)
@@ -303,7 +305,7 @@ press_node() { # press_node <attribute text> <another it must have> <name for th
 		SCREEN=""
 		sleep 1
 	done
-	[[ -n "$node" ]] || { echo "      (no \"$3\" to press on the screen)"; return 1; }
+	[[ -n "$node" ]] || { echo "      (no \"$3\" to press on the screen; $FURTHER_DOWN)"; return 1; }
 	read -r x1 y1 x2 y2 < <(sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' <<<"$node")
 	SCREEN=""
 	x1=$(( (x1 + x2) / 2 )) y1=$(( (y1 + y2) / 2 ))
