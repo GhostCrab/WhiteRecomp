@@ -132,3 +132,7 @@ With the App and a Build from 99dbed3 (the look and the metrics page, before 53 
 ### 2026-12-23: open decisions settled
 
 - **The play time that jumps by 3:58:36 for each wrap counted twice at a speed other than 1x** (the owner): Upstream's problem. It isn't fixed or worked around here, and the party page shows the play time as the game has it.
+
+### 2026-12-23: the Dock with five actions fits
+
+On the Thor Max "Quit game" was cut at the bottom. With five actions everything in the Dock stands a little closer (`DockDrawer.ROOMY_UP_TO`); the buttons are as high as before, and with four, as on the Nova, nothing changes. Seen on the Nova set to the Thor's 1920x1080 at 369 dpi for the picture (`52-look-dock-thor-size.png`), with seven lines of numbers; not on the Thor Max itself.

@@ -9,11 +9,13 @@ import android.graphics.Canvas;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
 import io.whiterecomp.android.core.BattlePage;
 import io.whiterecomp.android.core.Companion;
 import io.whiterecomp.android.core.DeviceMetrics;
+import io.whiterecomp.android.core.Dock;
 import io.whiterecomp.android.core.GameState;
 import io.whiterecomp.android.core.MetricsDisplay;
 import io.whiterecomp.android.core.MetricsFeed;
@@ -42,7 +44,8 @@ import java.util.stream.Collectors;
  *     [--ez calm true] [--ez nograph true] [--ez few true]
  *     [--es game none|release|oldbuild] [--ez six true] [--ei party 3] [--ez long true] [--ei member 14]
  *     [--es cfg XRC_BOOST_SPEED=2.5,XRC_BOOST_DROPS=rare]
- *     [--ez battle true] [--ez down true] [--ez early true] [--ez pinned true] [--ei deck 8] [--ez refused true]
+ *     [--ez battle true] [--ez down true] [--ez early true] [--ez pinned true] [--ei deck 8] [--ez refused true] [--ei refusedms 150] [--ei members 4]
+ *     [--ez dock true]
  * </pre>
  *
  * (without {@code .test} for the App itself). It fills this screen, and takes taps. With {@code save} it also draws itself at
@@ -58,7 +61,9 @@ import java.util.stream.Collectors;
  * actions page. {@code battle} has a battle on, and so the battle page up: {@code down} has one of its three at 0 HP,
  * {@code early} is a battle before the game has paradigms; {@code pinned} has the battle page pinned. The battle has a paradigm
  * deck of six, or of {@code deck} entries (0: none, 1 to 8), which the made-up game shifts at a tap; {@code refused} is a moment
- * at which it allows no shift.
+ * at which it allows no shift, and {@code refusedms} has such a moment of that length every two seconds. {@code members} has that many in the battle, the fourth a guest; {@code long} there is HP of
+ * six digits, German words and a paradigm without a name. {@code dock} opens the Dock (DockDrawer) over an empty page, with the
+ * five actions that it has beside a second screen; without one or a game, its numbers are this device's.
  */
 public final class CompanionPreviewActivity extends Activity {
     private static final int WIDTH = 1240, HEIGHT = 1080;
@@ -70,12 +75,19 @@ public final class CompanionPreviewActivity extends Activity {
     private boolean held;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final MetricsPage metrics = new MetricsPage(choice -> {}); // (there is no display to hide here)
+    private DockDrawer dock; // (null: the Companion is shown)
     private CompanionView onScreen; // (null: the pages are in a window on the second screen)
     private final PartyPage party = new PartyPage();
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (getIntent().getBooleanExtra("dock", false)) {
+            setContentView(new View(this));
+            dock = new DockDrawer(this, new MadeUpDock(), () -> new DeviceMetrics.Frames(60, 1_000_000, 20_600, 1_000), madeUpOptions(), open -> {});
+            main.postDelayed(() -> dock.open(false, false), 500);
+            return;
+        }
         speed = getIntent().getBooleanExtra("oldbuild", false) ? null : getIntent().getIntExtra("speed", 100);
         companion = new Companion(new Companion.Game() {
             @Override
@@ -166,6 +178,39 @@ public final class CompanionPreviewActivity extends Activity {
     private void show(CompanionView view) {
         view.update(companion.bar(), companion.page(), companion.pinned());
         view.dim(companion.dimmed());
+    }
+
+    /** A game for the Dock that does nothing. */
+    private static final class MadeUpDock implements Dock.Game {
+        @Override
+        public void holdGame(boolean on) {}
+
+        @Override
+        public boolean held() {
+            return false;
+        }
+
+        @Override
+        public boolean takesOptions() {
+            return true;
+        }
+
+        @Override
+        public void showMenu(boolean byController) {}
+
+        @Override
+        public void quit() {}
+
+        @Override
+        public void takeInput(boolean axesHeld) {}
+
+        @Override
+        public Companion.DockEntry companionEntry() {
+            return Companion.DockEntry.HIDE;
+        }
+
+        @Override
+        public void showCompanion(boolean show) {}
     }
 
     /** The options over a made-up game, with an ff13.cfg in memory that has lines as the App writes them. */
@@ -285,15 +330,21 @@ public final class CompanionPreviewActivity extends Activity {
         StringBuilder lines = new StringBuilder("state\tgame\n");
         if (getIntent().getBooleanExtra("battle", false)) {
             lines.append("battle\n");
-            lines.append("unit\t0\t13\t815\t815\t").append(early ? "\t" : "2\t").append("Lightning\t").append(early ? "" : "Ravager").append("\n");
-            lines.append("unit\t1\t9\t247\t910\t").append(early ? "\t" : "1\t").append("Fang\t").append(early ? "" : "Commando").append("\n");
-            lines.append("unit\t2\t11\t").append(getIntent().getBooleanExtra("down", false) ? 0 : 612).append("\t825\t")
-                    .append(early ? "\t" : "5\t").append("Hope\t").append(early ? "" : "Medic").append("\n");
+            boolean wide = getIntent().getBooleanExtra("long", false), down = getIntent().getBooleanExtra("down", false);
+            String[] units = {wide ? "0\t13\t999999\t999999\t2\tLightning\tVerheerer" : "0\t13\t815\t815\t2\tLightning\tRavager",
+                    wide ? "1\t9\t299999\t999999\t4\tFang\tManipulator" : "1\t9\t247\t910\t1\tFang\tCommando",
+                    (wide ? "2\t11\t" + (down ? 0 : 412345) + "\t999999\t0\tHope\tVerteidiger" : "2\t11\t" + (down ? 0 : 612) + "\t825\t5\tHope\tMedic"),
+                    "-1\t0\t1450\t1450\t\t\t"};
+            for (int i = 0; i < Math.min(units.length, getIntent().getIntExtra("members", 3)); i++) {
+                String[] parts = units[i].split("\t", -1);
+                if (early) parts[4] = parts[6] = "";
+                lines.append("unit\t").append(String.join("\t", parts)).append("\n");
+            }
             int entries = early ? 0 : Math.max(0, Math.min(PARADIGMS.length, getIntent().getIntExtra("deck", 6)));
             if (entries > 0) {
                 lines.append("deck\t1\t4\t").append(entries).append("\t").append(active).append("\t")
-                        .append(getIntent().getBooleanExtra("refused", false) ? 0 : 1).append("\n");
-                for (int i = 0; i < entries; i++) lines.append("paradigm\t").append(PARADIGMS[i]).append("\n");
+                        .append(getIntent().getBooleanExtra("refused", false) || SystemClock.uptimeMillis() % 2000 < getIntent().getIntExtra("refusedms", 0) ? 0 : 1).append("\n");
+                for (int i = 0; i < entries; i++) lines.append("paradigm\t").append(wide && i == 2 ? "4\t1\t3\t\t\t\t" : PARADIGMS[i]).append("\n");
             }
         }
         return GameState.of(lines.toString().getBytes(StandardCharsets.ISO_8859_1));
@@ -350,6 +401,7 @@ public final class CompanionPreviewActivity extends Activity {
         view.shown(true);
         // (a page reads on a thread of its own: the picture is taken once its numbers are there)
         main.postDelayed(() -> {
+            view.tick(); // (a page that comes onto the screen begins empty)
             draw(view, name);
             view.shown(false);
         }, 700);
@@ -406,6 +458,7 @@ public final class CompanionPreviewActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (second != null) second.destroy();
+        if (dock != null) dock.destroy();
         super.onDestroy();
     }
 }

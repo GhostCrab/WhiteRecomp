@@ -112,3 +112,15 @@ The ticket stays open: nothing of it has been seen in a game, on a second screen
 - A deck with a role number that is none of the six, or a count outside 1 to 8, is not shown.
 - Eight entries fill four rows; one to six have three rows.
 
+### 2026-12-23: the look
+
+Judged on made-up pictures at 1240x1080 from the Nova's preview (`56-look-*.png`), with a tap on a paradigm there; not seen on the Thor Max, nor in a fight.
+
+- **A paradigm is three colored blocks under its name,** the leader's first, each in the same place on every card. The active one's blocks are full with dark words, on the blue ground with the strong ice blue edge; the others' are colored words on a faint ground.
+- **One to three paradigms** have a row each, as wide as the deck; four to six two columns of three; seven and eight four rows, 78 high.
+- **Names** are on one line on every deck, narrower down to 80 % and then with "…" (a German name of 30 letters is cut).
+- **Greyed out** goes slowly: the deck pales 0.2 s after the game stops allowing a shift, over a quarter of a second, and comes back in 0.12 s. In a recording of the preview a moment of 0.15 s isn't seen at all, one of a second as one soft change. The tap goes by the game's word at once, so within those 0.2 s a tap does nothing though the deck still looks lit.
+- **The roles' colors are the game's own now** for all six, read from the battle display in ticket 51's pictures: Sentinel yellow, Commando red, Ravager blue, Synergist violet, Saboteur silver, Medic green, a little stronger. Before, Saboteur was pink. The party page has them too.
+- The deck and the members are still built apart; a shift only colors the cards anew, so a finger on one isn't lost.
+
+**Open decisions (owner)**: the short words on the blocks are English in every language (SEN, COM, ...), as before.

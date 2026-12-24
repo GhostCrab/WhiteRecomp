@@ -16,7 +16,7 @@ import android.content.res.Configuration;
  * {@link #LABEL_SP}, which is there what 12 is on a phone.
  *
  * <p>What the looks mean, on every page: a full ice blue is a switch that is on, an edge of it is what is picked among several,
- * full white is the game held, and nothing else is; yellow and red are the Metrics display's warning and bad. What is fine or off stays calm. Color is never the only sign.
+ * full white is the game held, full red is a member who is down, the blocks of a paradigm are full while it is active, and nothing else is; yellow and red are the Metrics display's warning and bad. What is fine or off stays calm. Color is never the only sign.
  */
 final class CompanionStyle {
     /** The screen that everything here is measured for. */
@@ -28,6 +28,8 @@ final class CompanionStyle {
     static final int MARGIN_DP = 12, GAP_DP = 10;
     /** The row of tabs and the pin at its end. */
     static final int TABS_HEIGHT_DP = 60, PIN_WIDTH_DP = 88;
+    /** The pushpin over the pin's word, and beside the name of the page that is pinned. */
+    static final int PIN_DP = 22, TAB_PIN_DP = 18;
     /** The bar under every page: its switches are hit by a thumb that isn't looked at. */
     static final int BAR_HEIGHT_DP = 92, HIDE_WIDTH_DP = 104;
     /** The least height of anything to tap on a page, and of a row in a list that is only read. */
@@ -65,12 +67,14 @@ final class CompanionStyle {
     static final int HELD = R.color.text;
     static final int WARNING = R.color.warning, WARNING_GROUND = R.color.warning_ground;
     static final int BAD = R.color.bad, BAD_GROUND = R.color.bad_ground;
-    /** HP, as a number and a bar: calm, below a third, down. */
-    static final int HP = R.color.ice_deep, HP_LOW = WARNING, HP_DOWN = BAD;
+    /** HP, as a number and a bar: calm, below a third. */
+    static final int HP = R.color.ice_deep, HP_LOW = WARNING;
     /** Behind a bar's filled part. */
     static final int TRACK = R.color.card_edge;
     /** The roles in the order of the game's memory: Sentinel, Commando, Ravager, Synergist, Saboteur, Medic. */
     static final int[] ROLES = {R.color.role_sentinel, R.color.role_commando, R.color.role_ravager, R.color.role_synergist, R.color.role_saboteur, R.color.role_medic};
+    /** The ground of a role that isn't being played now, in its color; and the corners of such a block. */
+    static final int ROLE_GROUND_ALPHA = 0x2B, ROLE_RADIUS_DP = 8;
 
     /** What can't be tapped now, as a paradigm while the game allows no shift: still to be read. */
     static final float UNUSABLE_ALPHA = 0.45f;

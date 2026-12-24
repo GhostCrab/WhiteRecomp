@@ -118,15 +118,18 @@ final class CompanionView extends LinearLayout {
     }
 
     void update(Companion.Bar bar, Companion.Page now, boolean pinned) {
-        select(now);
+        select(now, pinned);
         CompanionParts.pickPin(pin, pinned);
         String note = bar.switches() ? "" : "Needs a new Build";
         turbo.show(bar.turbo(), bar.switches() ? bar.turbo() ? "On" : "Off" : "", note);
         speed.show(bar.fast(), bar.speed(), note);
     }
 
-    private void select(Companion.Page now) {
-        for (int i = 0; i < pages.size(); i++) CompanionParts.pickTab(tabs.get(i), pages.get(i).page() == now);
+    private void select(Companion.Page now, boolean pinned) {
+        for (int i = 0; i < pages.size(); i++) {
+            boolean isUp = pages.get(i).page() == now;
+            CompanionParts.pickTab(tabs.get(i), isUp, isUp && pinned);
+        }
         CompanionPageView next = pages.stream().filter(one -> one.page() == now).findFirst().orElse(null);
         if (next == up) return;
         if (up != null && onScreen) up.shown(false);

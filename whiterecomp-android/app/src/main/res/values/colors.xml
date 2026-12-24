@@ -20,11 +20,12 @@
     <color name="warning_ground">#FF2F2A17</color>
     <color name="bad_ground">#FF381F24</color>
     <color name="picked_ground">#FF1E3A4D</color>
-    <!-- The battle roles on the Companion. Commando's and Ravager's are the game's own, paler; the others were chosen to go with them -->
-    <color name="role_sentinel">#FFE0C48A</color>
-    <color name="role_commando">#FFF09A92</color>
-    <color name="role_ravager">#FFA3AEFF</color>
-    <color name="role_synergist">#FFCBA0F0</color>
-    <color name="role_saboteur">#FFEE9FD0</color>
-    <color name="role_medic">#FF93DBA5</color>
+    <!-- The battle roles on the Companion: each has the color of its word in the game's own battle display (Saboteur's is
+         silver there), a little stronger, since the ground here is darker and the words are smaller -->
+    <color name="role_sentinel">#FFEBDD83</color>
+    <color name="role_commando">#FFF2A29D</color>
+    <color name="role_ravager">#FFA9B2FA</color>
+    <color name="role_synergist">#FFC58CF0</color>
+    <color name="role_saboteur">#FFD2D2D2</color>
+    <color name="role_medic">#FF9FE0A8</color>
 </resources>

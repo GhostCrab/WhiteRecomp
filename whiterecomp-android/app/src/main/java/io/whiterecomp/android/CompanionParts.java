@@ -7,18 +7,23 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.TextUtils;
+import android.text.style.DynamicDrawableSpan;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.ImageSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import io.whiterecomp.android.core.GameState;
 
 /**
  * The Views that the Companion's bar and pages share, plain ones in CompanionStyle's measures and colors. They show what they
@@ -40,9 +45,9 @@ final class CompanionParts {
         LIT(CompanionStyle.LIT, CompanionStyle.LIT, CompanionStyle.EDGE_DP, CompanionStyle.INK_ON_LIT),
         /** The game is held: the only white block there is, so that it isn't taken for one more switch that is on. */
         HELD(CompanionStyle.HELD, CompanionStyle.HELD, CompanionStyle.EDGE_DP, CompanionStyle.INK_ON_LIT),
-        /** A member below a third of their HP; one who is down. */
+        /** A member below a third of their HP; one who is down, the only full red there is. */
         WARNING(CompanionStyle.WARNING_GROUND, CompanionStyle.WARNING, CompanionStyle.STRONG_EDGE_DP, CompanionStyle.INK),
-        BAD(CompanionStyle.BAD_GROUND, CompanionStyle.BAD, CompanionStyle.STRONG_EDGE_DP, CompanionStyle.INK);
+        DOWN(CompanionStyle.BAD, CompanionStyle.BAD, CompanionStyle.EDGE_DP, CompanionStyle.INK_ON_LIT);
 
         private final int fill, edge, edgeDp;
         /** The color of the words on it. */
@@ -98,9 +103,32 @@ final class CompanionParts {
     /** A role's word in its color, to be put together with others by {@code TextUtils.concat}; {@code role} as in CompanionStyle.ROLES. */
     static CharSequence role(Context c, String word, int role) {
         SpannableString s = new SpannableString(word);
-        int color = role >= 0 && role < CompanionStyle.ROLES.length ? CompanionStyle.ROLES[role] : CompanionStyle.INK_QUIET;
-        s.setSpan(new ForegroundColorSpan(c.getColor(color)), 0, s.length(), 0);
+        s.setSpan(new ForegroundColorSpan(roleColor(c, role)), 0, s.length(), 0);
         return s;
+    }
+
+    /**
+     * A role as a block in its color, one of the few that a paradigm has side by side.
+     *
+     * @param now whether it is the role being played: then the block is full, with dark words
+     */
+    static TextView roleBlock(Context c, String word, int role, float sp, boolean now) {
+        TextView t = new Fitted(Ui.text(c, word, sp, CompanionStyle.INK, CompanionStyle.BOLD));
+        t.setGravity(Gravity.CENTER);
+        playRole(t, role, now);
+        return t;
+    }
+
+    /** That {@link #roleBlock} is being played now, or no longer. */
+    static void playRole(TextView block, int role, boolean now) {
+        Context c = block.getContext();
+        int color = roleColor(c, role);
+        block.setTextColor(now ? c.getColor(CompanionStyle.INK_ON_LIT) : color);
+        block.setBackground(Ui.round(now ? color : color & 0x00FFFFFF | CompanionStyle.ROLE_GROUND_ALPHA << 24, Ui.dp(c, CompanionStyle.ROLE_RADIUS_DP)));
+    }
+
+    private static int roleColor(Context c, int role) {
+        return c.getColor(role >= 0 && role < CompanionStyle.ROLES.length ? CompanionStyle.ROLES[role] : CompanionStyle.INK_QUIET);
     }
 
     /** The digits of a large number in threes, as 1,402,620; anything else as it is. */
@@ -161,6 +189,16 @@ final class CompanionParts {
         below.topMargin = Ui.dp(c, CompanionStyle.GAP_DP);
         l.addView(then, below);
         return l;
+    }
+
+    /** Why a page has nothing of the game to show, in the core's {@code words}, and what helps. */
+    static View notice(Context c, GameState.Kind kind, String words) {
+        return switch (kind) {
+            case OLD_BUILD -> needsNewBuild(c);
+            case NO_GAME -> empty(c, words, "Load a Save or begin a new game.");
+            case OTHER_RELEASE -> empty(c, words, "The game plays on without this page.");
+            default -> empty(c, words);
+        };
     }
 
     /** On a page that a game Built before it can't fill. */
@@ -304,14 +342,34 @@ final class CompanionParts {
         return t;
     }
 
-    /** The {@link #tab} of the page that is up, or not any more. */
-    static void pickTab(TextView tab, boolean picked) {
+    /** The {@link #tab} of the page that is up, or not any more; {@code pinned}, it has the pin beside its name. */
+    static void pickTab(TextView tab, boolean picked, boolean pinned) {
         mark(tab, picked, Look.TAB, Look.NONE);
+        if (pinned == tab.getText() instanceof Spanned) return;
+        if (tab.getContentDescription() == null) tab.setContentDescription(tab.getText()); // (its name, which the text may have a pin before)
+        CharSequence title = tab.getContentDescription();
+        if (!pinned) {
+            tab.setText(title.toString());
+            return;
+        }
+        SpannableString with = new SpannableString("\u2022 " + title);
+        with.setSpan(new ImageSpan(pinIcon(tab.getContext(), CompanionStyle.TAB_PIN_DP, CompanionStyle.LIT), DynamicDrawableSpan.ALIGN_CENTER), 0, 1, 0);
+        tab.setText(with);
+    }
+
+    private static Drawable pinIcon(Context c, int sizeDp, int color) {
+        Drawable icon = Ui.icon(c, R.drawable.ic_pin, color);
+        icon.setBounds(0, 0, Ui.dp(c, sizeDp), Ui.dp(c, sizeDp));
+        return icon;
     }
 
     /** At the right end of the tabs, CompanionStyle.PIN_WIDTH_DP wide: holds the page that is up. */
     static TextView pin(Context c, Runnable tap) {
-        TextView t = button(c, "Pin", tap);
+        TextView t = button(c, "", tap);
+        t.setTextSize(CompanionStyle.LABEL_SP);
+        t.setPadding(0, Ui.dp(c, 9), 0, Ui.dp(c, 6));
+        t.setIncludeFontPadding(false);
+        pinWords(t, false);
         t.setTextColor(new ColorStateList(new int[][] {{android.R.attr.state_selected}, {}},
                 new int[] {c.getColor(CompanionStyle.INK), c.getColor(CompanionStyle.INK_QUIET)}));
         look(t, Look.BARE);
@@ -319,8 +377,14 @@ final class CompanionParts {
     }
 
     static void pickPin(TextView pin, boolean pinned) {
+        if (pin.isSelected() == pinned) return;
         mark(pin, pinned, Look.PICKED, Look.BARE);
-        pin.setText(pinned ? "Pinned" : "Pin");
+        pinWords(pin, pinned);
+    }
+
+    private static void pinWords(TextView pin, boolean pinned) {
+        pin.setText(pinned ? "Pinned" : "Pin page");
+        pin.setCompoundDrawablesRelative(null, pinIcon(pin.getContext(), CompanionStyle.PIN_DP, pinned ? CompanionStyle.LIT : CompanionStyle.INK_QUIET), null, null);
     }
 
     private static void mark(TextView t, boolean on, Look as, Look otherwise) {
@@ -341,7 +405,7 @@ final class CompanionParts {
             super(c);
         }
 
-        /** @param share 0 to 1; {@code color} CompanionStyle's HP, HP_LOW or HP_DOWN */
+        /** @param share 0 to 1; {@code color} CompanionStyle's HP or HP_LOW */
         void show(float share, int color) {
             float now = share > 0 ? Math.min(1, share) : 0; // (what isn't a number is 0 too)
             if (now == this.share && color == this.color) return;

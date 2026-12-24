@@ -47,6 +47,8 @@ final class DockDrawer {
     private static final int OPTIONS_WIDTH = 300; // (more than half of the Nova's screen stays the game's)
     private static final int SLIDE_MS = 150;
     private static final int REFRESH_MS = 500;
+    /** With more actions than this (a second screen brings the fifth) everything stands closer: all of it fits a screen of 468 dp, the Thor Max's. */
+    private static final int ROOMY_UP_TO = 4;
 
     private final Activity activity;
     private final Dock dock;
@@ -58,6 +60,7 @@ final class DockDrawer {
 
     private Window window; // (null: closed)
     private LinearLayout metrics;
+    private boolean tight; // (little room between the lines and the actions, for as long as it is open)
     private LinearLayout actions;
     private Dock.Item shownFocus; // (what the actions show now)
     private List<Dock.Item> shownItems;
@@ -82,8 +85,9 @@ final class DockDrawer {
     boolean open(boolean byTouch, boolean axesHeld) {
         if (window != null) return true;
         if (activity.isFinishing() || activity.getWindow().getDecorView().getWindowToken() == null) return false;
-        window = new Window();
         dock.open(byTouch, axesHeld);
+        tight = dock.items().size() > ROOMY_UP_TO;
+        window = new Window();
         openChanged.accept(true);
         fill();
         activity.getWindowManager().addView(window, placing());
@@ -182,11 +186,12 @@ final class DockDrawer {
             shape.setCornerRadii(new float[] {round, round, 0, 0, 0, 0, round, round});
             drawer.setBackground(shape);
             LinearLayout column = Ui.column(activity);
-            column.setPadding(Ui.dp(activity, 18), Ui.dp(activity, 16), Ui.dp(activity, 18), Ui.dp(activity, 16));
+            int edge = Ui.dp(activity, tight ? 12 : 16);
+            column.setPadding(Ui.dp(activity, 18), edge, Ui.dp(activity, 18), edge);
             metrics = Ui.column(activity);
             actions = Ui.column(activity);
             Ui.below(column, metrics, 0);
-            Ui.below(column, actions, 16);
+            Ui.below(column, actions, tight ? 12 : 16);
             main = scrolling(column); // (a low screen: the actions come into view with the focus)
             drawer.addView(main, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
@@ -357,7 +362,7 @@ final class DockDrawer {
                 Ui.ring(control);
                 control.post(() -> control.requestRectangleOnScreen(new Rect(0, 0, control.getWidth(), control.getHeight())));
             }
-            Ui.below(actions, control, 8);
+            Ui.below(actions, control, tight ? 6 : 8);
         }
     }
 
@@ -368,7 +373,7 @@ final class DockDrawer {
                 LinearLayout row = new LinearLayout(activity);
                 row.addView(Ui.text(activity, line.label(), 14, R.color.text_quiet, 400), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
                 row.addView(Ui.text(activity, "", 14, R.color.text, 600));
-                Ui.below(metrics, row, 6);
+                Ui.below(metrics, row, tight ? 4 : 6);
             }
         }
         for (int i = 0; i < lines.size(); i++) {

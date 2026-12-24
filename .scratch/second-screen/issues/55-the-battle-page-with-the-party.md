@@ -67,3 +67,17 @@ The ticket stays open: nothing of it has been seen in a battle or on a second sc
 - A role stands without its level.
 - A member whose HP can't be read keeps their card, without numbers and calm.
 - Taking the pin off leaves the page up until a battle begins or ends.
+
+### 2026-12-23: the look
+
+Judged on made-up pictures at 1240x1080 from the Nova's preview (`55-look-*.png`); not seen on the Thor Max, nor in a fight.
+
+- **Who needs help is a card, not a number.** Below a third: yellow edge, ground, number, bar and "Low". Down: the whole card full red with "Down" in place of the number, the only full red on the Companion.
+- **HP** is the largest thing on a card (28, the highest beside it in 16), so six digits and "Low" fit on one line beside the deck. The role is the game's word in its color.
+- **Before paradigms** the party has the whole page: name and HP on one line over a bar as wide as the page, for one, two, three or four members, larger the fewer they are.
+- **Beside the deck** one or two members have cards of the size of three, so that a card stays where it is when an Eidolon takes the others' place. A fourth, a guest, makes all of them lower; from five on the column scrolls (not looked at).
+- **The pin** has a pushpin over "Pin page". While it holds, it says "Pinned" with the strong edge, and the pushpin stands before the name of the pinned page's tab too, where it moves along when another tab is tapped.
+- **No battle:** "No battle. The party and its paradigms are here while you fight." The other notices are the party page's (`CompanionParts.notice`).
+- **The preview** drew an empty battle page into its file, since the page is empty until its first tenth of a second: fixed there. New: `--ei members`, `--ei refusedms`, `--ez dock true`, and `long` for the battle.
+
+**Open decisions (owner)**: the full red card, and the words "Pin page" and the line under "No battle."

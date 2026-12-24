@@ -102,7 +102,7 @@ final class PartyPageView implements CompanionPageView {
         boolean several = now.cards().size() > 1;
         boolean equipment = now.alone() != null || equipmentFits(now.cards());
         hint.setText(!several ? "" : now.alone() != null ? "Tap for the whole party" : equipment ? "" : "Tap for equipment");
-        if (!now.notice().isEmpty()) body.addView(notice(c, state.kind(), now.notice()));
+        if (!now.notice().isEmpty()) body.addView(CompanionParts.notice(c, state.kind(), now.notice()));
         else if (now.alone() != null) body.addView(alone(c, now.alone()));
         else if (now.cards().size() == 1) body.addView(alone(c, now.cards().get(0)));
         else body.addView(cards(c, now.cards(), equipment));
@@ -122,16 +122,6 @@ final class PartyPageView implements CompanionPageView {
     private static void show(View name, TextView number, String now) {
         name.setVisibility(now.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         number.setText(now);
-    }
-
-    /** Why there is no party, and what helps. */
-    private static View notice(Context c, GameState.Kind kind, String words) {
-        return switch (kind) {
-            case OLD_BUILD -> CompanionParts.needsNewBuild(c);
-            case NO_GAME -> CompanionParts.empty(c, words, "Load a Save or begin a new game.");
-            case OTHER_RELEASE -> CompanionParts.empty(c, words, "The game plays on without this page.");
-            default -> CompanionParts.empty(c, words);
-        };
     }
 
     // ---- all of them
