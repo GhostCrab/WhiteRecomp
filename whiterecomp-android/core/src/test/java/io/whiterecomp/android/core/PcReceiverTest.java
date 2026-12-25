@@ -19,6 +19,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
@@ -239,7 +242,7 @@ class PcReceiverTest {
         try (PcClient pc = new PcClient(receiver.port())) {
             String wrong = receiver.code().startsWith("0") ? "1111111111" : "0000000000";
             PcClient.Said said = assertThrows(PcClient.Said.class, () -> pc.connect(wrong));
-            assertEquals("That code isn't the one on the handheld.", said.getMessage());
+            assertEquals("wrong code", said.getMessage());
         }
         assertTrue(receiver.listening());
         assertEquals(Collections.emptyList(), host.begun);
@@ -252,7 +255,7 @@ class PcReceiverTest {
         for (int i = 1; i <= 5; i++) {
             try (PcClient pc = new PcClient(receiver.port())) {
                 PcClient.Said said = assertThrows(PcClient.Said.class, () -> pc.connect(wrong));
-                assertEquals(i == 5, said.getMessage().startsWith("Too many wrong codes"), said.getMessage());
+                assertEquals(i == 5 ? "too many" : "wrong code", said.getMessage());
             }
         }
         until(() -> !receiver.listening());
@@ -302,11 +305,11 @@ class PcReceiverTest {
     void anotherVersionOrKindIsRefusedInWords() throws Exception {
         try (PcClient pc = new PcClient(receiver.port())) {
             PcClient.Said said = assertThrows(PcClient.Said.class, () -> pc.connect(receiver.code(), 2, 1));
-            assertTrue(said.getMessage().contains("Update"), said.getMessage());
+            assertEquals("another version", said.getMessage());
         }
         try (PcClient pc = new PcClient(receiver.port())) {
             PcClient.Said said = assertThrows(PcClient.Said.class, () -> pc.connect(receiver.code(), 1, 2));
-            assertTrue(said.getMessage().contains("can't receive that kind"), said.getMessage());
+            assertEquals("another kind", said.getMessage());
         }
     }
 
@@ -607,6 +610,132 @@ class PcReceiverTest {
         assertTrue(PcInbox.bytes(folders()) > 0);
         PcInbox.discard(folders());
         assertEquals(0, PcInbox.bytes(folders()));
+    }
+
+    // ------------------------------------------------------------------------------------------------ the security review's five
+
+    @Test
+    void silentStrangersDontKeepThePcOut() throws Exception {
+        for (int strangers : new int[] {3, 20}) {
+            List<Socket> silent = new ArrayList<>();
+            try {
+                for (int i = 0; i < strangers; i++) silent.add(new Socket(InetAddress.getLoopbackAddress(), receiver.port()));
+                long began = System.currentTimeMillis();
+                try (PcClient pc = client()) {
+                    pc.transfer(hdModels("past" + strangers));
+                }
+                assertTrue(System.currentTimeMillis() - began < 5_000, "let in past " + strangers);
+            } finally {
+                for (Socket socket : silent) socket.close();
+            }
+        }
+    }
+
+    @Test
+    void wrongCodesAtOnceAreAnsweredFiveTimesAtMost() throws Exception {
+        String wrong = receiver.code().startsWith("0") ? "1111111111" : "0000000000";
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        try (PcClient late = new PcClient(receiver.port())) {
+            List<Future<Boolean>> tries = new ArrayList<>();
+            for (int i = 0; i < 8; i++) {
+                tries.add(pool.submit(() -> {
+                    try (PcClient pc = new PcClient(receiver.port())) {
+                        pc.connect(wrong);
+                        return true;
+                    } catch (PcClient.Said answered) {
+                        return true;
+                    } catch (IOException closedUnanswered) {
+                        return false;
+                    }
+                }));
+            }
+            int answered = 0;
+            for (Future<Boolean> one : tries) if (one.get(30, TimeUnit.SECONDS)) answered++;
+            assertEquals(5, answered);
+            assertTrue(receiver.locked());
+            // (one that was there before the lock gets no answer after it, not even with the right code)
+            assertThrows(IOException.class, () -> late.connect(receiver.code()));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void oneProvedConnectionAtATimeAndTheNextWaitsItsTurn() throws Exception {
+        PcClient.Mod first = hdModels("first"), second = hdModels("second");
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (PcClient one = client()) {
+            long[] plan = one.offerAndPlan(first);
+            try (PcClient two = client()) { // (it proves itself while the first one runs)
+                Future<List<String>> waiting = pool.submit(() -> two.transfer(second));
+                Thread.sleep(500);
+                assertEquals(1, host.begun.size());
+                assertFalse(waiting.isDone());
+                one.transferRest(first, plan);
+                waiting.get(20, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(2, host.ended.size());
+    }
+
+    @Test
+    void twoFilesOfOneContentGoOnAfterABreak() throws Exception {
+        PcClient.Mod sent = hdModels("twin");
+        sent.files.put("chr/pc/c004/bin/c004.win32.imgb", sent.files.get("chr/pc/c204/bin/c204.win32.imgb"));
+        List<byte[]> contents = new ArrayList<>(sent.files.values());
+        int twin = contents.indexOf(sent.files.get("chr/pc/c204/bin/c204.win32.imgb"));
+        long before = 0;
+        for (int i = 0; i < twin; i++) before += contents.get(i).length;
+        try (PcClient pc = client()) {
+            pc.piece = 7;
+            pc.cutAfter = before + 9;
+            assertThrows(PcClient.Cut.class, () -> pc.transfer(sent));
+        }
+        until(() -> !host.ended.isEmpty() && !receiver.transferring());
+
+        try (PcClient pc = client()) {
+            pc.transfer(sent);
+        }
+
+        assertTrue(models(CharacterModels.Kind.HD_MODELS).installed());
+    }
+
+    @Test
+    void aFolderThatChangedOnlyInCaseKeepsWhatIsSaidToBeHere() throws Exception {
+        PcInbox inbox = PcInbox.of(folders(), PcMod.HD_TEXTURES);
+        byte[] content = {1, 2, 3};
+        PcInbox.Offered before = new PcInbox.Offered("hd_textures/Menu/a.dds", 3, PcInbox.hex(PcClient.sha(content)));
+        PcInbox.Offered after = new PcInbox.Offered("hd_textures/menu/a.dds", 3, before.sum());
+        arrive(inbox, before, content);
+        if (inbox.have(Collections.singletonList(after))[0] == 0) arrive(inbox, after, content);
+
+        assertEquals(3, inbox.have(Collections.singletonList(after))[0]);
+
+        assertTrue(Files.isRegularFile(inbox.files().resolve(after.name())), "what is said to be here is here");
+    }
+
+    @Test
+    void aKillBetweenAFileAndItsRecordLeavesNeitherTrusted() throws Exception {
+        PcInbox inbox = PcInbox.of(folders(), PcMod.HD_MODELS);
+        byte[] one = {1, 1, 1}, two = {2, 2, 2};
+        PcInbox.Offered first = new PcInbox.Offered("hope.txt", 3, PcInbox.hex(PcClient.sha(one)));
+        arrive(inbox, first, one);
+        inbox.moved = () -> {
+            throw new IllegalStateException("killed");
+        };
+        assertThrows(IllegalStateException.class, () -> arrive(inbox, new PcInbox.Offered("hope.txt", 3, PcInbox.hex(PcClient.sha(two))), two));
+        inbox.moved = () -> {};
+
+        assertEquals(0, inbox.have(Collections.singletonList(first))[0], "the earlier sum doesn't vouch for the later content");
+    }
+
+    private static void arrive(PcInbox inbox, PcInbox.Offered file, byte[] content) throws IOException {
+        try (PcInbox.Arriving arriving = inbox.arriving(file, 0)) {
+            arriving.write(content);
+            assertTrue(arriving.finish());
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ listening

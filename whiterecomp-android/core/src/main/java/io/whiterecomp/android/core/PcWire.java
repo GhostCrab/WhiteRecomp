@@ -19,12 +19,12 @@ import javax.crypto.spec.SecretKeySpec;
  * written from this comment; the two have to change together.
  *
  * <p>The hello, from the PC: "WRPC", a byte of version (1), a byte of kind (1: Mods), 32 random bytes. The App's answer: "WRPC", its
- * version, a status (0: go on; 1: another version; 2: a kind it doesn't take), then 32 random bytes, or for a refusal a u16 length and
- * words. Unknown kinds are refused here, so that another kind of thing (cutscenes) can be sent by the same way later.
+ * version, a status (0: go on; 1: another version; 2: a kind it doesn't take), then 32 random bytes, or for a refusal nothing more: who
+ * hasn't proved the code yet gets to show no words of its own, so the program says these in its own. Unknown kinds are refused here, so that another kind of thing (cutscenes) can be sent by the same way later.
  *
  * <p>The code that the App shows is the only secret. Both sides make K = PBKDF2-HMAC-SHA256(code, the two random values, 200,000 rounds,
- * 32 bytes), and T = the hello and the answer. The PC sends HMAC(K, "wr client" T); the App answers 0 and HMAC(K, "wr server" T), or 1,
- * a u16 length and words. So the code never goes over the wire, each side proves it knows it, and the random values of both make a
+ * 32 bytes), and T = the hello and the answer. The PC sends HMAC(K, "wr client" T); the App answers 0 and HMAC(K, "wr server" T), or 1
+ * (a wrong code), or 2 (a wrong code, and it listens no longer). So the code never goes over the wire, each side proves it knows it, and the random values of both make a
  * recorded proof worth nothing again. What an eavesdropper can do with a recording is try codes against it: each try costs the 200,000
  * rounds, and there are 2^50 codes, and the code is dead once the page is closed.
  *

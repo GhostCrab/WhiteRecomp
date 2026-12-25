@@ -68,14 +68,15 @@ final class PcClient implements AutoCloseable {
         write(hello);
         byte[] head = new byte[6];
         in.readFully(head);
-        if (head[5] != 0) throw new Said(in.readUTF());
+        if (head[5] != 0) throw new Said(head[5] == 1 ? "another version" : "another kind");
         byte[] s = new byte[32];
         in.readFully(s);
         byte[] answer = ByteBuffer.allocate(38).put(head).put(s).array();
         PBEKeySpec spec = new PBEKeySpec(code.replace("-", "").toCharArray(), ByteBuffer.allocate(64).put(c).put(s).array(), 200_000, 256);
         byte[] key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
         write(hmac(key, "wr client", hello, answer));
-        if (in.readByte() != 0) throw new Said(in.readUTF());
+        int verdict = in.readByte();
+        if (verdict != 0) throw new Said(verdict == 2 ? "too many" : "wrong code");
         byte[] proof = new byte[32];
         in.readFully(proof);
         if (!Arrays.equals(proof, hmac(key, "wr server", hello, answer))) throw new IOException("the App didn't prove itself");

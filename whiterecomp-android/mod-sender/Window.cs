@@ -324,6 +324,7 @@ namespace ModSender
                 progress.Set(1, 1);
                 foreach (ModRow row in Rows()) row.Checked = false; // (or the button would offer the same again)
                 Tell("Done. You can close this window.", look.Good, end);
+                Found("", look.Quiet);
                 return;
             }
             progress.Set(0, 0);

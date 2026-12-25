@@ -121,12 +121,21 @@ final class ReceiveSection implements ModSection {
             LinearLayout box = Ui.below(content, Ui.inset(activity), 12);
             meter = new ProgressMeter(box, 0);
             progress(status);
-            // (without the focus: it comes up by itself, and a press that was meant for something else must not end the transfer)
-            Ui.below(box, Ui.control(activity, 0, "Cancel", Ui.Kind.TONAL, ImportService::cancel), 12);
+            // (the focus is on the box, which does nothing: it comes up by itself, and a press that was meant for something else must not
+            // end the transfer. Left to Android, it went to a tab)
+            box.setFocusable(true);
+            box.setForeground(Ui.focusRing(activity, 14));
+            box.setDefaultFocusHighlightEnabled(false);
+            box.setContentDescription(NAME);
+            box.setTag(NAME);
+            View cancel = Ui.below(box, Ui.control(activity, 0, "Cancel", Ui.Kind.TONAL, ImportService::cancel), 12);
+            cancel.setTag("Cancel");
+            Ui.chain(java.util.Arrays.asList(box, cancel));
+            control = focus.equals("Cancel") ? cancel : box;
         } else {
             if (status.running()) {
                 Ui.below(content, Ui.body(activity, "A mod is being added or removed. A PC can send after that."), 12);
-            } else if (!status.said().isEmpty()) {
+            } else if (!status.said().isEmpty() && (receiver == null || !receiver.locked())) { // (else what stopped the listening is what counts)
                 notice(status.said(), status.wrong());
                 ImportService.seen();
             }
@@ -144,7 +153,7 @@ final class ReceiveSection implements ModSection {
             Ui.below(content, control, 12);
             control.setTag(NEW_CODE);
             if (arrived > 0) {
-                Ui.below(content, Ui.body(activity, ModImport.size(arrived) + " have arrived and aren't added yet. Send again from the PC, and it goes on from there."), 14);
+                if (status.said().isEmpty()) Ui.below(content, Ui.body(activity, ModImport.size(arrived) + " have arrived and aren't added yet. Send again from the PC, and it goes on from there."), 14); // (else that says it)
                 View delete = Ui.below(content, Ui.control(activity, 0, DELETE + " (frees " + ModImport.size(arrived) + ")", Ui.Kind.TONAL,
                         this::askDelete), 8);
                 delete.setTag(DELETE);

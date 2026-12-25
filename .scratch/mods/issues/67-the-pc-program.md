@@ -57,11 +57,11 @@ The tests passed when first run, so six safeguards were broken one at a time (fr
 - A recording of a handshake, or a false App that takes the PC's proof, allows codes to be tried offline: 2^50 codes x 2^18.6 hashes each. That is why the code is this long and no password-authenticated exchange was built (neither Java nor the .NET Framework has one, and building one would be inventing). The code is worth nothing once the page is closed.
 - **Not encrypted:** what goes over is the Player's own textures and models, their names, sizes and sums. Nobody gets in by reading them; changing them is what the MACs stop. Encrypting would add AES with the .NET Framework's parts (no AES-GCM there), for no secret.
 - Names: only those of `PcMod.name`, stored in the App's spelling; partial files are named by their sum, never by the peer's name.
-- Limits: 38 and 32 bytes before the proof (nothing else allocated), 15 s for the whole handshake, 30 s of silence after it, one connection at a time, offer at most 4 MiB, 20,000 files a Mod, 8 GB a file, 64 GB in all, 1 MiB a data frame. Peers outside private, link-local and loopback addresses are closed unanswered. 5 wrong codes end the listening.
+- Limits: 38 and 32 bytes before the proof (nothing else allocated), 15 s for the whole handshake, at most 8 callers in the handshake side by side, 30 s of silence after it, one proved session at a time, offer at most 4 MiB, 20,000 files a Mod, 8 GB a file, 64 GB in all, 1 MiB a data frame. Peers outside private, link-local and loopback addresses are closed unanswered. 5 wrong codes end the listening.
 
 **Unsure of**
 
-- Anyone on the network can hold the one connection for 15 s at a time, again and again, and so keep the PC out. No remedy built.
+- A stranger that opens more than 8 connections within the fraction of a second that the PC's handshake takes can still push it out; silent ones no longer can. A stranger can also lock the listening with 5 wrong codes, as the ticket asks.
 - Who finds the port learns that a WhiteRecomp waits there (the answer to the hello), nothing else.
 - A VPN that routes private addresses reaches it like a home network.
 - The custom protocol as a whole: TLS-PSK is in neither Java's nor Android's own library in a usable form, so it wasn't an option without a new dependency.
@@ -88,3 +88,43 @@ The tests passed when first run, so six safeguards were broken one at a time (fr
 **Left open for the handhelds:** the page by controller; screen off during a transfer (whether Wi-Fi slows then); Wi-Fi and USB-shared speeds; HD Textures whole, broken off by Wi-Fi off and by closing the program; the notification; a game refused during a transfer. **Left for the owner:** the last item. **Left:** the security review.
 
 **Screenshot:** `67-pc-program-window.png` (the window, drawn without being shown).
+
+### After the security review (2026-12-24)
+
+The review found nothing that must be mended and five "may"; all five are mended, each with a test that fails without it.
+
+1. Callers go through the handshake side by side (8 at most; one more ends the oldest that hasn't said a word), and one that has proved the code waits its turn: `PcReceiverTest.silentStrangersDontKeepThePcOut`, `oneProvedConnectionAtATimeAndTheNextWaitsItsTurn`. The count of wrong codes and the answer to a proof are under one lock, and nothing is answered after the listening is locked: `wrongCodesAtOnceAreAnsweredFiveTimesAtMost`.
+2. Before the proof the App sends a byte and no words, and the program says its own: `PcSenderTest.wordsOfAHostThatHasProvedNothingAreNotShown`.
+3. A part's bytes are given to the first file of its content alone: `PcReceiverTest.twoFilesOfOneContentGoOnAfterABreak`.
+4. `PcInbox` compares names without case, as the storage does: `aFolderThatChangedOnlyInCaseKeepsWhatIsSaidToBeHere`. Looked at the rest of the import: two more places did it with case and are mended, `ModStaging` (a mod's file named as the import's record in another case would have taken its place: `HdFontsTest.aFileNamedAsTheImportsRecordInAnyCaseIsRefused`) and `HdFontsKind` (files under a second spelling of `hd_textures` were left out without a word: `aFolderSpelledInTwoWaysIsTakenWhole`). `HdTexturesKind.movable` compares with case too, and there it only makes a copy in place of a move.
+5. A line that voids the name goes into the record before the file is moved into place: `aKillBetweenAFileAndItsRecordLeavesNeitherTrusted`. A file changed by hand in `received/` is still trusted by its size.
+
+Not verified, by the review and by me: that Android reports the window as gone when the screen goes off, on which "screen off stops listening" rests.
+
+### The look, round 3
+
+2026-12-24, for what comes from the PC (65 to 67) and the program's window. The pattern is ticket 60's "The look, round 1". Pictures: `look3-NN-what.png` in the run's screenshots.
+
+**What was settled**
+
+- **The list** has a third group, "Made on your PC" (`Mod.Group.PC`): the three with "Needs your PC", and "Receive from a PC" as its last row.
+- **The three pages** are one (`FromPcSection`): "1. Make it on your PC", which opens the mod's page on Nexus, and "2. Bring it here, one way or the other", with "Receive from a PC" and "Add the folder". A folder seen in "WhiteRecomp Mods" stands before the two. "Add the folder" opens Android's folder picker at once. "Not finished" speaks of the folder.
+- **Moving a folder in** is asked as what it is ("Move HD Textures in?", "Move it in"), with the focus on Cancel.
+- **The voices:** the warning says both ways out, making them again or choosing the other voices in the Options.
+- **Sizes** have their tenth above 10 GB too ("12.5 GB"), and never say less than it is (`ModImportTest`).
+- **"Receive from a PC":** the code in 40 sp and the address in 20 sp in a dark box, in two numbered steps. What arrived and isn't added is said with how to go on. While it receives, the focus is on the box, which does nothing: Android had put it on the tab "Options". B goes back to the page it was opened from.
+- **What a PC sent** is no longer followed by "Your folder was moved into WhiteRecomp" (`Mods.added`, with `received`).
+- **The window** has two steps: tick, then open the page on the handheld and type its code. The button says how much it sends. It looks for the handheld again every 8 seconds until one waits, and fills in the address; one that was typed stays. Sending shows the amount and the time left, by the last half minute. After the end nothing is ticked, so that the same isn't sent twice. After a wrong code that field is ready to be typed over. With no launcher, or nothing finished, it says what to do, and reads the folder again when the window comes to the front.
+- **Its look** (`Look.cs`): the App's colors where Windows is dark, lighter ones where it is light, the system's own with high contrast. All is drawn at the screen's scale. The exe is one file of 48 KB.
+- **The voice language** of HD Textures stands in the window's list, from the launcher's marker.
+- The sentences that the program says by itself since the security review fit the window's; none was changed.
+
+**Seen.** The window on this PC (150 %, dark; light with a copy that was told so) against the core's receiver on 127.0.0.1 and, over Wi-Fi, against the test App on the Thor Max: found by itself, 600 MB of made-up textures and two made-up models sent and added in about 12 seconds, a wrong code, five of them, cancelled on either side, gone on with on 127.0.0.1. No firewall question came up. The program read the owner's finished models in Downloads for a list and sent nothing of them. On the Thor Max every page of this round, and those of rounds 1 and 2 (Hard Mode, the Randomizer with one group and the typing of a seed; its switch wasn't touched): nothing there had to be mended. The new pages also at the Nova's size, set on the Thor Max for a moment.
+
+**Unseen:** "Add the folder" and the question before a move with the new words, "Not finished", the folder offered from "WhiteRecomp Mods", the USB cable, the window at another scale, on Windows 10 and with high contrast, and the notification.
+
+**Open decisions (owner)**
+
+- Where a Player gets the Mod Sender: the page names it and can't say from where until it is published.
+- The PC may go to sleep in the middle of a long transfer. The program could keep it awake while it sends; not built, since it is no matter of looks. Until then the transfer goes on where it was when "Send" is pressed again.
+- A handheld's Cancel is told on the PC as "The connection broke off" at times: the receiver's word doesn't always arrive before the end.

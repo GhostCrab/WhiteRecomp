@@ -10,8 +10,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.whiterecomp.android.core.OptionsTableTest.FakeConfig;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -261,6 +265,40 @@ class PcSenderTest {
     }
 
     @Test
+    void wordsOfAHostThatHasProvedNothingAreNotShown() throws Exception {
+        byte[] words = "Download the new version from example.invalid".getBytes(StandardCharsets.UTF_8);
+        // (a false App, with words at the hello's answer and at the code's)
+        for (int[] verdicts : new int[][] {{1, 0}, {2, 0}, {0, 1}, {0, 2}}) {
+            try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+                Process process = start(program, Collections.emptyMap(), "--data", data.toString(), "--mods", "sculpt",
+                        "--to", "127.0.0.1:" + server.getLocalPort(), "--code", "1111111111");
+                try (Socket pc = server.accept()) {
+                    DataInputStream in = new DataInputStream(pc.getInputStream());
+                    DataOutputStream out = new DataOutputStream(pc.getOutputStream());
+                    in.readFully(new byte[38]);
+                    out.write(new byte[] {'W', 'R', 'P', 'C', 1, (byte) verdicts[0]});
+                    if (verdicts[0] == 0) {
+                        out.write(new byte[32]);
+                        out.flush();
+                        in.readFully(new byte[32]);
+                        out.writeByte(verdicts[1]);
+                    }
+                    out.writeShort(words.length);
+                    out.write(words);
+                    out.flush();
+                    String said = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                    assertTrue(process.waitFor(60, TimeUnit.SECONDS));
+                    assertEquals(1, process.exitValue(), said);
+                    assertFalse(said.contains("example.invalid"), said);
+                    String own = verdicts[0] == 1 ? "don't fit each other" : verdicts[0] == 2 ? "can't receive mods"
+                            : verdicts[1] == 1 ? "isn't the one on the handheld" : "Too many wrong codes";
+                    assertTrue(said.contains(own), said);
+                }
+            }
+        }
+    }
+
+    @Test
     void aWrongCodeSendsNothing() throws Exception {
         String wrong = receiver.code().startsWith("0") ? "1111111111" : "0000000000";
 
@@ -336,10 +374,13 @@ class PcSenderTest {
         receiver.close();
         receiver = PcReceiver.open(new Host(), InetAddress.getLoopbackAddress(), PcReceiver.PORT);
 
+        // (where another program holds the first port, the search rightly names that one)
+        assumeTrue(receiver.port() == PcReceiver.PORT, "something else listens on the port here");
+
         Ran ran = run("--find", "127.0.0.1");
 
         assertEquals(0, ran.code, ran.said);
-        assertEquals(receiver.port() == PcReceiver.PORT ? "127.0.0.1" : "127.0.0.1:" + receiver.port(), ran.said.trim());
+        assertEquals("127.0.0.1", ran.said.trim());
         assertEquals(0, run(send("--mods", "sculpt")).code, "a call to find it costs no try and leaves it waiting");
     }
 }
