@@ -12,8 +12,10 @@ import java.util.Optional;
 
 /**
  * Better Button Icons: the Runtime shows Xbox or PlayStation buttons instead of the game's own pictures, out of the folder that
- * XRC_BUTTON_ICONS names (its hle_d3d9.c, bbi_*). Without a choice it goes by the controller; XRC_FORCE_BUTTONS says which. The pictures
- * come from the Player's file of the mod (ButtonIconsKind.java).
+ * XRC_BUTTON_ICONS names (its hle_d3d9.c, bbi_*). XRC_FORCE_BUTTONS says which; without it the Runtime goes by the controller's name,
+ * and takes any "Wireless Controller" for a PlayStation one, the Nova's "Xbox Wireless Controller" too (its hle_dinput.c, kind_by_name).
+ * So Xbox is what the App chooses until the Player says otherwise. The pictures come from the Player's file of the mod
+ * (ButtonIconsKind.java).
  */
 public final class ButtonIcons implements ImportedMod {
     static final String FOLDER = "button_icons";
@@ -111,7 +113,7 @@ public final class ButtonIcons implements ImportedMod {
 
     public Buttons choice() throws IOException {
         String value = new RuntimeConfig(store.read()).get(CHOICE);
-        return Arrays.stream(Buttons.values()).filter(b -> b.name().equals(value)).findFirst().orElse(Buttons.AUTOMATIC);
+        return Arrays.stream(Buttons.values()).filter(b -> b.name().equals(value)).findFirst().orElse(Buttons.XBOX);
     }
 
     public void choose(Buttons buttons) throws IOException {

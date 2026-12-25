@@ -27,7 +27,7 @@ final class ButtonIconsSection extends ImportedModSection {
         ButtonIcons.Buttons now = icons.choice();
         ButtonIcons.Buttons[] all = ButtonIcons.Buttons.values();
         ButtonIcons.Buttons next = all[(now.ordinal() + 1) % all.length];
-        rows.add(add(Ui.row(activity, "Buttons", "Automatic goes by the controller.", now.label(), () -> change(() -> icons.choose(next), "Buttons")),
+        rows.add(add(Ui.row(activity, "Buttons", "Automatic goes by the controller's name, which can be wrong.", now.label(), () -> change(() -> icons.choose(next), "Buttons")),
                 "Buttons", focus, 8));
     }
 }

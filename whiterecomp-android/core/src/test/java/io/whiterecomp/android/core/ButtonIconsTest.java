@@ -53,14 +53,15 @@ class ButtonIconsTest {
         assertFalse(mod.needs().isPresent());
         assertEquals(2 * (128 + MadeUpButtonMod.ICON_BYTES), mod.bytes());
         play();
-        assertEquals(BEFORE + "XRC_BUTTON_ICONS=" + folder + "\n", config.text);
+        // (Xbox unless chosen otherwise: on the handhelds "Automatic" takes the built-in buttons for PlayStation ones)
+        assertEquals(BEFORE + "XRC_BUTTON_ICONS=" + folder + "\nXRC_FORCE_BUTTONS=xb\n", config.text);
     }
 
     @Test
     void theChoiceOfButtonsIsOneMoreLine() throws IOException {
         install();
         ButtonIcons mod = new ButtonIcons(folders(), store);
-        assertEquals(ButtonIcons.Buttons.AUTOMATIC, mod.choice());
+        assertEquals(ButtonIcons.Buttons.XBOX, mod.choice());
         mod.choose(ButtonIcons.Buttons.PLAYSTATION);
         play();
         assertTrue(config.text.contains("XRC_FORCE_BUTTONS=ps\n"), config.text);
