@@ -79,7 +79,7 @@ class ModelsTest {
             ModImport imports = imports();
             ModImport.Found found = imports.look(source);
             imports.add(source, found, (done, of) -> {});
-            mods().added(found);
+            mods().added(found, false);
             mods().writeLines(config);
             return found;
         }

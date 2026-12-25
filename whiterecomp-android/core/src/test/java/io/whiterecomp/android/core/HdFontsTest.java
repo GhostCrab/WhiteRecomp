@@ -109,6 +109,24 @@ class HdFontsTest {
     }
 
     @Test
+    void aFolderSpelledInTwoWaysIsTakenWhole() throws IOException {
+        Map<String, byte[]> files = files(1);
+        files.put("HD_Textures/gui/other.dds", picture(5, 100));
+
+        add(MadeUpButtonMod.zip(files));
+
+        assertArrayEquals(picture(5, 100), Files.readAllBytes(textures("gui/other.dds")));
+    }
+
+    @Test
+    void aFileNamedAsTheImportsRecordInAnyCaseIsRefused() throws IOException {
+        Map<String, byte[]> files = files(1);
+        files.put(TOP + ".DONE", picture(5, 100));
+
+        assertThrows(ModRefused.class, () -> add(MadeUpButtonMod.zip(files)));
+    }
+
+    @Test
     void theArchivesTexturesGoBesideTheGameAndNothingElseOfIt() throws IOException {
         ModImport.Found found = add(MadeUpRar.of(files(1)));
         assertEquals("HD Fonts and GUI", found.mod());

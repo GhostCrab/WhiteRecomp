@@ -265,7 +265,7 @@ final class ModStaging {
         }
 
         Writing(String name, long bytes, long there) throws IOException {
-            if (name == null || !ModSource.safe(name) || name.equals(RECORD)) throw new ModRefused("A name in that mod leads out of its place. It was left alone.");
+            if (name == null || !ModSource.safe(name) || name.equalsIgnoreCase(RECORD)) throw new ModRefused("A name in that mod leads out of its place. It was left alone.");
             if (bytes > most - written) throw new ModRefused("That mod holds more than it says. It was left alone.");
             this.bytes = bytes;
             Path file = folder.resolve(name);

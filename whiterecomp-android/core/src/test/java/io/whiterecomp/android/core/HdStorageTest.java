@@ -115,7 +115,7 @@ class HdStorageTest {
         try (ModSource source = ModSource.folder(folder)) {
             ModImport imports = imports();
             ModImport.Found found = imports.add(source, imports.look(source), (done, of) -> {});
-            mods().added(found);
+            mods().added(found, false);
             mods().writeLines(config);
             return found;
         }

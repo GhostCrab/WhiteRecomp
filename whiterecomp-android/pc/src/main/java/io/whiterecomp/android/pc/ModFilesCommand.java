@@ -158,7 +158,7 @@ public final class ModFilesCommand {
         try (ModSource source = Files.isDirectory(pack) ? ModSource.folder(pack) : ModSource.file(Files.newByteChannel(pack))) {
             ModImport.Found found = imports.look(source);
             imports.add(source, found, (done, of) -> {});
-            String more = Mods.of(choices, folders, record, change -> "").added(found);
+            String more = Mods.of(choices, folders, record, change -> "").added(found, false);
             if (!more.isEmpty()) System.out.println(more);
         }
     }

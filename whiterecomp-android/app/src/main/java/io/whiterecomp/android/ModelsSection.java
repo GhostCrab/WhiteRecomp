@@ -2,41 +2,39 @@
 package io.whiterecomp.android;
 
 import android.app.Activity;
+import android.view.View;
 import io.whiterecomp.android.core.CharacterModels;
 import io.whiterecomp.android.core.ModelsMod;
 import java.io.IOException;
 import java.util.List;
 
-/** The page of HD Models+ or Body Sculpting: which folder to bring from the PC, and once it is here, whose models it has. */
-final class ModelsSection extends ImportedModSection {
+/** The page of HD Models+ or Body Sculpting: how to bring it from the PC, and once it is here, whose models it has. */
+final class ModelsSection extends FromPcSection {
+    private static final String CHARACTERS = "Characters";
+
     private final ModelsMod mod;
-    private final ModAdding adding;
 
-    ModelsSection(Activity activity, ModelsMod mod, RuntimeConfigFile file, ModAdding adding) {
-        super(activity, mod, file, adding);
+    ModelsSection(Activity activity, ModelsMod mod, RuntimeConfigFile file, ModAdding adding, Runnable receive) {
+        super(activity, mod, file, adding, receive);
         this.mod = mod;
-        this.adding = adding;
+    }
+
+    private boolean hd() {
+        return mod.kind() == CharacterModels.Kind.HD_MODELS;
     }
 
     @Override
-    void missing(List<android.view.View> rows, String focus) throws IOException {
-        if (ImportService.adding().equals(mod.name()) || mod.partBytes() > 0) {
-            super.missing(rows, focus);
-            return;
-        }
-        boolean hd = mod.kind() == CharacterModels.Kind.HD_MODELS;
-        Ui.below(pane(), Ui.section(activity, "How to get it"), 18);
-        Ui.below(pane(), Ui.body(activity, "1. On a PC, in WhiteRecomp for Windows: Features & Mods, " + mod.name() + ". Pick "
-                + (hd ? "each character's model" : "each character's shape") + " there, and press Apply."), 6);
-        Ui.below(pane(), Ui.body(activity, "2. Copy the folder \u201c" + (hd ? "hdmodels" : "sculpt") + "\\out\u201d from the launcher's data folder "
-                + "(WhiteRecomp_data) to this device, by USB, a card or the network."), 6);
-        Ui.below(pane(), Ui.body(activity, "3. Add that folder here. To change a model or a shape, do it on the PC and add the folder again."), 6);
-        rows.add(add(Ui.leads(Ui.row(activity, "Add the folder", "Pick the \u201cout\u201d folder that you copied.", "", adding::ask),
-                R.drawable.ic_chevron), "Add the folder", focus, 14));
+    String make() {
+        return "It needs the mod from Nexus, which this opens. Pick each character's " + (hd() ? "model" : "shape") + " there, then press \u201cApply\u201d.";
     }
 
     @Override
-    void rows(List<android.view.View> rows, String focus) throws IOException {
-        Ui.below(pane(), Ui.body(activity, "Characters: " + mod.characters() + ". Which model or shape each has is chosen on the PC."), 10);
+    String folder() {
+        return "\u201c" + (hd() ? "hdmodels" : "sculpt") + "\\out\u201d in WhiteRecomp_data on the PC.";
+    }
+
+    @Override
+    void rows(List<View> rows, String focus) throws IOException {
+        rows.add(add(Ui.fact(activity, CHARACTERS, mod.characters() + ". To change one, make it on the PC and bring it here again."), CHARACTERS, focus, 8));
     }
 }

@@ -44,6 +44,11 @@ public final class ModImport {
         default boolean moves() {
             return false;
         }
+
+        /** False where a rename from the one to the other can't work whatever is tried: a test's two storages, which are one disk. */
+        default boolean oneStorage(Path from, Path to) {
+            return true;
+        }
     }
 
     /** How far an import is, in bytes written. */
@@ -147,20 +152,10 @@ public final class ModImport {
     private Found placed(ModSource source, Found found) throws IOException {
         List<Path> places = folders.all();
         boolean textures = found.folder().equals(HdTextures.FOLDER), fonts = found.folder().equals(HdFonts.FOLDER);
-        String beside = null;
-        List<Path> candidates = textures ? places : places.subList(0, 1);
-        String other = textures ? HdFonts.FOLDER : fonts ? HdTextures.FOLDER : null;
         // (textures that bring the fonts along take the place of the ones that are there)
-        if (other != null && !(textures && !found.kind().replaces(source).isEmpty())) {
-            for (Path storage : places) {
-                if (Files.isRegularFile(storage.resolve(other).resolve(MARKER))
-                        || textures && Files.isRegularFile(storage.resolve(other + ".aside").resolve(MARKER))) {
-                    candidates = Collections.singletonList(storage);
-                    beside = textures ? "HD Fonts and GUI" : "HD Textures";
-                    break;
-                }
-            }
-        }
+        Path shared = textures && !found.kind().replaces(source).isEmpty() ? null : otherPart(found.folder());
+        String beside = shared == null ? null : textures ? "HD Fonts and GUI" : "HD Textures";
+        List<Path> candidates = shared != null ? Collections.singletonList(shared) : textures ? places : places.subList(0, 1);
         Path from = device.moves() ? found.kind().movable(source) : null;
         Path at = null;
         long there = 0, mostFree = -1;
@@ -168,7 +163,7 @@ public final class ModImport {
         for (Path storage : candidates) {
             Path target = storage.resolve(found.folder());
             long part = ModStaging.there(target.resolveSibling(target.getFileName() + NEW), found.version());
-            boolean renamed = from != null && renames(from, target.getParent());
+            boolean renamed = from != null && device.oneStorage(from, target) && renames(from, target.getParent());
             long free = device.freeBytes(target);
             boolean room = renamed || free < 0 || free >= found.bytes() - part + MARGIN_BYTES;
             // (the first with room; a later one only when more of it is there already. With none, the one with most free is named)
@@ -181,6 +176,53 @@ public final class ModImport {
             }
         }
         return new Found(found.mod(), found.folder(), found.bytes(), found.kind(), found.version(), there, found.about(), moves, at, beside);
+    }
+
+    /** The storage that the other of HD Textures and HD Fonts and GUI lies on, which this one has to share; null when it isn't there. */
+    private Path otherPart(String folder) {
+        boolean textures = folder.equals(HdTextures.FOLDER);
+        if (!textures && !folder.equals(HdFonts.FOLDER)) return null;
+        String other = textures ? HdFonts.FOLDER : HdTextures.FOLDER;
+        for (Path storage : folders.all()) {
+            if (Files.isRegularFile(storage.resolve(other).resolve(MARKER))
+                    || textures && Files.isRegularFile(storage.resolve(other + ".aside").resolve(MARKER))) {
+                return storage;
+            }
+        }
+        return null;
+    }
+
+    /** How much of an import is on a storage already. */
+    interface Here {
+        long bytes(Path storage) throws IOException;
+    }
+
+    /** A storage for HD Textures that a PC sends: whether it has the room, and the Mod that it has to share it with, or null. */
+    record Room(Path storage, boolean fits, String beside) {}
+
+    /**
+     * Where HD Textures that are yet to come from a PC are received, to be moved from there into their place: by the same rule as
+     * an import of a folder ({@link #placed}), so that they land where the import would have put them.
+     *
+     * @param fonts whether they bring HD Fonts and GUI
+     */
+    Room roomForReceived(long bytes, boolean fonts, Here here) throws IOException {
+        Path shared = fonts ? null : otherPart(HdTextures.FOLDER);
+        String beside = shared == null ? null : "HD Fonts and GUI";
+        List<Path> places = folders.all();
+        if (places.isEmpty()) throw new ModRefused("This device's storage can't be reached now.");
+        Room best = null;
+        long there = 0, mostFree = -1;
+        for (Path storage : shared != null ? Collections.singletonList(shared) : places) {
+            long part = here.bytes(storage), free = device.freeBytes(storage.resolve(HdTextures.FOLDER));
+            boolean fits = free < 0 || free >= bytes - part + MARGIN_BYTES;
+            if (fits ? best == null || !best.fits() || part > there : best == null || !best.fits() && free > mostFree) {
+                best = new Room(storage, fits, beside);
+                there = part;
+                mostFree = free;
+            }
+        }
+        return best;
     }
 
     /** What the question before an import says when it doesn't go to the game's storage; null when it does. */
@@ -401,8 +443,10 @@ public final class ModImport {
 
     /** A size for the Player, small ones too: "0.3 MB", "430 MB", "8.1 GB"; never less than it is. */
     public static String size(long bytes) {
-        // (a tenth also from 10 GB on: "12 GB needed, 12 GB free" said nothing)
-        if (bytes >= 1_000_000_000L) return gigabytes((bytes + 99_999_999L) / 100_000_000L);
+        if (bytes >= 1_000_000_000L) {
+            long tenths = (bytes + 99_999_999) / 100_000_000; // (with its tenth above 10 GB, too: 12.47 as "12 GB" would be less than it is)
+            return tenths / 10 + "." + tenths % 10 + " GB";
+        }
         long tenths = (bytes + 99_999) / 100_000;
         return tenths < 100 ? tenths / 10 + "." + tenths % 10 + " MB" : (bytes + 999_999) / 1_000_000 + " MB";
     }

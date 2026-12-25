@@ -62,8 +62,13 @@ public final class HdTextures implements ImportedMod {
     }
 
     @Override
+    public Group group() {
+        return Group.PC;
+    }
+
+    @Override
     public String summary() {
-        return "Sharper textures, made on a PC.";
+        return "A sharper world. About 12.5 GB.";
     }
 
     @Override
@@ -247,13 +252,13 @@ public final class HdTextures implements ImportedMod {
         // (the Runtime has one folder for both: they lie apart after the game moved to another storage between the two imports)
         String fontsAt = fonts.lines().get(KEY);
         if (on() && fontsAt != null && !fontsAt.equals(lines().get(KEY))) {
-            return Optional.of("HD Fonts and GUI lie on the other storage, and the game doesn't take them beside these. Remove HD Fonts and GUI "
+            return Optional.of("HD Fonts and GUI is on the other storage, where the game doesn't find it beside these. Remove HD Fonts and GUI, "
                     + "and add it again.");
         }
         if (region.equals(gameVoice(file, game))) return Optional.empty();
         return Optional.of(region.equals("u")
-                ? "Made for English voices. With Japanese voices the game keeps its own textures: make them again on the PC for Japanese voices."
-                : "Made for Japanese voices. With English voices the game keeps its own textures: make them again on the PC for English voices.");
+                ? "Made for English voices, and the game now has Japanese ones: it shows its own textures. Make them on the PC for Japanese voices, or choose English voices in the Options."
+                : "Made for Japanese voices, and the game now has English ones: it shows its own textures. Make them on the PC for English voices, or choose Japanese voices in the Options.");
     }
 
     /** The launcher's folders that a Player put into {@link #OFFERED} at one of these storages' tops, as far as Android shows them. */

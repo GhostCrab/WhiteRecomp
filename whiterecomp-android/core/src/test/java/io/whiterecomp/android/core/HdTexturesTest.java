@@ -155,7 +155,7 @@ class HdTexturesTest {
             ModImport imports = imports();
             ModImport.Found found = imports.look(source);
             imports.add(source, found, (done, of) -> {});
-            mods().added(found);
+            mods().added(found, false);
             mods().writeLines(config);
             return found;
         }
@@ -220,7 +220,7 @@ class HdTexturesTest {
             assertEquals(null, imports.tooLittleSpace(found));
             found = imports.add(source, found, (done, of) -> {});
             assertTrue(found.moves());
-            assertTrue(mods().added(found).contains("moved"));
+            assertTrue(mods().added(found, false).contains("moved"));
             mods().writeLines(config);
         }
         assertFalse(Files.exists(folder));

@@ -101,7 +101,7 @@ class ModsTest {
     @Test
     void theModsOfTheAppInThePagesOrder() throws IOException {
         List<Mod> mods = Mods.of(new FakeConfig(""), new ModFolders(List.of()), new FakeStore(), change -> "").all();
-        assertEquals(List.of("Hard Mode", "Randomizer", "Better Button Icons", "HD Fonts and GUI", "HD Textures", "HD Models+", "Body Sculpting", "Translation packs"), mods.stream().map(Mod::name).collect(java.util.stream.Collectors.toList()));
+        assertEquals(List.of("Hard Mode", "Randomizer", "Better Button Icons", "HD Fonts and GUI", "Translation packs", "HD Textures", "HD Models+", "Body Sculpting"), mods.stream().map(Mod::name).collect(java.util.stream.Collectors.toList()));
         assertTrue(mods.get(0).needs().isEmpty());
     }
 
@@ -112,7 +112,7 @@ class ModsTest {
         for (Mod.Group group : Mod.Group.values()) {
             for (Mod mod : mods.in(group)) {
                 names.add(mod.name());
-                assertEquals(group == Mod.Group.FILE, mod.needs().isPresent(), mod.name());
+                assertEquals(group != Mod.Group.READY, mod.needs().isPresent(), mod.name());
             }
         }
         assertEquals(mods.all().stream().map(Mod::name).collect(java.util.stream.Collectors.toList()), names);

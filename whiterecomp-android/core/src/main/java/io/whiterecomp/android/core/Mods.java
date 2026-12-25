@@ -60,10 +60,10 @@ public final class Mods {
                 new RandomizerMod(store, guard),
                 new ButtonIcons(folders, store),
                 fonts,
+                new Translations(folders, store),
                 new HdTextures(folders, store, fonts),
                 new ModelsMod(CharacterModels.Kind.HD_MODELS, folders, store),
-                new ModelsMod(CharacterModels.Kind.SCULPT, folders, store),
-                new Translations(folders, store)), store);
+                new ModelsMod(CharacterModels.Kind.SCULPT, folders, store)), store);
     }
 
     public List<Mod> all() {
@@ -80,12 +80,18 @@ public final class Mods {
         return writeLines(file, Optional.empty());
     }
 
+    /** The same for one whose files the Player has in a folder on this device. */
+    public String added(ModImport.Found found) throws IOException {
+        return added(found, false);
+    }
+
     /**
      * What was just imported is on from now on.
      *
+     * @param received a PC sent it: there is no folder of the Player's to say something of
      * @return what there is to say about it beyond that; empty for nothing
      */
-    public String added(ModImport.Found found) throws IOException {
+    public String added(ModImport.Found found, boolean received) throws IOException {
         if (found.at() != null) keepPlace(found.folder(), found.at());
         for (Mod mod : mods) {
             if (mod instanceof ImportedMod && ((ImportedMod) mod).folder().equals(found.folder())) ((ImportedMod) mod).setOn(true);
@@ -103,10 +109,11 @@ public final class Mods {
                 String came = "";
                 if (((HdTextures) mod).broughtFonts()) {
                     for (Mod other : mods) if (other instanceof HdFonts) ((HdFonts) other).setOn(true);
-                    came = "HD Fonts and GUI came with them and is on too. ";
+                    came = "HD Fonts and GUI came with them and is on too.";
                 }
-                return came + (found.moves() ? "Your folder was moved into WhiteRecomp: nothing is left to delete."
-                        : "The folder you added them from stays and keeps its space until you delete it.");
+                if (received) return came;
+                return (came + (found.moves() ? " Your folder was moved into WhiteRecomp: nothing is left to delete."
+                        : " The folder you added them from stays, and takes its space until you delete it.")).trim();
             }
             if (mod instanceof Translations && found.folder().startsWith(Translations.FOLDER + "/")) {
                 Translations translations = (Translations) mod;

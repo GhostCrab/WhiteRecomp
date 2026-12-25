@@ -52,6 +52,13 @@ final class ModAdding {
                 List.of(new ConfirmDialog.Choice("A folder", () -> pick(FOLDER)), new ConfirmDialog.Choice("A file", () -> pick(FILE))));
     }
 
+    /** For a Mod that is a folder alone: the picker at once. */
+    void askFolder() {
+        String why = DeviceMods.busy(activity, ImportService.running());
+        if (why != null) tell(why);
+        else pick(FOLDER);
+    }
+
     private void pick(int request) {
         Intent picker = request == FOLDER ? new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                 : new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
@@ -79,16 +86,18 @@ final class ModAdding {
         open = looking;
         new Thread(() -> {
             String said = null, room = null, mod = null, explanation = null;
+            boolean moves = false;
             try (ModSource source = PickedMod.open(activity, picked, folder)) {
                 ModImport imports = new ModImport(DeviceMods.folders(activity), device());
                 ModImport.Found found = imports.look(source);
                 long free = imports.freeBytes(found);
                 String elsewhere = imports.elsewhere(found);
                 mod = found.mod();
+                moves = found.moves();
                 room = imports.tooLittleSpace(found);
                 boolean again = DeviceMods.folders(activity).find(found.folder()).isPresent();
                 explanation = "It takes " + ModImport.size(found.bytes()) + (found.moves()
-                        ? ". It is on that storage already, so it is moved, not copied: your folder will be gone."
+                        ? " and needs no more room: your folder is moved into WhiteRecomp, and is gone from where it lies now."
                         : free < 0 ? "." : ", and " + StorageChoice.size(free) + " are free there.")
                         + (elsewhere == null ? "" : " " + elsewhere)
                         + (found.about().isEmpty() ? "" : " " + found.about())
@@ -101,6 +110,7 @@ final class ModAdding {
                 said = "It can't be read. Copy it to this device first, for example into the Download folder.";
             }
             String wrong = said, tooLittle = room, found = mod, about = explanation;
+            boolean moved = moves;
             screen.post(() -> {
                 if (gone || open != looking || !looking.isShowing()) return; // (left meanwhile)
                 looking.dismiss();
@@ -113,11 +123,14 @@ final class ModAdding {
                     open = ConfirmDialog.tell(activity, "Not enough room", tooLittle);
                     return;
                 }
-                open = ConfirmDialog.show(activity, "Add " + found + "?", about, "Add it", () -> {
+                Runnable add = () -> {
                     String why = ImportService.add(activity, picked, folder, found);
                     if (why != null) tell(why);
                     else changed.run();
-                });
+                };
+                // (what takes the Player's folder away has its focus on leaving it: the question comes up by itself)
+                if (moved) open = ConfirmDialog.showUnasked(activity, "Move " + found + " in?", about, "Move it in", "Cancel", add);
+                else open = ConfirmDialog.show(activity, "Add " + found + "?", about, "Add it", add);
             });
         }, "mod-look").start();
     }

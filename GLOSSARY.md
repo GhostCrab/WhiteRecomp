@@ -88,6 +88,10 @@ _Avoid_: HUD (the game's own), overlay (alone), stats
 A change to the game's own data or pictures that somebody else made or a seed decides, put into the running game while the game's files stay as they are. Hard Mode, which the **Runtime** does by itself, is offered beside them.
 _Avoid_: patch, booster (a switch of the **Runtime**'s that makes the game easier), hack
 
+**Mod Sender**:
+The fork's small program for Windows that finds the **Mods** which **Upstream**'s Launcher finished on a PC and sends them to the **App** ("Receive from a PC").
+_Avoid_: PC launcher, uploader, companion (the **Companion** is the second screen)
+
 **Cutscene**:
 One of the game's prerendered films, kept as a video file for each voice language. Scenes that the game draws itself while it runs are not meant.
 _Avoid_: movie (**Upstream**'s word), FMV, video

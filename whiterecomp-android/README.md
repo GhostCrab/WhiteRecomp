@@ -120,7 +120,7 @@ Settings' Mods tab (`ModsPane`) lists the core's `Mods`, each with its own page 
 
 - **Hard Mode** (`HardMode`, `HardModeSection`) is the Runtime's own: HARD on the title works already. The page says what it changes, in `XRC_HARD`, and writes no line for "Hard", which is what the Runtime does without one.
 - **A new Mod** is a class in the core that implements `Mod`, a `ModSection` in the App, and one line each in `Mods.of` and `ModsPane.section`. A Mod that needs a line in `ff13.cfg` names its key in `keys()` and gives the line in `lines()` while it is on: `Mods.writeLines`, run at Play, puts it in and takes it out again.
-- **How the page looks:** a Mod's `group()` says under which heading its row stands; a value is ice blue where the next game has it and quiet where not; an arrow (`Ui.leads`) marks a row that opens a page. More than two values open a `PickList`. A Mod with several pages keeps them in a `PageStack`. Ticket 60's "The look, round 1" has the pattern and the words.
+- **How the page looks:** a Mod's `group()` says under which heading its row stands; a value is ice blue where the next game has it and quiet where not; an arrow (`Ui.leads`) marks a row that opens a page. More than two values open a `PickList`. A Mod with several pages keeps them in a `PageStack`. One that is made on a PC extends `FromPcSection`. Ticket 60's "The look, round 1" has the pattern and the words.
 - **The changed set** (the core's `mods/ModFiles`): a Mod that changes the game's data is a `ChangeSource` in a file of its own and a line in `ModFiles.sources`; all that are on go into one set, `changed-data/` in the App's folder, which `XRC_MOD_DIR` names. It is made anew when a choice, a rule's version, or an archive's size, date or place changed: after a change and after a game in the background (`ModService`), and at Play before the shaders (`ModsAtPlay`), never beside a game, a Build, a preparing or a move of the game. The Seventh Ark's fixes come with the option "Airship".
 - **The Randomizer** (`RandomizerMod`, `RandomizerSection`, `mods/rando`): each step is a file, listed in `Randomizer` in the order they are done, and those that point entries at others (music, encounters) beside them. A run keeps the version of the rules it began with (`RandoVersions`). The list of what moved is a file of the changed set, shared through the share sheet. A change of its switch, seed or parts backs up every save first (`CloudSync.backUpThen`), and while it is on the automatic sync pauses (`CloudSync.paused`); what the Player presses still works.
 - **Translation packs** (`Translations`, `TranslationKind`, `TranslationSource`, `TranslationSection`): several in `Mods/translations/`, one or none on. The chosen one's text goes into the changed set, and its base language into `XRC_LANGUAGE`, with the Player's own line kept in `WHITERECOMP_TEXT_BEFORE`, which also locks the option "Text".
@@ -232,6 +232,16 @@ The same build without a key, for a look at it (Android doesn't install an unsig
 ```sh
 ./gradlew assembleRelease && bash ../scripts/check-release-apk.sh app/build/outputs/apk/release/app-release-unsigned.apk --unsigned
 ```
+
+## The Mod Sender (the PC's program)
+
+`mod-sender/` is a small program for Windows that finds the Mods which Upstream's launcher finished (HD Textures, HD Models+, Body Sculpting) and sends them to the App's "Receive from a PC" (Settings, Mods). One command builds it, with the C# compiler that comes with Windows (nothing to install), into `mod-sender/build/`:
+
+```bat
+mod-sender\build.cmd
+```
+
+The exe runs on Windows 10 and 11 without an install or administrator rights. It is unsigned, so a downloaded copy makes SmartScreen say "Windows protected your PC": "More info", then "Run anyway". Its window is dark or light as Windows is (`Look.cs`). It only reads on the PC, and it only calls (it never listens), so Windows asks for no firewall exception. Publishing it is the owner's decision. Without its window it is driven by arguments (`mod-sender/Program.cs`), and `core`'s `PcSenderTest` builds it and sends to the App's side over the loopback; what the two say to each other is told in `PcWire.java`.
 
 ## PC commands
 
