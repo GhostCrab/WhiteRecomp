@@ -304,6 +304,7 @@ class ModImportTest {
         assertEquals("0.3 MB", ModImport.size(262_400));
         assertEquals("430 MB", ModImport.size(430_000_000L));
         assertEquals("8.1 GB", ModImport.size(8_100_000_000L));
+        assertEquals("12.5 GB", ModImport.size(12_469_407_607L), "never less than it is");
     }
 
     // ---- archives that try to get out

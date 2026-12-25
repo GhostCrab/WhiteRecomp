@@ -41,6 +41,7 @@ final class ModsPane implements TabbedPage.Content {
     private PaneScroll scroll;
     private ModSection open; // (the Mod whose page is shown; null: the list)
     private List<View> controls = new ArrayList<>(); // (the list's, from top to bottom, each tagged with its name)
+    private Mod receivesFor; // (the Mod whose page "Receive from a PC" was opened from; null: the list)
     private int listScroll; // (how far down the list was when a Mod was opened from it)
 
     ModsPane(Activity activity, RuntimeConfigFile file, ModAdding adding) {
@@ -53,6 +54,7 @@ final class ModsPane implements TabbedPage.Content {
     void changed() {
         if (pane == null || !pane.isAttachedToWindow()) return;
         open = null; // (the list shows how far it is)
+        receivesFor = null;
         showList(pane.findFocus() == null ? null : ""); // (the first row: how far it is stands above that)
         scroll.to(0);
     }
@@ -63,8 +65,8 @@ final class ModsPane implements TabbedPage.Content {
         if (mod instanceof RandomizerMod) return new RandomizerSection(activity, (RandomizerMod) mod);
         if (mod instanceof ButtonIcons) return new ButtonIconsSection(activity, (ButtonIcons) mod, file, adding);
         if (mod instanceof Translations) return new TranslationSection(activity, (Translations) mod, file, adding);
-        if (mod instanceof HdTextures) return new HdTexturesSection(activity, (HdTextures) mod, file, adding);
-        if (mod instanceof ModelsMod) return new ModelsSection(activity, (ModelsMod) mod, file, adding);
+        if (mod instanceof HdTextures) return new HdTexturesSection(activity, (HdTextures) mod, file, adding, () -> receiveFrom(mod));
+        if (mod instanceof ModelsMod) return new ModelsSection(activity, (ModelsMod) mod, file, adding, () -> receiveFrom(mod));
         if (mod instanceof ImportedMod) return new ImportedModSection(activity, (ImportedMod) mod, file, adding);
         throw new IllegalStateException("no page for " + mod.name());
     }
@@ -74,6 +76,7 @@ final class ModsPane implements TabbedPage.Content {
         this.pane = pane;
         scroll = new PaneScroll(pane);
         open = null;
+        receivesFor = null;
         ImportService.forgetSeen();
         showList(null);
     }
@@ -83,6 +86,15 @@ final class ModsPane implements TabbedPage.Content {
         if (open == null) return false;
         if (open.back()) return true;
         Mod from = open.mod();
+        if (from == null && receivesFor != null) { // (back from "Receive from a PC" to the page it was opened from)
+            open = section(receivesFor);
+            receivesFor = null;
+            pane.removeAllViews();
+            pane.setTag(open);
+            open.show(pane);
+            if (open instanceof ImportedModSection) ((ImportedModSection) open).page(ReceiveSection.NAME);
+            return true;
+        }
         open = null;
         showList(from == null ? ReceiveSection.NAME : from.name()); // (null: the page "Receive from a PC")
         scroll.to(listScroll);
@@ -120,12 +132,21 @@ final class ModsPane implements TabbedPage.Content {
             if (mods.in(group).isEmpty()) continue;
             Ui.below(pane, Ui.section(activity, group.label), 16);
             for (Mod mod : mods.in(group)) row(mod);
+            if (group == Mod.Group.PC) {
+                Ui.below(pane, named(ReceiveSection.NAME, Ui.leads(Ui.row(activity, ReceiveSection.NAME, "Brings these over your network.", "",
+                        () -> open(new ReceiveSection(activity))), R.drawable.ic_chevron)), 8);
+            }
         }
-        LinearLayout receive = Ui.leads(Ui.row(activity, ReceiveSection.NAME, "The mods made on a PC, sent over your network.", "",
-                () -> open(new ReceiveSection(activity))), R.drawable.ic_chevron);
-        Ui.below(pane, named(ReceiveSection.NAME, receive), 16);
         Ui.chain(controls);
         focus(wanted);
+    }
+
+    /** "Receive from a PC", opened from that Mod's page, to which B goes back then. */
+    private void receiveFrom(Mod mod) {
+        int list = listScroll;
+        open(new ReceiveSection(activity));
+        listScroll = list;
+        receivesFor = mod;
     }
 
     /** The page's name, and beside it the way to add a mod, whichever it is. */

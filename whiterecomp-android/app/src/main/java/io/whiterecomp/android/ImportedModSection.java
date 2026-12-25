@@ -48,7 +48,7 @@ class ImportedModSection implements ModSection {
 
     @Override
     public String state() throws IOException {
-        if (!mod.installed()) return mod.partBytes() > 0 ? "Not finished" : "Needs its file";
+        if (!mod.installed()) return mod.partBytes() > 0 ? "Not finished" : mod.group() == Mod.Group.PC ? "Needs your PC" : "Needs its file";
         return mod.on() ? "On" : "Off";
     }
 
@@ -171,7 +171,7 @@ class ImportedModSection implements ModSection {
 
     private void askRemove(long bytes) {
         // (the focus is on leaving it: a second press of A must not delete gigabytes)
-        ConfirmDialog.showUnasked(activity, "Remove " + mod.name() + "?", "This frees " + ModImport.size(bytes) + ". To use the mod again, you add its file again.", "Remove", "Cancel", () -> {
+        ConfirmDialog.showUnasked(activity, "Remove " + mod.name() + "?", "This frees " + ModImport.size(bytes) + ". To use the mod again, you " + (mod.group() == Mod.Group.PC ? "bring it from your PC again." : "add its file again."), "Remove", "Cancel", () -> {
             String why = ImportService.remove(activity, mod.folder());
             problem = why == null ? "" : why;
             removing = why == null;
@@ -196,7 +196,7 @@ class ImportedModSection implements ModSection {
         }, 200);
     }
 
-    private void openPage() {
+    final void openPage() {
         try {
             activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(mod.page())));
         } catch (ActivityNotFoundException e) {

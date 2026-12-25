@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The window: what is finished on this PC, the handheld's address and code, and how far a transfer is. It only shows and asks; finding
-// and sending are in Launcher.cs and Send.cs.
+// The window: what is finished on this PC, the handheld and its code, and how far a transfer is. It only shows and asks; finding and
+// sending are in Launcher.cs and Send.cs, and what it is drawn with in Look.cs. It looks for the handheld by itself, again and again until
+// one waits; and it reads the launcher's folder again when the window comes to the front with nothing in its list.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -11,164 +12,299 @@ namespace ModSender
 {
     sealed class Window : Form
     {
-        readonly Label data = new Label(), status = new Label();
-        readonly CheckedListBox mods = new CheckedListBox();
-        readonly ComboBox address = new ComboBox();
-        readonly TextBox code = new TextBox();
-        readonly Button choose = new Button(), find = new Button(), send = new Button();
-        readonly ProgressBar progress = new ProgressBar();
+        const int LookAgainMs = 8000;
+
+        readonly Look look = Look.OfWindows();
+        readonly Label data, nothing, found, status, detail;
+        readonly TableLayoutPanel list;
+        readonly Panel listArea;
+        readonly TextBox address = new TextBox(), code = new TextBox();
+        readonly Button choose, find, send;
+        readonly Bar progress;
+        readonly System.Windows.Forms.Timer again = new System.Windows.Forms.Timer { Interval = LookAgainMs };
+        readonly Pace pace = new Pace();
+        string folder;
+        bool looking, filling;
+        string filled = ""; // (the address that was found, not typed)
         Transfer transfer; // (null: nothing is being sent)
 
         public Window(string folder)
         {
             Text = "WhiteRecomp Mod Sender";
-            Font = SystemFonts.MessageBoxFont;
-            AutoScaleDimensions = new SizeF(96, 96);
-            AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(520, 440);
-            MinimumSize = Size;
-            TableLayoutPanel column = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(12) };
-            column.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            column.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            column.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            Controls.Add(column);
+            AutoScaleMode = AutoScaleMode.None; // (Look scales every length and font itself)
+            BackColor = look.Back;
+            ForeColor = look.Ink;
+            Font = look.Body;
+            Icon = look.Icon();
+            int height = Math.Min(look.Px(560), Screen.PrimaryScreen.WorkingArea.Height - look.Px(60)); // (the list gives way on a low screen)
+            ClientSize = new Size(look.Px(560), height);
+            MinimumSize = new Size(Width, Math.Min(Height, look.Px(480)));
 
-            data.AutoSize = true;
-            data.Margin = new Padding(3, 6, 3, 6);
-            choose.Text = "Choose folder...";
-            choose.AutoSize = true;
-            choose.Click += delegate { Choose(); };
-            column.Controls.Add(data, 0, 0);
-            column.SetColumnSpan(data, 2);
-            column.Controls.Add(choose, 2, 0);
+            TableLayoutPanel page = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(look.Px(20), look.Px(14), look.Px(20), look.Px(18)) };
+            page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            Controls.Add(page);
 
-            mods.Dock = DockStyle.Fill;
-            mods.CheckOnClick = true;
-            mods.IntegralHeight = false;
-            mods.HorizontalScrollbar = true;
-            column.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            column.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            column.Controls.Add(mods, 0, 1);
-            column.SetColumnSpan(mods, 3);
+            // ---- what to send
+            choose = look.Button("Choose folder...", false);
+            choose.Click += delegate { if (transfer == null) Choose(); };
+            Row(page, Beside(look.Words("1. Tick what to send", look.Heading, look.Ink), choose), 0);
+            data = look.Words("", look.Small, look.Quiet);
+            Row(page, data, 2);
+            listArea = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+            list = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
+            list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            nothing = look.Words("", look.Body, look.Ink);
+            listArea.Controls.Add(list);
+            page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            listArea.Margin = new Padding(0, look.Px(8), 0, 0);
+            page.Controls.Add(listArea);
 
-            column.Controls.Add(Word("On the handheld, open Settings, Mods, \"Receive from a PC\"."), 0, 2);
-            column.SetColumnSpan(column.GetControlFromPosition(0, 2), 3);
-            column.Controls.Add(Word("Address"), 0, 3);
-            address.Dock = DockStyle.Fill;
-            column.Controls.Add(address, 1, 3);
-            find.Text = "Look for it";
-            find.AutoSize = true;
-            find.Click += delegate { Look(); };
-            column.Controls.Add(find, 2, 3);
-            column.Controls.Add(Word("Code"), 0, 4);
-            code.Dock = DockStyle.Fill;
+            // ---- where to
+            Row(page, look.Words("2. Open the page on the handheld, and type its code", look.Heading, look.Ink), 14);
+            Row(page, look.Words("In WhiteRecomp there: Settings, Mods, \"Receive from a PC\". Keep that page open. The PC and the handheld have to be on the same "
+                + "network, or the handheld shares its connection by USB cable.", look.Body, look.Quiet), 2);
+            found = look.Words("", look.Body, look.Ink);
+            Row(page, found, 8);
+            TableLayoutPanel fields = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, Margin = new Padding(0, look.Px(6), 0, 0) };
+            fields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            fields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            look.Field(address);
+            address.TextChanged += delegate
+            {
+                if (filling) return;
+                filled = "";
+                if (address.Text.Length > 0) Found("It goes to the address that you typed.", look.Quiet);
+            };
+            find = look.Button("Look again", false);
+            find.Click += delegate { if (transfer == null) Search(true); };
+            look.Field(code);
+            code.Font = look.Code;
             code.CharacterCasing = CharacterCasing.Upper;
             code.MaxLength = 16;
-            column.Controls.Add(code, 1, 4);
-            send.AutoSize = true;
-            send.Text = "Send";
+            fields.Controls.Add(look.Beside("Code"), 0, 0);
+            fields.Controls.Add(code, 1, 0);
+            fields.SetColumnSpan(code, 2);
+            fields.Controls.Add(look.Beside("Address"), 0, 1);
+            fields.Controls.Add(address, 1, 1);
+            fields.Controls.Add(find, 2, 1);
+            code.AccessibleName = "Code";
+            address.AccessibleName = "Address";
+            Row(page, fields, 6);
+
+            // ---- how it goes
+            progress = new Bar(look) { Dock = DockStyle.Top, Height = look.Px(8) };
+            Row(page, progress, 18);
+            progress.Margin = new Padding(look.Px(2), look.Px(18), 0, 0); // (where the words above it begin)
+            TableLayoutPanel said = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 1, Margin = new Padding(0) };
+            said.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            status = look.Words("", look.Strong, look.Ink);
+            detail = look.Words("", look.Small, look.Quiet);
+            Row(said, status, 0);
+            Row(said, detail, 1);
+            send = look.Button("Send", true);
             send.Click += delegate { if (transfer == null) Send(); else transfer.Cancel(); };
-            column.Controls.Add(send, 2, 4);
-            progress.Dock = DockStyle.Fill;
-            progress.Maximum = 1000;
-            column.Controls.Add(progress, 0, 5);
-            column.SetColumnSpan(progress, 3);
-            status.AutoSize = true;
-            status.MaximumSize = new Size(490, 0);
-            status.Margin = new Padding(3, 8, 3, 3);
-            column.Controls.Add(status, 0, 6);
-            column.SetColumnSpan(status, 3);
+            Row(page, Beside(said, send), 10);
             AcceptButton = send;
 
+            again.Tick += delegate { if (filled.Length == 0 && transfer == null) Search(false); };
             Show(folder);
-            Shown += delegate { Look(); };
-            FormClosing += delegate { if (transfer != null) transfer.Cancel(); };
+            Shown += delegate { code.Focus(); Search(true); again.Start(); };
+            Activated += delegate { if (transfer == null && this.folder != null && Rows().Count == 0) Show(this.folder); };
+            FormClosing += delegate { again.Stop(); if (transfer != null) transfer.Cancel(); };
         }
 
-        static Label Word(string text)
+        protected override void OnHandleCreated(EventArgs e)
         {
-            return new Label { Text = text, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 6, 3, 6) };
+            base.OnHandleCreated(e);
+            look.Title(this);
         }
 
-        void Show(string folder)
+        void Row(TableLayoutPanel column, Control what, int gap)
         {
-            mods.Items.Clear();
+            what.Margin = new Padding(0, look.Px(gap), 0, 0);
+            column.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            column.Controls.Add(what);
+        }
+
+        /// Words that take the width there is, and a button at their right.
+        TableLayoutPanel Beside(Control words, Button button)
+        {
+            TableLayoutPanel both = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2 };
+            both.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            both.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            words.Margin = new Padding(0);
+            both.Controls.Add(words, 0, 0);
+            both.Controls.Add(button, 1, 0);
+            return both;
+        }
+
+        // ---- what to send
+
+        List<ModRow> Rows()
+        {
+            List<ModRow> rows = new List<ModRow>();
+            foreach (Control control in list.Controls) if (control is ModRow) rows.Add((ModRow)control);
+            return rows;
+        }
+
+        List<Mod> Ticked()
+        {
+            List<Mod> ticked = new List<Mod>();
+            foreach (ModRow row in Rows()) if (row.Checked) ticked.Add(row.Mod);
+            return ticked;
+        }
+
+        void Show(string from)
+        {
+            folder = from;
+            list.SuspendLayout();
+            list.Controls.Clear();
+            string empty = null;
             if (folder == null)
             {
-                data.Text = "The launcher's folder wasn't found. Choose it.";
-                return;
+                data.Text = "";
+                empty = "WhiteRecomp for Windows wasn't found on this PC. Press \"Choose folder\" and pick the folder it is in.";
             }
-            data.Text = "Launcher's folder: " + Short(folder);
-            try
+            else
             {
-                foreach (Mod mod in Launcher.Mods(folder)) mods.Items.Add(mod, true);
-                if (mods.Items.Count == 0) status.Text = "No finished mods there. Make them in WhiteRecomp for Windows first, or choose another folder.";
-                else status.Text = "Tick what to send.";
+                data.Text = "Made by WhiteRecomp for Windows, in " + Short(folder);
+                try
+                {
+                    foreach (Mod mod in Launcher.Mods(folder))
+                    {
+                        ModRow row = new ModRow(look, mod);
+                        row.CheckedChanged += delegate { Total(); };
+                        row.Margin = new Padding(0, 0, 0, look.Px(6));
+                        list.Controls.Add(row);
+                    }
+                    if (list.Controls.Count == 0)
+                    {
+                        empty = "No finished mods here yet. Make them in WhiteRecomp for Windows, under \"Features & Mods\": HD Textures, HD Models+ or Body "
+                            + "Sculpting. Then come back to this window.";
+                    }
+                }
+                catch (Exception e) { empty = "This folder can't be read: " + e.Message; }
             }
-            catch (Exception e) { status.Text = "That folder can't be read: " + e.Message; }
+            if (empty != null)
+            {
+                nothing.Text = empty;
+                nothing.Margin = new Padding(0, look.Px(4), 0, 0);
+                list.Controls.Add(nothing);
+            }
+            list.ResumeLayout();
+            Total();
+        }
+
+        /// The button says how much it sends.
+        void Total()
+        {
+            long bytes = 0;
+            foreach (Mod mod in Ticked()) bytes += mod.Bytes;
+            if (transfer == null) send.Text = bytes == 0 ? "Send" : "Send " + Launcher.Size(bytes);
         }
 
         static string Short(string path)
         {
-            return path.Length <= 50 ? path : "..." + path.Substring(path.Length - 47);
+            return path.Length <= 46 ? path : "..." + path.Substring(path.Length - 43);
         }
 
         void Choose()
         {
             using (FolderBrowserDialog dialog = new FolderBrowserDialog())
             {
-                dialog.Description = "The folder of WhiteRecomp's launcher, or its data folder (WhiteRecomp_data).";
+                dialog.Description = "The folder that WhiteRecomp for Windows is in, or its data folder (WhiteRecomp_data).";
                 dialog.ShowNewFolderButton = false;
                 if (dialog.ShowDialog(this) == DialogResult.OK) Show(Launcher.Resolve(dialog.SelectedPath));
             }
         }
 
-        void Look()
+        // ---- where to
+
+        /// <param name="told">whether the window says that it looks: not each time it does so by itself</param>
+        void Search(bool told)
         {
-            find.Enabled = false;
-            status.Text = "Looking for the handheld...";
+            if (looking) return;
+            looking = true;
+            if (told) Found("Looking for your handheld...", look.Quiet);
             new Thread(delegate()
             {
-                List<string> found = Find.Waiting(Find.Neighbours());
-                Later(delegate
-                {
-                    find.Enabled = true;
-                    address.Items.Clear();
-                    foreach (string one in found) address.Items.Add(one);
-                    if (found.Count > 0 && address.Text.Length == 0) address.Text = found[0];
-                    if (transfer != null) return;
-                    status.Text = found.Count == 0 ? "No handheld found. Type the address that it shows."
-                        : found.Count == 1 ? "Found the handheld. Type its code." : "Found several handhelds: pick the address, and type its code.";
-                });
+                List<string> waiting = new List<string>();
+                try { waiting = Find.Waiting(Find.Neighbours()); }
+                catch (Exception) { } // (no network: nothing is found, and it looks again)
+                Later(delegate { looking = false; Took(waiting); });
             }) { IsBackground = true }.Start();
+        }
+
+        void Took(List<string> waiting)
+        {
+            if (transfer != null) return;
+            bool own = address.Text.Length > 0 && filled.Length == 0; // (typed by the Player: it stays)
+            if (waiting.Count == 0)
+            {
+                Found(own ? "It goes to the address that you typed." : "Not found yet. Is that page open? Else type the address that it shows.", look.Quiet);
+                return;
+            }
+            filling = true;
+            if (!own) address.Text = filled = waiting[0];
+            filling = false;
+            Found(waiting.Count == 1 ? "Your handheld is found. Type the code that it shows." : "Several handhelds wait: " + String.Join(", ", waiting.ToArray()) + ". Type the address that yours shows, and its code.", look.Good);
+        }
+
+        void Found(string words, Color color)
+        {
+            found.Text = words;
+            found.ForeColor = color;
+        }
+
+        // ---- sending
+
+        void Tell(string words, Color color, string more)
+        {
+            status.Text = words;
+            status.ForeColor = color;
+            detail.Text = more;
         }
 
         void Send()
         {
-            List<Mod> ticked = new List<Mod>();
-            foreach (Mod mod in mods.CheckedItems) ticked.Add(mod);
-            if (ticked.Count == 0) { status.Text = "Tick at least one mod."; return; }
-            if (Transfer.Normal(code.Text).Length == 0) { status.Text = "Type the code that the handheld shows."; return; }
+            List<Mod> ticked = Ticked();
+            if (ticked.Count == 0) { Tell("Tick at least one mod.", look.Bad, ""); return; }
+            if (address.Text.Trim().Length == 0)
+            {
+                Tell("No handheld yet.", look.Bad, "Open \"Receive from a PC\" there, or type the address that it shows.");
+                address.Focus();
+                return;
+            }
+            if (Transfer.Normal(code.Text).Length == 0) { Tell("Type the code that the handheld shows.", look.Bad, ""); code.Focus(); return; }
             string to = address.Text, with = code.Text;
             Transfer sending = new Transfer();
             transfer = sending;
             Busy(true);
-            int shown = -1;
-            sending.Say = words => Later(delegate { status.Text = words; });
+            Tell("", look.Ink, "");
+            Found("Sending to " + to.Trim() + ". It goes on with the handheld's screen off, too.", look.Good);
+            DateTime shown = DateTime.MinValue;
+            sending.Say = words => Later(delegate { pace.Begin(); Tell(words, look.Ink, ""); });
             sending.At = (done, total) =>
             {
-                int now = total <= 0 ? 0 : (int)(done * 1000 / total);
-                if (now == shown) return;
+                DateTime now = DateTime.UtcNow;
+                if (done < total && (now - shown).TotalMilliseconds < 200) return;
                 shown = now;
-                Later(delegate { progress.Value = Math.Max(0, Math.Min(1000, now)); });
+                Later(delegate
+                {
+                    if (transfer != sending) return;
+                    progress.Set(done, total);
+                    detail.Text = pace.At(done, total);
+                });
             };
             new Thread(delegate()
             {
                 string end;
+                bool all = false, whole = false;
                 try
                 {
-                    bool all;
-                    end = String.Join(" ", sending.Send(to, with, ticked, out all).ToArray());
+                    end = String.Join("\n", sending.Send(to, with, ticked, out all).ToArray());
+                    whole = all; // (it says so of what came before a break, too)
                 }
                 catch (SendFailed e) { end = e.Message; }
                 catch (Exception e) { end = "It couldn't be sent: " + e.Message; }
@@ -176,22 +312,78 @@ namespace ModSender
                 {
                     transfer = null;
                     Busy(false);
-                    status.Text = end;
+                    Ended(end, whole);
                 });
             }) { IsBackground = true }.Start();
         }
 
+        void Ended(string end, bool all)
+        {
+            if (all)
+            {
+                progress.Set(1, 1);
+                foreach (ModRow row in Rows()) row.Checked = false; // (or the button would offer the same again)
+                Tell("Done. You can close this window.", look.Good, end);
+                return;
+            }
+            progress.Set(0, 0);
+            Tell(end, look.Bad, "");
+            Found("", look.Quiet);
+            if (end.IndexOf("code", StringComparison.OrdinalIgnoreCase) >= 0) { code.Focus(); code.SelectAll(); }
+            else send.Focus();
+            // (the page there may have been closed, and may come back with another address)
+            if (filled.Length > 0)
+            {
+                filling = true;
+                address.Text = filled = "";
+                filling = false;
+                Search(true);
+            }
+        }
+
         void Busy(bool busy)
         {
-            send.Text = busy ? "Cancel" : "Send";
-            mods.Enabled = choose.Enabled = address.Enabled = code.Enabled = !busy;
-            find.Enabled = !busy;
+            // (not switched off, which Windows draws in a gray that can't be read on a dark window)
+            list.Enabled = !busy;
+            foreach (ModRow row in Rows()) row.Invalidate();
+            address.ReadOnly = code.ReadOnly = busy;
+            address.BackColor = code.BackColor = look.Surface;
+            address.ForeColor = code.ForeColor = choose.ForeColor = find.ForeColor = busy ? look.Quiet : look.Ink;
+            if (busy) send.Text = "Cancel";
+            else Total();
         }
 
         void Later(MethodInvoker what)
         {
             try { if (IsHandleCreated && !IsDisposed) BeginInvoke(what); }
             catch (InvalidOperationException) { } // (the window was closed meanwhile)
+        }
+    }
+
+    /// How far it is in words, with the time left by what the last half minute did.
+    sealed class Pace
+    {
+        readonly Queue<KeyValuePair<DateTime, long>> past = new Queue<KeyValuePair<DateTime, long>>();
+
+        /// Something else begins, which goes at another pace.
+        public void Begin()
+        {
+            past.Clear();
+        }
+
+        public string At(long done, long total)
+        {
+            DateTime now = DateTime.UtcNow;
+            past.Enqueue(new KeyValuePair<DateTime, long>(now, done));
+            while ((now - past.Peek().Key).TotalSeconds > 30) past.Dequeue();
+            string far = Launcher.Size(done) + " of " + Launcher.Size(total);
+            double seconds = (now - past.Peek().Key).TotalSeconds;
+            long moved = done - past.Peek().Value;
+            if (seconds < 3 || moved <= 0 || done >= total) return far;
+            double left = (total - done) / (moved / seconds);
+            if (left < 60) return far + ", less than a minute left";
+            int minutes = (int)Math.Ceiling(left / 60);
+            return far + ", about " + (minutes < 100 ? minutes + " minutes" : Math.Round(minutes / 60.0) + " hours") + " left";
         }
     }
 }

@@ -286,7 +286,7 @@ public final class ImportService extends WorkService {
             ModImport.Found found = imports.look(source);
             keeps = found.version() != null;
             found = imports.add(source, found, this::at);
-            String more = took(this, found);
+            String more = took(this, found, false);
             // (a translation pack's name is the pack's own, and stays out of the log)
             String what = found.folder().startsWith("translations/") ? "a translation pack" : found.mod();
             Log.i(LauncherActivity.TAG, "mods: " + what + ", " + found.bytes() + " bytes (" + found.there() + " of them there before), in "
@@ -303,11 +303,15 @@ public final class ImportService extends WorkService {
         }
     }
 
-    /** An added Mod is switched on and the game's file written. What more there is to say of it; empty for nothing. */
-    static String took(Context c, ModImport.Found found) throws IOException {
+    /**
+     * An added Mod is switched on and the game's file written. What more there is to say of it; empty for nothing.
+     *
+     * @param received a PC sent it
+     */
+    static String took(Context c, ModImport.Found found, boolean received) throws IOException {
         RuntimeConfigFile config = new RuntimeConfigFile(c.getExternalFilesDir(null), () -> GameProcess.running(c));
         Mods mods = DeviceMods.mods(c, config);
-        String more = mods.added(found);
+        String more = mods.added(found, received);
         mods.writeLines(config);
         return more;
     }

@@ -13,7 +13,7 @@ import java.util.Optional;
 public interface Mod {
     /** What a Mod asks of the Player before it can be used, which is how the page groups them, in this order. */
     enum Group {
-        READY("Ready to use"), FILE("From a file you add");
+        READY("Ready to use"), FILE("From a file you add"), PC("Made on your PC");
 
         public final String label;
 

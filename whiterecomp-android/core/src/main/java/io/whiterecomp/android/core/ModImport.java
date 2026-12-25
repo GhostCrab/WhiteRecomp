@@ -139,7 +139,7 @@ public final class ModImport {
         if (found.moves()) return null;
         long needed = found.bytes() - there + MARGIN_BYTES, free = device.freeBytes(folders.into(found.folder()));
         if (free < 0 || free >= needed) return null;
-        return "Not enough room for " + found.mod() + ": " + StorageChoice.sizeRoundedUp(needed) + " needed, " + StorageChoice.size(free) + " free.";
+        return "Not enough room for " + found.mod() + ": " + size(needed) + " needed, " + StorageChoice.size(free) + " free.";
     }
 
     /** Whether a folder in {@code from} can be renamed into {@code to}: tried with an empty one, since Android tells no other way. */
@@ -315,7 +315,10 @@ public final class ModImport {
 
     /** A size for the Player, small ones too: "0.3 MB", "430 MB", "8.1 GB"; never less than it is. */
     public static String size(long bytes) {
-        if (bytes >= 1_000_000_000L) return StorageChoice.sizeRoundedUp(bytes);
+        if (bytes >= 1_000_000_000L) {
+            long tenths = (bytes + 99_999_999) / 100_000_000; // (with its tenth above 10 GB, too: 12.47 as "12 GB" would be less than it is)
+            return tenths / 10 + "." + tenths % 10 + " GB";
+        }
         long tenths = (bytes + 99_999) / 100_000;
         return tenths < 100 ? tenths / 10 + "." + tenths % 10 + " MB" : (bytes + 999_999) / 1_000_000 + " MB";
     }

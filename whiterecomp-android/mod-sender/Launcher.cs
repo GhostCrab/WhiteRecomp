@@ -29,6 +29,7 @@ namespace ModSender
     {
         public int Id;
         public string Word, Label, Folder, About = "";
+        public string Voices = ""; // (the language they were made for; empty where it doesn't matter)
         public List<ModFile> Files = new List<ModFile>();
 
         public long Bytes
@@ -135,6 +136,11 @@ namespace ModSender
             if (!File.Exists(System.IO.Path.Combine(folder, HdMarker))) return null;
             Mod mod = new Mod { Id = 1, Word = "textures", Label = "HD Textures", Folder = folder };
             Add(mod, folder, HdMarker);
+            foreach (string line in File.ReadAllLines(System.IO.Path.Combine(folder, HdMarker)))
+            {
+                if (line.Trim() == "region=u") mod.Voices = "English";
+                if (line.Trim() == "region=c") mod.Voices = "Japanese";
+            }
             Add(mod, folder, GuiMarker);
             AddMatching(mod, folder, "sys", new Regex("^(filelist|filelist_scr|white_img|white_scr)[uc]\\.win32\\.bin$", RegexOptions.IgnoreCase));
             AddMatching(mod, folder, "zone", new Regex("^white_z\\d{3}[a-z]?[uc]_img\\.win32\\.bin$", RegexOptions.IgnoreCase));

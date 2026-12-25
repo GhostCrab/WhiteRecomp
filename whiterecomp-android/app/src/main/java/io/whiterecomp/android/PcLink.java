@@ -137,7 +137,7 @@ final class PcLink {
 
         @Override
         public String added(ModImport.Found found) throws IOException {
-            return ImportService.took(c, found);
+            return ImportService.took(c, found, true);
         }
 
         @Override

@@ -2,6 +2,7 @@
 package io.whiterecomp.android;
 
 import android.app.Activity;
+import android.graphics.Typeface;
 import android.util.Log;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -114,8 +115,7 @@ final class ReceiveSection implements ModSection {
         content.removeAllViews();
         meter = null;
         Ui.below(content, Ui.heading(activity, NAME), 0);
-        Ui.below(content, Ui.body(activity, "Sends the mods that WhiteRecomp for Windows made on your PC: HD Textures, HD Models+ and Body "
-                + "Sculpting."), 6);
+        Ui.below(content, Ui.body(activity, "For the mods made on your PC: HD Textures, HD Models+ and Body Sculpting."), 6);
         View control = null;
         if (transferring) {
             LinearLayout box = Ui.below(content, Ui.inset(activity), 12);
@@ -127,39 +127,57 @@ final class ReceiveSection implements ModSection {
             if (status.running()) {
                 Ui.below(content, Ui.body(activity, "A mod is being added or removed. A PC can send after that."), 12);
             } else if (!status.said().isEmpty()) {
-                LinearLayout box = Ui.below(content, Ui.inset(activity), 12);
-                Ui.below(box, status.wrong() ? Ui.warning(activity, status.said()) : Ui.text(activity, status.said(), 15, R.color.text, 400), 0);
+                notice(status.said(), status.wrong());
                 ImportService.seen();
             }
             if (receiver == null) {
-                Ui.below(content, Ui.warning(activity, "Waiting for a PC isn't possible now. Close other apps that use the network, then try again."), 12);
+                notice("Waiting for a PC isn't possible now. Close other apps that use the network, then press New code.", true);
             } else if (receiver.locked()) {
-                Ui.below(content, Ui.warning(activity, "A wrong code was typed too often, so WhiteRecomp stopped listening. Press New code."), 12);
+                notice("A wrong code was typed five times, so WhiteRecomp stopped listening. Press New code to go on.", true);
             } else {
-                Ui.below(content, Ui.section(activity, "On your PC"), 18);
-                Ui.below(content, Ui.body(activity, "Start WhiteRecomp Mod Sender. The PC and this device have to be on the same network, "
-                        + "or this device shares its connection to the PC by USB cable."), 6);
-                Ui.below(content, Ui.body(activity, "Code"), 12);
-                TextView code = Ui.below(content, Ui.text(activity, receiver.code(), 34, R.color.ice, 700), 0);
-                code.setLetterSpacing(0.08f);
-                Ui.below(content, Ui.body(activity, addresses.isEmpty()
-                        ? "This device is on no network. Connect it, then come back."
-                        : "Address, if the program doesn't find this device: " + String.join(" or ", addresses)), 8);
+                waiting(receiver.code(), addresses);
             }
-            control = Ui.below(content, Ui.control(activity, 0, NEW_CODE, Ui.Kind.TONAL, () -> {
+            control = Ui.control(activity, 0, NEW_CODE, Ui.Kind.TONAL, () -> {
                 PcLink.again(activity);
                 redraw(true);
-            }), 14);
+            });
+            Ui.below(content, control, 12);
             control.setTag(NEW_CODE);
             if (arrived > 0) {
+                Ui.below(content, Ui.body(activity, ModImport.size(arrived) + " have arrived and aren't added yet. Send again from the PC, and it goes on from there."), 14);
                 View delete = Ui.below(content, Ui.control(activity, 0, DELETE + " (frees " + ModImport.size(arrived) + ")", Ui.Kind.TONAL,
                         this::askDelete), 8);
                 delete.setTag(DELETE);
                 Ui.chain(java.util.Arrays.asList(control, delete));
                 if (focus.equals(DELETE)) control = delete;
+            } else {
+                Ui.chain(java.util.Collections.singletonList(control));
             }
         }
         if (control != null) control.requestFocus();
+    }
+
+    /** The code and the address, large enough to be read from the PC. */
+    private void waiting(String code, List<String> addresses) {
+        Ui.below(content, Ui.body(activity, "1. On the PC, start WhiteRecomp Mod Sender. It has to be on the same network as this device, or this device "
+                + "shares its connection with it by USB cable."), 12);
+        Ui.below(content, Ui.body(activity, "2. Type this code there:"), 8);
+        LinearLayout box = Ui.below(content, Ui.inset(activity), 8);
+        TextView large = Ui.below(box, Ui.text(activity, code, 40, R.color.ice, 700), 0);
+        large.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        large.setSingleLine(true);
+        if (addresses.isEmpty()) {
+            Ui.below(box, Ui.warning(activity, "This device is on no network. Connect it, and an address comes here."), 4);
+        } else {
+            Ui.below(box, Ui.text(activity, "Address " + String.join(" or ", addresses), 20, R.color.text, 600), 2);
+            Ui.below(box, Ui.text(activity, "Only if the program doesn't find this device by itself.", 13, R.color.text_quiet, 400), 0);
+        }
+        Ui.below(content, Ui.body(activity, "Waiting for your PC\u2026 Keep this page open until it sends. The code is a new one each time."), 10);
+    }
+
+    private void notice(String text, boolean wrong) {
+        LinearLayout box = Ui.below(content, Ui.inset(activity), 12);
+        Ui.below(box, wrong ? Ui.warning(activity, text) : Ui.text(activity, text, 15, R.color.text, 400), 0);
     }
 
     private void progress(ImportService.Status now) {
@@ -170,8 +188,8 @@ final class ReceiveSection implements ModSection {
     }
 
     private void askDelete() {
-        ConfirmDialog.showUnasked(activity, "Delete what arrived?", "What a PC sent of mods that aren't added yet goes. Sending again then "
-                + "starts from the beginning.", "Delete", "Cancel", () -> {
+        ConfirmDialog.showUnasked(activity, "Delete what arrived?", "It is what a PC sent of mods that aren't added yet. Sending them again "
+                + "then starts from the beginning.", "Delete", "Cancel", () -> {
                     if (ImportService.running()) return;
                     new Thread(() -> {
                         try {

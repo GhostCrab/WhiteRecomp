@@ -47,8 +47,13 @@ public final class ModelsMod implements ImportedMod {
     }
 
     @Override
+    public Group group() {
+        return Group.PC;
+    }
+
+    @Override
     public String summary() {
-        return kind == CharacterModels.Kind.HD_MODELS ? "Finer or other character models, made on a PC." : "Other body shapes, made on a PC.";
+        return kind == CharacterModels.Kind.HD_MODELS ? "Finer or other characters." : "Other body shapes.";
     }
 
     @Override
