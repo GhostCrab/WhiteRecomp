@@ -89,7 +89,7 @@ public final class ModService extends WorkService {
             return new Status(false, 0, 0, false, e.getMessage(), e.mod());
         } catch (IOException | RuntimeException e) {
             Log.w(LauncherActivity.TAG, "mods: the files can't be made", e);
-            return new Status(false, 0, 0, false, "The Mods' files couldn't be made. Is the device's storage full?", null);
+            return new Status(false, 0, 0, false, "Is the device's storage full?", null);
         }
     }
 

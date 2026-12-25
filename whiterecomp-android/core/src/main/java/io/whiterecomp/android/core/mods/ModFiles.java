@@ -303,8 +303,13 @@ public final class ModFiles {
             throw e;
         } catch (IOException | RuntimeException e) {
             remove();
-            throw new Failed(mod, "The Mods' files couldn't be made: " + words(e), e);
+            throw new Failed(mod, sentence(words(e)), e);
         }
+    }
+
+    /** A reason as the Player reads it; the question and the page say what it is about. */
+    private static String sentence(String words) {
+        return words.isEmpty() ? words : Character.toUpperCase(words.charAt(0)) + words.substring(1) + (words.endsWith(".") ? "" : ".");
     }
 
     private static String words(Throwable e) {

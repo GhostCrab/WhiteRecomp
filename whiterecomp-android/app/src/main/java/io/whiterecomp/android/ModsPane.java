@@ -86,7 +86,7 @@ final class ModsPane implements TabbedPage.Content {
                 if (open == null) showList(null);
             });
         } else if (!making.problem().isEmpty()) {
-            Ui.below(pane, Ui.warning(activity, making.problem()), 6);
+            Ui.below(pane, Ui.warning(activity, "The Mods' files couldn't be made. " + making.problem()), 6);
         }
         try {
             String refused = ModWork.taken(activity).problem();

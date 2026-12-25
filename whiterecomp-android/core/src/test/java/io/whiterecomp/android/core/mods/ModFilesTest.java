@@ -384,7 +384,7 @@ class ModFilesTest {
     void aBrokenListOfTheGameIsSaidAndMakesNothing() throws IOException {
         Files.write(game.resolve("white_data/sys/filelistu.win32.bin"), new byte[40]);
         ModFiles.Failed failed = assertThrows(ModFiles.Failed.class, () -> files().make(ALL, QUIET));
-        assertTrue(failed.getMessage().contains("not a list of files"), failed.getMessage());
+        assertTrue(failed.getMessage().contains("Not a list of files"), failed.getMessage());
         assertFalse(Files.exists(app.resolve("mods")));
     }
 
