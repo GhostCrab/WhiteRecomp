@@ -8,19 +8,19 @@
 
 **Blocks:** 62 (Translation packs), 63 (Randomizer: the Crystarium and enemies), 65 (HD Textures from a folder)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] (Ticket 70 of the shaders needs the same reading. If it was built first, that is used and only the writing is added)
-- [ ] The core reads the game's lists of files and single entries out of the archives, within the small memory an App has, and writes a changed set as the Runtime takes it. The game's files are only read
-- [ ] For the Airship option on, the set has the Seventh Ark's map pieces and texts, for both voice languages when both are there. With it off, there is no set
-- [ ] The set is made in the background after a change, looked at again at Play, and made anew only when what it was made from has changed: the choices, the archives' sizes and dates. A repair or a move of the game is such a change
-- [ ] Never while the game runs. A change made then waits for its end
-- [ ] When it can't be made, Play says why and offers to play without it. Nothing half made is ever in use
-- [ ] The Runtime's log says that it took the set; if it didn't, the Mods page or the option says so after that start
-- [ ] **Against Upstream's launcher on the owner's PC:** the same game and option, every changed entry the same byte for byte once unpacked. A command of the PC module makes the App's side. How the launcher was set up is noted, in a folder of its own, with the Steam game unchanged by checksums
-- [ ] JVM tests with small made-up archives: reading, changing, writing, reading back; made anew and not made anew; cut short; too little space
-- [ ] The formats relied on are in the ledger
-- [ ] That the game starts and plays with the set is tried on a handheld. The Seventh Ark itself can only be reached after the ending, so seeing it is the owner's, some day
+- [x] (Ticket 70 of the shaders needs the same reading. If it was built first, that is used and only the writing is added) *(`GameArchive` reads; added: `ArchiveList`, which writes a list again, and the reading of a set back)*
+- [x] The core reads the game's lists of files and single entries out of the archives, within the small memory an App has, and writes a changed set as the Runtime takes it. The game's files are only read *(`ModFilesTest`; an entry in memory at a time and the extension written as it goes; the Thor made the set within the App's heap; `theGamesFilesAreOnlyRead`)*
+- [x] For the Airship option on, the set has the Seventh Ark's map pieces and texts, for both voice languages when both are there. With it off, there is no set *(both sets the same as Upstream's; Thor: made with the option on, gone with it off)*
+- [x] The set is made in the background after a change, looked at again at Play, and made anew only when what it was made from has changed: the choices, the archives' sizes and dates. A repair or a move of the game is such a change *(Thor: made 0.8 s after the switch in Options, made again at Play when its record was taken away, gone after the switch back; a changed date, size or place of the game: `itIsMadeAgainWhenSomethingItWasMadeFromChangedAndOnlyThen`)*
+- [x] Never while the game runs. A change made then waits for its end *(the decision: `ModTurnTest`; a change from the Dock while the game runs was not tried on a handheld)*
+- [x] When it can't be made, Play says why and offers to play without it. Nothing half made is ever in use *(Thor, a made-up game folder with a broken list: the question with Cancel focused, no set left, no game started; "Play without it" itself not pressed. `aSetCutOffAtAnyEntryIsNeverInUseAndNeverLooksWhole`)*
+- [x] The Runtime's log says that it took the set; if it didn't, the Mods page or the option says so after that start *(Thor: the log named the four archives and the App's note said "taken"; the warning line for the other case has not been seen on a handheld, `ModTakenTest`)*
+- [x] **Against Upstream's launcher on the owner's PC:** the same game and option, every changed entry the same byte for byte once unpacked. A command of the PC module makes the App's side. How the launcher was set up is noted, in a folder of its own, with the Steam game unchanged by checksums *(7 of 7 files the same byte for byte, from the PC and from the set the Thor made)*
+- [x] JVM tests with small made-up archives: reading, changing, writing, reading back; made anew and not made anew; cut short; too little space *(`core/mods` and `core/archive` tests)*
+- [x] The formats relied on are in the ledger *(three rows in `docs/upstream-touchpoints.md`)*
+- [x] That the game starts and plays with the set is tried on a handheld. The Seventh Ark itself can only be reached after the ending, so seeing it is the owner's, some day *(Thor: the title, and the newest Save loaded to the field with the set in place; the Ark itself is unseen)*
 
 ## Comments
 
@@ -69,3 +69,13 @@
 **Open decisions (owner)**
 
 - The words of the wait at Play ("Getting the Mods ready"), of the question ("The Mods' files couldn't be made ... Play without ...?") and of the lines on the Mods page are plain; the design round may change them.
+
+**The short try (Thor Max, the App with `mods` merged in for the last run)**
+
+- Airship switched on under Options: "mods: the files are made, after 794 ms, 4 archives changed". The set pulled from the Thor: 7 of 7 files the same byte for byte as Upstream's.
+- Play after `made.txt` was removed by hand: made again (882 ms), then the game. `ff13.log`: "4 archives changed", "with its mods" for both zone archives and both `white_img`. `ff13.cfg` had `XRC_MOD_DIR`; `screen_not_held_up` passed.
+- Switched off: the set was gone at once, `XRC_MOD_DIR` left `ff13.cfg` at the next Play, and that game logged no Mods.
+- The newest Save loaded to the field with the set in place (58 FPS shown in the Metrics pill); Quit.
+- A set that can't be made (`game_dir.txt` pointed at a made-up folder in the App's own, then put back): the question came up; screenshot `61-02-question-when-the-set-cannot-be-made.png` in the run's folder, taken before the reason was shortened.
+- Not seen: the wait with its progress bar (the making is over before it shows), the notification (the App was in front), the pause for a low battery, the lines on the Mods page.
+- `ff13.cfg` ended as it was. The handheld has one Save file more than the run's record: `cdrive/.../save/ff13-07.dat`, byte for byte and with the date of `WhiteRecomp Saves/ff13-07.dat`, which was in the record; the Runtime copies newer Saves from the Shared save folder in when a game starts.
