@@ -1,6 +1,6 @@
 # Upstream's mod support, and what it means for the App
 
-Upstream's desktop **Launcher** (`launcher_src/`, Features & Mods) integrates several mods. None reach Android today. **v1 of the App ships no mod support (2026-12-21). What comes after it is in `.scratch/mods/spec.md` (2026-12-23); this records what exists.**
+Upstream's desktop **Launcher** (`launcher_src/`, Features & Mods) integrates several mods. Its desktop Launcher's own files don't reach Android; the App's Mods (`.scratch/mods/spec.md`, tickets 58 to 67) prepare them on the device or take them from a PC. This records what upstream has and what the App does with each.
 
 ## How upstream applies mods
 

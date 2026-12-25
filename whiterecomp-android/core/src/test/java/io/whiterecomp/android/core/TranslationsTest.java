@@ -357,4 +357,22 @@ class TranslationsTest {
         assertFalse(translations().heal(config));
         assertEquals(text, config.text);
     }
+
+    /** Ticket 62: a pack on a card that is out is said on the page, and doesn't look as if it had never been added. */
+    @Test
+    void aPackOnAStorageThatCantBeReachedIsSaidToBeThere() throws IOException {
+        Path game = dir.resolve("card/Mods"), other = dir.resolve("phone/Mods");
+        ModImport.Found found = new ModImport.Found("made", "translations/made", 1, null, null, 0, "", false, game.resolve("translations/made"), null);
+        Files.createDirectories(game.resolve("translations/made"));
+        Files.write(game.resolve("translations/made/translation.txt"), MadeUpPack.utf8(MadeUpPack.manifest("Made", "french")));
+        Translations in = new Translations(new ModFolders(List.of(game, other)), store);
+        Mods.of(config, new ModFolders(List.of(game, other)), store, change -> "").added(found);
+        assertTrue(in.chosen().isPresent());
+        assertEquals(java.util.Optional.empty(), in.away());
+
+        Translations without = new Translations(new ModFolders(List.of(other)), store);
+        assertEquals(java.util.Optional.of("the SD card"), without.away());
+        without.choose("");
+        assertEquals(java.util.Optional.empty(), without.away());
+    }
 }

@@ -46,6 +46,7 @@ final class TranslationSection implements ModSection {
 
     @Override
     public String state() throws IOException {
+        if (translations.away().isPresent()) return "Not here now";
         if (translations.packs().isEmpty()) return "Needs its file";
         return translations.chosen().map(pack -> "On: " + pack.name()).orElse("Off");
     }
@@ -95,6 +96,11 @@ final class TranslationSection implements ModSection {
         try {
             String on = translations.chosen().map(Translations.Pack::folder).orElse("");
             List<Translations.Pack> packs = translations.packs();
+            java.util.Optional<String> away = translations.away();
+            if (away.isPresent()) {
+                Ui.below(pane, Ui.warning(activity, "Your translation pack is on " + away.get() + ", which can't be reached now. The game runs "
+                        + "without it. Put it in again, or add the pack anew."), 10);
+            }
             Ui.below(pane, Ui.section(activity, packs.isEmpty() ? "How to get one" : "Your packs, one at a time"), 18);
             for (Translations.Pack pack : packs) {
                 boolean chosen = pack.folder().equals(on);

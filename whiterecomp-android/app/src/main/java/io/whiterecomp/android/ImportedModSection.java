@@ -87,6 +87,7 @@ class ImportedModSection implements ModSection {
                 Ui.below(pane, Ui.warning(activity, mod.name() + " is on " + away.get() + ", which can't be reached now. The game runs "
                         + "without it. Put it in again, or add the mod anew."), 10);
             }
+            if (mod.on() && ModsPane.missed(activity).contains(mod.name())) Ui.below(pane, Ui.warning(activity, ModsPane.missedWords(mod.name())), 10);
             if (mod.installed()) installed(rows, focus);
             else missing(rows, focus);
         } catch (IOException e) {

@@ -26,6 +26,7 @@ import io.whiterecomp.android.core.GameRun;
 import io.whiterecomp.android.core.Home;
 import io.whiterecomp.android.core.LastGame;
 import io.whiterecomp.android.core.LauncherPage;
+import io.whiterecomp.android.core.Mod;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.ScreenOn;
 import io.whiterecomp.android.core.SetupFlow;
@@ -37,6 +38,7 @@ import io.whiterecomp.android.core.mods.ModFiles;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Collections;
 import java.util.Optional;
@@ -833,6 +835,13 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         try { // (whether the game takes the set is read from its log once it has ended)
             ModFiles files = ModWork.files(this);
             ModWork.taken(this).started(files == null || !set.isPresent() ? Collections.emptyList() : files.archives());
+        } catch (IOException e) {
+            Log.w(TAG, "mods: that the game starts with them can't be noted", e);
+        }
+        try {
+            List<String> on = new ArrayList<>();
+            for (Mod mod : DeviceMods.mods(this, runtimeConfig()).all()) if (mod.on()) on.add(mod.name());
+            ModWork.folderTaken(this).started(on, runtimeConfig().read());
         } catch (IOException e) {
             Log.w(TAG, "mods: that the game starts with them can't be noted", e);
         }

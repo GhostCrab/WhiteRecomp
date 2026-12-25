@@ -2,6 +2,7 @@
 package io.whiterecomp.android;
 
 import android.app.Activity;
+import android.content.Context;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -20,7 +21,9 @@ import io.whiterecomp.android.core.RandomizerMod;
 import io.whiterecomp.android.core.Translations;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Settings' Mods tab, over the core's Mods: a row for each Mod, in groups by what it asks of the Player, and behind it that Mod's own
@@ -128,6 +131,7 @@ final class ModsPane implements TabbedPage.Content {
         if (!making.running() && !making.problem().isEmpty()) {
             notice((making.mod() == null ? "Your mods" : "The " + making.mod()) + " couldn't be made ready. " + making.problem(), true);
         } else if (notTaken()) notice("When the game last started, it left your mods out. If that happens again, share the logs on the Help page.", true);
+        for (String missed : missed(activity)) notice(missedWords(missed), true);
         Mods mods = DeviceMods.mods(activity, file);
         for (Mod.Group group : Mod.Group.values()) {
             if (mods.in(group).isEmpty()) continue;
@@ -205,6 +209,20 @@ final class ModsPane implements TabbedPage.Content {
             Log.w(LauncherActivity.TAG, "what the game's log said can't be read", e);
             return false;
         }
+    }
+
+    /** The Mods of a folder of their own that the game that ran last didn't take (the core's FolderTaken). */
+    static Set<String> missed(Context c) {
+        try {
+            return ModWork.folderTaken(c).missed();
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "what the game's log said can't be read", e);
+            return Collections.emptySet();
+        }
+    }
+
+    static String missedWords(String mod) {
+        return "When the game last started, it didn't take " + mod + ". If that happens again, share the logs on the Help page.";
     }
 
     private static String making(ModService.Status status) {

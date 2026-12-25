@@ -140,6 +140,12 @@ public final class Translations implements Mod {
         return dir.isPresent() ? read(folder, dir.get()) : Optional.empty();
     }
 
+    /** The storage that the chosen pack is on and that can't be reached now, such as "the SD card"; empty otherwise. */
+    public Optional<String> away() throws IOException {
+        String folder = new RuntimeConfig(store.read()).get(CHOICE);
+        return folder == null || chosen().isPresent() ? Optional.empty() : folders.away(store, folder);
+    }
+
     /** @param folder a pack's ({@link Pack#folder}), or empty for none */
     public void choose(String folder) throws IOException {
         Mods.change(store, record -> {

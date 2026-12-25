@@ -3,6 +3,7 @@ package io.whiterecomp.android;
 
 import android.content.Context;
 import android.util.Log;
+import io.whiterecomp.android.core.FolderTaken;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.HdTextures;
 import io.whiterecomp.android.core.KeptLog;
@@ -45,6 +46,10 @@ final class ModWork {
         return new ModTaken(new File(c.getFilesDir(), "mods-taken.txt").toPath());
     }
 
+    static FolderTaken folderTaken(Context c) {
+        return new FolderTaken(new File(c.getFilesDir(), "mods-folders-taken.txt").toPath());
+    }
+
     /** Why the files can't be made now (the core's ModTurn); null when they can. */
     static String whyNot(Context c) {
         return ModTurn.whyNot(new ModTurn.Busy(GameProcess.runsOrStarts(c), BuildService.running(c),
@@ -62,6 +67,8 @@ final class ModWork {
             try {
                 File folder = c.getExternalFilesDir(null);
                 if (folder != null && !GameProcess.running(c)) {
+                    folderTaken(c).look(KeptLog.gameLog(folder.toPath()));
+                    if (!folderTaken(c).missed().isEmpty()) Log.w(LauncherActivity.TAG, "mods: the last game didn't take " + folderTaken(c).missed());
                     taken(c).look(KeptLog.gameLog(folder.toPath()));
                     String refused = taken(c).problem(); // (the page says only that)
                     if (refused != null) Log.w(LauncherActivity.TAG, "mods: the last game didn't take them: " + refused);
