@@ -57,6 +57,11 @@ public interface ModSource extends Closeable {
         return true;
     }
 
+    /** The folder's own path, where this is one that the App reads by its path: one that could be moved whole. */
+    default Path folderPath() {
+        return null;
+    }
+
     /** Where {@link #copy} puts the files. */
     interface Target {
         OutputStream open(Item item) throws IOException;
@@ -117,6 +122,11 @@ public interface ModSource extends Closeable {
             @Override
             public List<Item> items() {
                 return items;
+            }
+
+            @Override
+            public Path folderPath() {
+                return top;
             }
 
             @Override

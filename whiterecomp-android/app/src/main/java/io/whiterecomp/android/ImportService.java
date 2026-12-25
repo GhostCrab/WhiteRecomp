@@ -174,6 +174,11 @@ public final class ImportService extends WorkService {
             }
 
             @Override
+            public boolean moves() {
+                return true;
+            }
+
+            @Override
             public java.nio.file.Path game() {
                 return DeviceMods.game(ImportService.this);
             }
@@ -209,7 +214,7 @@ public final class ImportService extends WorkService {
             ModImport imports = new ModImport(DeviceMods.folders(this), device());
             ModImport.Found found = imports.look(source);
             keeps = found.version() != null;
-            imports.add(source, found, this::at);
+            found = imports.add(source, found, this::at);
             RuntimeConfigFile config = new RuntimeConfigFile(getExternalFilesDir(null), () -> GameProcess.running(this));
             Mods mods = DeviceMods.mods(this, config);
             String more = mods.added(found);

@@ -86,7 +86,9 @@ final class ModAdding {
                 mod = found.mod();
                 room = imports.tooLittleSpace(found);
                 boolean again = DeviceMods.folders(activity).find(found.folder()).isPresent();
-                explanation = "It takes " + ModImport.size(found.bytes()) + (free < 0 ? "." : ", and " + StorageChoice.size(free) + " are free.")
+                explanation = "It takes " + ModImport.size(found.bytes()) + (found.moves()
+                        ? ". It is on the storage where the game is, so it is moved, not copied: your folder will be gone."
+                        : free < 0 ? "." : ", and " + StorageChoice.size(free) + " are free.")
                         + (found.about().isEmpty() ? "" : " " + found.about())
                         + (found.there() > 0 ? " " + ModImport.size(found.there()) + " of it is here already, so that part is quick." : "")
                         + (again ? " It takes the place of the one you have." : "");
@@ -129,6 +131,11 @@ final class ModAdding {
             @Override
             public long freeBytes(java.nio.file.Path folder) {
                 return new DeviceStorage(activity).freeBytes(folder.toString());
+            }
+
+            @Override
+            public boolean moves() {
+                return true;
             }
 
             @Override

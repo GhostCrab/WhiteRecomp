@@ -39,6 +39,12 @@ class HdTexturesTest {
         int stopAfter = Integer.MAX_VALUE;
         int looks;
         Path game;
+        boolean moves;
+
+        @Override
+        public boolean moves() {
+            return moves;
+        }
 
         @Override
         public String busy() {
@@ -199,6 +205,43 @@ class HdTexturesTest {
         }
         assertEquals(Optional.of(at("hd/sys/white_imgu.win32.bin")), hd().copy("sys/white_imgu.win32.bin"));
         assertEquals(Optional.empty(), hd().copy("sys/white_imgc.win32.bin"));
+    }
+
+    @Test
+    void aFolderThatCanBeRenamedIsMovedWithNoRoomAskedFor() throws IOException {
+        Map<String, byte[]> files = withFonts();
+        Path folder = source(files);
+        device.moves = true;
+        device.free = 0;
+        try (ModSource source = ModSource.folder(folder)) {
+            ModImport imports = imports();
+            ModImport.Found found = imports.look(source);
+            assertTrue(found.moves());
+            assertEquals(null, imports.tooLittleSpace(found));
+            found = imports.add(source, found, (done, of) -> {});
+            assertTrue(found.moves());
+            assertTrue(mods().added(found).contains("moved"));
+            mods().writeLines(config);
+        }
+        assertFalse(Files.exists(folder));
+        assertTrue(hd().on() && fonts().on());
+        assertInPlace(files, "hd");
+        assertEquals(319, fonts().bytes());
+        assertEquals("A=1\n" + KEY + at("hd") + "\n", config.text);
+    }
+
+    @Test
+    void aFolderWithMoreInItThanTheLauncherPutsThereIsCopied() throws IOException {
+        Map<String, byte[]> files = MadeUpHd.folder(2000);
+        files.put("holiday.jpg", new byte[10]);
+        Path folder = source(files);
+        device.moves = true;
+        add(folder);
+        assertInPlace(files, "hd");
+        assertTrue(Files.exists(folder.resolve("holiday.jpg")) && Files.exists(folder.resolve("sys/white_imgu.win32.bin")));
+        try (var left = Files.list(folder)) {
+            assertEquals(4, left.count(), "nothing was written into it");
+        }
     }
 
     @Test

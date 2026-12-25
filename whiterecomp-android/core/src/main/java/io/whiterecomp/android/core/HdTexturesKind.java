@@ -260,6 +260,37 @@ final class HdTexturesKind implements ModKind {
         return ("bytes=" + bytes + "\n").getBytes(StandardCharsets.UTF_8);
     }
 
+    /** What a folder of the launcher's may hold beside what is taken, and be moved with it. */
+    private static final List<String> BESIDE = Arrays.asList(HdTextures.MARKER, "whiterecomp_hd_gui.txt", "discarded.txt", "hd_import.log",
+            HdTextures.INFO, ModImport.MARKER, HdFonts.NAME + "/" + ModImport.MARKER);
+
+    @Override
+    public Path movable(ModSource source) throws IOException {
+        if (source.folderPath() == null) return null;
+        Folder folder = folder(source);
+        Map<ModSource.Item, String> wanted = wanted(folder, source);
+        ModSource.Item marker = folder.files.get(HdTextures.MARKER);
+        String top = marker.path().substring(0, marker.path().length() - HdTextures.MARKER.length());
+        for (ModSource.Item item : folder.files.values()) {
+            String name = item.path().substring(top.length()), as = wanted.get(item);
+            // (the Runtime looks for the names as they are spelled here)
+            if (as != null ? !as.equals(name) : !BESIDE.contains(name)) return null;
+        }
+        return top.isEmpty() ? source.folderPath() : source.folderPath().resolve(top);
+    }
+
+    @Override
+    public void record(ModSource source, Path into) throws IOException {
+        Folder folder = folder(source);
+        long textures = 0, fonts = 0;
+        for (Map.Entry<ModSource.Item, String> file : wanted(folder, source).entrySet()) {
+            if (file.getValue().startsWith(HdFonts.NAME + "/")) fonts += file.getKey().bytes();
+            else textures += file.getKey().bytes();
+        }
+        Files.write(into.resolve(HdTextures.INFO), info(folder.made, textures, fonts > 0));
+        if (fonts > 0) Files.write(into.resolve(HdFonts.NAME).resolve(ModImport.MARKER), fontsMarker(fonts));
+    }
+
     @Override
     public void gather(ModFolders folders) throws IOException {
         HdTextures.gather(folders);

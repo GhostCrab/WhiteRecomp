@@ -9,6 +9,7 @@ import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import io.whiterecomp.android.core.ModRefused;
 import io.whiterecomp.android.core.ModSource;
+import io.whiterecomp.android.core.StorageChoice;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Paths;
@@ -18,6 +19,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * What the Player picked in Android's picker for a Mod, for the core (ModSource): a file, read from its descriptor, or a folder with all
@@ -45,6 +47,12 @@ final class PickedMod implements ModSource {
         try {
             if (folder && "file".equals(uri.getScheme())) return ModSource.folder(Paths.get(uri.getPath())); // (one the App found itself)
             if (folder) {
+                // (with "All files" access a folder of this device is read by its path, and can be moved)
+                DeviceStorage storage = new DeviceStorage(c);
+                if (storage.allFilesAccess()) {
+                    Optional<String> path = StorageChoice.pickedPath(storage, uri.getAuthority(), DocumentsContract.getTreeDocumentId(uri));
+                    if (path.isPresent() && storage.hasFolder(path.get())) return ModSource.folder(Paths.get(path.get()));
+                }
                 PickedMod picked = new PickedMod(c, uri);
                 picked.list();
                 return picked;

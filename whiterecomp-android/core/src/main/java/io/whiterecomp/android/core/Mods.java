@@ -86,7 +86,8 @@ public final class Mods {
                     for (Mod other : mods) if (other instanceof HdFonts) ((HdFonts) other).setOn(true);
                     came = "HD Fonts and GUI came with them and is on too. ";
                 }
-                return came + "The folder you added them from stays and keeps its space until you delete it.";
+                return came + (found.moves() ? "Your folder was moved into WhiteRecomp: nothing is left to delete."
+                        : "The folder you added them from stays and keeps its space until you delete it.");
             }
             if (mod instanceof Translations && found.folder().startsWith(Translations.FOLDER + "/")) {
                 Translations translations = (Translations) mod;

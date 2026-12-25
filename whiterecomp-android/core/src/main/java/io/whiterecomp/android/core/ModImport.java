@@ -39,6 +39,11 @@ public final class ModImport {
         default Path game() {
             return null;
         }
+
+        /** Whether a picked folder is moved where Android can rename it into the Mods' place, so that it isn't there a second time. */
+        default boolean moves() {
+            return false;
+        }
     }
 
     /** How far an import is, in bytes written. */
@@ -60,8 +65,13 @@ public final class ModImport {
      * @param version what its files are, for one that a broken-off import goes on with; null for one that starts anew
      * @param there how many of the bytes such an import has whole already
      * @param about what there is to say of it beyond its name, such as the characters in it; empty for nothing
+     * @param moves the folder that was picked is renamed into its place: nothing is copied, and no room is needed
      */
-    public record Found(String mod, String folder, long bytes, ModKind kind, String version, long there, String about) {
+    public record Found(String mod, String folder, long bytes, ModKind kind, String version, long there, String about, boolean moves) {
+        Found(String mod, String folder, long bytes, ModKind kind, String version, long there, String about) {
+            this(mod, folder, bytes, kind, version, there, about, false);
+        }
+
         Found(String mod, String folder, long bytes, ModKind kind) {
             this(mod, folder, bytes, kind, null, 0);
         }
@@ -108,7 +118,9 @@ public final class ModImport {
             found.kind().check(source, device);
             if (found.version() == null || folders.all().isEmpty()) return found;
             long there = ModStaging.there(folders.into(found.folder() + NEW), found.version());
-            return new Found(found.mod(), found.folder(), found.bytes(), found.kind(), found.version(), there, found.about());
+            Path from = device.moves() ? found.kind().movable(source) : null;
+            boolean moves = from != null && renames(from, folders.into(found.folder()).getParent());
+            return new Found(found.mod(), found.folder(), found.bytes(), found.kind(), found.version(), there, found.about(), moves);
         }
         throw new ModRefused("That isn't a mod that WhiteRecomp knows. Pick the file as you got it from Nexus, or the folder you unpacked it into.");
     }
@@ -124,18 +136,59 @@ public final class ModImport {
     }
 
     private String tooLittleSpace(Found found, long there) throws IOException {
+        if (found.moves()) return null;
         long needed = found.bytes() - there + MARGIN_BYTES, free = device.freeBytes(folders.into(found.folder()));
         if (free < 0 || free >= needed) return null;
         return "Not enough room for " + found.mod() + ": " + StorageChoice.sizeRoundedUp(needed) + " needed, " + StorageChoice.size(free) + " free.";
+    }
+
+    /** Whether a folder in {@code from} can be renamed into {@code to}: tried with an empty one, since Android tells no other way. */
+    private static boolean renames(Path from, Path to) {
+        Path probe = from.resolve(".whiterecomp-probe"), there = to.resolve(".whiterecomp-probe");
+        try {
+            Files.createDirectories(to);
+            Files.createDirectories(probe);
+            try {
+                Files.move(probe, there, StandardCopyOption.ATOMIC_MOVE);
+                return true;
+            } finally {
+                Files.deleteIfExists(probe);
+                Files.deleteIfExists(there);
+            }
+        } catch (IOException e) {
+            return false; // (another volume, or a folder that can't be written)
+        }
+    }
+
+    /**
+     * Renames the folder into the Mod's place, in one step: before it the Player's folder is as it was, after it the Mod is whole.
+     * False, with nothing moved, where Android refuses.
+     */
+    private boolean moveIn(ModSource source, Found found, Path from, Path place) throws IOException {
+        Path old = place.resolveSibling(place.getFileName() + OLD);
+        Files.createDirectories(place.getParent());
+        found.kind().record(source, from);
+        Files.write(from.resolve(MARKER), ("bytes=" + found.bytes() + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        notBusy();
+        found.kind().gather(folders);
+        if (Files.isDirectory(place)) Files.move(place, old, StandardCopyOption.ATOMIC_MOVE);
+        try {
+            Files.move(from, place, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) {
+            if (Files.isDirectory(old)) Files.move(old, place, StandardCopyOption.ATOMIC_MOVE);
+            return false;
+        }
+        return true;
     }
 
     /**
      * Takes what was found. A Mod that is there already stays until the new one is whole.
      *
      * @throws ModRefused with what is in the way or wrong, for the Player
+     * @return what was found, {@link Found#moves} saying whether the folder was moved
      * @throws Stopped when it was cancelled
      */
-    public void add(ModSource source, Found found, Progress progress) throws IOException {
+    public Found add(ModSource source, Found found, Progress progress) throws IOException {
         notBusy();
         Path place = folders.into(found.folder());
         String name = place.getFileName().toString();
@@ -144,6 +197,14 @@ public final class ModImport {
         // (killed between the two renames of an import again: the one that was there is still whole)
         if (Files.isDirectory(old) && !Files.exists(place)) Files.move(old, place, StandardCopyOption.ATOMIC_MOVE);
         delete(old);
+        Path from = found.moves() ? found.kind().movable(source) : null;
+        if (from != null && moveIn(source, found, from, place)) {
+            delete(fresh); // (what a copy had begun)
+            placed(found, place);
+            progress.at(found.bytes(), found.bytes());
+            return found;
+        }
+        found = new Found(found.mod(), found.folder(), found.bytes(), found.kind(), found.version(), found.there(), found.about(), false);
         long there = found.version() == null ? 0 : ModStaging.there(fresh, found.version());
         String tooLittle = tooLittleSpace(found, there);
         if (tooLittle != null) throw new ModRefused(tooLittle);
@@ -178,12 +239,18 @@ public final class ModImport {
                 if (!Files.exists(place) && Files.isDirectory(old)) Files.move(old, place, StandardCopyOption.ATOMIC_MOVE);
             }
         }
+        placed(found, place);
+        return found;
+    }
+
+    /** The new one is in place: the one it replaces goes. */
+    private void placed(Found found, Path place) throws IOException {
         // (one on another storage, from before the game moved, would be found first by no one, and only take room)
         for (Path other : folders.all()) {
             Path elsewhere = other.resolve(found.folder());
             if (!elsewhere.equals(place)) delete(elsewhere);
         }
-        delete(old);
+        delete(place.resolveSibling(place.getFileName() + OLD));
     }
 
     /** Removes a Mod from every storage. Renamed first, so that one cut off leaves no half of it that looks like the Mod. */
