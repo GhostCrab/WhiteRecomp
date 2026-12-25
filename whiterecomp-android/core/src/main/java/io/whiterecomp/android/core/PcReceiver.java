@@ -48,7 +48,6 @@ public final class PcReceiver implements Closeable {
     /** The callers that may be in the handshake at once; one more ends the oldest of them. */
     static final int MOST_CALLING = 8;
     private static final long MOST_BYTES = 64L << 30;
-    private static final long WORKING_EVERY_MS = 500;
 
     /** The App, as a transfer needs it. */
     public interface Host {
@@ -75,6 +74,8 @@ public final class PcReceiver implements Closeable {
 
     /** The limits of a connection, in milliseconds; the tests take less. */
     static int handshakeMs = 15_000, silentMs = 30_000;
+    /** How often a transfer tells the PC that the App is there; the tests take other times. */
+    static int beatMs = 5_000;
 
     private final Host host;
     private final ServerSocket server;
@@ -363,6 +364,25 @@ public final class PcReceiver implements Closeable {
         private boolean wrongly;
         private long done, total;
         private String mod = "";
+        private Timer beating; // (null: no transfer runs)
+
+        /**
+         * Tells the PC every few seconds that the App is there, whatever the transfer's thread is at: it may stand for a long while, such
+         * as in a pause for the battery, and a PC that hears nothing gives a connection up that is gone without a word.
+         */
+        private void beat() {
+            beating = new Timer("pc-beat", true);
+            beating.schedule(new TimerTask() {
+                @Override
+                public void run() {
+                    try {
+                        out.write(PcWire.WORKING, new byte[0]);
+                    } catch (IOException e) {
+                        cancel(); // (the connection is gone: the session finds that out by itself)
+                    }
+                }
+            }, beatMs, beatMs);
+        }
 
         Session(Socket connection, InputStream raw, PcWire.In in, PcWire.Out out) {
             this.connection = connection;
@@ -388,6 +408,7 @@ public final class PcReceiver implements Closeable {
                 String why = host.begin(names);
                 if (why != null) throw new Refused(why);
                 begun = true;
+                beat();
                 send(mods, plan);
             } catch (Refused e) {
                 ending = e.getMessage();
@@ -406,6 +427,7 @@ public final class PcReceiver implements Closeable {
                 ending = "What the PC sent can't be read. Update the program on the PC.";
                 throw e;
             } finally {
+                if (beating != null) beating.cancel();
                 if (begun) {
                     if (ending != null) said.add(ending);
                     host.ended(String.join(" ", said), ending != null || wrongly);
@@ -591,16 +613,7 @@ public final class PcReceiver implements Closeable {
             try (ModSource source = ModSource.folder(coming.inbox.files())) {
                 ModImport.Found found = imports.look(source);
                 if (!found.folder().equals(coming.mod.folder)) throw new ModRefused("What arrived isn't " + coming.mod.label + ".");
-                long[] told = {System.currentTimeMillis()};
-                found = imports.add(source, found, (copied, of) -> {
-                    if (System.currentTimeMillis() - told[0] < WORKING_EVERY_MS) return;
-                    told[0] = System.currentTimeMillis();
-                    try {
-                        out.write(PcWire.WORKING, new byte[0]);
-                    } catch (IOException e) {
-                        // (the PC is gone: the Mod is added all the same)
-                    }
-                });
+                found = imports.add(source, found, (copied, of) -> {});
                 String more = host.added(found);
                 words = found.mod() + " is added and on." + (more.isEmpty() ? "" : " " + more);
                 right = true;

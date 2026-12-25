@@ -6,22 +6,22 @@
 
 **Blocked by:** 66 (HD Models+ and Body Sculpting)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] One file that runs on Windows 10 and 11 without an install, without administrator rights and without developer mode on the handheld
+- [ ] One file that runs on Windows 10 and 11 without an install, without administrator rights and without developer mode on the handheld -- waits for the owner: 49 KB, one file, run without an install or administrator rights on the PC (Windows 11); Windows 10 is unseen
 - [x] It finds the launcher's data folder by the launcher's own rules, or lets the Player pick it, and lists the finished Mods with their size. It changes nothing on the PC -- `PcSenderTest`: `itListsWhatIsFinished`, `itFindsTheDataFolderByTheLaunchersRules`, `itSendsWhatIsTickedAndChangesNothingOnThePc`; the rule for `%LOCALAPPDATA%\ff13-launcher` is unchecked
-- [ ] The App's "Receive from a PC" shows an address and a code that is new each time, and listens only while that page is open or a transfer runs
-- [ ] The program calls the App, so that Windows asks for no exception. It also looks for the App in the network by itself; where that doesn't work, the address is typed
-- [ ] It works over Wi-Fi, and over a USB cable with the handheld's connection shared. Both are tried, with their speeds in Comments
+- [x] The App's "Receive from a PC" shows an address and a code that is new each time, and listens only while that page is open or a transfer runs -- `PcReceiverTest`; on the Thor Max, screen off: nothing answered, and a new code after waking
+- [x] The program calls the App, so that Windows asks for no exception. It also looks for the App in the network by itself; where that doesn't work, the address is typed -- it only calls (`Send.cs`); no firewall rule was made for it on this PC; it found the Thor Max over Wi-Fi by itself (round 3)
+- [ ] It works over Wi-Fi, and over a USB cable with the handheld's connection shared. Both are tried, with their speeds in Comments -- waits for the owner: Wi-Fi 24 to 40 MB/s; the USB cable is theirs to try (steps below)
 - [x] Without the right code nothing is taken and nothing told. After a few wrong ones the App stops listening -- `PcReceiverTest` (PC)
 - [x] The App takes only the kinds of files that these Mods have, only into their own place, whatever path is sent, and never more than was announced -- `PcReceiverTest` (PC)
-- [ ] Each file is checked by size and SHA-256. A transfer that broke off goes on where it was, after either side was closed too
-- [ ] The space is checked before it begins. Both sides show how far it is, and the handheld goes on with the screen off
-- [ ] Afterwards the Mod is ready on the Mods page, as if it had been picked as a folder
+- [x] Each file is checked by size and SHA-256. A transfer that broke off goes on where it was, after either side was closed too -- `PcReceiverTest`, `PcSenderTest`; on the Thor Max both breaks went on where they were
+- [x] The space is checked before it begins. Both sides show how far it is, and the handheld goes on with the screen off -- `PcReceiverTest.theRoomIsCheckedBeforeAnythingComes`; on the Thor Max the page, the notification and the window show it, and it went on with the screen off
+- [x] Afterwards the Mod is ready on the Mods page, as if it had been picked as a folder -- on the Thor Max: on, `ff13.cfg` names it, the Runtime's log reads its files
 - [x] JVM tests for the App's side: a wrong code, a wrong checksum, a path that leads elsewhere, too much data, a break. A test of the program against the App's side on the PC -- `PcReceiverTest`, `PcSenderTest`
-- [ ] HD Textures whole to the Thor Max, broken off once by Wi-Fi off and once by closing the program
+- [x] HD Textures whole to the Thor Max, broken off once by Wi-Fi off and once by closing the program -- see "On the Thor Max"
 - [x] The program holds nothing of Upstream's code and nothing of a mod's or the game's. Its source and how to build it are in the repo; publishing it is the owner's decision -- `whiterecomp-android/mod-sender/`
-- [ ] A security review of the App's listening side
+- [x] A security review of the App's listening side -- nothing to be mended, five "may", all mended
 - [ ] The owner sends one Mod themselves, by the page's words alone
 
 ## Comments
@@ -128,3 +128,43 @@ Not verified, by the review and by me: that Android reports the window as gone w
 - Where a Player gets the Mod Sender: the page names it and can't say from where until it is published.
 - The PC may go to sleep in the middle of a long transfer. The program could keep it awake while it sends; not built, since it is no matter of looks. Until then the transfer goes on where it was when "Send" is pressed again.
 - A handheld's Cancel is told on the PC as "The connection broke off" at times: the receiver's word doesn't always arrive before the end.
+
+### On the Thor Max (2026-12-24, debug APK and program built from this branch)
+
+HD Textures (12,469,407,499 bytes, 25 files, the folder Upstream's launcher made for the run), sent over Wi-Fi to the card with 44 GB free:
+
+| Step | Seen |
+|---|---|
+| The page | Code and address shown; `--find` found the handheld |
+| Play during the transfer | "A mod is being added. Wait for it to finish, then try again." No game started |
+| Break 1: Wi-Fi off 45 s (the handheld turned it on again by itself) | The page said the connection broke off and what arrived is kept; sent again with the page's code, it went on from 4.1 GB |
+| Break 2: the program closed | Sent again, it went on from 5.2 GB, and again from 6.5 GB |
+| Screen off during the transfer | It went on; 25 MB/s, against 24 MB/s just before with the screen on. The notification read "Adding a mod", 72 % |
+| The end | "HD Textures is added and on." and the notification "The mod was added"; moved in, the card holding it once (32 GB free) |
+| The game started once | The Runtime's log read `filelistu`, `white_imgu`, `filelist_scru` and `white_scru` from `Mods/hd`. Nothing was loaded or saved |
+| Screen off with no transfer | Nothing answered on the port; after waking, another code |
+| Remove | 44 GB free again, `ff13.cfg` byte for byte as before the run |
+
+**Speeds by Wi-Fi,** sampled from the bytes arriving on the handheld over 30 to 60 s: 40, 28, 32, 24 and 25 MB/s. The last 6.0 GB took 262 s from "on the handheld already" to the end (23 MB/s), the check of the part that was there with it. The PC read and summed the 12.5 GB before sending in 6 to 7 s (its cache was warm).
+
+**Found by the first break, and mended.** After the Wi-Fi went off, the handheld closed the connection, and no word of it ever reached the PC: nine minutes later the program still sat on it, its connection "established", and would have until its limit of ten. Now the App sends a sign of life every 5 s while a transfer runs (also in a pause for the battery), and the program gives a connection up after 60 s in which nothing went out and nothing came. Tried again: it ended 59 s after the Wi-Fi went off and said why. `PcSenderTest.itGivesUpOnAHandheldThatStopsAnswering`, `aHandheldThatStandsAndSaysSoIsWaitedFor`. The program now also reads between two pieces what the handheld says, so a Cancel there should arrive as its own words (round 3 had seen "broke off" at times; not tried again on the handheld).
+
+**Also mended:** an empty folder `Mods/received` stayed after an adding (`PcReceiverTest.severalModsGoInOneConnectionAndTheLargeOneIsMovedNotCopied`).
+
+**Unseen:** Cancel on either side on the handheld with this build, the pause for a low battery, the models by this way on the Thor (round 3 sent made-up ones), a second start of the game after the Remove.
+
+### For the owner: the USB cable
+
+1. Connect the handheld to the PC with a USB cable that carries data.
+2. On the handheld, in Android's Settings: "Network & internet", "Hotspot & tethering" (the words may differ a little), and switch on "USB tethering", which shares the handheld's connection over the cable. Windows adds a network adapter for it by itself, and the PC's internet may go through the handheld while it is on.
+3. In WhiteRecomp: Settings, Mods, "Receive from a PC". The page now names a second address, the cable's, which isn't the Wi-Fi one (192.168.1.153).
+4. On the PC, start the Mod Sender. If the address it filled in is the Wi-Fi one, type the cable's in its place. Type the code, tick the mod, press "Send".
+5. Note how long it takes for the amount it names, then switch "USB tethering" off.
+
+Should the program not reach the cable's address, say so: that is the open question.
+
+### Waits for the owner
+
+- The USB cable, with its speed.
+- Sending one mod by the page's words alone.
+- A look at the program on Windows 10, where there is one.
