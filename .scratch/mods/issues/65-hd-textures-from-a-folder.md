@@ -10,16 +10,16 @@
 
 **Status:** ready-for-agent
 
-- [ ] The page says in a few steps how to make it on the PC and which folder to copy
-- [ ] The folder is recognized by the launcher's marker, wherever it was put. One in `WhiteRecomp Mods` at the top of the storage or the card is offered by itself, if Android lets the App see it
-- [ ] It goes to the storage where the game is. If it is there already, it is moved in place of being copied, where Android allows that; else the page says that the copy can be deleted afterwards
-- [ ] About 12.5 GB: the space is checked before, with progress, going on after a break, and cancelling, as in ticket 60
-- [ ] A folder that isn't finished, or whose files have the wrong size, is refused
-- [ ] It says for which voice language it was made, and warns when the game runs with the other
-- [ ] It works together with HD Fonts and GUI and with every Mod that changes the game's data: those are made anew when it is switched on or off, and the Runtime's log says that both were taken
+- [x] The page says in a few steps how to make it on the PC and which folder to copy
+- [x] The folder is recognized by the launcher's marker, wherever it was put. One in `WhiteRecomp Mods` at the top of the storage or the card is offered by itself, if Android lets the App see it
+- [x] It goes to the storage where the game is. If it is there already, it is moved in place of being copied, where Android allows that; else the page says that the copy can be deleted afterwards
+- [x] About 12.5 GB: the space is checked before, with progress, going on after a break, and cancelling, as in ticket 60
+- [x] A folder that isn't finished, or whose files have the wrong size, is refused
+- [x] It says for which voice language it was made, and warns when the game runs with the other
+- [x] It works together with HD Fonts and GUI and with every Mod that changes the game's data: those are made anew when it is switched on or off, and the Runtime's log says that both were taken
 - [ ] Removing it brings the game's own textures back. Moving the game to another place takes it along or says that it stays
 - [ ] On the Nova and the Thor Max: loading times, memory and frame rate with it and without, in the field and in a battle. What it costs is said on the page
-- [ ] JVM tests with a small made-up folder. The ledger has its row. The owner gets screenshots of one place with and without it
+- [x] JVM tests with a small made-up folder. The ledger has its row. The owner gets screenshots of one place with and without it
 
 **From the owner:** the file of the HD Project (Nexus 17, 6.5 GB). The agent makes the Mod on the owner's PC, which needs about 25 GB for a while. Neither goes into the repo.
 
@@ -37,14 +37,15 @@
 
 **Shaders:** HD Textures need no other combinations. `GameCombinations` run over the game and over the same tree with HD's `sys/` and `zone/` in place made `models.bin` and `effects.bin` with the same SHA-1. The list is read from the game's folder, so switching HD Textures makes nothing anew.
 
-**Moving instead of copying.** Routes:
+**Moving instead of copying**, tried from the App itself on the Thor Max (a file and a folder renamed, "All files" access given):
 
-| Route | Came of it |
-|---|---|
-| Rename from a folder at the top of the storage or card into `Android/data/<package>` | another mount (`docs/android-constraints.md`, seen on the Thor Max): **to be tried from the App on a handheld** before anything is built |
-| The same with "All files" access | the destination is in `Android/data` all the same: as above |
-| Keep the Mods outside `Android/data` where "All files" is held, so that a rename works | not built: it changes where the Mods lie and what an uninstall leaves (open decision) |
-| Use the Player's folder where it is | not built: "Remove" would delete the Player's folder, and HD Fonts would have to move into it |
+| From | To | Came of it |
+|---|---|---|
+| Internal storage, `WhiteRecomp Mods` or `Documents` | the App's folder on the same storage | refused: `AtomicMoveNotSupportedException`, "Cross-device link" |
+| SD card, `WhiteRecomp Mods` or `Documents` | the App's folder on the card | **renamed** |
+| Internal or card, `WhiteRecomp Mods` | `Documents` on the same storage | renamed |
+
+So the folder is moved where a trial rename of an empty folder succeeds, and copied else; a picked folder is read by its path where "All files" access is there. It is moved only when it holds nothing but what the launcher puts there. The App's records are written into it and the whole is renamed in one step, so a cut leaves either the Player's folder as it was or the Mod whole (`HdTexturesTest.aFolderThatCanBeRenamedIsMovedWithNoRoomAskedFor`, `aFolderWithMoreInItThanTheLauncherPutsThereIsCopied`). Using a folder where it lies was not built (open decision).
 
 **Claims, each with its test** (`HdTexturesTest` unless named)
 
@@ -70,3 +71,16 @@
 - Whether Mods may lie outside the App's folder where "All files" access is there, to save the copy of 12.5 GB.
 
 **Left open:** the handhelds; frames, memory and loading times (once, at the end of the spec, on the Nova, with HD Fonts).
+
+### On the Thor Max (2026-12-24, debug APK of `ticket-66`, the game and so the Mod on the card)
+
+- The folder was pushed to `WhiteRecomp Mods` on the card (12.47 GB, 7 minutes over Wi-Fi), without the PC's path in its marker. The page offered it by itself.
+- **Copied** (a file of no launcher's beside it): the question said 12 GB (the App's sizes are whole GB from 10 GB on; it is 12.47). The App was stopped by `am force-stop` 1.3 GB into `white_imgu`; the page said "Not finished, 1.1 GB of it is here already". Picked again through Android's folder picker, it went on: 1,074,005,366 bytes were there, the rest took 363 s, the Java heap at most 31 MB.
+- The game: the Runtime's log had `xrc: hd:` for `filelistu`, `white_imgu`, `filelist_scru`, `white_scru` and a zone; with HD Fonts and GUI added beside it (167 s from the RAR), also `xrc: hd textures: 1498 hashes`. The newest Save in the field with them and without: `65-01-thor-hd-textures-off.png` in the run's screenshots.
+- Voices set to Japanese for one look: the page warned (`65-05-thor-voice-warning.png`). Off, `ff13.cfg` had no `XRC_HD_DIR` and `sys/` and `zone/` lay under `hd/textures`.
+- **Removed** through the page: the card had its 12.5 GB back.
+- **Moved:** the same folder without the other file: "it is moved, not copied: your folder will be gone" (`65-07-thor-move-question.png`), done in under a second, nothing left in `WhiteRecomp Mods`, no more room taken.
+- The test App, without "All files" access, offered a made-up folder in `WhiteRecomp Mods` on the internal storage and on the card, and read it.
+- At the end: every Mod removed, `ff13.cfg` and the Saves as before, the pushed files gone.
+- Found: the "Not finished" page says "Add the same file again" where it was a folder; its button for the folder in `WhiteRecomp Mods` was missing there and was added.
+- Unseen: the Cancel button and the notification during this import, the Move question's sentence about Mods, the Nova.
