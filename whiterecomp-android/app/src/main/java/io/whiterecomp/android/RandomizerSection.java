@@ -41,6 +41,8 @@ final class RandomizerSection implements ModSection {
             MOVED = "What moved where", OVER = "Start the run over";
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(work -> new Thread(work, "randomizer"));
     private static volatile boolean busy;
+    /** The page shown last, which a change that ends draws anew: the Player may have left and come back meanwhile. */
+    private static RandomizerSection shown;
 
     private final Activity activity;
     private final RandomizerMod mod;
@@ -49,6 +51,7 @@ final class RandomizerSection implements ModSection {
     private PaneScroll scroll;
     private String problem = "";
     private String from = ""; // (the row a list was opened from; empty on the page itself)
+    private View top; // (the page's first view: attached while the page is what the pane shows)
     private int pageScroll; // (how far down the page was when a list was opened from it)
 
     RandomizerSection(Activity activity, RandomizerMod mod) {
@@ -70,6 +73,7 @@ final class RandomizerSection implements ModSection {
     @Override
     public void show(LinearLayout pane) {
         this.pane = pane;
+        shown = this;
         scroll = new PaneScroll(pane);
         problem = "";
         from = "";
@@ -90,7 +94,7 @@ final class RandomizerSection implements ModSection {
     /** The page anew, with the row of that name focused. */
     private void page(String focus) {
         pane.removeAllViews();
-        Ui.below(pane, Ui.heading(activity, mod.name()), 0);
+        top = Ui.below(pane, Ui.heading(activity, mod.name()), 0);
         Ui.below(pane, Ui.body(activity, mod.summary()), 6);
         Ui.below(pane, Ui.body(activity, "Begin a new game with it. " + ModsPane.NEXT_START), 4);
         Ui.below(pane, Ui.body(activity, "Before each change, all your saves are backed up. While it is on, the automatic sync with Steam pauses;"
@@ -173,7 +177,8 @@ final class RandomizerSection implements ModSection {
     }
 
     private void askForList() {
-        ConfirmDialog.show(activity, "Show what moved where?", "It says where everything is now, and can spoil the game.", "Show it", this::readList);
+        ConfirmDialog.showUnasked(activity, "Show what moved where?", "It says where everything is now, and can spoil the game.", "Show it", "Cancel",
+                this::readList);
     }
 
     /** The list is a file of the set: read on the worker's thread, and only from a set that is as it would be made now. */
@@ -238,6 +243,15 @@ final class RandomizerSection implements ModSection {
         String make() throws IOException;
     }
 
+    /** A change ended: the page is drawn anew if the pane still shows it, and not over the list of Mods or a list of its own. */
+    private void changed(String focus, String said) {
+        problem = said;
+        if (top == null || !top.isAttachedToWindow()) return;
+        int now = scroll.now();
+        page(focus);
+        scroll.to(now);
+    }
+
     /** Backs up and changes, away from the screen's thread. */
     private void change(String focus, Change change) {
         if (busy) return;
@@ -257,12 +271,8 @@ final class RandomizerSection implements ModSection {
             String said = why;
             handler.post(() -> {
                 busy = false;
-                problem = said;
                 ModWork.look(activity);
-                if (!pane.isAttachedToWindow()) return;
-                int now = scroll.now();
-                page(focus);
-                scroll.to(now);
+                if (shown != null) shown.changed(focus, said);
             });
         });
     }
