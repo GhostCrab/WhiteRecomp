@@ -91,7 +91,8 @@ final class TranslationSection implements ModSection {
         long unshown = translations.unshown(pack);
         if (unshown > 0) {
             List<String> named = translations.problems(pack);
-            String lines = unshown + (unshown == 1 ? " line" : " lines") + " of it can't be shown and stay as the game has them:";
+            String lines = unshown == 1 ? "1 line of it can't be shown and stays as the game has it:"
+                    : unshown + " lines of it can't be shown and stay as the game has them:";
             for (String line : named.subList(0, Math.min(NAMED, named.size()))) lines += "\n" + line;
             if (unshown > NAMED) lines += "\nand " + (unshown - Math.min(NAMED, named.size())) + " more.";
             Ui.below(pane, Ui.warning(activity, lines), 4);
