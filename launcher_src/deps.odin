@@ -813,7 +813,7 @@ install_failure :: proc(cmd: []string, code: int, timed_out: bool, out: string) 
 	if timed_out {
 		return trf("%s did not finish in time and was stopped (no internet connection, a very slow download, or it waited for something). Try again, or install it yourself.", run_name(cmd))
 	}
-	if has(lo, "no space left on device", "not enough space", "disk is full", "0x80070070") {
+	if has(lo, "no space left on device", "not enough space", "not enough free disk space", "disk is full", "0x80070070") {
 		return tr("The disk is full: free some space (the compiler needs about 1 GB), then try again.")
 	}
 	if has(lo, "could not resolve", "temporary failure resolving", "temporary failure in name resolution", "name or service not known", "network is unreachable", "failed to connect", "unable to connect", "could not connect", "connection timed out", "connection refused", "curl error", "cannot download", "failed to download", "0x80072ee7", "0x80072efd", "0x80072ee2", "0x80072f8f") {
@@ -885,15 +885,21 @@ c_headers_missing :: proc() -> bool {return !file_exists("/usr/include/pthread.h
 pacman_cmd :: proc(pm, what: string) -> []string {
 	pkg := what == "compiler" ? "clang" : what == "wine" ? "wine" : what == "sdl2" ? "sdl2" : "ffmpeg"
 	steps := make([dynamic]string, context.temp_allocator)
+	lead, cache := "", ""
 	if is_steamos() {
-		append(&steps, "(steamos-readonly disable || true)", "(pacman-key --init && pacman-key --populate archlinux holo) || true")
+		// (the packages downloaded into a folder of their own in /tmp, gone afterwards: pacman's, in /var, is on a partition
+		// of about 230 MB on SteamOS, and pacman stops before the download when that is nearly full -- "Partition /var too
+		// full", a player's log, 2026-12-24. In /tmp, not the home folder: pacman downloads as a user of its own)
+		lead = `c=/var/cache/pacman/pkg; if d=$(mktemp -d /tmp/xrc-pkgs.XXXXXX); then trap 'rm -rf "$d"' EXIT; chmod 755 "$d"; c=$d; fi; `
+		cache = ` --cachedir "$c"`
+		append(&steps, "(steamos-readonly disable || true)", "((pacman-key --init && pacman-key --populate archlinux holo) || true)")
 	}
-	append(&steps, fmt.tprintf("'%s' -S --needed --noconfirm %s", pm, pkg))
+	append(&steps, fmt.tprintf("'%s' -S --needed --noconfirm%s %s", pm, cache, pkg))
 	if what == "compiler" && (c_headers_missing() || is_steamos()) {
-		append(&steps, fmt.tprintf("'%s' -S --noconfirm glibc linux-api-headers", pm))
+		append(&steps, fmt.tprintf("'%s' -S --noconfirm%s glibc linux-api-headers", pm, cache))
 	}
 	if len(steps) == 1 {return clone_cmd({pm, "-S", "--needed", "--noconfirm", pkg})}
-	return clone_cmd({"/bin/sh", "-c", strings.join(steps[:], " && ", context.temp_allocator)})
+	return clone_cmd({"/bin/sh", "-c", strings.concatenate({lead, strings.join(steps[:], " && ", context.temp_allocator)}, context.temp_allocator)})
 }
 
 // ---------------------------------------------------------------------------------------------- Wine
