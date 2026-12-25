@@ -231,7 +231,7 @@ class PcReceiverTest {
         assertTrue(Files.isRegularFile(dir.resolve("mods/hd/sys/white_imgu.win32.bin")));
         assertTrue(Files.isRegularFile(dir.resolve("mods/hd/hd_textures/gui_scene00000/one.dds")));
         assertTrue(config.text.contains("XRC_HD_DIR="), config.text);
-        assertFalse(Files.exists(dir.resolve("mods/received/textures")), "moved in, and nothing left");
+        assertFalse(Files.exists(dir.resolve("mods/received")), "moved in, and nothing left");
     }
 
     // ------------------------------------------------------------------------------------------------ without the code

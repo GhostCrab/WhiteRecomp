@@ -32,6 +32,9 @@ import javax.crypto.spec.SecretKeySpec;
  * a u32 length of the payload, a byte of type, the payload, and HMAC(key, u64 number of the frame, type, length, payload). A frame that
  * was changed, repeated, left out or turned round ends the connection. The contents aren't encrypted: they are the Player's own
  * textures and models, and names, sizes and sums; no code and no key goes over the wire.
+ *
+ * <p>While a transfer runs the App also sends an empty frame "working" every 5 seconds. A connection can be gone without a word reaching
+ * the PC (a Wi-Fi switched off): the program gives it up after 60 seconds in which it could write nothing and heard nothing.
  */
 final class PcWire {
     static final byte[] MAGIC = "WRPC".getBytes(StandardCharsets.US_ASCII);

@@ -9,6 +9,7 @@ import java.nio.ByteBuffer;
 import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -210,6 +211,12 @@ public final class PcInbox {
     /** Nothing of this Mod is wanted any more. */
     void clear() throws IOException {
         if (Files.exists(top)) Folders.delete(top);
+        Path all = top.getParent(); // (and the folder of all that arrived, once nothing is in it)
+        if (Files.isDirectory(all)) {
+            try (DirectoryStream<Path> in = Files.newDirectoryStream(all)) {
+                if (!in.iterator().hasNext()) Files.delete(all);
+            }
+        }
     }
 
     /** The bytes that have arrived of Mods that aren't added, on every storage: what {@link #discard} frees. */
