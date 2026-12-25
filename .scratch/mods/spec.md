@@ -1,6 +1,6 @@
 # Spec: Mods
 
-Status: ready-for-agent
+Status: resolved (tickets 58 to 67, 2026-12-25; what waits for the owner stands unticked in 64, 66 and 67)
 
 Vocabulary: `GLOSSARY.md` (**Mod**, **Save**, **Backup**, **Sync**, **Runtime**, **Upstream**, **Launcher**, **App storage**, **Player**). Decisions on record: ADR 0001 (nothing of Upstream's code in the App), ADR 0002 (hooks before patches, the touchpoints ledger). What Upstream does for each Mod and how the Runtime takes them in: `docs/upstream-mods.md`. It builds on v1's spec, `.scratch/whiterecomp-android/spec.md`, and on the Saves', `.scratch/saves-and-first-beta/spec.md`. The owner's answers behind it: `.scratch/whiterecomp-android/decisions-2026-12-23-metrics-second-screen-mods.md`.
 
