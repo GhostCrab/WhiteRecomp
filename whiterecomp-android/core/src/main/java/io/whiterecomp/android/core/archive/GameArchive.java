@@ -27,7 +27,7 @@ import java.util.zip.Inflater;
  * the entry lies at sector times 2048 in the archive, packed with zlib where the two sizes differ.
  */
 public final class GameArchive implements Closeable {
-    private static final int SECTOR = 2048;
+    static final int SECTOR = 2048;
 
     /** A file in an archive: {@code code} is the game's own number for it in the list. */
     public record Entry(int code, long offset, int size, int packedSize, String path) {}
@@ -35,8 +35,11 @@ public final class GameArchive implements Closeable {
     private final Path data;
     private final List<Entry> entries;
     private final FileChannel channel;
+    private final FileChannel added; // (a changed set's extension, or null)
+    private long base, end; // (what of the archive's places the extension holds)
 
     private GameArchive(Path data, List<Entry> entries) throws IOException {
+        this.added = null;
         this.data = data;
         this.entries = entries;
         this.channel = FileChannel.open(data, StandardOpenOption.READ);
@@ -52,6 +55,30 @@ public final class GameArchive implements Closeable {
         return open(Files.readAllBytes(list), data);
     }
 
+    private GameArchive(Path data, List<Entry> entries, Path extension) throws IOException {
+        this.data = data;
+        this.entries = entries;
+        this.channel = FileChannel.open(data, StandardOpenOption.READ);
+        this.added = FileChannel.open(extension, StandardOpenOption.READ);
+        ByteBuffer head = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN);
+        fill(added, head, 0, "the head of " + extension.getFileName());
+        base = head.getLong(8);
+        if (!new String(head.array(), 0, 8, StandardCharsets.US_ASCII).equals("XRCEXT01") || base != channel.size()) {
+            close();
+            throw new IOException(extension.getFileName() + " isn't this archive's");
+        }
+        end = base + added.size() - 16;
+    }
+
+    /**
+     * A changed set read back as the Runtime does it: {@code list} is the set's, and the places beyond the archive's end are
+     * in {@code extension}, a file {@code XRCEXT01}, the archive's size, and then the bytes from that place on. The game never
+     * needs this; the tests and the comparison with Upstream's launcher do.
+     */
+    public static GameArchive open(byte[] list, Path data, Path extension) throws IOException {
+        return new GameArchive(data, entries(list, data), extension);
+    }
+
     public Path data() {
         return data;
     }
@@ -64,47 +91,35 @@ public final class GameArchive implements Closeable {
     /** The entry, unpacked. An {@link IOException} when the archive doesn't hold it whole. */
     public byte[] read(Entry entry) throws IOException {
         ByteBuffer stored = ByteBuffer.allocate(entry.packedSize());
-        long at = entry.offset();
-        while (stored.hasRemaining()) {
-            int n = channel.read(stored, at + stored.position());
-            if (n < 0) throw new EOFException(data.getFileName() + " ends inside " + entry.path());
+        if (added != null && entry.offset() >= base) {
+            if (entry.offset() + entry.packedSize() > end) throw new EOFException("the added entries end inside " + entry.path());
+            fill(added, stored, 16 + entry.offset() - base, entry.path());
+        } else {
+            fill(channel, stored, entry.offset(), entry.path());
         }
         if (entry.size() == entry.packedSize()) return stored.array();
         return inflate(stored.array(), 0, stored.position(), entry.size(), entry.path());
     }
 
+    private void fill(FileChannel from, ByteBuffer into, long at, String what) throws IOException {
+        while (into.hasRemaining()) {
+            int n = from.read(into, at + into.position());
+            if (n < 0) throw new EOFException(data.getFileName() + " ends inside " + what);
+        }
+    }
+
     @Override
     public void close() throws IOException {
         channel.close();
+        if (added != null) added.close();
     }
 
     private static List<Entry> entries(byte[] list, Path data) throws IOException {
-        String broken = "not a list of files: the one for " + data.getFileName();
-        try {
-            ByteBuffer b = ByteBuffer.wrap(list).order(ByteOrder.LITTLE_ENDIAN);
-            int table = b.getInt(0);
-            int chunks = b.getInt(4);
-            int files = b.getInt(8);
-            if (files < 0 || table < 12 + 8L * files || chunks < table || chunks > list.length) throw new IOException(broken);
-            byte[][] names = new byte[(chunks - table) / 12][];
-            List<Entry> entries = new ArrayList<>(files);
-            for (int i = 0; i < files; i++) {
-                int code = b.getInt(12 + 8 * i);
-                int chunk = b.getShort(12 + 8 * i + 4) & 0xffff;
-                int at = b.getShort(12 + 8 * i + 6) & 0xffff;
-                if (names[chunk] == null) {
-                    int info = table + 12 * chunk;
-                    names[chunk] = inflate(list, chunks + b.getInt(info + 8), b.getInt(info + 4), b.getInt(info), broken);
-                }
-                int end = at;
-                while (names[chunk][end] != 0) end++;
-                String[] parts = new String(names[chunk], at, end - at, StandardCharsets.ISO_8859_1).split(":", 4);
-                entries.add(new Entry(code, Long.parseLong(parts[0], 16) * SECTOR, Integer.parseInt(parts[1], 16), Integer.parseInt(parts[2], 16), parts[3]));
-            }
-            return entries;
-        } catch (IndexOutOfBoundsException | NumberFormatException e) {
-            throw new IOException(broken, e);
-        }
+        String what = String.valueOf(data.getFileName());
+        List<ArchiveList.Item> items = ArchiveList.parse(list, what).items();
+        List<Entry> entries = new ArrayList<>(items.size());
+        for (ArchiveList.Item item : items) entries.add(item.entry());
+        return entries;
     }
 
     private static byte[] inflate(byte[] packed, int from, int length, int size, String what) throws IOException {

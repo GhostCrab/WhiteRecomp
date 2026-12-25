@@ -33,11 +33,13 @@ import io.whiterecomp.android.core.ShaderPreparation;
 import io.whiterecomp.android.core.ShaderTurn;
 import io.whiterecomp.android.core.build.BuildHistory;
 import io.whiterecomp.android.core.build.GameBuild;
+import io.whiterecomp.android.core.mods.ModFiles;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Collections;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -103,6 +105,8 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private final Runnable lookAtMetered = this::askAboutMetered;
     private final Runnable lookAtWork = this::keepScreenOn;
     private boolean savesLookedAt; // (since the Launcher came forward)
+    private boolean modsLookedAt; // (the same, for the changed set)
+    private ModsAtPlay mods;
     private final Handler turns = new Handler(Looper.getMainLooper()); // (not cleared as the Launcher pauses)
     private Object looking; // (the look at the shaders that Play waits for; null when it waits for none)
     private Dialog lookingShown; // (what says so, once it has taken a moment)
@@ -134,6 +138,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         saves = new SavesPane(this, saved, this::lookAnew);
         build = new BuildPane(this, () -> home, new PreparePane(this::lookAnew), this::lookAnew);
         metered = new Metered.Asking(this);
+        mods = new ModsAtPlay(this);
         if (saved == null) {
             goBackToRunningGame();
             // (not once more when Android brings the App back from its list of recent ones, with the intent that opened it once)
@@ -182,6 +187,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         inFront = true;
         looksLeft = LOOKS;
         savesLookedAt = false;
+        modsLookedAt = false;
         BuildService.takeNoticeAway(this);
         ShaderService.takeNoticeAway(this);
         if (!ShaderService.running()) ShaderFiles.restoreLog(this); // (of a preparing that the App didn't see the end of)
@@ -237,6 +243,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         metered.leave();
         stopWaitingForSaves(); // (gone to another app: nothing starts by itself later)
         stopLooking();
+        mods.leave();
     }
 
     /** Also false with another App beside the Launcher on a second screen, while the Player is in that one. */
@@ -262,6 +269,10 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         if (!GameProcess.running(this)) {
             looksLeft--; // (Android's record can only come once the game is gone)
             syncAfterGame();
+            if (!modsLookedAt) {
+                modsLookedAt = true;
+                ModWork.look(this);
+            }
         }
         Home now = lookAtDevice();
         LogShare.keepBadGame(this, traces(), lastGame);
@@ -408,6 +419,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     @Override
     public void goHome() {
+        ModWork.look(this); // (an option that a Mod goes by may have changed)
         home = lookAtDevice(); // (a card put in or taken out while another page was open)
         followTheBuild();
         show(LauncherPage.Kind.HOME);
@@ -484,6 +496,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             show(LauncherPage.Kind.HOME);
         } else if (action == Home.Action.PLAY) {
             waitsLeft = 50; // (5 s: a process that hangs as it ends doesn't make the button do nothing for good)
+            mods.fresh();
             play(false);
         } else {
             show(LauncherPage.Kind.SETUP);
@@ -499,12 +512,17 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     /** @param prepared the shaders have had theirs: prepared or skipped */
     private void play(boolean synced, boolean prepared) {
+        play(synced, prepared, null);
+    }
+
+    /** @param set the changed set of the game's data that the game is to read, empty for none; null while the Mods haven't had their turn */
+    private void play(boolean synced, boolean prepared, Optional<Path> set) {
         GameRunFile marks = new GameRunFile(getFilesDir());
         boolean running = GameProcess.running(this);
         boolean leaving = running && GameRun.parse(marks.read()).leaving();
         // (a game started into a process that is ending would end with it, and one whose folder gets another name now loses it)
         if ((leaving || MoveService.renames(this)) && waitsLeft-- > 0) {
-            handler.postDelayed(() -> play(synced, prepared), 100);
+            handler.postDelayed(() -> play(synced, prepared, set), 100);
             return;
         }
         if (!running || leaving) { // (never under a running game, whose Dock writes ff13.cfg too)
@@ -516,6 +534,11 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             }
             if (ShaderProcess.running(this)) ShaderProcess.end(this);
             ShaderFiles.restoreLog(this); // (kept for this game, a preparing's log would come back over its own)
+            // (the Mods before the shaders: other models need other shaders)
+            if (set == null) {
+                mods.get(made -> play(synced, prepared, made));
+                return;
+            }
             if (!prepared) {
                 lookThenPlay();
                 return;
@@ -527,7 +550,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 logNextAction();
                 return;
             }
-            prepareOptions();
+            prepareOptions(set);
             Shaders.prepareForPlay(this);
             // (its ending may have become known only now: pressed right after a crash)
             LogShare.keepBadGame(this, traces(), LastGame.look(traces(), false));
@@ -749,16 +772,22 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     }
 
     /** A failure is logged and the game starts anyway, with the Runtime's own defaults (the phone's driver). */
-    private void prepareOptions() {
+    private void prepareOptions(Optional<Path> set) {
         try {
             OptionsPane.table(this).prepareForPlay(runtimeConfig());
         } catch (IOException e) {
             Log.w(TAG, "the options' defaults can't be written into ff13.cfg", e);
         }
         try {
-            Mods.of(runtimeConfig()).writeLines(runtimeConfig());
+            Mods.of(runtimeConfig()).writeLines(runtimeConfig(), set);
         } catch (IOException e) {
             Log.w(TAG, "the Mods' lines can't be written into ff13.cfg", e);
+        }
+        try { // (whether the game takes the set is read from its log once it has ended)
+            ModFiles files = ModWork.files(this);
+            ModWork.taken(this).started(files == null || !set.isPresent() ? Collections.emptyList() : files.archives());
+        } catch (IOException e) {
+            Log.w(TAG, "mods: that the game starts with them can't be noted", e);
         }
     }
 

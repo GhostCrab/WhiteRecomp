@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core;
 
+import io.whiterecomp.android.core.mods.ModFiles;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -31,13 +34,20 @@ public final class Mods {
         return mods;
     }
 
+    /** The same without a changed set of the game's data. */
+    public boolean writeLines(OptionsTable.ConfigFile file) throws IOException {
+        return writeLines(file, Optional.empty());
+    }
+
     /**
      * Makes ff13.cfg say what the Mods need now: the lines of those that are on, and none for a key of theirs that no Mod's
-     * lines have. Other lines stay as they are, and a file that says it already isn't written.
+     * lines have. The changed set of the game's data belongs to no one Mod ({@code mods/ModFiles}), so its folder is given
+     * here. Other lines stay as they are, and a file that says it already isn't written.
      *
+     * @param set the folder of the set that the next game reads; empty without one that is current
      * @return false when a game runs whose file this isn't the one to write ({@code ConfigFile.gameRuns}): nothing was written
      */
-    public boolean writeLines(OptionsTable.ConfigFile file) throws IOException {
+    public boolean writeLines(OptionsTable.ConfigFile file, Optional<Path> set) throws IOException {
         if (file.gameRuns()) return false;
         Set<String> keys = new LinkedHashSet<>();
         Map<String, String> lines = new LinkedHashMap<>();
@@ -45,6 +55,8 @@ public final class Mods {
             keys.addAll(mod.keys());
             lines.putAll(mod.lines());
         }
+        keys.add(ModFiles.KEY);
+        if (set.isPresent()) lines.put(ModFiles.KEY, set.get().toString());
         String before = file.read();
         RuntimeConfig config = new RuntimeConfig(before);
         for (String key : keys) {

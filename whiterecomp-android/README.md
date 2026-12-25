@@ -120,6 +120,7 @@ Settings' Mods tab (`ModsPane`) lists the core's `Mods`, each with its own page 
 
 - **Hard Mode** (`HardMode`, `HardModeSection`) is the Runtime's own: HARD on the title works already. The page says what it changes, in `XRC_HARD`, and writes no line for "Hard", which is what the Runtime does without one.
 - **A new Mod** is a class in the core that implements `Mod`, a `ModSection` in the App, and one line each in `Mods.of` and `ModsPane.section`. A Mod that needs a line in `ff13.cfg` names its key in `keys()` and gives the line in `lines()` while it is on: `Mods.writeLines`, run at Play, puts it in and takes it out again.
+- **The changed set** (the core's `mods/ModFiles`): a Mod that changes the game's data is a `ChangeSource` in a file of its own and a line in `ModFiles.sources`; all that are on go into one set, `mods/` in the App's folder, which `XRC_MOD_DIR` names. It is made anew when a choice, a rule's version, or an archive's size, date or place changed: after a change and after a game in the background (`ModService`), and at Play before the shaders (`ModsAtPlay`), never beside a game, a Build, a preparing or a move of the game. The Seventh Ark's fixes come with the option "Airship".
 
 ### Shaders
 
@@ -241,7 +242,7 @@ The same build without a key, for a look at it (Android doesn't install an unsig
 ./gradlew -q :pc:run --args="unpack ASSET DIR"                  # the Build's parts of the asset's Bundle, into DIR; deletes whatever else is in their folders there (gen/, runtime/, include/, ...)
 ```
 
-`AppReleaseCommand` is what the release workflow asks for a tag's version and a release's notes: `./gradlew -q :pc:appRelease --args="..."`, with its commands in its header. `StarterListCommand` puts more into the starter list ("Shaders" above). `GameShadersCommand` reads every shader out of a copy of the game, which it only reads, and says how many there are: `./gradlew -q :pc:gameShaders --args="'PATH/FINAL FANTASY XIII'"`. It also lists the combinations of the game's models and effects, and with `--check LIST...` (recorded `vk_pipelist.bin` files) checks them against what handhelds recorded (its header).
+`AppReleaseCommand` is what the release workflow asks for a tag's version and a release's notes: `./gradlew -q :pc:appRelease --args="..."`, with its commands in its header. `StarterListCommand` puts more into the starter list ("Shaders" above). `GameShadersCommand` reads every shader out of a copy of the game, which it only reads, and says how many there are: `./gradlew -q :pc:gameShaders --args="'PATH/FINAL FANTASY XIII'"`. It also lists the combinations of the game's models and effects, and with `--check LIST...` (recorded `vk_pipelist.bin` files) checks them against what handhelds recorded (its header). `ModFilesCommand` makes the App's changed set from a copy of the game and compares it, entry by entry unpacked and file by file, with one that Upstream's launcher made for the same choices: `./gradlew -q :pc:modFiles --args="make OUT --game 'PATH/FINAL FANTASY XIII' --airship"`, then `--args="compare OUT/mods THEIRS --game 'PATH/FINAL FANTASY XIII'"`. Both sets stay outside the repo.
 
 An ASSET is a file on the PC: a launcher, or a `.tar.gz` or `.zip` holding one. Put DIR outside the repo: nothing unpacked from the Bundle may be committed (ADR 0001).
 

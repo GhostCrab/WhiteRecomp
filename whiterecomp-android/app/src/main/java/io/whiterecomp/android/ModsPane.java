@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.util.Log;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import io.whiterecomp.android.core.HardMode;
 import io.whiterecomp.android.core.Mod;
 import io.whiterecomp.android.core.Mods;
@@ -58,6 +59,7 @@ final class ModsPane implements TabbedPage.Content {
         pane.removeAllViews();
         Ui.below(pane, Ui.heading(activity, "Mods"), 0);
         Ui.below(pane, Ui.body(activity, "A change counts the next time the game starts."), 6);
+        showFiles();
         for (Mod mod : Mods.of(file).all()) {
             ModSection section = section(mod);
             String state;
@@ -70,6 +72,34 @@ final class ModsPane implements TabbedPage.Content {
             View row = Ui.below(pane, Ui.row(activity, mod.name(), mod.summary(), state, () -> open(section)), 8);
             if (mod.name().equals(focus)) row.requestFocus();
         }
+    }
+
+    /** What there is to say about the changed set of the game's data, which belongs to no one Mod: the Seventh Ark's fixes have no row. */
+    private void showFiles() {
+        ModService.Status making = ModService.status();
+        if (making.running()) {
+            TextView line = Ui.below(pane, Ui.body(activity, making(making)), 6);
+            Ui.keepUpToDate(line, () -> {
+                ModService.Status now = ModService.status();
+                return now.running() ? making(now) : null;
+            }, () -> {
+                if (open == null) showList(null);
+            });
+        } else if (!making.problem().isEmpty()) {
+            Ui.below(pane, Ui.warning(activity, making.problem()), 6);
+        }
+        try {
+            String refused = ModWork.taken(activity).problem();
+            if (refused != null) {
+                Ui.below(pane, Ui.warning(activity, "The game didn't take the Mods' files when it last started (" + refused + ")."), 6);
+            }
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "what the game's log said can't be read", e);
+        }
+    }
+
+    private static String making(ModService.Status status) {
+        return status.paused() ? "The Mods' files are paused: the battery is low." : "Making the Mods' files: " + status.percent() + " %";
     }
 
     private void open(ModSection section) {

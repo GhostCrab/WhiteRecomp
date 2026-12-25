@@ -27,6 +27,9 @@ public record LauncherPage(Kind kind, int tab) {
     /** Settings, on its Shaders tab. */
     public static final LauncherPage SHADERS = new LauncherPage(Kind.SETTINGS, 5);
 
+    /** Settings, on its Mods tab. */
+    public static final LauncherPage MODS = new LauncherPage(Kind.SETTINGS, 6);
+
     /** The progress of the shaders that Play waits for. */
     public static final LauncherPage SHADERS_AT_PLAY = new LauncherPage(Kind.SHADERS_AT_PLAY, 0);
 
