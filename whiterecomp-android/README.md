@@ -226,6 +226,7 @@ A pushed tag publishes a release of the App (`.github/workflows/app-release.yml`
 
 - **Tags:** `vX.Y.Z`, or `vX.Y.Z-beta.N` for the beta channel alone, on `main`, and newer than every release there is. `git tag -a v0.1.0 -m "..."` gives the release its notes: they open with the tag's message.
 - **The version code** comes from the tag: X, three digits each for Y and Z, and two for the beta, 99 where there is none. `v0.1.0-beta.3` is 100003 and `v0.1.0` is 100099 (the core's `AppVersion`).
+- **A draft, to try the App without publishing it:** `gh workflow run app-release.yml -f tag=v0.1.0-beta.1` builds, signs and checks `main` in the same way, but leaves a draft release. Only accounts with write access to the repo see it, and no tag is pushed. The run itself is public, without the APK. The App isn't offered a draft, and the draft uses up its version.
 - **What is published:** `WhiteRecomp-v0.1.0.apk` with its size and SHA-256 in the notes, and the **Upstream** release and **Toolchain kit** it pins, with theirs.
 - **What stops a release:** a missing key, another key than the one `app/release-certificate.txt` names, a failing core test, or `scripts/check-release-apk.sh`: too big, anything of the debug APK, or any file of a kind it doesn't know, the **Bundle**'s among them. A library that brings new kinds of files adds them there.
 - **Code shrinking is off** (R8, `minifyEnabled`): the APK is 32 MB, nearly all of it the Steam libraries. It needs keep rules for JavaSteam and protobuf, and a sign-in and a download tried again.

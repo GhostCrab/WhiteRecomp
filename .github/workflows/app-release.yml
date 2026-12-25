@@ -3,6 +3,12 @@
 # the owner's decision to publish: nothing here asks again. The tag's own message, when it has one (git tag -a), opens the notes.
 # It publishes nothing unless the tag is on main and newer than every release there is, the core's tests pass, the key is there, and
 # scripts/check-release-apk.sh takes the APK.
+#
+# Started by hand (Actions, "App release", Run workflow, or: gh workflow run app-release.yml -f tag=v0.1.0-beta.1), it does the same
+# with main as it stands, but leaves a draft: a release that only accounts with write access to the repo see, with no tag pushed. The
+# App isn't offered a draft. It uses up its version: the next draft or release needs a newer one. The run and its log are public, so
+# the APK goes into the draft alone, never into the run's artifacts, which anybody signed in to GitHub can download.
+#
 # Repo-only: upstream's publish.sh replaces only macos-launcher.yml, so this file survives syncs. A tag of Upstream's that lands
 # here starts nothing: GitHub takes the workflow from the tagged commit, and Upstream's have none.
 #
@@ -12,11 +18,17 @@ name: App release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The draft''s version, newer than every release and draft: vX.Y.Z-beta.N'
+        required: true
 concurrency: app-release # (two tags pushed at once: each is compared with the releases there are)
 permissions:
   contents: write # (gh release create)
 env:
-  TAG: ${{ github.ref_name }}
+  TAG: ${{ inputs.tag || github.ref_name }}
+  DRAFT: ${{ github.event_name == 'workflow_dispatch' }}
   GH_TOKEN: ${{ github.token }}
 jobs:
   release:
@@ -28,11 +40,18 @@ jobs:
           fetch-depth: 0 # (main's history, for the next step)
       - name: The tag is on main
         # (checkout puts the bare commit in place of an annotated tag: the tag itself, with its message, is fetched again)
+        if: env.DRAFT != 'true'
         run: |
           git fetch --quiet --force origin "refs/tags/$TAG:refs/tags/$TAG" main
           git merge-base --is-ancestor "$TAG^{commit}" origin/main || { echo "::error::$TAG isn't on main"; exit 1; }
           git for-each-ref --format='%(if:equals=tag)%(objecttype)%(then)%(contents:subject)%0a%0a%(contents:body)%(end)' "refs/tags/$TAG" > "$RUNNER_TEMP/message.md"
-          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      - name: The draft is of main
+        if: env.DRAFT == 'true'
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::a draft is made from main, not $GITHUB_REF"; exit 1; }
+          echo "A draft, to try the App before anything is published." > "$RUNNER_TEMP/message.md"
+      - name: JDK 17
+        run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
       - name: Version, from the tag
         working-directory: whiterecomp-android
         run: |
@@ -62,7 +81,13 @@ jobs:
           ./gradlew -q :pc:appRelease --args="notes $TAG $RUNNER_TEMP/$APK $RUNNER_TEMP/message.md" > "$RUNNER_TEMP/notes.md"
           (cd "$RUNNER_TEMP" && sha256sum "$APK" > "$APK.sha256")
           cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Leave the draft
+        if: env.DRAFT == 'true'
+        run: |
+          gh release create "$TAG" "$RUNNER_TEMP/$APK" "$RUNNER_TEMP/$APK.sha256" -R "$GITHUB_REPOSITORY" --draft --prerelease \
+            --target "$GITHUB_SHA" --title "WhiteRecomp $NAME" --notes-file "$RUNNER_TEMP/notes.md"
       - name: Publish the release
+        if: env.DRAFT != 'true'
         # (GitHub gives every file it holds a digest, its SHA-256, which the App's update check goes by)
         run: |
           kind=(--latest)
@@ -70,6 +95,7 @@ jobs:
           gh release create "$TAG" "$RUNNER_TEMP/$APK" "$RUNNER_TEMP/$APK.sha256" -R "$GITHUB_REPOSITORY" --verify-tag \
             "${kind[@]}" --title "WhiteRecomp $NAME" --notes-file "$RUNNER_TEMP/notes.md"
       - name: The App is offered it
+        if: env.DRAFT != 'true'
         # (the release list as an installed App reads it, with the size and SHA-256 that GitHub gives)
         working-directory: whiterecomp-android
         run: ./gradlew -q :pc:appRelease --args="offered $TAG $RUNNER_TEMP/$APK"
