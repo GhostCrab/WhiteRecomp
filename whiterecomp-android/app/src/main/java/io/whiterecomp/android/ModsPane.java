@@ -131,8 +131,8 @@ final class ModsPane implements TabbedPage.Content {
         if (!making.running() && !making.problem().isEmpty()) {
             notice((making.mod() == null ? "Your mods" : "The " + making.mod()) + " couldn't be made ready. " + making.problem(), true);
         } else if (notTaken()) notice("When the game last started, it left your mods out. If that happens again, share the logs on the Help page.", true);
-        for (String missed : missed(activity)) notice(missedWords(missed), true);
         Mods mods = DeviceMods.mods(activity, file);
+        for (String missed : missedStillOn(mods)) notice(missedWords(missed), true);
         for (Mod.Group group : Mod.Group.values()) {
             if (mods.in(group).isEmpty()) continue;
             Ui.below(pane, Ui.section(activity, group.label), 16);
@@ -223,6 +223,18 @@ final class ModsPane implements TabbedPage.Content {
     static Set<String> missed(Context c) {
         try {
             return ModWork.folderTaken(c).missed();
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "what the game's log said can't be read", e);
+            return Collections.emptySet();
+        }
+    }
+
+    /** {@link #missed} without those switched off or removed since. */
+    private Set<String> missedStillOn(Mods mods) {
+        try {
+            List<String> on = new ArrayList<>();
+            for (Mod mod : mods.all()) if (mod.on()) on.add(mod.name());
+            return ModWork.folderTaken(activity).missed(on);
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "what the game's log said can't be read", e);
             return Collections.emptySet();

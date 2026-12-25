@@ -73,6 +73,14 @@ class FolderTakenTest {
     }
 
     @Test
+    void aModSwitchedOffOrRemovedSinceIsNoLongerComplainedOf() throws IOException {
+        FolderTaken taken = started(CONFIG, ALL);
+        taken.look(Files.writeString(dir.resolve("ff13.log"), FAR));
+        assertEquals(Set.of("HD Textures"), taken.missed(List.of("HD Textures", "Hard Mode")));
+        assertEquals(Set.of(), taken.missed(List.of()));
+    }
+
+    @Test
     void aLogOlderThanTheStartLeavesItToWait() throws IOException {
         Path file = Files.writeString(dir.resolve("ff13.log"), FAR);
         Files.setLastModifiedTime(file, FileTime.fromMillis(1000));

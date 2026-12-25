@@ -82,6 +82,13 @@ public final class FolderTaken {
         return noted.isEmpty() || !noted.get(0).equals("missed") ? Collections.emptySet() : new LinkedHashSet<>(noted.subList(1, noted.size()));
     }
 
+    /** Of those, the ones that are still on: a Mod switched off or removed since isn't complained of. */
+    public Set<String> missed(List<String> on) throws IOException {
+        Set<String> still = new LinkedHashSet<>(missed());
+        still.retainAll(on);
+        return still;
+    }
+
     private List<String> read() throws IOException {
         try {
             return Files.readAllLines(note, StandardCharsets.UTF_8);
