@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.pc;
 
+import io.whiterecomp.android.core.ModFolders;
+import io.whiterecomp.android.core.ModImport;
+import io.whiterecomp.android.core.ModSource;
 import io.whiterecomp.android.core.Mods;
 import io.whiterecomp.android.core.OptionsTable;
+import io.whiterecomp.android.core.Translations;
 import io.whiterecomp.android.core.mods.ModFiles;
 import io.whiterecomp.android.core.mods.SetComparison;
 import java.io.IOException;
@@ -16,8 +20,9 @@ import java.util.Collections;
  * choices. The game's files are only read, and both sets stay on the PC. {@code ./gradlew :pc:modFiles --args="..."}:
  *
  * <pre>
- *   make OUT --game "DIR/FINAL FANTASY XIII" --airship     the set for those choices, in OUT/changed-data; with the
- *                                                          Randomizer: --randomizer 0000ABCD stats=1,cp=2,...
+ *   make OUT --game "DIR/FINAL FANTASY XIII" --airship     the set for those choices, in OUT/changed-data
+ *   make OUT --game DIR --randomizer 0000ABCD stats=1,cp=2  with the Randomizer's seed and parts
+ *   make OUT --game DIR --translation PACK                  with a translation pack, a ZIP or a folder, added into OUT/Mods
  *   compare OURS THEIRS --game "DIR/FINAL FANTASY XIII"    both sets' folders; fails when anything differs
  * </pre>
  */
@@ -32,30 +37,35 @@ public final class ModFilesCommand {
         Path game = null;
         boolean airship = false;
         String randomizer = null;
+        Path pack = null;
         int paths = 0;
         Path[] given = new Path[2];
         for (int i = 1; i < args.length; i++) {
             if (args[i].equals("--game") && i + 1 < args.length) game = Paths.get(args[++i]);
             else if (args[i].equals("--airship")) airship = true;
             else if (args[i].equals("--randomizer") && i + 2 < args.length) randomizer = "1 " + args[++i] + " " + args[++i];
+            else if (args[i].equals("--translation") && i + 1 < args.length) pack = Paths.get(args[++i]);
             else if (paths < 2) given[paths++] = Paths.get(args[i]);
             else return usage();
         }
         if (game == null || args.length == 0) return usage();
-        if (args[0].equals("make") && paths == 1) return make(given[0], game, airship, randomizer);
+        if (args[0].equals("make") && paths == 1) return make(given[0], game, airship, randomizer, pack);
         if (args[0].equals("compare") && paths == 2) return compare(given[0], given[1], game);
         return usage();
     }
 
     private static int usage() {
-        System.err.println("make OUT --game DIR [--airship] [--randomizer SEED key=mode,...]  |  compare OURS THEIRS --game DIR");
+        System.err.println("make OUT --game DIR [--airship] [--randomizer SEED key=mode,...] [--translation PACK]  |  compare OURS THEIRS --game DIR");
         return 2;
     }
 
-    private static int make(Path out, Path game, boolean airship, String randomizer) throws IOException {
+    private static int make(Path out, Path game, boolean airship, String randomizer, Path pack) throws IOException {
         Choices choices = new Choices((airship ? "XRC_AIRSHIP=1\n" : ""));
-        Store store = new Store(randomizer == null ? "" : "randomizer=" + randomizer + "\n");
-        ModFiles files = new ModFiles(out, ModFiles.in(game), ModFiles.sources(choices, store), folder -> folder.toFile().getUsableSpace());
+        ModFolders folders = new ModFolders(Collections.singletonList(out.resolve("Mods")));
+        Record record = new Record();
+        if (randomizer != null) record.write("randomizer=" + randomizer + "\n");
+        if (pack != null) add(pack, folders, record, choices);
+        ModFiles files = new ModFiles(out, ModFiles.in(game), ModFiles.sources(choices, record, new Translations(folders, record)), folder -> folder.toFile().getUsableSpace());
         long began = System.nanoTime();
         files.make(Collections.emptySet(), (done, total) -> {});
         System.out.println((Files.exists(files.set().resolve(ModFiles.MANIFEST)) ? "made " : "nothing to change: ") + files.set()
@@ -71,13 +81,43 @@ public final class ModFilesCommand {
         return report.differences().isEmpty() ? 0 : 1;
     }
 
-    /** The Mods' record as the choices on the command line. */
-    private static final class Store implements Mods.Store {
-        private final String text;
+    /** The pack as the App adds one, and chosen. */
+    private static void add(Path pack, ModFolders folders, Mods.Store record, Choices choices) throws IOException {
+        ModImport imports = new ModImport(folders, new ModImport.Device() {
+            @Override
+            public String busy() {
+                return null;
+            }
 
-        Store(String text) {
-            this.text = text;
+            @Override
+            public long freeBytes(Path folder) {
+                return -1;
+            }
+
+            @Override
+            public boolean stopped() {
+                return false;
+            }
+
+            @Override
+            public boolean batteryLow() {
+                return false;
+            }
+
+            @Override
+            public void pause() {}
+        });
+        try (ModSource source = Files.isDirectory(pack) ? ModSource.folder(pack) : ModSource.file(Files.newByteChannel(pack))) {
+            ModImport.Found found = imports.look(source);
+            imports.add(source, found, (done, of) -> {});
+            String more = Mods.of(choices, folders, record, change -> "").added(found);
+            if (!more.isEmpty()) System.out.println(more);
         }
+    }
+
+    /** The Mods' record, kept for this run. */
+    private static final class Record implements Mods.Store {
+        private String text = "";
 
         @Override
         public String read() {
@@ -86,7 +126,7 @@ public final class ModFilesCommand {
 
         @Override
         public void write(String now) {
-            throw new UnsupportedOperationException();
+            text = now;
         }
     }
 

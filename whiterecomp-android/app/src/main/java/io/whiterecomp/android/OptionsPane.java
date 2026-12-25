@@ -15,6 +15,7 @@ import io.whiterecomp.android.core.MetricsDisplay;
 import io.whiterecomp.android.core.Option;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.PlayingOptions;
+import io.whiterecomp.android.core.Translations;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -113,7 +114,27 @@ final class OptionsPane implements TabbedPage.Content {
         advanced = false;
         picking = null;
         problem = "";
+        if (playing == null) healLanguage();
         showOptions(null);
+    }
+
+    /** A translation that was switched off with the App cut off before the file said so leaves the text option its own again. */
+    private void healLanguage() {
+        try {
+            new Translations(DeviceMods.folders(activity), DeviceMods.store(activity)).heal(file);
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "the text's language can't be looked at", e);
+        }
+    }
+
+    /** Why that option can't be changed now; null when it can. */
+    private String locked(Option option) {
+        try {
+            return playing != null ? playing.locked(option) : OptionsTable.locked(option, file);
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "the options can't be read", e);
+            return null;
+        }
     }
 
     @Override
@@ -175,7 +196,8 @@ final class OptionsPane implements TabbedPage.Content {
                 if (group == Option.Group.METRICS) sample = addSample(MetricsDisplay.choice(values));
             }
             if (!problem.isEmpty() && option.label().equals(focus)) Ui.below(pane, Ui.warning(activity, problem), 8);
-            String note = note(option);
+            String locked = locked(option);
+            String note = locked != null ? locked : note(option);
             String value = values.get(option).label();
             View row = Ui.below(pane, playing == null ? Ui.row(activity, option.label(), note, value, () -> press(option))
                     : Ui.narrowRow(activity, option.label(), note, waits(option, values.get(option)) ? NEXT_TIME : "", value, () -> press(option)), 8);
@@ -227,6 +249,7 @@ final class OptionsPane implements TabbedPage.Content {
 
     private void press(Option option) {
         problem = "";
+        if (locked(option) != null) return; // (its row says why)
         if (option.values().size() > 2) {
             listScroll = scroll.now();
             picking = option;

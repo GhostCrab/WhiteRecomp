@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.whiterecomp.android.core.ModFolders;
 import io.whiterecomp.android.core.Mods;
 import io.whiterecomp.android.core.OptionsTable;
+import io.whiterecomp.android.core.Translations;
 import io.whiterecomp.android.core.archive.GameArchive;
 import io.whiterecomp.android.core.archive.Ztr;
 import io.whiterecomp.android.core.fetch.StoppedException;
@@ -84,7 +85,7 @@ class ModFilesTest {
     }
 
     private ModFiles files() {
-        return files(ModFiles.sources(config, new NoChoices()));
+        return files(ModFiles.sources(config, new NoChoices(), new Translations(new ModFolders(List.of()), new NoChoices())));
     }
 
     private ModFiles files(List<ChangeSource> sources) {
@@ -168,7 +169,7 @@ class ModFilesTest {
         config.text = "XRC_AIRSHIP=0\n";
         ModFiles files = new ModFiles(app, rel -> {
             throw new AssertionError("looked at " + rel);
-        }, ModFiles.sources(config, new NoChoices()), folder -> free);
+        }, ModFiles.sources(config, new NoChoices(), new Translations(new ModFolders(List.of()), new NoChoices())), folder -> free);
         assertEquals(ModFiles.State.NOTHING, files.state(ALL));
         files.make(ALL, QUIET);
         assertFalse(Files.exists(app.resolve("changed-data")));
@@ -420,7 +421,7 @@ class ModFilesTest {
     void theComparisonFindsTheSameAndFindsADifference() throws IOException {
         files().make(ALL, QUIET);
         Path other = temp.resolve("other");
-        new ModFiles(other, ModFiles.in(game), ModFiles.sources(config, new NoChoices()), folder -> free).make(ALL, QUIET);
+        new ModFiles(other, ModFiles.in(game), ModFiles.sources(config, new NoChoices(), new Translations(new ModFolders(List.of()), new NoChoices())), folder -> free).make(ALL, QUIET);
         SetComparison.Report same = SetComparison.of(app.resolve("changed-data"), other.resolve("changed-data"), game);
         assertEquals(List.of(), same.differences());
         assertTrue(same.lines().contains("zone/white_z105u_img.win32.bin: 2 changed by us, 2 by them, 2 the same bytes"), same.lines().toString());

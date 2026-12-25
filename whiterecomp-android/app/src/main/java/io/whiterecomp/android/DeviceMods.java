@@ -4,12 +4,14 @@ package io.whiterecomp.android;
 import android.content.Context;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.ModFolders;
-import io.whiterecomp.android.core.ModImport;
 import io.whiterecomp.android.core.Mods;
+import io.whiterecomp.android.core.mods.ModTurn;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 /** The device as the core's Mods need it: their folders on the storages, their record, and the Mods themselves. */
 final class DeviceMods {
@@ -44,10 +46,21 @@ final class DeviceMods {
         return Mods.of(config, folders(c), store(c), SaveSync.of(c));
     }
 
-    /** Which other work of the App's is in the way of adding or removing a Mod now; null when none is. */
+    /** The other work of the App's that runs now, and the import itself where {@code importing} (the core's ModTurn). */
+    static Set<ModTurn.Work> running(Context c, boolean importing) {
+        Set<ModTurn.Work> running = EnumSet.noneOf(ModTurn.Work.class);
+        if (GameProcess.runsOrStarts(c)) running.add(ModTurn.Work.GAME);
+        if (BuildService.running(c) || PrepareService.status().running()) running.add(ModTurn.Work.BUILD);
+        if (ShaderService.running()) running.add(ModTurn.Work.SHADERS);
+        if (Updates.status().stage() == Updates.Stage.INSTALLING) running.add(ModTurn.Work.UPDATE);
+        if (MoveService.status().running() || DownloadService.status().running()) running.add(ModTurn.Work.GAME_FILES);
+        if (ModService.status().running()) running.add(ModTurn.Work.MAKING_THE_SET);
+        if (importing) running.add(ModTurn.Work.IMPORT);
+        return running;
+    }
+
+    /** Why a Mod can't be added or removed now; null when it can. */
     static String busy(Context c, boolean importing) {
-        return ModImport.inTheWay(GameProcess.runsOrStarts(c), BuildService.running(c) || PrepareService.status().running(),
-                ShaderService.running(), Updates.status().stage() == Updates.Stage.INSTALLING,
-                MoveService.status().running() || DownloadService.status().running(), importing);
+        return ModTurn.whyNotImport(running(c, importing));
     }
 }

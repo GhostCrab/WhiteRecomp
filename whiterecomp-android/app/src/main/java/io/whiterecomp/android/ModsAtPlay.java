@@ -37,6 +37,11 @@ final class ModsAtPlay {
         this.activity = activity;
     }
 
+    /** The Mods that the Player chose to play without, this time. */
+    Set<String> leftOut() {
+        return without;
+    }
+
     /** A new press of Play: what was left out the last time is wanted again. */
     void fresh() {
         without.clear();

@@ -8,12 +8,53 @@
 
 **Status:** ready-for-agent
 
-- [ ] A pack in Upstream's format is recognized as a ZIP or a folder, and listed with its name, author, version and base language. One for another game is refused with a sentence
-- [ ] Several can be there, one or none is on, and each can be removed
-- [ ] Texts, subtitles and whole files of the pack are in the changed set. Lines and files that it leaves out stay the game's own
+- [x] A pack in Upstream's format is recognized as a ZIP or a folder, and listed with its name, author, version and base language. One for another game is refused with a sentence *(`TranslationsTest.aPackIsToldByItsManifest...`, `aPackInAFolderOfItsArchive...`, `aPackForAnotherGame...`; the page itself is unseen on a device)*
+- [x] Several can be there, one or none is on, and each can be removed *(`severalPacksOneOrNoneOn`, the removing in `aPackSwitchesTheText...`; unseen on a device)*
+- [x] Texts, subtitles and whole files of the pack are in the changed set. Lines and files that it leaves out stay the game's own *(`TranslationSetTest`)*
 - [ ] The game's text option goes to the pack's base language when it is switched on, and back to the Player's choice when it is switched off. Meanwhile the options page says why it can't be changed
-- [ ] A line that the game couldn't show is named, and the rest of the pack still works
+- [x] A line that the game couldn't show is named, and the rest of the pack still works *(`aLineTheGameCannotShowIsNamedAndTheRestIsTaken`; the page's list is unseen)*
 - [ ] It works together with the Seventh Ark fixes, HD fonts and button icons
-- [ ] **Against Upstream's launcher on the owner's PC:** a small pack made for the test, every changed entry the same byte for byte once unpacked
-- [ ] JVM tests: the text there and back with its codes, accents and Japanese; a pack with missing lines; a broken one
+- [x] **Against Upstream's launcher on the owner's PC:** a small pack made for the test, every changed entry the same byte for byte once unpacked *(9 of 9 files the same byte for byte, with the Seventh Ark off and on, both voice languages)*
+- [x] JVM tests: the text there and back with its codes, accents and Japanese; a pack with missing lines; a broken one *(`ZtrTest`, `TranslationsTest`, `TranslationSetTest`)*
 - [ ] On a handheld: a menu and a subtitle in the changed language. The ledger has its rows. The owner gets a screenshot
+
+## Comments
+
+**Against Upstream's launcher** (PC, the full copy of the game, hd 0): a made-up pack (`testpack62` in the run's folder, `upstream/`) with accents, the signs of Windows-1252, Japanese, codes, an empty line, a line with an emoji and one without a tab, subtitles of a zone's cutscene and of the Ark's, a line in the Ark's zone text, and four `files/` (one over an Ark tile, one of random bytes, one that the game has no entry for). `:pc:modFiles make ... --translation` and `compare`: 9 of 9 files the same byte for byte, without and with the Seventh Ark (10 entries changed by each voice language without it, 37 with it). Both launchers leave out the same two lines.
+
+**What is open:** the short try on a handheld (a menu and a subtitle in the changed language, the screenshot, the text option's locked row, Play with a pack over all zones: time and memory). The look of the page is for the design round.
+
+**For the tickets that build on this**
+
+- `ModFiles.sources(config, translations)`: the list's order is who has an entry; a source that claims one and then returns null gives way to the next (`Plan.change`). The Randomizer goes first.
+- `Ztr.line` takes any character the game has, and throws `Ztr.Unshowable` for another.
+- `ModImport.Found.folder` may be two steps (`translations/name`); what an import left unfinished is swept there too.
+- `OptionsTable.locked(option, file)` and `PlayingOptions.locked` are how a page asks whether a Mod holds an option.
+- A making and an import now shut each other out (`ModTurn.Busy.importing`, `ModImport.inTheWay`'s `making`).
+
+**Claims, each with its test**
+
+- An import cut off is never in use: `anImportCutOffAtAnyMomentLeavesNoPackAndKeepsTheOneThatWasThere`, `whatAKilledImportLeftIsNoPackAndGoesWithTheNext`.
+- An archive writes nothing outside its place: `anArchiveWritesNothingOutsideThePack`, `namesThatDifferInCaseAloneAreOnePackAndNoNameLeadsOutOfItsFolder`.
+- A removed or switched-off pack leaves the settings as before: `aPackSwitchesTheTextToItsBaseLanguageAndOffPutsThePlayersChoiceBack`, `aPackWhoseStorageIsGoneLeavesThePlayersChoice`, `cutOffBetweenTheChoiceAndTheFileNothingIsLost`, `playingWithoutThePackPlaysInThePlayersLanguageAndTheNextPlayWithItAgain`.
+- The set is made again when the pack changed, and only then: `theSetIsMadeAgainWhenThePackChangedAndOnlyThen` (a pack's files by size and date).
+- The App's wiring (the section, the option's row, the healing as Options opens, the look after an import) has no test: unchecked.
+
+**Taken from Upstream's sources, for ticket 41**
+
+- The pack's layout and rules (`translation.odin`), the suffix of each language (`translation_ff13.odin`, `TL_LANGS`), the text's characters (`ztr.odin`, `ztr_text_line`, with its row of Latin letters).
+- `cp932.bin` in the core is code page 932 without its user area, generated from the JDK's `windows-31j`; it came out byte for byte the same as Upstream's `launcher_src/cp932.bin`.
+
+**Decided without asking**
+
+- One row "Translation packs" on the Mods page, with a row and a "Remove" for each pack behind it; an import switches the new pack on.
+- A pack's folder is its name in lower case, letters, digits, "-" and "_" (with a number made of the name where that loses something), so that a name in another case or an update of the pack replaces it.
+- The Player's text language is kept in `ff13.cfg` itself (`WHITERECOMP_TEXT_BEFORE`), written in the same write as the pack's: nothing can be cut off between them.
+- A pack made for another game is refused (Upstream takes it and warns); one based on Korean is taken, as Upstream takes it.
+- A text file that would grow past what the game's files hold, or has a layout that isn't read, stays the game's without a word, as in Upstream's launcher.
+- "Play without it" plays in the Player's own language.
+- Adding and removing a Mod are refused while the Mods' files are being made, and no making starts beside them.
+
+**Open decisions (owner)**
+
+- The words and layout are plain; the design round may change them. The locked option says "Set by the translation that is on. Switch it off under Mods to choose."

@@ -8,8 +8,10 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import io.whiterecomp.android.core.ButtonIcons;
 import io.whiterecomp.android.core.HardMode;
+import io.whiterecomp.android.core.ImportedMod;
 import io.whiterecomp.android.core.Mod;
 import io.whiterecomp.android.core.RandomizerMod;
+import io.whiterecomp.android.core.Translations;
 import java.io.IOException;
 
 /**
@@ -44,6 +46,8 @@ final class ModsPane implements TabbedPage.Content {
         if (mod instanceof HardMode) return new HardModeSection(activity, (HardMode) mod);
         if (mod instanceof RandomizerMod) return new RandomizerSection(activity, (RandomizerMod) mod);
         if (mod instanceof ButtonIcons) return new ButtonIconsSection(activity, (ButtonIcons) mod, file, adding);
+        if (mod instanceof Translations) return new TranslationSection(activity, (Translations) mod, file, adding);
+        if (mod instanceof ImportedMod) return new ImportedModSection(activity, (ImportedMod) mod, file, adding);
         throw new IllegalStateException("no page for " + mod.name());
     }
 

@@ -4,6 +4,7 @@ package io.whiterecomp.android.core.mods;
 import io.whiterecomp.android.core.Mods;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.RandomizerMod;
+import io.whiterecomp.android.core.Translations;
 import io.whiterecomp.android.core.archive.ArchiveList;
 import io.whiterecomp.android.core.archive.GameArchive;
 import io.whiterecomp.android.core.archive.Zlib;
@@ -119,8 +120,8 @@ public final class ModFiles {
      * The Mods that change the game's data, in the order they have a claim on an entry: the Randomizer (tables), the
      * translation, the Seventh Ark's fixes, the models. A new one adds its line here.
      */
-    public static List<ChangeSource> sources(OptionsTable.ConfigFile config, Mods.Store store) {
-        return Arrays.asList(new Randomizer(() -> RandomizerMod.choices(store)), new SeventhArk(config));
+    public static List<ChangeSource> sources(OptionsTable.ConfigFile config, Mods.Store record, Translations translations) {
+        return Arrays.asList(new Randomizer(() -> RandomizerMod.choices(record)), new TranslationSource(translations), new SeventhArk(config));
     }
 
     public static GameData in(Path game) {
@@ -244,7 +245,15 @@ public final class ModFiles {
 
         @Override
         public void change(String path, ChangeSource.Change change) {
-            if (changes.putIfAbsent(path, change) == null) who.put(path, asking);
+            ChangeSource.Change first = changes.putIfAbsent(path, change);
+            if (first == null) {
+                who.put(path, asking);
+            } else { // (an earlier source that leaves the entry as it is, after all, gives way)
+                changes.put(path, original -> {
+                    byte[] made = first.make(original);
+                    return made != null ? made : change.make(original);
+                });
+            }
         }
 
         @Override

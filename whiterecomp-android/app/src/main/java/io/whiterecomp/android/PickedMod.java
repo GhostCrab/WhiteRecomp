@@ -26,7 +26,7 @@ import java.util.Map;
 final class PickedMod implements ModSource {
     private static final String[] COLUMNS = {
         DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE,
-        DocumentsContract.Document.COLUMN_SIZE
+        DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED
     };
 
     private final ContentResolver documents;
@@ -77,7 +77,7 @@ final class PickedMod implements ModSource {
                         continue;
                     }
                     if (items.size() >= MOST_ITEMS) throw new ModRefused("That folder holds too much to be a mod. Pick the mod's own folder.");
-                    items.add(new Item(path, c.isNull(3) ? -1 : c.getLong(3)));
+                    items.add(new Item(path, c.isNull(3) ? -1 : c.getLong(3), "m" + (c.isNull(4) ? 0 : c.getLong(4))));
                     ids.put(path, c.getString(0));
                 }
             }

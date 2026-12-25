@@ -73,6 +73,11 @@ public final class PlayingOptions {
         return values;
     }
 
+    /** Why that option can't be changed now; null when it can. */
+    public String locked(Option option) throws IOException {
+        return OptionsTable.locked(option, file);
+    }
+
     /** Saves the Player's choice, and has the running game go over to it where it can. */
     public void choose(Option option, Value value) throws IOException {
         if (option.group() == Group.PLAYING) {

@@ -15,6 +15,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import io.whiterecomp.android.core.mods.ModTurn;
 import io.whiterecomp.android.core.CloudSync;
 import io.whiterecomp.android.core.CloudSync.Result;
 import io.whiterecomp.android.core.Conflict;
@@ -532,7 +533,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             return;
         }
         if (!running || leaving) { // (never under a running game, whose Dock writes ff13.cfg too)
-            if (ImportService.toldToWait(this)) return; // (it changes what the game would be given)
+            if (ImportService.toldToWait(this, ModTurn.Work.GAME)) return; // (it changes what the game would be given)
             if (!synced && syncBeforePlay()) return;
             // (the game never starts beside a preparing, also one that was skipped and hasn't ended yet)
             if (ShaderService.running()) {
@@ -786,7 +787,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             Log.w(TAG, "the options' defaults can't be written into ff13.cfg", e);
         }
         try {
-            DeviceMods.mods(this, runtimeConfig()).writeLines(runtimeConfig(), set);
+            DeviceMods.mods(this, runtimeConfig()).writeLines(runtimeConfig(), set, modsAtPlay.leftOut());
         } catch (IOException e) {
             Log.w(TAG, "the Mods' lines can't be written into ff13.cfg", e);
         }

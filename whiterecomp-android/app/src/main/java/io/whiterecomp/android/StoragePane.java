@@ -6,6 +6,7 @@ import android.content.Context;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import io.whiterecomp.android.core.mods.ModTurn;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameMove;
 import io.whiterecomp.android.core.StorageChoice;
@@ -113,14 +114,14 @@ final class StoragePane implements TabbedPage.Content {
             follow(progress, move);
         } else {
             add(pane, Ui.control(c, 0, "Continue the move", Ui.Kind.TONAL, () -> {
-                if (ImportService.toldToWait(activity)) return;
+                if (ImportService.toldToWait(activity, ModTurn.Work.GAME_FILES)) return;
                 MoveService.run(c);
                 changed.run();
             }), 12);
         }
         if (switched && now.running()) return; // (the old files are being deleted, or wait for a game to end)
         add(pane, Ui.control(c, 0, switched ? "Use the old place again" : "Cancel the move", Ui.Kind.TONAL, () -> {
-            if (ImportService.toldToWait(activity)) return;
+            if (ImportService.toldToWait(activity, ModTurn.Work.GAME_FILES)) return;
             MoveService.cancel(c);
             changed.run();
         }), 12);

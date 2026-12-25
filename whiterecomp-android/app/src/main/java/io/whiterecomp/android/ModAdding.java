@@ -82,7 +82,8 @@ final class ModAdding {
                 ModImport.Found found = imports.look(source);
                 long free = imports.freeBytes();
                 question = "Add " + found.mod() + "?";
-                explanation = "It takes " + ModImport.size(found.bytes()) + (free < 0 ? "." : ", and " + ModImport.size(free) + " are free.");
+                explanation = "It takes " + ModImport.size(found.bytes()) + (free < 0 ? "." : ", and " + ModImport.size(free) + " are free.")
+                        + (found.there() > 0 ? " " + ModImport.size(found.there()) + " of it is here already, and isn't unpacked again." : "");
             } catch (ModRefused e) {
                 said = e.getMessage();
             } catch (IOException e) {

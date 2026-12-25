@@ -25,7 +25,7 @@ public interface ChangeSource {
         byte[] read() throws IOException;
     }
 
-    /** What a source says about one archive. The first source to change an entry has it, in the order of the list. */
+    /** What a source says about one archive. The first source to change an entry has it, in the order of the list; one that then leaves it (null) gives way to the next. */
     interface Changes {
         void change(String path, Change change);
 
