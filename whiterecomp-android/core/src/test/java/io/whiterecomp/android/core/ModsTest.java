@@ -74,6 +74,19 @@ class ModsTest {
     }
 
     @Test
+    void thePagesGroupsHoldEachModOnce() throws IOException {
+        Mods mods = Mods.of(new FakeConfig(""), new ModFolders(List.of()), new FakeStore(), change -> "");
+        List<String> names = new java.util.ArrayList<>();
+        for (Mod.Group group : Mod.Group.values()) {
+            for (Mod mod : mods.in(group)) {
+                names.add(mod.name());
+                assertEquals(group == Mod.Group.FILE, mod.needs().isPresent(), mod.name());
+            }
+        }
+        assertEquals(mods.all().stream().map(Mod::name).collect(java.util.stream.Collectors.toList()), names);
+    }
+
+    @Test
     void hardModeAloneLeavesTheFileAsItIs() throws IOException {
         FakeConfig config = new FakeConfig(BEFORE);
         assertTrue(Mods.of(config, new ModFolders(List.of()), new FakeStore(), change -> "").writeLines(config));

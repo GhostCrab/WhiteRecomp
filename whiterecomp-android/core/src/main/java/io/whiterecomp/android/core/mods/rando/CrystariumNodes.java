@@ -6,7 +6,7 @@ import java.util.List;
 
 /** Each ATB segment and accessory slot node trades places with a stat node of its role, a stage away at most. */
 final class CrystariumNodes implements RandoStep {
-    static final RandoPart PART = new RandoPart("nodes", "ATB & Accessory Nodes",
+    static final RandoPart PART = new RandoPart(RandoPart.CRYSTARIUM, "nodes", "ATB & Accessory Nodes",
             "The ATB segment and accessory slot nodes move to a stat node of the same role, a stage earlier or later at most.");
 
     @Override
@@ -15,7 +15,7 @@ final class CrystariumNodes implements RandoStep {
     }
 
     @Override
-    public void apply(Wpd w, String path, RandoChoices choices) {
+    public void apply(Wpd w, String path, RandoChoices choices, StringBuilder moved) {
         CrystalTable t = CrystalTable.of(w, path);
         if (t == null) return;
         boolean[] used = new boolean[w.records.size()];

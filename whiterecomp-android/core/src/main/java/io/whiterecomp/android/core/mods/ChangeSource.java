@@ -3,6 +3,8 @@ package io.whiterecomp.android.core.mods;
 
 import io.whiterecomp.android.core.archive.GameArchive;
 import java.io.IOException;
+import java.util.Collections;
+import java.util.Map;
 
 /**
  * One Mod that changes the game's data: what it wants done to the entries of the archives. {@link ModFiles} asks each in turn
@@ -55,6 +57,14 @@ public interface ChangeSource {
 
     /** Says what it changes in {@code archive}, whose entries {@code read} has. */
     void changes(Archive archive, GameArchive read, Changes changes) throws IOException;
+
+    /**
+     * Files of its own for the set, by plain names ending in ".txt", asked for once its entries are made. They are part of the
+     * set: made with it, gone with it.
+     */
+    default Map<String, byte[]> files() throws IOException {
+        return Collections.emptyMap();
+    }
 
     /** What the question "play without it?" has to say beyond the usual; empty for nothing. */
     default String withoutIt() {

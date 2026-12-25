@@ -79,7 +79,7 @@ public final class HdFonts implements ImportedMod {
 
     @Override
     public Optional<String> needs() {
-        return installed() ? Optional.empty() : Optional.of("The file of \u201cHD Fonts and GUI\u201d from Nexus.");
+        return installed() ? Optional.empty() : Optional.of("\u201cHD Fonts and GUI\u201d, from Nexus.");
     }
 
     @Override

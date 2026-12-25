@@ -74,7 +74,7 @@ public final class DownloadService extends WorkService {
     private static void act(Context context, Change change) {
         if (status.running()) return;
         if (ImportService.holds(ModTurn.Work.GAME_FILES)) {
-            status = Status.ended("A Mod is being added. Try again when that is over.", false);
+            status = Status.ended("A mod is being added. Try again when that is over.", false);
             return;
         }
         try {

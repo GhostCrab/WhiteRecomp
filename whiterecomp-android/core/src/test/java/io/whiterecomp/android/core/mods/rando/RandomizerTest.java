@@ -28,7 +28,7 @@ class RandomizerTest {
 
     private static byte[] apply(RandoStep step, byte[] table, String path, RandoChoices choices) {
         byte[] copy = table.clone();
-        step.apply(Wpd.open(copy), path, choices);
+        step.apply(Wpd.open(copy), path, choices, new StringBuilder());
         return copy;
     }
 

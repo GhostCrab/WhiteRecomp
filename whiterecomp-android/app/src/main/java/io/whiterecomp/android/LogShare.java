@@ -23,7 +23,7 @@ import java.time.ZoneId;
 import java.util.function.Consumer;
 
 /**
- * The logs, or one Build's, as one file for Android's share sheet, where the Player picks the app that gets it (the core's LogReport
+ * The logs, or one Build's, or the Randomizer's list, as one file for Android's share sheet, where the Player picks the app that gets it (the core's LogReport
  * says what is in it, and takes out what is private). Nothing else of the App shares a log. The file is made anew each time in the
  * App's cache, and SharedLog hands it to that app. Here too: the log of a game that ended badly is kept before the next one starts
  * (the core's BadGame).
@@ -37,34 +37,39 @@ final class LogShare {
 
     /** @param problem told on Android's main thread what went wrong, in a sentence, when the share sheet can't open */
     static void share(Activity a, Consumer<String> problem) {
-        share(a, "WhiteRecomp's logs", "Share the logs", LogShare::report, problem);
+        share(a, SharedLog.LOGS, "WhiteRecomp's logs", "Share the logs", LogShare::report, problem);
     }
 
     /** One Build's alone; {@code problem} as above. */
     static void shareBuild(Activity a, Path log, Consumer<String> problem) {
-        share(a, "WhiteRecomp Build log", "Share the Build's log",
+        share(a, SharedLog.LOGS, "WhiteRecomp Build log", "Share the Build's log",
                 app -> LogReport.ofBuild(new LogFile(log.toFile()), Steam.account(app), Updates.settings(app)), problem);
     }
 
-    private static void share(Activity a, String subject, String title, Text what, Consumer<String> problem) {
+    /** The Randomizer's list of what moved where, as it is; {@code problem} as above. */
+    static void shareList(Activity a, String list, Consumer<String> problem) {
+        share(a, SharedLog.RANDOMIZER, "WhiteRecomp randomizer list", "Share the list", app -> list, problem);
+    }
+
+    private static void share(Activity a, String name, String subject, String title, Text what, Consumer<String> problem) {
         Context app = a.getApplicationContext();
         new Thread(() -> {
             try {
                 byte[] text = what.of(app).getBytes(StandardCharsets.UTF_8);
-                File file = SharedLog.file(app);
+                File file = SharedLog.file(app, name);
                 Files.createDirectories(file.getParentFile().toPath());
                 Files.write(file.toPath(), text);
-                a.runOnUiThread(() -> open(a, subject, title));
+                a.runOnUiThread(() -> open(a, name, subject, title));
             } catch (IOException e) {
                 Log.w(LauncherActivity.TAG, "the logs can't be put together", e);
-                a.runOnUiThread(() -> problem.accept("The file with the logs can't be written. Is the device's own storage full?"));
+                a.runOnUiThread(() -> problem.accept("The file to share can't be written. Is the device's own storage full?"));
             }
         }, "share-logs").start();
     }
 
-    private static void open(Activity a, String subject, String title) {
+    private static void open(Activity a, String name, String subject, String title) {
         if (a.isFinishing() || a.isDestroyed()) return;
-        Uri file = SharedLog.uri(a);
+        Uri file = SharedLog.uri(a, name);
         Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_STREAM, file)
                 .putExtra(Intent.EXTRA_SUBJECT, subject)

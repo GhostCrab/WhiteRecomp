@@ -123,7 +123,6 @@ main() {
 		adb shell "echo 'signed in as $MADE_UP, 76561197960287930' >> $APPLOG"
 	fi
 	check "Settings can be tapped" press Settings
-	adb shell input swipe 200 700 200 500 300; sleep 1; SCREEN="" # (the sidebar is taller than the Nova's screen: scrolled up first)
 	check "Help can be tapped" press Help
 	check "it says that this device is supported" screen_has "This device is supported."
 	shot help

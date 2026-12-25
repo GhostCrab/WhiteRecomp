@@ -16,11 +16,16 @@ import java.util.Random;
 
 final class MadeUpTables {
     static byte[] table(Map<String, byte[]> records, int... kinds) {
+        return table(records, "\0ab1\0", kinds);
+    }
+
+    /** With these texts in "!!string": a word names one by its place among them. */
+    static byte[] table(Map<String, byte[]> records, String strings, int... kinds) {
         Map<String, byte[]> all = new LinkedHashMap<>();
         ByteBuffer types = ByteBuffer.allocate(4 * kinds.length);
         for (int k : kinds) types.putInt(k);
         all.put("!!strtypelist", types.array());
-        all.put("!!string", "\0ab1\0".getBytes(StandardCharsets.US_ASCII));
+        all.put("!!string", strings.getBytes(StandardCharsets.US_ASCII));
         all.putAll(records);
         ByteBuffer head = ByteBuffer.allocate(16 + 32 * all.size());
         head.put("WPD".getBytes(StandardCharsets.US_ASCII)).put((byte) 0).putInt(all.size());

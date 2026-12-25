@@ -6,7 +6,7 @@ import java.util.List;
 
 /** The HP, Strength and Magic bonuses traded among a character's nodes of one stage, whatever their role. */
 final class CrystariumStats implements RandoStep {
-    static final RandoPart PART = new RandoPart("stats", "Crystarium Stats",
+    static final RandoPart PART = new RandoPart(RandoPart.CRYSTARIUM, "stats", "Crystarium Stats",
             "The HP, Strength and Magic nodes trade places within each Crystarium stage.");
 
     @Override
@@ -15,7 +15,7 @@ final class CrystariumStats implements RandoStep {
     }
 
     @Override
-    public void apply(Wpd w, String path, RandoChoices choices) {
+    public void apply(Wpd w, String path, RandoChoices choices, StringBuilder moved) {
         CrystalTable t = CrystalTable.of(w, path);
         if (t == null) return;
         for (int stage = 1; stage <= 15; stage++) {

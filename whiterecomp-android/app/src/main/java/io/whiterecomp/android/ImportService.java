@@ -44,12 +44,14 @@ public final class ImportService extends WorkService {
 
     private static volatile Status status = new Status(false, 0, 0, "", false);
     private static volatile boolean cancelled;
+    private static volatile String name = ""; // (of the Mod being added; empty while one is removed)
+    private static volatile boolean low; // (it waits: the battery is low, with no charger)
+    private static volatile boolean seen; // (the Player was shown how the last run ended)
     private long mostHeap; // (of this run, for the log: the RAR reader keeps its window on the Java heap)
     private long batteryLookedAt;
-    private boolean low;
 
     public ImportService() {
-        super("import", "Adding Mods", 13, "Adding a Mod"); // (11 and 12 are ModService's)
+        super("import", "Adding mods", 13, "Adding a mod"); // (11 and 12 are ModService's)
     }
 
     static Status status() {
@@ -60,6 +62,25 @@ public final class ImportService extends WorkService {
         return status.running();
     }
 
+    /** The Mod being added, as the Mods page has it, or a translation pack's own name; empty when none is. */
+    static String adding() {
+        return running() ? name : "";
+    }
+
+    static boolean waitsForBattery() {
+        return running() && low;
+    }
+
+    /** The page shows how the last run ended. */
+    static void seen() {
+        if (!running()) seen = true;
+    }
+
+    /** What the Player has seen of the last run isn't said again. */
+    static synchronized void forgetSeen() {
+        if (seen && !running()) status = new Status(false, 0, 0, "", false);
+    }
+
     /** Whether {@code work} has to wait for the Mod that is being added or removed (the core's ModTurn). */
     static boolean holds(ModTurn.Work work) {
         return ModTurn.waits(work, running() ? Collections.singleton(ModTurn.Work.IMPORT) : Collections.emptySet());
@@ -68,16 +89,17 @@ public final class ImportService extends WorkService {
     /** For a press that would start other work: says why it doesn't now, and gives true. */
     static boolean toldToWait(Activity activity, ModTurn.Work work) {
         if (!holds(work)) return false;
-        ConfirmDialog.show(activity, "A Mod is being added", "Wait for it to finish, then try again.", Collections.emptyList());
+        ConfirmDialog.tell(activity, "A mod is being added", "Wait for it to finish, then try again.");
         return true;
     }
 
     /**
+     * @param mod what the look at the file said it is
      * @return why it didn't begin; null when it did. The status says it runs from here on, on the thread that asked: the screen's,
      *         which is where the other work is started too.
      */
-    static String add(Context c, Uri picked, boolean folder) {
-        String why = begin(c);
+    static String add(Context c, Uri picked, boolean folder, String mod) {
+        String why = begin(c, mod);
         if (why == null) {
             c.startForegroundService(new Intent(c, ImportService.class).setData(picked).putExtra(FOLDER, folder)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); // (the grant goes to the service with it)
@@ -86,15 +108,18 @@ public final class ImportService extends WorkService {
     }
 
     static String remove(Context c, String mod) {
-        String why = begin(c);
+        String why = begin(c, "");
         if (why == null) c.startForegroundService(new Intent(c, ImportService.class).putExtra(REMOVE, mod));
         return why;
     }
 
-    private static synchronized String begin(Context c) {
+    private static synchronized String begin(Context c, String mod) {
         String why = DeviceMods.busy(c, running());
         if (why != null) return why;
         cancelled = false;
+        name = mod;
+        low = false;
+        seen = false;
         status = new Status(true, 0, 0, "", false);
         return null;
     }
@@ -129,7 +154,7 @@ public final class ImportService extends WorkService {
             Log.i(LauncherActivity.TAG, "mods: " + (ended.wrong() ? ended.said() : "a Mod was added or removed"));
             ModWork.look(this); // (what was added or removed may belong in the changed set)
             if (mod == null && !cancelled && !GameProcess.appInFront(this)) {
-                Notifications.tell(this, NOTICE, "mods-over", "A Mod was added", ended.wrong() ? "The Mod wasn't added" : "The Mod was added",
+                Notifications.tell(this, NOTICE, "mods-over", "A mod was added", ended.wrong() ? "The mod wasn't added" : "The mod was added",
                         ended.said(), LauncherPage.MODS);
             }
         });
@@ -165,6 +190,7 @@ public final class ImportService extends WorkService {
             @Override
             public void pause() {
                 batteryLookedAt = 0;
+                update(status.percent()); // (which says that it waits)
                 SystemClock.sleep(1000);
             }
         };
@@ -189,13 +215,13 @@ public final class ImportService extends WorkService {
                     + (SystemClock.elapsedRealtime() - began) / 1000 + " s, the Java heap at most " + mostHeap / 1_000_000 + " MB");
             return new Status(false, 0, 0, found.mod() + " is added and on." + (more.isEmpty() ? "" : " " + more), false);
         } catch (ModImport.Stopped e) {
-            return new Status(false, 0, 0, keeps ? "Adding was cancelled. What is unpacked is kept: add the same file again to go on."
-                    : "Adding was cancelled. Nothing of it is kept.", false);
+            return new Status(false, 0, 0, keeps ? "Cancelled. What is unpacked already is kept: add the same file again, and it goes on from there."
+                    : "Cancelled. Nothing of it was kept.", false);
         } catch (ModRefused e) {
             return new Status(false, 0, 0, e.getMessage(), true);
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "a Mod can't be added", e);
-            return new Status(false, 0, 0, "It couldn't be added: the file can't be read, or this device's storage is full.", true);
+            return new Status(false, 0, 0, "The mod couldn't be added: its file can't be read, or this device's storage is full.", true);
         }
     }
 
@@ -204,12 +230,12 @@ public final class ImportService extends WorkService {
             new ModImport(DeviceMods.folders(this), device()).remove(mod);
             RuntimeConfigFile config = new RuntimeConfigFile(getExternalFilesDir(null), () -> GameProcess.running(this));
             DeviceMods.mods(this, config).writeLines(config);
-            return new Status(false, 0, 0, "Removed.", false);
+            return new Status(false, 0, 0, "The mod is removed.", false);
         } catch (ModRefused e) {
             return new Status(false, 0, 0, e.getMessage(), true);
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "a Mod can't be removed", e);
-            return new Status(false, 0, 0, "It couldn't be removed.", true);
+            return new Status(false, 0, 0, "The mod couldn't be removed. Try it again.", true);
         }
     }
 
@@ -219,6 +245,11 @@ public final class ImportService extends WorkService {
         Status now = new Status(true, done, total, "", false);
         status = now;
         if (!stop && !cancelled) update(now.percent());
+    }
+
+    @Override
+    String text(int percent) {
+        return low ? "Paused: the battery is low" : super.text(percent);
     }
 
     @Override

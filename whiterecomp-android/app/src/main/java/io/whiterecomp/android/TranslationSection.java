@@ -62,7 +62,7 @@ final class TranslationSection implements ModSection {
         pane.removeAllViews();
         Ui.below(pane, Ui.heading(activity, translations.name()), 0);
         Ui.below(pane, Ui.body(activity, translations.summary()), 6);
-        Ui.below(pane, Ui.body(activity, "A pack that is on sets the game's Text option to the language it replaces. A change counts the next time the game starts."), 4);
+        Ui.below(pane, Ui.body(activity, "A pack that is on sets the game's Text option to the language it replaces. A change applies the next time the game starts."), 4);
         if (!problem.isEmpty()) Ui.below(pane, Ui.warning(activity, problem), 8);
         List<View> rows = new ArrayList<>();
         try {
@@ -73,6 +73,7 @@ final class TranslationSection implements ModSection {
             View add = Ui.below(pane, Ui.control(activity, 0, "Add a mod", Ui.Kind.PRIMARY, adding::ask), 14);
             rows.add(add);
             if ("add".equals(focus)) add.requestFocus();
+            else if (focus.isEmpty()) rows.get(0).requestFocus();
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "the translation packs can't be read", e);
             Ui.below(pane, Ui.body(activity, "They can't be read now: this device's storage can't be reached."), 6);
@@ -110,8 +111,8 @@ final class TranslationSection implements ModSection {
     /** Why nothing of the packs can be changed now; null when it can. */
     private String inTheWay() {
         if (file.gameRuns()) return "Not changed: the game is running. Close it first.";
-        if (ModService.status().running()) return "Not changed: the Mods' files are being made. Wait for that to end.";
-        if (ImportService.running()) return "Not changed: a Mod is being added. Wait for it to finish.";
+        if (ModService.status().running()) return "Not changed: your mods are being made ready. Wait for that to end.";
+        if (ImportService.running()) return "Not changed: a mod is being added. Wait for it to finish.";
         return null;
     }
 

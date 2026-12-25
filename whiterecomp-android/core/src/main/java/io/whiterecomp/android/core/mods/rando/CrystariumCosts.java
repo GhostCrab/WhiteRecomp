@@ -3,7 +3,7 @@ package io.whiterecomp.android.core.mods.rando;
 
 /** Each node's CP cost by a factor of its own; a node that costs nothing stays. */
 final class CrystariumCosts implements RandoStep {
-    static final RandoPart PART = new RandoPart("cp", "CP Costs", "Each Crystarium node's CP cost changed by up to this much.", "±25%", "±50%");
+    static final RandoPart PART = new RandoPart(RandoPart.CRYSTARIUM, "cp", "CP Costs", "Each Crystarium node's CP cost changed by up to this much.", "±25%", "±50%");
 
     @Override
     public boolean changes(String path, RandoChoices choices) {
@@ -11,7 +11,7 @@ final class CrystariumCosts implements RandoStep {
     }
 
     @Override
-    public void apply(Wpd w, String path, RandoChoices choices) {
+    public void apply(Wpd w, String path, RandoChoices choices, StringBuilder moved) {
         CrystalTable t = CrystalTable.of(w, path);
         if (t == null) return;
         double range = choices.range(PART);

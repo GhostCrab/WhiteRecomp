@@ -5,6 +5,7 @@ package io.whiterecomp.android.core;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -251,6 +252,12 @@ class HdFontsTest {
         device.free = ModImport.MARGIN_BYTES + bytesOf(1) - 1;
         assertTrue(assertThrows(ModRefused.class, () -> add(archive)).getMessage().contains("free"));
         assertFalse(Files.exists(dir.resolve("mods/hd")));
+        try (ModSource source = ModSource.file(Files.newByteChannel(picked(archive)))) { // (the question before says so already, and by the same count)
+            ModImport.Found found = imports().look(source);
+            assertTrue(imports().tooLittleSpace(found).contains("HD Fonts and GUI"));
+            device.free++;
+            assertNull(imports().tooLittleSpace(found));
+        }
         device.free = 1L << 40;
         for (int looks = 0; fonts().partBytes() < 1000; looks++) {
             device.stopAfter = looks;

@@ -88,6 +88,14 @@ class HardModeTest {
     }
 
     @Test
+    void theLastChangeThatIsOnIsKnownAsSuch() throws IOException {
+        HardMode one = over(new FakeConfig("XRC_HARD=1,0,0,0,0,0,0,0\n")), two = over(new FakeConfig("XRC_HARD=1,1,0,0,0,0,0,0\n"));
+        assertTrue(one.isLast(0));
+        assertFalse(one.isLast(1), "off already");
+        assertFalse(two.isLast(0));
+    }
+
+    @Test
     void valuesAreReadAsTheRuntimeReadsThem() throws IOException {
         // hard_opts (ovr_game.c): C's atoi, held within what each has; what is missing is off; all off is Hard
         assertArrayEquals(of(2, 1, 0, 0, 0, 0, 0), over(new FakeConfig("XRC_HARD=9,5,x,-3\n")).changes());

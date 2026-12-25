@@ -136,6 +136,24 @@ final class Wpd {
         put32(at, word32(at) & ~mask | (v << f.bit) & mask);
     }
 
+    /** A record's word k; 0 where the record is shorter. */
+    long word(Record r, int k) {
+        return 4 * k + 4 <= r.size ? word32(r.at + 4 * k) : 0;
+    }
+
+    /** Every text in "!!string", one after the other. */
+    List<String> texts() {
+        List<String> texts = new ArrayList<>();
+        int from = textAt;
+        for (int i = textAt; i <= textAt + textSize; i++) {
+            if (i == textAt + textSize || data[i] == 0) {
+                texts.add(new String(data, from, i - from, StandardCharsets.ISO_8859_1));
+                from = i + 1;
+            }
+        }
+        return texts;
+    }
+
     // ---- by the byte
 
     int byte8(int at) {

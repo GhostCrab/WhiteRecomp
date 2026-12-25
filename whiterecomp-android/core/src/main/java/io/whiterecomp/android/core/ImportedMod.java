@@ -11,6 +11,11 @@ public interface ImportedMod extends Mod {
     /** Its folder's name among the Mods' (ModFolders.java), which is what {@link ModImport.Found#folder} says. */
     String folder();
 
+    @Override
+    default Group group() {
+        return Group.FILE;
+    }
+
     /** Its page on Nexus. */
     String page();
 

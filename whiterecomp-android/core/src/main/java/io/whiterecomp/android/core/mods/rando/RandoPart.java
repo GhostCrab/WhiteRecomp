@@ -10,14 +10,23 @@ import java.util.List;
  * what the choices are kept under, and Upstream's launcher's word for it.
  */
 public final class RandoPart {
-    private final String key, name, tip;
+    /** The headings the page puts over its parts. */
+    static final String CRYSTARIUM = "Crystarium", ENEMIES = "Enemies", BATTLES = "Battles", SHOPS = "Treasures and shops",
+            EQUIPMENT = "Equipment", MUSIC = "Music";
+
+    private final String group, key, name, tip;
     private final List<String> strengths;
 
-    RandoPart(String key, String name, String tip, String... strengths) {
+    RandoPart(String group, String key, String name, String tip, String... strengths) {
+        this.group = group;
         this.key = key;
         this.name = name;
         this.tip = tip;
         this.strengths = Collections.unmodifiableList(Arrays.asList(strengths));
+    }
+
+    public String group() {
+        return group;
     }
 
     public String key() {

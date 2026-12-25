@@ -62,7 +62,7 @@ public final class ModFolders {
     }
 
     /** The folder of that name, on whichever storage it is. */
-    Optional<Path> find(String name) {
+    public Optional<Path> find(String name) {
         return places.stream().map(place -> place.resolve(name)).filter(Files::isDirectory).findFirst();
     }
 }

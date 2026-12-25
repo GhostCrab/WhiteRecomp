@@ -450,6 +450,65 @@ class ModFilesTest {
         assertTrue(Files.exists(imported));
     }
 
+    /** A source with a file of its own for the set, named {@code name}. */
+    private static final class Listing implements ChangeSource {
+        private final String name;
+
+        Listing(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String name() {
+            return "Listing";
+        }
+
+        @Override
+        public boolean wanted() {
+            return true;
+        }
+
+        @Override
+        public String madeFrom() {
+            return name;
+        }
+
+        @Override
+        public long bytes() {
+            return 100;
+        }
+
+        @Override
+        public void changes(Archive archive, GameArchive read, Changes changes) {
+            if (archive.kind() == Archive.Kind.MAIN) changes.change("db/first.bin", original -> new byte[] {1});
+        }
+
+        @Override
+        public Map<String, byte[]> files() {
+            return Map.of(name, new byte[] {4, 2});
+        }
+    }
+
+    @Test
+    void aSourcesOwnFileIsPartOfTheSet() throws IOException {
+        files(List.of(new Listing("a_list.txt"))).make(ALL, QUIET);
+        assertArrayEquals(new byte[] {4, 2}, Files.readAllBytes(app.resolve("changed-data/a_list.txt")));
+        Files.delete(app.resolve("changed-data/a_list.txt"));
+        assertEquals(ModFiles.State.TO_MAKE, files(List.of(new Listing("a_list.txt"))).state(ALL), "made with it, gone with it");
+        files(List.of(new Listing("a_list.txt"))).remove();
+        assertFalse(Files.exists(app.resolve("changed-data")));
+    }
+
+    @Test
+    void aSourcesFileCannotLeadOutOfTheSet() {
+        for (String name : new String[] {"../out.txt", "xrc_mods.txt", "made.txt", "a/b.txt", "A.txt"}) {
+            ModFiles.Failed failed = assertThrows(ModFiles.Failed.class, () -> files(List.of(new Listing(name))).make(ALL, QUIET), name);
+            assertEquals("Listing", failed.mod());
+            assertFalse(Files.exists(app.resolve("changed-data")));
+            assertFalse(Files.exists(app.resolve("out.txt")));
+        }
+    }
+
     @Test
     void progressCountsEveryEntry() throws IOException {
         List<String> said = new ArrayList<>();

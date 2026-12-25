@@ -42,6 +42,9 @@ final class TabbedPage implements Page {
     /** From this width on, Settings has its tabs in a sidebar (the spec's Launcher UI). */
     static final int SIDEBAR_FROM_DP = 600;
 
+    /** Low enough for Settings' eight tabs to stand on the handhelds' screens, which are 470 and 480 dp high, without scrolling. */
+    private static final int SIDEBAR_TAB_DP = 40;
+
     private final View view;
     private final List<Tab> tabs;
     private final List<View> controls = new ArrayList<>();
@@ -54,7 +57,9 @@ final class TabbedPage implements Page {
         this.tabs = tabs;
         this.onPick = onPick;
         LinearLayout column = Ui.column(a);
-        Ui.below(column, Ui.headerWithBack(a, title, onBack), 0);
+        Ui.below(column, Ui.headerWithBack(a, title, () -> {
+            if (!back()) onBack.run(); // (as B does: out of a part of the tab first)
+        }), 0);
         pane = Ui.card(a);
 
         LinearLayout list = new LinearLayout(a);
@@ -65,7 +70,8 @@ final class TabbedPage implements Page {
             controls.add(control);
             if (sidebar) {
                 control.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-                Ui.below(list, control, 2);
+                control.setMinimumHeight(Ui.dp(a, SIDEBAR_TAB_DP));
+                Ui.below(list, control, 0);
             } else {
                 list.addView(control);
             }

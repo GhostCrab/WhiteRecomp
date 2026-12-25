@@ -7,7 +7,7 @@ package io.whiterecomp.android.core.mods.rando;
  * all six is scripted and stays.
  */
 final class ElementalResistances implements RandoStep {
-    static final RandoPart PART = new RandoPart("elements", "Elemental Resistances",
+    static final RandoPart PART = new RandoPart(RandoPart.ENEMIES, "elements", "Elemental Resistances",
             "Shuffle: an enemy's own weaknesses and resistances move to other elements. Random: drawn anew (one element always hurts).",
             "Shuffle", "Random");
 
@@ -21,7 +21,7 @@ final class ElementalResistances implements RandoStep {
     }
 
     @Override
-    public void apply(Wpd w, String path, RandoChoices choices) {
+    public void apply(Wpd w, String path, RandoChoices choices, StringBuilder moved) {
         for (Wpd.Record e : EnemyTable.enemies(w)) {
             int[] now = new int[PLACES.length];
             boolean allImmune = true;

@@ -66,6 +66,15 @@ final class Rng {
         }
     }
 
+    void shuffle(long[] values) {
+        for (int i = values.length - 1; i > 0; i--) {
+            int j = below(i + 1);
+            long held = values[i];
+            values[i] = values[j];
+            values[j] = held;
+        }
+    }
+
     /** A place in the weights, each as likely as it is heavy. */
     int weighted(int[] weights) {
         int total = 0;
