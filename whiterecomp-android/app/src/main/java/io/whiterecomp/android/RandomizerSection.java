@@ -58,6 +58,8 @@ final class RandomizerSection implements ModSection {
             "treasures", List.of("Other things in them.", "Other things, and how many."));
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(work -> new Thread(work, "randomizer"));
     private static volatile boolean busy;
+    /** The pages shown last, which a change that ends draws anew: the Player may have left and come back meanwhile. */
+    private static RandomizerSection shown;
 
     private final Activity activity;
     private final RandomizerMod mod;
@@ -67,6 +69,8 @@ final class RandomizerSection implements ModSection {
     private List<View> rows = new ArrayList<>(); // (of the page that is shown, from top to bottom)
     private String said = ""; // (why the last press changed nothing, or what it did; over its row)
     private String saidOf = "";
+    private boolean saidSeen; // (it was on the screen: going back takes it away)
+    private View top; // (the first view of a page with choices: attached while that is what the pane shows)
     private MovedList moved; // (the list as it was read last; null: it is to be read)
     private String movedText = "";
     private String word = ""; // (looked for last in the list)
@@ -90,6 +94,7 @@ final class RandomizerSection implements ModSection {
     @Override
     public void show(LinearLayout pane) {
         this.pane = pane;
+        shown = this;
         said = "";
         moved = null;
         pages = new PageStack(pane, this::first);
@@ -97,7 +102,7 @@ final class RandomizerSection implements ModSection {
 
     @Override
     public boolean back() {
-        said = "";
+        if (saidSeen) said = "";
         return pages.back();
     }
 
@@ -107,7 +112,7 @@ final class RandomizerSection implements ModSection {
     private RandoChoices begin(String title, String about) {
         pane.removeAllViews();
         rows = new ArrayList<>();
-        Ui.below(pane, Ui.heading(activity, title), 0);
+        top = Ui.below(pane, Ui.heading(activity, title), 0);
         if (!about.isEmpty()) Ui.below(pane, Ui.body(activity, about), 6);
         // (one line that says one or the other: a Backup is over in a moment, and nothing should jump for that)
         Ui.below(pane, Ui.body(activity, busy ? "Backing up your saves\u2026" : ModsPane.NEXT_START), 4);
@@ -129,11 +134,17 @@ final class RandomizerSection implements ModSection {
 
     /** @param lit its value is in the next game */
     private void row(String name, String note, String value, boolean lit, int icon, Runnable onPress) {
-        if (!said.isEmpty() && saidOf.equals(name)) Ui.below(pane, Ui.warning(activity, said), 10);
+        sayOver(pane, name);
         LinearLayout row = Ui.row(activity, name, note, value, onPress);
         if (!lit) Ui.quiet(row);
         if (icon != 0) Ui.leads(row, icon);
         add(name, row, rows.isEmpty() ? 12 : 8);
+    }
+
+    private void sayOver(LinearLayout into, String name) {
+        if (said.isEmpty() || !saidOf.equals(name)) return;
+        Ui.below(into, Ui.warning(activity, said), 10);
+        saidSeen = true;
     }
 
     private void add(String name, View control, int gap) {
@@ -157,6 +168,7 @@ final class RandomizerSection implements ModSection {
             Ui.below(box, Ui.warning(activity, "This run can't be made any more"), 0);
             Ui.below(box, Ui.body(activity, "It began with rules that this version of WhiteRecomp doesn't have. Start it over with the same seed and choices, which makes"
                     + " another game, or switch the Randomizer off."), 4);
+            sayOver(box, OVER);
             View over = Ui.control(activity, 0, OVER, Ui.Kind.TONAL, this::askOver);
             over.setTag(OVER);
             Ui.below(box, over, 12);
@@ -427,7 +439,7 @@ final class RandomizerSection implements ModSection {
             row(section.name(), "", lines(section.lines().size()), false, R.drawable.ic_chevron,
                     () -> pages.open(section.name(), f -> lines(section.name(), section.legend().isEmpty() ? "" : "Each line: " + section.legend() + ".", section.text())));
         }
-        if (!said.isEmpty() && saidOf.equals(SHARE)) Ui.below(pane, Ui.warning(activity, said), 10);
+        sayOver(pane, SHARE);
         add(SHARE, Ui.control(activity, 0, SHARE, Ui.Kind.TONAL, () -> LogShare.shareList(activity, movedText, why -> say(SHARE, why))), 14);
         end(focus);
     }
@@ -464,9 +476,20 @@ final class RandomizerSection implements ModSection {
     // ---- a change
 
     private void say(String row, String what) {
+        saying(row, what);
+        pages.drawAnew();
+    }
+
+    private void saying(String row, String what) {
         said = what;
         saidOf = row;
-        pages.drawAnew();
+        saidSeen = false;
+    }
+
+    /** A change ended: a page with choices is drawn anew if the pane still shows it, and not the list of Mods, a list of its own or a seed half typed. */
+    private void changed(String row, String what) {
+        saying(row, what);
+        if (top != null && top.isAttachedToWindow()) pages.drawAnew();
     }
 
     private interface Change {
@@ -490,7 +513,7 @@ final class RandomizerSection implements ModSection {
             handler.post(() -> {
                 busy = false;
                 ModWork.look(activity);
-                say(row, ended);
+                if (shown != null) shown.changed(row, ended);
             });
         });
     }

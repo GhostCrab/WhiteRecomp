@@ -72,7 +72,8 @@ public final class Mods {
                 Optional<Translations.Pack> pack = translations.chosen();
                 long unshown = pack.isPresent() ? translations.unshown(pack.get()) : 0;
                 if (unshown > 0) {
-                    return unshown + (unshown == 1 ? " line" : " lines") + " of it can't be shown by the game and stay as the game has them. The pack's page names them.";
+                    return (unshown == 1 ? "1 line of it can't be shown by the game and stays as the game has it."
+                            : unshown + " lines of it can't be shown by the game and stay as the game has them.") + " The pack's page names them.";
                 }
             }
         }
