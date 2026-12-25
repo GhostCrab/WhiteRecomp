@@ -79,21 +79,24 @@ final class HardModeSection implements ModSection {
             Ui.below(pane, Ui.body(activity, "It can't be read now: this device's storage can't be reached."), 6);
             return;
         }
-        focused(Ui.below(pane, Ui.row(activity, PRESET, "From mild to everything. A change of your own makes it Custom.", preset,
-                () -> list(-1)), 12), PRESET, focus);
+        List<View> rows = new ArrayList<>();
+        rows.add(focused(Ui.below(pane, Ui.row(activity, PRESET, "From mild to everything. A change of your own makes it Custom.", preset,
+                () -> list(-1)), 12), PRESET, focus));
         Ui.below(pane, Ui.section(activity, "What HARD changes"), 18);
         Ui.below(pane, Ui.body(activity, "With all of them off, HARD does what the choice Hard does."), 4);
         for (int i = 0; i < changes.length; i++) {
             int change = i;
             HardMode.Change what = HardMode.CHANGES.get(i);
             int now = changes[i];
-            focused(Ui.below(pane, Ui.row(activity, what.name(), what.note(), what.choices().get(now), () -> press(change, now)), 8),
-                    what.name(), focus);
+            rows.add(focused(Ui.below(pane, Ui.row(activity, what.name(), what.note(), what.choices().get(now), () -> press(change, now)), 8),
+                    what.name(), focus));
         }
+        Ui.chain(rows);
     }
 
-    private void focused(View row, String name, String focus) {
+    private View focused(View row, String name, String focus) {
         if (name.equals(focus)) row.requestFocus();
+        return row;
     }
 
     private void press(int change, int now) {

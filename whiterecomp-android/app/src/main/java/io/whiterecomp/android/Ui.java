@@ -30,6 +30,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.util.List;
 import java.util.function.Supplier;
 
 /**
@@ -76,6 +77,20 @@ final class Ui {
         TextView t = text(c, s, 18, R.color.text, 700);
         t.setAccessibilityHeading(true);
         return t;
+    }
+
+    /**
+     * Makes up and down go from each of these controls to the next and back, in this order. Android's own search takes a sidebar's tab
+     * beside them for nearer, where text stands between two controls (seen on the Nova, ticket 58).
+     */
+    static void chain(List<View> controls) {
+        for (View control : controls) {
+            if (control.getId() == View.NO_ID) control.setId(View.generateViewId());
+        }
+        for (int i = 1; i < controls.size(); i++) {
+            controls.get(i - 1).setNextFocusDownId(controls.get(i).getId());
+            controls.get(i).setNextFocusUpId(controls.get(i - 1).getId());
+        }
     }
 
     static TextView body(Context c, CharSequence s) {
