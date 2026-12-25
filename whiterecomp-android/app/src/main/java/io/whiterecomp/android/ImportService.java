@@ -135,8 +135,10 @@ public final class ImportService extends WorkService {
 
     static String remove(Context c, String mod) {
         String why = begin(c, "");
-        removes = why == null || removes;
-        if (why == null) c.startForegroundService(new Intent(c, ImportService.class).putExtra(REMOVE, mod));
+        if (why == null) {
+            removes = true;
+            c.startForegroundService(new Intent(c, ImportService.class).putExtra(REMOVE, mod));
+        }
         return why;
     }
 

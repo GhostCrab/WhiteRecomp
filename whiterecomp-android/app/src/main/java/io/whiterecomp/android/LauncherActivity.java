@@ -820,8 +820,11 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         }
     }
 
-    /** A failure is logged and the game starts anyway, with the Runtime's own defaults (the phone's driver). */
-    /** @return false when the game mustn't start unasked (the core's Mods.writeLinesForPlay) */
+    /**
+     * A failure is logged and the game starts anyway, with the Runtime's own defaults (the phone's driver).
+     *
+     * @return false when the game mustn't start unasked (the core's Mods.writeLinesForPlay)
+     */
     private boolean prepareOptions(Optional<Path> set) {
         try {
             OptionsPane.table(this).prepareForPlay(runtimeConfig());
