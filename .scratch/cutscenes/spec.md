@@ -200,7 +200,7 @@ With a PC I can have that done there instead. A small program converts the cutsc
 
 No limit is set on the time. If converting on the handheld doesn't work, the PC program comes first and is the only way to Smaller, and the page says so.
 
-**Order:** the trial, then the handheld, then the PC program after the Mods' ticket 67. The trial waits until the Mods' run of 2026-12-24 is done with the handhelds.
+**Order:** the trial, then the handheld, then the PC program after the Mods' ticket 67. The trial waits until the Mods' run of 2026-12-24 is done with the handhelds. The tickets are 80 to 88, in `issues/` beside this file: 80 and 81 are the trial, 82 can be built beside it, 83 to 86 are the handheld's, 87 and 88 the PC's.
 
 **Settled while writing this, for the owner to look over:**
 
