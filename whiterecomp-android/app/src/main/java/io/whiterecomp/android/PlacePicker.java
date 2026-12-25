@@ -85,6 +85,7 @@ final class PlacePicker {
 
     /** The files can't go anywhere while they are being written: the Player is told so. */
     private boolean downloads() {
+        if (ImportService.toldToWait(activity)) return true; // (a Mod goes to the storage where the game is)
         if (!DownloadService.status().running()) return false;
         tell("The game is being downloaded or repaired now. Pause that on the Steam page first.");
         return true;

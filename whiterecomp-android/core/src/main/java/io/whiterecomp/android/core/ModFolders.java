@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android.core;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Where the files of imported Mods lie: a folder {@code Mods} in the App's own folder on a storage of the device, which needs no
+ * permission and goes with the App. A Mod is put on the storage where the game is, since the large ones are to be used from there; one that
+ * lies on another storage, after the game moved, is used where it is.
+ */
+public final class ModFolders {
+    static final String NAME = "Mods";
+
+    private final List<Path> places;
+
+    /** @param places the first is where the next import goes; none while the storage can't be reached */
+    public ModFolders(List<Path> places) {
+        this.places = places;
+    }
+
+    /**
+     * The places, the game's storage first.
+     *
+     * @param gameFolder the game's folder, empty while there is none
+     * @param appFolders the App's own folder on each storage that is in, the device's own first
+     */
+    public static List<Path> places(String gameFolder, List<String> appFolders) {
+        List<Path> places = new ArrayList<>();
+        for (String folder : appFolders) {
+            Path place = Paths.get(folder, NAME);
+            if (!gameFolder.isEmpty() && volume(folder).equals(volume(gameFolder))) places.add(0, place);
+            else places.add(place);
+        }
+        return places;
+    }
+
+    /** {@code /storage/emulated/0} or a card's {@code /storage/1234-ABCD}. */
+    private static String volume(String path) {
+        String[] parts = path.split("/");
+        int length = parts.length > 3 && parts[2].equals("emulated") ? 4 : Math.min(parts.length, 3);
+        return String.join("/", java.util.Arrays.copyOf(parts, length));
+    }
+
+    List<Path> all() {
+        return places;
+    }
+
+    /** Where {@code name} is to be put. */
+    Path into(String name) throws ModRefused {
+        if (places.isEmpty()) throw new ModRefused("This device's storage can't be reached now.");
+        return places.get(0).resolve(name);
+    }
+
+    /** The folder of that name, on whichever storage it is. */
+    Optional<Path> find(String name) {
+        return places.stream().map(place -> place.resolve(name)).filter(Files::isDirectory).findFirst();
+    }
+}

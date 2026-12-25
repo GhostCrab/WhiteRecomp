@@ -91,7 +91,8 @@ public final class BuildService extends WorkService {
 
     /** The Player asks for a Build. */
     static synchronized void begin(Context context) throws IOException {
-        if (running(context) || ShaderService.running()) return; // (never beside the preparing of shaders: the Builds page says so)
+        // (never beside the preparing of shaders: the Builds page says so; nor beside a Mod's import: ImportService.toldToWait)
+        if (running(context) || ShaderService.running() || ImportService.running()) return;
         takenUp = 0;
         try {
             ShaderTurn.buildBegan(ShaderFiles.folder(context).toPath(), System.currentTimeMillis()); // (its next step is the shaders: the Launcher sees to that)
@@ -131,7 +132,8 @@ public final class BuildService extends WorkService {
 
     /** Goes on with a Build that isn't over. True when something began. */
     static synchronized boolean continueUnfinished(Context context) {
-        if (!GameBuild.wanted(files(context)) || running(context) || PrepareService.status().running() || ShaderService.running() || takenUp >= TAKEN_UP) return false;
+        if (!GameBuild.wanted(files(context)) || running(context) || PrepareService.status().running() || ShaderService.running() || ImportService.running()
+                || takenUp >= TAKEN_UP) return false;
         if (PrepareService.step(context).done()) {
             takenUp++;
             start(context);

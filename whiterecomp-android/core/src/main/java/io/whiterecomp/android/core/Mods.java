@@ -15,6 +15,14 @@ import java.util.Set;
  * lines written before the game starts.
  */
 public final class Mods {
+    /** The Mods' own record of what the Player chose, KEY=value lines, in the App's private folder. */
+    public interface Store {
+        /** The whole text; empty when there is none yet. */
+        String read() throws IOException;
+
+        void write(String text) throws IOException;
+    }
+
     private final List<Mod> mods;
 
     Mods(List<Mod> mods) {
@@ -22,13 +30,21 @@ public final class Mods {
     }
 
     /** The App's Mods, in the page's order. A new Mod adds its line here. */
-    public static Mods of(OptionsTable.ConfigFile config) {
+    public static Mods of(OptionsTable.ConfigFile config, ModFolders folders, Store store) {
         return new Mods(Arrays.asList(
-                new HardMode(config)));
+                new HardMode(config),
+                new ButtonIcons(folders, store)));
     }
 
     public List<Mod> all() {
         return mods;
+    }
+
+    /** What was just imported is on from now on. */
+    public void added(ModImport.Found found) throws IOException {
+        for (Mod mod : mods) {
+            if (mod instanceof ImportedMod && ((ImportedMod) mod).folder().equals(found.folder())) ((ImportedMod) mod).setOn(true);
+        }
     }
 
     /**
