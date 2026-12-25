@@ -21,7 +21,7 @@ For cross builds, which include Android, upstream writes only `XRC_FORCE_BUTTONS
 |---|---|---|
 | Hard Mode options (`XRC_HARD`) | The Runtime itself, in memory, for a game begun with HARD on the title (`HARD_MODS` in `mods.odin` lists the options) | **Done** (ticket 58): the App's Mods page writes the line (core `HardMode`); no files |
 | Randomizer (seed + options) | Native Odin (`rando.odin`) → `XRC_MOD_DIR` | **Done** (tickets 63 and 64): all 24 parts, the ready-made choices and the list of what moved, core `mods/rando` |
-| Translation packs | Native Odin (`translation.odin`, `ztr.odin`) → `XRC_MOD_DIR` | As for the Randomizer |
+| Translation packs | Native Odin (`translation.odin`, `ztr.odin`) → `XRC_MOD_DIR` | **Done** (ticket 62): packs are added from a ZIP or a folder (core `Translations`, `archive/Ztr`) |
 | Seventh Ark data fixes | Native Odin (`ark.odin`) → `XRC_MOD_DIR` | **Done** (ticket 61): core `mods/SeventhArk` over `mods/ModFiles` |
 | Better Button Icons (Nexus 60, the player's ZIP) | Native: cuts one texture into `.dds` files (`buttons.odin`) | **Done** (ticket 59): the App's Mods page takes the file (core `ButtonIconsKind`, `ButtonIcons`) |
 | HD Fonts and GUI (Nexus 67, a RAR 5 archive) | The Runtime swaps the textures by their contents (`hle_d3d9.c` `hdt_*`); the launcher only unpacks the archive, with a RAR reader of its own (`rar5/`) | **Done** (ticket 60): the App reads the RAR with its own reader (core `rar`, `HdFontsKind`, `HdFonts`) |
