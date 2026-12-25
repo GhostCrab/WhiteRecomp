@@ -316,10 +316,11 @@ class ModFilesTest {
     }
 
     /** A Mod on the main archive: it rewrites one entry, takes another from a file, and points a third at the first. */
-    private static final class Made implements ChangeSource {
+    private static class Made implements ChangeSource {
         private final String name;
         private final String first;
         boolean fails;
+        int asked; // (how many archives it was asked about)
 
         Made(String name, String first) {
             this.name = name;
@@ -348,6 +349,7 @@ class ModFilesTest {
 
         @Override
         public void changes(Archive archive, GameArchive read, Changes changes) {
+            asked++;
             if (archive.kind() != Archive.Kind.MAIN) return;
             changes.change("db/first.bin", original -> {
                 if (fails) throw new IOException("no table");
@@ -366,6 +368,32 @@ class ModFilesTest {
         // the pointer reads the original's bytes where the game has them
         assertArrayEquals("first entry of the main archive".getBytes(StandardCharsets.US_ASCII),
                 read("sys/filelistu.win32.bin", "sys/white_imgu.win32.bin", "db/last.bin"));
+    }
+
+    /** Claim 4: nothing is made beside a game or a Build, also one that begins while the archives are still being read. */
+    @Test
+    void whatBeginsWhileTheArchivesAreReadEndsTheMakingThen() {
+        Made one = new Made("one", "from one");
+        assertThrows(StoppedException.class, () -> files(List.of(one)).make(ALL, (done, total) -> {
+            if (one.asked > 0) throw new StoppedException();
+        }));
+        assertEquals(1, one.asked, "no archive was read after it");
+        assertFalse(Files.exists(app.resolve("changed-data")));
+    }
+
+    /** A choice changed during a making ends it like any stop: Play, or the next look, makes it anew, and nothing is said to have failed. */
+    @Test
+    void choicesThatChangeMeanwhileAreNoFailure() {
+        Made one = new Made("one", "from one") {
+            private int looks;
+
+            @Override
+            public String madeFrom() {
+                return "look " + looks++;
+            }
+        };
+        assertThrows(StoppedException.class, () -> files(List.of(one)).make(ALL, QUIET));
+        assertFalse(Files.exists(app.resolve("changed-data")));
     }
 
     @Test
@@ -514,6 +542,7 @@ class ModFilesTest {
         List<String> said = new ArrayList<>();
         files().make(ALL, (done, total) -> said.add(done + "/" + total));
         // (two entries of each region's zone, and each region's zone list in the main archive is not counted)
+        said.removeIf("0/0"::equals); // (the looks while the archives are read, before there is a count)
         assertEquals(List.of("0/4", "1/4", "2/4", "3/4", "4/4"), said);
     }
 }

@@ -162,8 +162,9 @@ class ImportedModSection implements ModSection {
     final void change(Change change, String focus) {
         problem = "";
         try {
-            if (file.gameRuns()) {
-                problem = "Not changed: the game is running. Close it first.";
+            String why = ModsPane.inTheWay(file);
+            if (why != null) {
+                problem = why;
             } else {
                 change.make();
                 Mods mods = DeviceMods.mods(activity, file);

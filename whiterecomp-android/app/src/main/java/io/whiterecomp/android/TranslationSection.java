@@ -159,18 +159,10 @@ final class TranslationSection implements ModSection {
         return base.substring(0, 1).toUpperCase(Locale.ROOT) + base.substring(1);
     }
 
-    /** Why nothing of the packs can be changed now; null when it can. */
-    private String inTheWay() {
-        if (file.gameRuns()) return "Not changed: the game is running. Close it first.";
-        if (ModService.status().running()) return "Not changed: your mods are being made ready. Wait for that to end.";
-        if (ImportService.running()) return "Not changed: a mod is being added. Wait for it to finish.";
-        return null;
-    }
-
     private void change(String folder) {
         problem = "";
         try {
-            String why = inTheWay();
+            String why = ModsPane.inTheWay(file);
             if (why != null) {
                 problem = why;
             } else {

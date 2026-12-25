@@ -87,7 +87,10 @@ public final class ModFiles {
     }
 
     public interface Progress {
-        /** Before each entry and once at the end. Throwing ends the making, which leaves nothing. */
+        /**
+         * As the making begins and before each archive is read (both with nothing counted yet), before each entry and once at the
+         * end. Throwing ends the making, which leaves nothing.
+         */
         void at(int done, int total) throws StoppedException;
     }
 
@@ -325,8 +328,9 @@ public final class ModFiles {
         if (wanted.isEmpty()) return;
         String mod = wanted.size() == 1 ? wanted.get(0).name() : null;
         try {
+            progress.at(0, 0);
             List<String> source = source(wanted);
-            List<Region> regions = plan(wanted);
+            List<Region> regions = plan(wanted, progress);
             long need = SPARE;
             for (ChangeSource s : wanted) need += s.bytes();
             Files.createDirectories(folder);
@@ -337,9 +341,8 @@ public final class ModFiles {
             Files.createDirectories(into);
             build(into, regions, progress);
             ownFiles(into, wanted);
-            if (!source.equals(source(wanted(without)))) {
-                throw new Failed(null, "The game's files or your choices changed meanwhile.", null);
-            }
+            // (what it was made from changed meanwhile: nothing failed, and it is made anew)
+            if (!source.equals(source(wanted(without)))) throw new StoppedException();
             record(into, source);
             Files.move(into, set(), StandardCopyOption.ATOMIC_MOVE);
         } catch (Failed | StoppedException e) {
@@ -376,17 +379,17 @@ public final class ModFiles {
         return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
     }
 
-    private List<Region> plan(List<ChangeSource> wanted) throws IOException {
+    private List<Region> plan(List<ChangeSource> wanted, Progress progress) throws IOException {
         List<Region> regions = new ArrayList<>();
         for (String r : REGIONS) {
             Region region = new Region();
             region.main = job("sys/filelist" + r + ".win32.bin", "sys/white_img" + r + ".win32.bin");
             region.models = job("sys/filelist_scr" + r + ".win32.bin", "sys/white_scr" + r + ".win32.bin");
             if (region.main != null) {
-                ask(wanted, region.main, new ChangeSource.Archive(ChangeSource.Archive.Kind.MAIN, r, null));
-                zones(wanted, region, r);
+                ask(wanted, region.main, new ChangeSource.Archive(ChangeSource.Archive.Kind.MAIN, r, null), progress);
+                zones(wanted, region, r, progress);
             }
-            if (region.models != null) ask(wanted, region.models, new ChangeSource.Archive(ChangeSource.Archive.Kind.MODELS, r, null));
+            if (region.models != null) ask(wanted, region.models, new ChangeSource.Archive(ChangeSource.Archive.Kind.MODELS, r, null), progress);
             regions.add(region);
         }
         return regions;
@@ -398,7 +401,7 @@ public final class ModFiles {
         return new Job(listRel, dataRel, null, Files.readAllBytes(list), data);
     }
 
-    private void zones(List<ChangeSource> wanted, Region region, String r) throws IOException {
+    private void zones(List<ChangeSource> wanted, Region region, String r, Progress progress) throws IOException {
         try (GameArchive main = GameArchive.open(region.main.list, region.main.data)) {
             for (GameArchive.Entry entry : main.entries()) {
                 Matcher name = ZONE_LIST.matcher(entry.path());
@@ -409,13 +412,14 @@ public final class ModFiles {
                 Path data = game.file(dataRel);
                 if (!Files.isRegularFile(data)) continue;
                 Job job = new Job("-", dataRel, entry.path(), main.read(entry), data);
-                ask(wanted, job, new ChangeSource.Archive(ChangeSource.Archive.Kind.ZONE, r, zone));
+                ask(wanted, job, new ChangeSource.Archive(ChangeSource.Archive.Kind.ZONE, r, zone), progress);
                 region.zones.add(job);
             }
         }
     }
 
-    private void ask(List<ChangeSource> wanted, Job job, ChangeSource.Archive archive) throws IOException {
+    private void ask(List<ChangeSource> wanted, Job job, ChangeSource.Archive archive, Progress progress) throws IOException {
+        progress.at(0, 0);
         try (GameArchive read = GameArchive.open(job.list, job.data)) {
             for (ChangeSource source : wanted) {
                 job.plan.asking = source.name();

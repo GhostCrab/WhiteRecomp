@@ -191,6 +191,8 @@ final class PlacePicker {
     }
 
     private void move(GameFiles from, StorageChoice.Place to) {
+        // (asked again at "Move": the question may have been up while a mod was begun)
+        if (ImportService.toldToWait(activity, ModTurn.Work.GAME_FILES)) return;
         try {
             GameMove.begin(new MoveRecord(activity), from.folder(), to.folder());
             MoveService.run(activity);

@@ -211,6 +211,14 @@ final class ModsPane implements TabbedPage.Content {
         }
     }
 
+    /** Why no Mod's switch or choice can be changed now, as a Mod's page says it; null when it can. */
+    static String inTheWay(RuntimeConfigFile file) {
+        if (file.gameRuns()) return "Not changed: the game is running. Close it first.";
+        if (ModService.status().running()) return "Not changed: your mods are being made ready. Wait for that to end.";
+        if (ImportService.running()) return "Not changed: a mod is being added. Wait for it to finish.";
+        return null;
+    }
+
     /** The Mods of a folder of their own that the game that ran last didn't take (the core's FolderTaken). */
     static Set<String> missed(Context c) {
         try {

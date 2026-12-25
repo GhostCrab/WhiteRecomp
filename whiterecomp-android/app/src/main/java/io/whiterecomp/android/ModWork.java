@@ -52,7 +52,7 @@ final class ModWork {
 
     /** Why the files can't be made now (the core's ModTurn); null when they can. */
     static String whyNot(Context c) {
-        return ModTurn.whyNot(new ModTurn.Busy(GameProcess.runsOrStarts(c), BuildService.running(c),
+        return ModTurn.whyNot(new ModTurn.Busy(GameProcess.runsOrStarts(c), BuildService.running(c) || PrepareService.status().running(),
                 ShaderService.running(), Updates.status().stage() == Updates.Stage.INSTALLING,
                 MoveService.status().running() || DownloadService.status().running(), ImportService.running()));
     }
