@@ -289,6 +289,48 @@ class CloudSyncTest {
     }
 
     @Test
+    void aGameThatStartsWhileTheSavesAreBackedUpIsNotChangedUnder() throws IOException {
+        gameWrites(SAVE, 1, NOON);
+        looksUntilItRuns = 1; // (not there when the change is asked for, there once the Backups are made)
+        assertNotEquals("", change("on"));
+        assertEquals(List.of(), changes);
+    }
+
+    /** Play and the Sync wait while a change is under way. */
+    @Test
+    void aChangeUnderWayIsToldAndASyncComesAfterIt() throws Exception {
+        inStep();
+        gameWrites(SAVE, 2, NOON + HOUR);
+        int opened = steam.opened;
+        List<Result> synced = new ArrayList<>();
+        Thread atPlay = new Thread(() -> synced.add(sync.sync()));
+        assertFalse(sync.changing());
+        assertEquals("", sync.backUpThen(() -> {
+            assertTrue(sync.changing());
+            atPlay.start();
+            pause();
+            assertEquals(List.of(), synced);
+            randomized = true;
+        }));
+        assertFalse(sync.changing());
+        atPlay.join();
+        assertEquals(State.OFF, synced.get(0).state());
+        assertEquals(opened, steam.opened);
+
+        gameRuns = true;
+        change("refused");
+        assertFalse(sync.changing(), "also after a change that wasn't made");
+    }
+
+    private static void pause() {
+        try {
+            Thread.sleep(100);
+        } catch (InterruptedException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    @Test
     void severalChangesInOneVisitMakeOneBackupAlsoWithQuickPresses() throws Exception {
         gameWrites(SAVE, 1, NOON);
         List<Thread> presses = new ArrayList<>();

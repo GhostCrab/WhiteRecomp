@@ -113,10 +113,10 @@ public final class ButtonIcons implements ImportedMod {
 
     @Override
     public void setOn(boolean on) throws IOException {
-        RuntimeConfig record = new RuntimeConfig(store.read());
-        if (on) record.remove(OFF);
-        else record.set(OFF, "1");
-        store.write(record.text());
+        Mods.change(store, record -> {
+            if (on) record.remove(OFF);
+            else record.set(OFF, "1");
+        });
     }
 
     public Buttons choice() throws IOException {
@@ -125,9 +125,7 @@ public final class ButtonIcons implements ImportedMod {
     }
 
     public void choose(Buttons buttons) throws IOException {
-        RuntimeConfig record = new RuntimeConfig(store.read());
-        record.set(CHOICE, buttons.name());
-        store.write(record.text());
+        Mods.change(store, record -> record.set(CHOICE, buttons.name()));
     }
 
     @Override

@@ -37,18 +37,7 @@ final class DeviceMods {
 
     /** What the Player chose on the Mods page, in the App's private folder. */
     static Mods.Store store(Context c) {
-        File file = new File(c.getFilesDir(), "mods.txt");
-        return new Mods.Store() {
-            @Override
-            public String read() {
-                return DeviceStorage.text(file);
-            }
-
-            @Override
-            public void write(String text) throws IOException {
-                DeviceStorage.write(file, text);
-            }
-        };
+        return Mods.fileStore(new File(c.getFilesDir(), "mods.txt").toPath());
     }
 
     static HdTextures hdTextures(Context c) {

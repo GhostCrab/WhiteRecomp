@@ -2,8 +2,13 @@
 package io.whiterecomp.android.core;
 
 import io.whiterecomp.android.core.mods.ModFiles;
+import io.whiterecomp.android.core.mods.rando.Randomizer;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -12,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 /**
@@ -26,6 +32,46 @@ public final class Mods {
         String read() throws IOException;
 
         void write(String text) throws IOException;
+    }
+
+    private static final Object RECORD = new Object();
+
+    /** The record in that file. One that is there and can't be read throws: it isn't the same as one with nothing in it. */
+    public static Store fileStore(Path file) {
+        return new Store() {
+            @Override
+            public String read() throws IOException {
+                try {
+                    return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+                } catch (NoSuchFileException e) {
+                    return "";
+                }
+            }
+
+            /** Through a file beside it, renamed over it in one step; no text deletes it. */
+            @Override
+            public void write(String text) throws IOException {
+                if (text.isEmpty()) {
+                    Files.deleteIfExists(file);
+                    return;
+                }
+                Path whole = file.resolveSibling(file.getFileName() + ".new");
+                Files.write(whole, text.getBytes(StandardCharsets.UTF_8));
+                Files.move(whole, file, StandardCopyOption.ATOMIC_MOVE);
+            }
+        };
+    }
+
+    /**
+     * Every change of the record: read, changed and written under one lock, so that of two made at once, on whatever threads, both
+     * stay.
+     */
+    static void change(Store store, Consumer<RuntimeConfig> change) throws IOException {
+        synchronized (RECORD) {
+            RuntimeConfig record = new RuntimeConfig(store.read());
+            change.accept(record);
+            store.write(record.text());
+        }
     }
 
     private final List<Mod> mods;
@@ -46,10 +92,10 @@ public final class Mods {
     }
 
     private void keepPlace(String folder, Path at) throws IOException {
-        RuntimeConfig record = new RuntimeConfig(store.read());
-        if (at == null) record.remove(ModFolders.atKey(folder));
-        else record.set(ModFolders.atKey(folder), at.toString());
-        store.write(record.text());
+        change(store, record -> {
+            if (at == null) record.remove(ModFolders.atKey(folder));
+            else record.set(ModFolders.atKey(folder), at.toString());
+        });
     }
 
     /** The App's Mods, in the page's order. A new Mod adds its line here. */
@@ -127,6 +173,37 @@ public final class Mods {
             }
         }
         return "";
+    }
+
+    /**
+     * The lines for a game that is about to start. A failure to write them lets it start as before, except with the Randomizer on,
+     * or when that can't be told: a game without it would write into the run's Saves.
+     *
+     * @param failed told what went wrong, for the log
+     * @return false when the game mustn't start unasked: the Randomizer isn't left out, and ff13.cfg doesn't name the set
+     */
+    public boolean writeLinesForPlay(OptionsTable.ConfigFile file, Optional<Path> set, Set<String> without, Consumer<IOException> failed) {
+        try {
+            writeLines(file, set, without);
+            return true;
+        } catch (IOException e) {
+            failed.accept(e);
+        }
+        if (!RandomizerMod.isOn(store)) return true;
+        boolean left = without.contains(Randomizer.NAME);
+        try {
+            RuntimeConfig config = new RuntimeConfig(file.read());
+            String named = set.map(Path::toString).orElse(null);
+            if (!left) return named != null && named.equals(config.get(ModFiles.KEY));
+            // (left out: the set of an earlier start mustn't stay named)
+            if (named == null) config.remove(ModFiles.KEY);
+            else config.set(ModFiles.KEY, named);
+            if (!config.text().equals(file.read())) file.write(config.text());
+        } catch (IOException e) {
+            failed.accept(e);
+            return left; // (the Player chose to play without it)
+        }
+        return true;
     }
 
     /**

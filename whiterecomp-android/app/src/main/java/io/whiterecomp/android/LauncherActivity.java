@@ -112,6 +112,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private final Handler turns = new Handler(Looper.getMainLooper()); // (not cleared as the Launcher pauses)
     private Object looking; // (the look at the shaders that Play waits for; null when it waits for none)
     private Dialog lookingShown; // (what says so, once it has taken a moment)
+    private Dialog waitingForChange; // (what is shown while Play waits for a change of the Randomizer; null when it doesn't)
     private boolean afterBuild; // (the shaders after a Build are being looked for)
     /** How long Play waits for the saves before the game starts without them. */
     private static final long SYNC_MILLIS = 20_000;
@@ -249,6 +250,8 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         metered.leave();
         stopWaitingForSaves(); // (gone to another app: nothing starts by itself later)
         stopLooking();
+        if (waitingForChange != null) waitingForChange.dismiss();
+        waitingForChange = null;
         modsAtPlay.leave();
     }
 
@@ -535,6 +538,11 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         }
         if (!running || leaving) { // (never under a running game, whose Dock writes ff13.cfg too)
             if (ImportService.toldToWait(this, ModTurn.Work.GAME)) return; // (it changes what the game would be given)
+            // (the game waits for a change of the Randomizer: its Saves are being backed up, and it isn't made under a game)
+            if (randomizerChanges()) {
+                waitForRandomizer(() -> play(synced, prepared, set));
+                return;
+            }
             if (!synced && syncBeforePlay()) return;
             // (the game never starts beside a preparing, also one that was skipped and hasn't ended yet)
             if (ShaderService.running()) {
@@ -559,7 +567,12 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 logNextAction();
                 return;
             }
-            prepareOptions(set);
+            if (!prepareOptions(set)) {
+                GameProcess.startsNot();
+                if (shown.kind() == LauncherPage.Kind.SHADERS_AT_PLAY) goHome();
+                modsAtPlay.unwritten(() -> play(true, false, null));
+                return;
+            }
             Shaders.prepareForPlay(this);
             // (its ending may have become known only now: pressed right after a crash)
             LogShare.keepBadGame(this, traces(), LastGame.look(traces(), false));
@@ -570,6 +583,31 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         // (a game already in the task is brought forward by this too, and what was above it goes: singleTask)
         UpdateInstaller.takeBack(this); // (Android would end the game for it)
         startActivities(new Intent[] {new Intent(this, UnderGameActivity.class), new Intent(this, GameActivity.class)}, whereTheGameGoes());
+    }
+
+    private boolean randomizerChanges() {
+        return RandomizerSection.busy() || SaveSync.of(this).changing();
+    }
+
+    /** As {@link #lookThenPlay}: the press was taken, and the game follows when the change is made. */
+    private void waitForRandomizer(Runnable then) {
+        if (waitingForChange != null) return; // (pressed twice)
+        Dialog waiting = ConfirmDialog.show(this, "Backing up your saves", "The game starts by itself when this is done.", Collections.emptyList());
+        waitingForChange = waiting;
+        waiting.setOnCancelListener(d -> waitingForChange = null); // (no game then)
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (waitingForChange != waiting) return;
+                if (randomizerChanges()) {
+                    handler.postDelayed(this, 100);
+                    return;
+                }
+                waitingForChange = null;
+                waiting.dismiss();
+                then.run();
+            }
+        }, 100);
     }
 
     // ---- the shaders that Play waits for
@@ -781,16 +819,16 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     }
 
     /** A failure is logged and the game starts anyway, with the Runtime's own defaults (the phone's driver). */
-    private void prepareOptions(Optional<Path> set) {
+    /** @return false when the game mustn't start unasked (the core's Mods.writeLinesForPlay) */
+    private boolean prepareOptions(Optional<Path> set) {
         try {
             OptionsPane.table(this).prepareForPlay(runtimeConfig());
         } catch (IOException e) {
             Log.w(TAG, "the options' defaults can't be written into ff13.cfg", e);
         }
-        try {
-            DeviceMods.mods(this, runtimeConfig()).writeLines(runtimeConfig(), set, modsAtPlay.leftOut());
-        } catch (IOException e) {
-            Log.w(TAG, "the Mods' lines can't be written into ff13.cfg", e);
+        if (!DeviceMods.mods(this, runtimeConfig()).writeLinesForPlay(runtimeConfig(), set, modsAtPlay.leftOut(),
+                e -> Log.w(TAG, "the Mods' lines can't be written into ff13.cfg", e))) {
+            return false;
         }
         try { // (whether the game takes the set is read from its log once it has ended)
             ModFiles files = ModWork.files(this);
@@ -798,6 +836,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         } catch (IOException e) {
             Log.w(TAG, "mods: that the game starts with them can't be noted", e);
         }
+        return true;
     }
 
     private RuntimeConfigFile runtimeConfig() {

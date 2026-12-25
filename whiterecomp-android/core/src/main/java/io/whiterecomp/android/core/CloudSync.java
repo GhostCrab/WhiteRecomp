@@ -21,6 +21,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -166,6 +167,7 @@ public final class CloudSync implements RandomizerMod.Guard {
     /** Held only for a moment: for the record, and while a save here is replaced. */
     private final Object lock = new Object();
     private Run current;
+    private final AtomicInteger changes = new AtomicInteger(); // (of the Randomizer, asked for and not yet over)
     private long startedAt;
     private volatile boolean storageFull;
     private SaveBackups backups;
@@ -1039,6 +1041,20 @@ public final class CloudSync implements RandomizerMod.Guard {
      */
     @Override
     public String backUpThen(RandomizerMod.Change change) throws IOException {
+        changes.incrementAndGet();
+        try {
+            return backedUpThen(change);
+        } finally {
+            changes.decrementAndGet();
+        }
+    }
+
+    /** Whether a change of the Randomizer is under way: the game waits for it, as a Sync does. */
+    public boolean changing() {
+        return changes.get() > 0;
+    }
+
+    private String backedUpThen(RandomizerMod.Change change) throws IOException {
         synchronized (lock) {
             if (current != null && current.automatic) current.stop();
         }
@@ -1051,6 +1067,8 @@ public final class CloudSync implements RandomizerMod.Guard {
             } catch (IOException e) {
                 return "Your saves couldn't be backed up, so nothing was changed. Is this device's storage full?";
             }
+            // (again: the Backups take their time, and a game that began meanwhile may have saved what is in none of them)
+            if (!mayReplace()) return "The game is running. Quit it before you change the Randomizer.";
             change.make();
             return "";
         }

@@ -8,7 +8,9 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.View;
 import android.widget.LinearLayout;
+import io.whiterecomp.android.core.RandomizerMod;
 import io.whiterecomp.android.core.mods.ModFiles;
+import io.whiterecomp.android.core.mods.rando.Randomizer;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -68,9 +70,14 @@ final class ModsAtPlay {
                 then.accept(Optional.empty());
                 return;
             }
-        } catch (IOException e) { // (an extra fails alone: the game starts without it)
+        } catch (IOException e) { // (an extra fails alone, but never the Randomizer unasked: its run's Saves)
             Log.w(LauncherActivity.TAG, "mods: the choices can't be read", e);
-            then.accept(Optional.empty());
+            if (without.contains(Randomizer.NAME) || !RandomizerMod.isOn(DeviceMods.store(activity))) {
+                then.accept(Optional.empty());
+            } else {
+                looking = new Object();
+                ask(looking, files, "Your choices on the Mods page can't be read. Is the device's storage full?", Randomizer.NAME, then);
+            }
             return;
         }
         Object ticket = new Object();
@@ -80,6 +87,18 @@ final class ModsAtPlay {
             if (looking == ticket && shown == null) waiting();
         }, 300);
         step(ticket, files, then);
+    }
+
+    /** The game's settings couldn't be written and the Randomizer is on (the core's Mods.writeLinesForPlay): the same question. */
+    void unwritten(Runnable again) {
+        ModFiles files = ModWork.files(activity);
+        String words = files == null ? "" : "\n\n" + files.withoutWords(Randomizer.NAME);
+        ConfirmDialog.showUnasked(activity, "Play without the " + Randomizer.NAME + "?",
+                "This mod couldn't be made ready. The game's settings can't be written. Is the device's storage full?" + words,
+                "Play without it", "Cancel", () -> {
+                    without.add(Randomizer.NAME);
+                    again.run();
+                });
     }
 
     private void step(Object ticket, ModFiles files, Consumer<Optional<Path>> then) {
@@ -158,18 +177,16 @@ final class ModsAtPlay {
             Log.w(LauncherActivity.TAG, "mods: the choices can't be read", e);
             name = "mods";
         }
-        String words = mod != null ? files.withoutWords(mod) : "";
+        String words = files.withoutWords(mod);
         String text = (mod != null ? "This mod" : "What they change") + " couldn't be made ready. " + problem + (words.isEmpty() ? "" : "\n\n" + words);
         shown = ConfirmDialog.showUnasked(activity, "Play without the " + name + "?", text, "Play without it", "Cancel", () -> {
             if (looking != ticket) return;
             try {
                 if (mod != null) without.add(mod);
                 else without.addAll(files.wantedNames());
-            } catch (IOException e) {
+            } catch (IOException e) { // (the next look finds the same, and goes on without asking again)
                 Log.w(LauncherActivity.TAG, "mods: the choices can't be read", e);
-                leave();
-                then.accept(Optional.empty());
-                return;
+                without.add(Randomizer.NAME);
             }
             shown = null;
             looking = null;

@@ -112,10 +112,10 @@ public final class HdFonts implements ImportedMod {
 
     @Override
     public void setOn(boolean on) throws IOException {
-        RuntimeConfig record = new RuntimeConfig(store.read());
-        if (on) record.remove(OFF);
-        else record.set(OFF, "1");
-        store.write(record.text());
+        Mods.change(store, record -> {
+            if (on) record.remove(OFF);
+            else record.set(OFF, "1");
+        });
         if (settled != null) settled.settle();
     }
 

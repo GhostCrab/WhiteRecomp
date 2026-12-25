@@ -164,10 +164,22 @@ public final class ModFiles {
         return names;
     }
 
-    /** What the question "play without {@code mod}?" says about it. */
+    /**
+     * What the question "play without {@code mod}?" says about it; with null, for a failure that is no one Mod's, what each that is
+     * on has to say. One of which it can't be told whether it is on is warned of too.
+     */
     public String withoutWords(String mod) {
-        for (ChangeSource source : sources) if (source.name().equals(mod)) return source.withoutIt();
-        return "";
+        List<String> words = new ArrayList<>();
+        for (ChangeSource source : sources) {
+            boolean left;
+            try {
+                left = mod == null ? source.wanted() : source.name().equals(mod);
+            } catch (IOException e) {
+                left = true;
+            }
+            if (left && !source.withoutIt().isEmpty()) words.add(source.withoutIt());
+        }
+        return String.join(" ", words);
     }
 
     /** Nothing is wanted and nothing is there, told from ff13.cfg and two names: what Play asks first. */

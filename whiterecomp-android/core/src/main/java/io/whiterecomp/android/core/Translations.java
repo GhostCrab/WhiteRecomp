@@ -142,10 +142,10 @@ public final class Translations implements Mod {
 
     /** @param folder a pack's ({@link Pack#folder}), or empty for none */
     public void choose(String folder) throws IOException {
-        RuntimeConfig record = new RuntimeConfig(store.read());
-        if (folder.isEmpty()) record.remove(CHOICE);
-        else record.set(CHOICE, folder);
-        store.write(record.text());
+        Mods.change(store, record -> {
+            if (folder.isEmpty()) record.remove(CHOICE);
+            else record.set(CHOICE, folder);
+        });
     }
 
     private List<String> note(Pack pack) throws IOException {

@@ -145,10 +145,10 @@ public final class RandomizerMod implements Mod {
     }
 
     private void write(RandoChoices choices) throws IOException {
-        RuntimeConfig record = new RuntimeConfig(store.read());
-        record.set(KEY, choices.text());
-        if (choices.notedRules() == 0) record.remove(RULES_KEY);
-        else record.set(RULES_KEY, Integer.toString(choices.notedRules()));
-        store.write(record.text());
+        Mods.change(store, record -> {
+            record.set(KEY, choices.text());
+            if (choices.notedRules() == 0) record.remove(RULES_KEY);
+            else record.set(RULES_KEY, Integer.toString(choices.notedRules()));
+        });
     }
 }

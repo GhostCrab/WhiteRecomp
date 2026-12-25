@@ -58,6 +58,11 @@ final class RandomizerSection implements ModSection {
             "treasures", List.of("Other things in them.", "Other things, and how many."));
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(work -> new Thread(work, "randomizer"));
     private static volatile boolean busy;
+
+    /** A change was pressed and isn't over: set on the screen's thread, before the worker begins it. */
+    static boolean busy() {
+        return busy;
+    }
     /** The pages shown last, which a change that ends draws anew: the Player may have left and come back meanwhile. */
     private static RandomizerSection shown;
 

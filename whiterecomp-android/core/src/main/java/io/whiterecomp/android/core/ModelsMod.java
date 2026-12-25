@@ -117,10 +117,10 @@ public final class ModelsMod implements ImportedMod {
 
     @Override
     public void setOn(boolean on) throws IOException {
-        RuntimeConfig record = new RuntimeConfig(store.read());
-        if (on) record.remove(off());
-        else record.set(off(), "1");
-        store.write(record.text());
+        Mods.change(store, record -> {
+            if (on) record.remove(off());
+            else record.set(off(), "1");
+        });
     }
 
     /** The finished files, by their paths in the game's archive of the models; empty without an install. */
