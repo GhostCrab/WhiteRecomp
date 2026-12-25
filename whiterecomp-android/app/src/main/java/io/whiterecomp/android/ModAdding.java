@@ -137,7 +137,7 @@ final class ModAdding {
 
             @Override
             public boolean moves() {
-                return true;
+                return new DeviceStorage(activity).allFilesAccess();
             }
 
             @Override

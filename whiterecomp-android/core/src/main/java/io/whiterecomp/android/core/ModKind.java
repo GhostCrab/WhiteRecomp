@@ -37,6 +37,11 @@ interface ModKind {
         return java.util.Collections.emptyList();
     }
 
+    /** What {@link #record} writes, by name, to be taken out again where the folder can't be moved after all. */
+    default java.util.List<String> records() {
+        return java.util.Collections.emptyList();
+    }
+
     /** Writes what the Mod is to have into its new folder. */
     void unpack(ModSource source, ModStaging into) throws IOException;
 }

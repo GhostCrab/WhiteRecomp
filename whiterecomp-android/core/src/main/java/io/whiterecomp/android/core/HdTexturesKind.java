@@ -281,6 +281,11 @@ final class HdTexturesKind implements ModKind {
     }
 
     @Override
+    public List<String> records() {
+        return Arrays.asList(HdTextures.INFO, ModImport.MARKER, HdFonts.NAME + "/" + ModImport.MARKER);
+    }
+
+    @Override
     public void record(ModSource source, Path into) throws IOException {
         Folder folder = folder(source);
         long textures = 0, fonts = 0;

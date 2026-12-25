@@ -201,7 +201,8 @@ public final class ModImport {
         if (found.moves()) return null;
         long needed = found.bytes() - there + MARGIN_BYTES, free = device.freeBytes(place(found));
         if (free < 0 || free >= needed) return null;
-        String sizes = StorageChoice.sizeRoundedUp(needed) + " needed, " + StorageChoice.size(free) + " free";
+        String sizes = size(needed) + " needed, " + (free >= 1_000_000_000L ? gigabytes(free / 100_000_000L) : StorageChoice.size(free))
+                + " free";
         if (found.beside() != null) {
             return found.mod() + " and " + found.beside() + " have to lie on the same storage, and " + ModFolders.called(place(found))
                     + " hasn't the room: " + sizes + ". Remove " + found.beside() + " first, add " + found.mod() + ", then add "
@@ -249,6 +250,7 @@ public final class ModImport {
             Files.move(from, place, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
             if (Files.isDirectory(old)) Files.move(old, place, StandardCopyOption.ATOMIC_MOVE);
+            for (String record : found.kind().records()) Files.deleteIfExists(from.resolve(record));
             return false;
         }
         return true;
@@ -393,9 +395,14 @@ public final class ModImport {
         if (Files.exists(path)) Folders.delete(path);
     }
 
+    private static String gigabytes(long tenths) {
+        return tenths / 10 + "." + tenths % 10 + " GB";
+    }
+
     /** A size for the Player, small ones too: "0.3 MB", "430 MB", "8.1 GB"; never less than it is. */
     public static String size(long bytes) {
-        if (bytes >= 1_000_000_000L) return StorageChoice.sizeRoundedUp(bytes);
+        // (a tenth also from 10 GB on: "12 GB needed, 12 GB free" said nothing)
+        if (bytes >= 1_000_000_000L) return gigabytes((bytes + 99_999_999L) / 100_000_000L);
         long tenths = (bytes + 99_999) / 100_000;
         return tenths < 100 ? tenths / 10 + "." + tenths % 10 + " MB" : (bytes + 999_999) / 1_000_000 + " MB";
     }

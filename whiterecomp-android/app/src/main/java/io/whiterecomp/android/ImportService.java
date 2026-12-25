@@ -174,8 +174,8 @@ public final class ImportService extends WorkService {
             }
 
             @Override
-            public boolean moves() {
-                return true;
+            public boolean moves() { // (without it Android refuses to rename another's folder: seen on the Nova)
+                return new DeviceStorage(ImportService.this).allFilesAccess();
             }
 
             @Override

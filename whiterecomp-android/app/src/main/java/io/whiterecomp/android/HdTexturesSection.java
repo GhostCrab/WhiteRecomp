@@ -24,8 +24,8 @@ final class HdTexturesSection extends ImportedModSection {
                 + "(or \u201chd\u201d in the launcher's data folder), about 12.5 GB.",
         "3. Add the folder here. One put into \u201cWhiteRecomp Mods\u201d at the top of the storage or the card is offered by itself, if "
                 + "Android lets WhiteRecomp see it.",
-        "A folder on the SD card with the game on it is moved into WhiteRecomp and needs no more room. Else a copy is made, and there have to "
-                + "be 12.5 GB free beside your folder: 25 GB in all, until you delete yours."
+        "With \u201cAll files\u201d access, a folder that is on an SD card already can be moved into WhiteRecomp and needs no more room. "
+                + "Else a copy is made, and there have to be 12.5 GB free beside your folder: 25 GB in all, until you delete yours."
     };
 
     private final HdTextures textures;
