@@ -133,6 +133,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             ShaderFiles.takeOver(app);
             ShaderFiles.sweep(app);
         }, "shader-packs").start();
+        DeviceMods.sweep(app);
         places = new PlacePicker(this, storage, saved, this::lookAnew);
         download = new DownloadPane(this, storage, this::lookAnew);
         steam = new SteamPane(this, storage, download, this::lookAnew);

@@ -110,6 +110,9 @@ public final class ModImport {
     /** In a Mod that can be gone on with, written last before it is moved into place: how large it is. */
     static final String MARKER = ".whiterecomp";
 
+    /** Held by an add, a removal and a sweep, on whatever thread: each takes what the others leave beside a Mod's place. */
+    private static final Object FILES = new Object();
+
     private final ModFolders folders;
     private final Device device;
     long partEvery = 256L << 20; // (the tests take less)
@@ -263,7 +266,7 @@ public final class ModImport {
             Files.createDirectories(to);
             Files.createDirectories(probe);
             try {
-                Files.move(probe, there, StandardCopyOption.ATOMIC_MOVE);
+                Folders.move(probe, there);
                 return true;
             } finally {
                 Files.deleteIfExists(probe);
@@ -287,12 +290,12 @@ public final class ModImport {
         Files.write(from.resolve(MARKER), ("bytes=" + found.bytes() + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
         notBusy();
         found.kind().gather(folders);
-        if (Files.isDirectory(place)) Files.move(place, old, StandardCopyOption.ATOMIC_MOVE);
+        if (Files.isDirectory(place)) Folders.move(place, old);
         try {
-            Files.move(from, place, StandardCopyOption.ATOMIC_MOVE);
+            Folders.move(from, place);
         } catch (IOException e) {
-            if (Files.isDirectory(old)) Files.move(old, place, StandardCopyOption.ATOMIC_MOVE);
-            for (String record : found.kind().records()) Files.deleteIfExists(from.resolve(record));
+            if (Files.isDirectory(old)) Folders.move(old, place);
+            for (String record : found.kind().records()) Folders.deleteFile(from.resolve(record));
             return false;
         }
         return true;
@@ -306,6 +309,12 @@ public final class ModImport {
      * @throws Stopped when it was cancelled
      */
     public Found add(ModSource source, Found found, Progress progress) throws IOException {
+        synchronized (FILES) {
+            return added(source, found, progress);
+        }
+    }
+
+    private Found added(ModSource source, Found found, Progress progress) throws IOException {
         notBusy();
         List<String> replaced = found.kind().replaces(source); // (asked before the folder may be moved away)
         if (found.version() != null) found = placed(source, found);
@@ -314,8 +323,8 @@ public final class ModImport {
         Path fresh = place.resolveSibling(name + NEW), old = place.resolveSibling(name + OLD);
         sweep();
         // (killed between the two renames of an import again: the one that was there is still whole)
-        if (Files.isDirectory(old) && !Files.exists(place)) Files.move(old, place, StandardCopyOption.ATOMIC_MOVE);
-        delete(old);
+        if (Files.isDirectory(old) && !Files.exists(place)) Folders.move(old, place);
+        Folders.discard(old);
         Path from = found.moves() ? found.kind().movable(source) : null;
         if (from != null && moveIn(source, found, from, place)) {
             delete(fresh); // (what a copy had begun)
@@ -344,19 +353,18 @@ public final class ModImport {
             found.kind().unpack(source, staging);
             check();
             notBusy();
-            if (found.version() != null) {
-                Files.write(fresh.resolve(MARKER), ("bytes=" + found.bytes() + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                Files.delete(fresh.resolve(ModStaging.RECORD));
-            }
+            if (found.version() != null) Files.write(fresh.resolve(MARKER), ("bytes=" + found.bytes() + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
             found.kind().gather(folders);
-            if (Files.isDirectory(place)) Files.move(place, old, StandardCopyOption.ATOMIC_MOVE);
-            Files.move(fresh, place, StandardCopyOption.ATOMIC_MOVE);
+            if (Files.isDirectory(place)) Folders.move(place, old);
+            Folders.move(fresh, place);
             whole = true;
+            // (only now: up to the move, what is unpacked can be gone on with)
+            if (found.version() != null) Folders.deleteFile(place.resolve(ModStaging.RECORD));
         } finally {
             if (!whole) {
                 // (what is whole stays for the next time, beside the place and never in it)
                 if (found.version() == null) delete(fresh);
-                if (!Files.exists(place) && Files.isDirectory(old)) Files.move(old, place, StandardCopyOption.ATOMIC_MOVE);
+                if (!Files.exists(place) && Files.isDirectory(old)) Folders.move(old, place);
             }
         }
         replace(found, place, replaced);
@@ -367,55 +375,88 @@ public final class ModImport {
     private void replace(Found found, Path place, List<String> replaced) throws IOException {
         for (Path other : folders.all()) {
             if (place.startsWith(other)) continue;
-            for (String folder : replaced) delete(other.resolve(folder));
+            for (String folder : replaced) Folders.discard(other.resolve(folder));
         }
         // (one on another storage, from before the game moved, would be found first by no one, and only take room)
         for (Path other : folders.all()) {
             Path elsewhere = other.resolve(found.folder());
-            if (!elsewhere.equals(place)) delete(elsewhere);
+            if (!elsewhere.equals(place)) Folders.discard(elsewhere);
         }
-        delete(place.resolveSibling(place.getFileName() + OLD));
+        Folders.discard(place.resolveSibling(place.getFileName() + OLD));
     }
 
-    /** Removes a Mod from every storage. Renamed first, so that one cut off leaves no half of it that looks like the Mod. */
+    /**
+     * Removes a Mod from every storage. Everything of it is renamed first and deleted after ({@link Folders#discard}), so that
+     * one cut off leaves the Mod as it was or no Mod, never a half of it under a name that is looked for.
+     */
     public void remove(String folder) throws IOException {
+        synchronized (FILES) {
+            removed(folder);
+        }
+    }
+
+    private void removed(String folder) throws IOException {
         notBusy();
         if (folder.equals(HdTextures.FOLDER)) HdTextures.gather(folders);
-        if (folder.equals(HdFonts.FOLDER)) {
-            for (Path place : folders.all()) delete(place.resolve(folder + ".aside"));
+        List<Path> places = new ArrayList<>(folders.all()), gone = new ArrayList<>();
+        Collections.reverse(places); // (the game's storage last: its copy is the one that is used)
+        // (the names that another stands in for go before the folder's own: none of them is then taken for it)
+        List<String> names = new ArrayList<>(Arrays.asList(OLD, NEW));
+        if (folder.equals(HdFonts.FOLDER)) names.add(".aside");
+        names.add("");
+        for (Path place : places) {
+            for (String name : names) {
+                Path renamed = Folders.renameGone(place.resolve(folder + name));
+                if (renamed != null) gone.add(renamed);
+            }
         }
-        for (Path place : folders.all()) {
-            Path there = place.resolve(folder), old = place.resolve(folder + OLD);
-            delete(old);
-            if (Files.isDirectory(there)) Files.move(there, old, StandardCopyOption.ATOMIC_MOVE);
-            delete(old);
-            delete(place.resolve(folder + NEW));
+        for (Path path : gone) Folders.delete(path);
+        for (Path place : places) {
             // (a folder that several Mods share, once nothing is in it)
-            Path shared = there.getParent();
+            Path shared = place.resolve(folder).getParent();
             if (!shared.equals(place) && Files.isDirectory(shared)) {
                 try (java.nio.file.DirectoryStream<Path> in = Files.newDirectoryStream(shared)) {
-                    if (!in.iterator().hasNext()) Files.delete(shared);
+                    if (!in.iterator().hasNext()) Folders.deleteFile(shared);
                 }
             }
         }
     }
 
-    /** What an import that was killed left behind goes. Never while one runs. */
+    /**
+     * What an add or a removal that was killed left behind: the old one of a replacing comes back where the new one isn't in
+     * place, and everything that was to go, goes. Looked at before an add, and as the App starts and the Mods page opens (app/DeviceMods).
+     * A part that the next add of the same file goes on from stays. Never while an add or a removal runs.
+     */
     public void sweep() throws IOException {
+        synchronized (FILES) {
+            swept();
+        }
+    }
+
+    private void swept() throws IOException {
         List<Path> places = new ArrayList<>(folders.all());
-        for (Path place : folders.all()) places.add(place.resolve(Translations.FOLDER)); // (the packs have a folder of their own)
+        for (Path place : folders.all()) { // (the packs and the HD Mods have folders of their own)
+            places.add(place.resolve(Translations.FOLDER));
+            places.add(place.resolve(HdTextures.FOLDER).getParent());
+        }
         for (Path place : places) {
             if (!Files.isDirectory(place)) continue;
             List<Path> left = new ArrayList<>();
-            try (java.nio.file.DirectoryStream<Path> in = Files.newDirectoryStream(place, "*.{new,old}")) {
+            try (java.nio.file.DirectoryStream<Path> in = Files.newDirectoryStream(place, "*.{new,old,gone}")) {
                 in.forEach(left::add);
             }
             for (Path path : left) {
-                // (killed between the two renames of an import again: the one that was there is still whole)
                 String name = path.getFileName().toString();
-                Path was = place.resolve(name.substring(0, name.length() - OLD.length()));
-                if (name.endsWith(OLD) && !Files.exists(was)) Files.move(path, was, StandardCopyOption.ATOMIC_MOVE);
-                else delete(path);
+                if (name.endsWith(NEW)) {
+                    if (!Files.isRegularFile(path.resolve(ModStaging.RECORD))) Folders.delete(path);
+                } else if (name.endsWith(OLD)) {
+                    // (killed between the two renames of an import again: the one that was there is still whole)
+                    Path was = place.resolve(name.substring(0, name.length() - OLD.length()));
+                    if (Files.exists(was)) Folders.discard(path);
+                    else Folders.move(path, was);
+                } else {
+                    Folders.delete(path);
+                }
             }
         }
     }

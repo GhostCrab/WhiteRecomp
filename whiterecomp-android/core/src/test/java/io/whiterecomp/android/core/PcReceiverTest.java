@@ -760,11 +760,12 @@ class PcReceiverTest {
         byte[] one = {1, 1, 1}, two = {2, 2, 2};
         PcInbox.Offered first = new PcInbox.Offered("hope.txt", 3, PcInbox.hex(PcClient.sha(one)));
         arrive(inbox, first, one);
-        inbox.moved = () -> {
-            throw new IllegalStateException("killed");
+        int[] steps = {0};
+        io.whiterecomp.android.core.files.Folders.before = () -> {
+            if (++steps[0] == 2) throw new IllegalStateException("killed"); // (after the move into place, before its record)
         };
         assertThrows(IllegalStateException.class, () -> arrive(inbox, new PcInbox.Offered("hope.txt", 3, PcInbox.hex(PcClient.sha(two))), two));
-        inbox.moved = () -> {};
+        io.whiterecomp.android.core.files.Folders.before = () -> {};
 
         assertEquals(0, inbox.have(Collections.singletonList(first))[0], "the earlier sum doesn't vouch for the later content");
     }

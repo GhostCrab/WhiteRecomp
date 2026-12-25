@@ -42,8 +42,6 @@ public final class PcInbox {
     static final String NAME = "received";
 
     private final Path top, files, parts, record;
-    Runnable moved = () -> {}; // (the tests end it between a file's move into place and its record)
-
     private PcInbox(Path top) {
         this.top = top;
         this.files = top.resolve("files");
@@ -98,7 +96,7 @@ public final class PcInbox {
             }
             if (!Files.isRegularFile(part) || given.contains(file.sum())) continue;
             long size = Files.size(part);
-            if (size > file.size()) Files.delete(part);
+            if (size > file.size()) Folders.deleteFile(part);
             else if (size < file.size()) {
                 have[i] = size;
                 given.add(file.sum()); // (the next file of this content starts anew, after this one took the part)
@@ -107,7 +105,7 @@ public final class PcInbox {
                 place(file);
                 have[i] = file.size();
             } else {
-                Files.delete(part);
+                Folders.deleteFile(part);
             }
         }
         keep(wanted);
@@ -120,7 +118,7 @@ public final class PcInbox {
         Files.walkFileTree(files, new SimpleFileVisitor<Path>() {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-                if (!wanted.contains(low(files.relativize(file).toString().replace('\\', '/')))) Files.delete(file);
+                if (!wanted.contains(low(files.relativize(file).toString().replace('\\', '/')))) Folders.deleteFile(file);
                 return FileVisitResult.CONTINUE;
             }
         });
@@ -183,7 +181,7 @@ public final class PcInbox {
             out.force(true);
             out.close();
             if (!hex(sha.digest()).equals(file.sum())) {
-                Files.delete(parts.resolve(file.sum()));
+                Folders.deleteFile(parts.resolve(file.sum()));
                 return false;
             }
             place(file);
@@ -205,8 +203,9 @@ public final class PcInbox {
         if (!there.startsWith(files.normalize())) throw new IOException("a name that leads elsewhere"); // (PcMod.name lets none through)
         Files.createDirectories(there.getParent());
         note("- 0 " + file.name()); // (what was recorded of this name no longer holds, whatever becomes of the move)
+        Folders.before.run();
         Files.move(parts.resolve(file.sum()), there, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        moved.run();
+        Folders.before.run();
         note(file.sum() + " " + file.size() + " " + file.name());
     }
 

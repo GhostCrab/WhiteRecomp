@@ -7,7 +7,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -175,7 +174,7 @@ public final class HdTextures implements ImportedMod {
                 } else if (whole) {
                     if (Files.isDirectory(out)) replace(out, in);
                 } else if (Files.isDirectory(out)) {
-                    Folders.delete(out); // (of no installed Mod: never in use)
+                    Folders.discard(out); // (of no installed Mod: never in use)
                 }
             }
             aside(hd, textures.equals(used) && !fonts.chosen());
@@ -183,8 +182,8 @@ public final class HdTextures implements ImportedMod {
     }
 
     private static void replace(Path from, Path to) throws IOException {
-        if (Files.isDirectory(to)) Folders.delete(to);
-        Files.move(from, to, StandardCopyOption.ATOMIC_MOVE);
+        Folders.discard(to); // (never a half of it at its name)
+        Folders.move(from, to);
     }
 
     /** HD Fonts and GUI that came in the same folder goes to its own place, over what was there. */
@@ -198,12 +197,12 @@ public final class HdTextures implements ImportedMod {
     private static void aside(Path hd, boolean aside) throws IOException {
         Path there = hd.resolve(HdFonts.NAME), away = hd.resolve(HdFonts.NAME + ASIDE);
         if (!Files.isDirectory(away)) {
-            if (aside && Files.isDirectory(there)) Files.move(there, away, StandardCopyOption.ATOMIC_MOVE);
+            if (aside && Files.isDirectory(there)) Folders.move(there, away);
         } else if (Files.isDirectory(there)) {
-            Folders.delete(away); // (the one at the name is newer: it was imported since)
-            if (aside) Files.move(there, away, StandardCopyOption.ATOMIC_MOVE);
+            Folders.discard(away); // (the one at the name is newer: it was imported since)
+            if (aside) Folders.move(there, away);
         } else if (!aside) {
-            Files.move(away, there, StandardCopyOption.ATOMIC_MOVE);
+            Folders.move(away, there);
         }
     }
 

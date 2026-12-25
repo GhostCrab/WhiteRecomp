@@ -10,6 +10,7 @@ import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.HdFonts;
 import io.whiterecomp.android.core.HdTextures;
 import io.whiterecomp.android.core.ModFolders;
+import io.whiterecomp.android.core.ModImport;
 import io.whiterecomp.android.core.Mods;
 import io.whiterecomp.android.core.mods.ModTurn;
 import java.io.File;
@@ -78,6 +79,21 @@ final class DeviceMods {
             }
         }
         return new GameCombinations.Models(on, installed);
+    }
+
+    /**
+     * What an add or a removal that was cut off left (the core's ModImport.sweep), on a thread of its own: so that nothing of it
+     * takes room without a button that frees it. As the App starts and as the Mods page opens.
+     */
+    static void sweep(Context context) {
+        Context c = context.getApplicationContext();
+        new Thread(() -> {
+            try {
+                new ModImport(folders(c), null).sweep();
+            } catch (IOException | RuntimeException e) {
+                Log.w(LauncherActivity.TAG, "mods: what a cut-off add or removal left can't be cleared", e);
+            }
+        }, "mod-sweep").start();
     }
 
     static Mods mods(Context c, RuntimeConfigFile config) {

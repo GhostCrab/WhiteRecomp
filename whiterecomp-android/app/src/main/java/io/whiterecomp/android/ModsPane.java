@@ -78,6 +78,7 @@ final class ModsPane implements TabbedPage.Content {
         open = null;
         receivesFor = null;
         ImportService.forgetSeen();
+        DeviceMods.sweep(activity);
         showList(null);
     }
 

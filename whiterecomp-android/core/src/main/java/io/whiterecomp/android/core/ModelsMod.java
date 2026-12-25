@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -159,8 +158,8 @@ public final class ModelsMod implements ImportedMod {
             Path brought = place.resolve(kind.folder).resolve(BROUGHT);
             if (!Files.isRegularFile(brought.resolve(INFO))) continue;
             Path there = place.resolve(CharacterModels.Kind.SCULPT.folder);
-            if (Files.exists(there)) Folders.delete(there);
-            Files.move(brought, there, StandardCopyOption.ATOMIC_MOVE);
+            Folders.discard(there);
+            Folders.move(brought, there);
         }
     }
 

@@ -6,6 +6,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -64,6 +65,48 @@ public final class Folders {
     public static void delete(Path folder) throws IOException {
         List<Path> all = walk(folder);
         Collections.reverse(all);
-        for (Path p : all) Files.delete(p);
+        for (Path p : all) {
+            before.run();
+            Files.deleteIfExists(p);
+        }
+    }
+
+    /** What a folder that goes is renamed to. It is never taken for anything again: only deleted. */
+    public static final String GONE = ".gone";
+
+    /**
+     * Deletes it, renamed first: one cut off leaves nothing under a name that is looked for, so no half of it is ever taken for
+     * the whole. What is left under the other name goes with the next look ({@code ModImport.sweep}).
+     */
+    public static void discard(Path folder) throws IOException {
+        Path gone = renameGone(folder);
+        if (gone != null) delete(gone);
+    }
+
+    /** The first half of {@link #discard}: the folder under its new name, or null when there was none. */
+    public static synchronized Path renameGone(Path folder) throws IOException {
+        if (!Files.exists(folder)) return null;
+        Path gone = folder.resolveSibling(folder.getFileName() + GONE);
+        delete(gone); // (what was cut off the last time)
+        move(folder, gone);
+        return gone;
+    }
+
+    /**
+     * Run before each file is deleted and before each rename that a Mod's files go through: a test ends the process there
+     * (ModCutTest). Nothing in the App.
+     */
+    public static volatile Runnable before = () -> {};
+
+    /** A rename, in one step. */
+    public static void move(Path from, Path to) throws IOException {
+        before.run();
+        Files.move(from, to, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    /** One file, or a folder that is empty, where it is there. */
+    public static void deleteFile(Path file) throws IOException {
+        before.run();
+        Files.deleteIfExists(file);
     }
 }
