@@ -6,6 +6,7 @@
 //   --list             what is finished there
 //   --find [ADDRESSES] the handhelds that are waiting on this PC's networks, or among these addresses
 //   --to ADDRESS --code CODE [--mods textures,hd_models,sculpt]   sends, all finished ones without --mods
+//   --silence SECONDS  gives a handheld up that was silent this long (60 without it)
 //
 // Exit code 0: done, and every Mod sent was added. 1: not. 2: the arguments can't be read.
 using System;
@@ -23,6 +24,7 @@ namespace ModSender
         static int Main(string[] args)
         {
             string data = null, to = null, code = null, words = null, among = null;
+            int silence = 0;
             bool list = false, find = false;
             for (int i = 0; i < args.Length; i++)
             {
@@ -36,6 +38,7 @@ namespace ModSender
                 else if (args[i] == "--to" && i + 1 < args.Length) to = args[++i];
                 else if (args[i] == "--code" && i + 1 < args.Length) code = args[++i];
                 else if (args[i] == "--mods" && i + 1 < args.Length) words = args[++i];
+                else if (args[i] == "--silence" && i + 1 < args.Length && Int32.TryParse(args[i + 1], out silence) && silence > 0) i++;
                 else return Usage();
             }
             string folder = data != null ? Launcher.Resolve(data) : Launcher.Find();
@@ -74,6 +77,7 @@ namespace ModSender
                 return 1;
             }
             Transfer transfer = new Transfer { Say = Console.WriteLine };
+            if (silence > 0) transfer.SilenceSeconds = silence;
             try
             {
                 bool all;

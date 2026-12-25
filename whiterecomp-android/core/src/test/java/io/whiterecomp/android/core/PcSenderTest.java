@@ -150,6 +150,7 @@ class PcSenderTest {
     @AfterEach
     void over() {
         if (receiver != null) receiver.close();
+        PcReceiver.beatMs = 5_000;
     }
 
     private record Ran(int code, String said) {}
@@ -296,6 +297,45 @@ class PcSenderTest {
                 }
             }
         }
+    }
+
+    /** Holds the App at the first bytes for a while, as a transfer that stands. */
+    private void standFor(long ms) {
+        boolean[] once = new boolean[1];
+        onReceiving = () -> {
+            if (once[0]) return;
+            once[0] = true;
+            try {
+                Thread.sleep(ms);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        };
+    }
+
+    @Test
+    void itGivesUpOnAHandheldThatStopsAnswering() throws Exception {
+        PcReceiver.beatMs = 3_600_000; // (as a handheld that is gone without a word: a Wi-Fi that was switched off)
+        standFor(25_000);
+
+        Process process = start(program, Collections.emptyMap(), send("--mods", "textures", "--silence", "3"));
+
+        boolean over = process.waitFor(15, TimeUnit.SECONDS);
+        if (!over) process.destroyForcibly();
+        assertTrue(over, "it still waits");
+        String said = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals(1, process.exitValue(), said);
+        assertTrue(said.contains("stopped answering"), said);
+    }
+
+    @Test
+    void aHandheldThatStandsAndSaysSoIsWaitedFor() throws Exception {
+        PcReceiver.beatMs = 500; // (a pause for the battery: nothing is read, and the App goes on saying that it is there)
+        standFor(8_000);
+
+        Ran ran = run(send("--mods", "textures", "--silence", "3"));
+
+        assertEquals(0, ran.code, ran.said);
     }
 
     @Test

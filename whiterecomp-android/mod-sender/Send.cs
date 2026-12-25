@@ -95,6 +95,12 @@ namespace ModSender
         public Action<string> Say = delegate { };
         public Action<long, long> At = delegate { };
         volatile bool cancelled;
+        /// The seconds after which a transfer is given up in which nothing could be written and nothing came (the tests take less).
+        public int SilenceSeconds = 60;
+        volatile bool silent;
+        long lastHeard; // (when last a piece went out or something came in, by the clock below)
+        readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        Timer watch;
         TcpClient client;
         Stream stream;
         HMACSHA256 sends, hears;
@@ -182,10 +188,12 @@ namespace ModSender
             catch (SendFailed)
             {
                 if (cancelled) throw new SendFailed("Cancelled. Send again, and it goes on from there.");
+                if (silent) throw new SendFailed(Silent);
                 throw;
             }
             catch (Exception e)
             {
+                if (silent) throw new SendFailed(Silent);
                 if (cancelled) throw new SendFailed("Cancelled. Send again, and it goes on from there.");
                 if (e is IOException || e is SocketException || e is ObjectDisposedException || e is InvalidOperationException)
                 {
@@ -197,7 +205,51 @@ namespace ModSender
             }
             finally
             {
+                if (watch != null) watch.Dispose();
                 if (client != null) client.Close();
+            }
+        }
+
+        const string Silent = "The handheld stopped answering. Look whether it is still on the network, then send again: it goes on from there.";
+
+        void Heard()
+        {
+            Interlocked.Exchange(ref lastHeard, clock.ElapsedMilliseconds);
+        }
+
+        /// From here on the App says every few seconds that it is there. A connection can be gone with no word of it reaching this PC, and
+        /// a write then waits for many minutes: it is closed once nothing has moved and nothing has come for a while.
+        void Watch()
+        {
+            Heard();
+            TcpClient watched = client;
+            int waiting = 0;
+            watch = new Timer(delegate
+            {
+                try
+                {
+                    int now = watched.Available;
+                    if (now > waiting) Heard();
+                    waiting = now;
+                    if (clock.ElapsedMilliseconds - Interlocked.Read(ref lastHeard) < SilenceSeconds * 1000L) return;
+                    silent = true;
+                    watched.Close();
+                }
+                catch (SocketException) { }
+                catch (ObjectDisposedException) { }
+                catch (NullReferenceException) { } // (closed while it looked)
+            }, null, 1000, 1000);
+        }
+
+        /// What the handheld said meanwhile is read: its signs of life, and why it ends the transfer.
+        void Listen()
+        {
+            while (((NetworkStream)stream).DataAvailable)
+            {
+                int type;
+                byte[] payload = Read(out type);
+                if (type == Refuse) throw new SendFailed(Encoding.UTF8.GetString(payload));
+                if (type != Working) throw new SendFailed("The handheld answered with something else. Update this program and WhiteRecomp.");
             }
         }
 
@@ -295,6 +347,7 @@ namespace ModSender
             {
                 int n = stream.Read(into, at, count);
                 if (n <= 0) throw new IOException("closed");
+                Heard();
                 at += n;
                 count -= n;
             }
@@ -333,6 +386,7 @@ namespace ModSender
             stream.Write(head.ToArray(), 0, 5);
             stream.Write(payload, 0, length);
             stream.Write(sum, 0, sum.Length);
+            Heard();
         }
 
         byte[] Read(out int type)
@@ -399,6 +453,7 @@ namespace ModSender
             if (offer.Count > 4 << 20) throw new SendFailed("That is more files than can be sent at once. Send the mods one by one.");
             Write(Offer, offer.ToArray(), offer.Count);
             byte[] plan = Expect(Plan);
+            Watch();
             long done = 0;
             for (int i = 0; i + 8 <= plan.Length; i += 8) done += Big(plan, i, 8);
             if (done > 0) Say(Launcher.Size(done) + " is on the handheld already. Sending the rest...");
@@ -431,6 +486,7 @@ namespace ModSender
                                 int n = input.Read(piece, 0, (int)Math.Min(piece.Length, left));
                                 if (n <= 0) throw new SendFailed("A file of " + mod.Label + " changed while it was sent. Send again.");
                                 Write(Data, piece, n);
+                                Listen();
                                 left -= n;
                                 At(done += n, total);
                             }
