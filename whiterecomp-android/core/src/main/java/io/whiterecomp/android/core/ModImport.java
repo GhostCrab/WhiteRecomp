@@ -34,6 +34,11 @@ public final class ModImport {
 
         /** A wait of a second, while it is. */
         void pause();
+
+        /** The game's folder, whose files a Mod may be held against; null while there is none. */
+        default Path game() {
+            return null;
+        }
     }
 
     /** How far an import is, in bytes written. */
@@ -68,6 +73,7 @@ public final class ModImport {
         List<ModKind> kinds = new ArrayList<>();
         kinds.add(new TranslationKind()); // (first: its translation.txt says what it is, whatever its files are)
         kinds.add(new ButtonIconsKind());
+        kinds.add(new HdTexturesKind()); // (before HD Fonts: its folder may hold that one's too)
         kinds.add(new HdFontsKind());
         Collections.addAll(kinds, LaterMods.ALL);
         KINDS = Collections.unmodifiableList(kinds);
@@ -81,6 +87,7 @@ public final class ModImport {
 
     private final ModFolders folders;
     private final Device device;
+    long partEvery = 256L << 20; // (the tests take less)
 
     public ModImport(ModFolders folders, Device device) {
         this.folders = folders;
@@ -91,6 +98,7 @@ public final class ModImport {
         for (ModKind kind : KINDS) {
             Found found = kind.look(source);
             if (found == null) continue;
+            found.kind().check(source, device);
             if (found.version() == null || folders.all().isEmpty()) return found;
             long there = ModStaging.there(folders.into(found.folder() + NEW), found.version());
             return new Found(found.mod(), found.folder(), found.bytes(), found.kind(), found.version(), there);
@@ -136,6 +144,7 @@ public final class ModImport {
             } else {
                 Files.createDirectories(place.getParent());
                 staging = ModStaging.resuming(fresh, found.version(), found.bytes(), this::check, progress);
+                staging.partEvery = partEvery;
             }
             found.kind().unpack(source, staging);
             check();
@@ -144,6 +153,7 @@ public final class ModImport {
                 Files.write(fresh.resolve(MARKER), ("bytes=" + found.bytes() + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 Files.delete(fresh.resolve(ModStaging.RECORD));
             }
+            found.kind().gather(folders);
             if (Files.isDirectory(place)) Files.move(place, old, StandardCopyOption.ATOMIC_MOVE);
             Files.move(fresh, place, StandardCopyOption.ATOMIC_MOVE);
             whole = true;
@@ -165,6 +175,10 @@ public final class ModImport {
     /** Removes a Mod from every storage. Renamed first, so that one cut off leaves no half of it that looks like the Mod. */
     public void remove(String folder) throws IOException {
         notBusy();
+        if (folder.equals(HdTextures.FOLDER)) HdTextures.gather(folders);
+        if (folder.equals(HdFonts.FOLDER)) {
+            for (Path place : folders.all()) delete(place.resolve(folder + ".aside"));
+        }
         for (Path place : folders.all()) {
             Path there = place.resolve(folder), old = place.resolve(folder + OLD);
             delete(old);

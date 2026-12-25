@@ -67,6 +67,7 @@ class ImportedModSection implements ModSection {
         if (!problem.isEmpty()) Ui.below(pane, Ui.warning(activity, problem), 8);
         List<View> rows = new ArrayList<>();
         try {
+            about(rows, focus);
             if (!mod.installed()) {
                 Ui.below(pane, Ui.body(activity, "Needs: " + mod.needs().orElse("")), 10);
                 long part = mod.partBytes();
@@ -97,6 +98,9 @@ class ImportedModSection implements ModSection {
     private View removeControl(long bytes) {
         return Ui.control(activity, 0, removeLabel(bytes), Ui.Kind.TONAL, this::askRemove);
     }
+
+    /** What the Mod has to say and offer above the rest, installed or not. */
+    void about(List<View> rows, String focus) throws IOException {}
 
     /** The Mod's own rows, between its switch and "Remove". */
     void rows(List<View> rows, String focus) throws IOException {}

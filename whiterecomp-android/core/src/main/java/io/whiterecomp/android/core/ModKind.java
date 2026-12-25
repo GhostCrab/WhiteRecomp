@@ -14,6 +14,12 @@ interface ModKind {
      */
     ModImport.Found look(ModSource source) throws IOException;
 
+    /** What a found one has to hold against the game's own files before it is unpacked. */
+    default void check(ModSource source, ModImport.Device device) throws IOException {}
+
+    /** Called before a Mod of this kind takes the place of the one that is there. */
+    default void gather(ModFolders folders) throws IOException {}
+
     /** Writes what the Mod is to have into its new folder. */
     void unpack(ModSource source, ModStaging into) throws IOException;
 }

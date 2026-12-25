@@ -52,6 +52,11 @@ public interface ModSource extends Closeable {
 
     InputStream open(Item item) throws IOException;
 
+    /** Whether {@link #open} gives any file by itself, so that a copy of a large one that broke off can go on inside it. */
+    default boolean opens() {
+        return true;
+    }
+
     /** Where {@link #copy} puts the files. */
     interface Target {
         OutputStream open(Item item) throws IOException;

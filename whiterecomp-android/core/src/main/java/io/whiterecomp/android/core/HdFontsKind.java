@@ -43,7 +43,7 @@ final class HdFontsKind implements ModKind {
     }
 
     /** Each file under the textures' folder, with its name from there. */
-    private static Map<ModSource.Item, String> wanted(ModSource source) throws IOException {
+    static Map<ModSource.Item, String> wanted(ModSource source) throws IOException {
         // (the shallowest database: a folder above may hold other things)
         Optional<ModSource.Item> database = source.items().stream()
                 .filter(i -> i.named(DATABASE) && (i.path().length() == DATABASE.length() || i.lower().endsWith("hd_textures/" + DATABASE)))

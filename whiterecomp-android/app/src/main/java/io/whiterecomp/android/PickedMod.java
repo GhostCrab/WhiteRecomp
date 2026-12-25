@@ -11,6 +11,7 @@ import io.whiterecomp.android.core.ModRefused;
 import io.whiterecomp.android.core.ModSource;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Paths;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -42,6 +43,7 @@ final class PickedMod implements ModSource {
     /** Never on the screen's thread: it reads what was picked. */
     static ModSource open(Context c, Uri uri, boolean folder) throws IOException {
         try {
+            if (folder && "file".equals(uri.getScheme())) return ModSource.folder(Paths.get(uri.getPath())); // (one the App found itself)
             if (folder) {
                 PickedMod picked = new PickedMod(c, uri);
                 picked.list();

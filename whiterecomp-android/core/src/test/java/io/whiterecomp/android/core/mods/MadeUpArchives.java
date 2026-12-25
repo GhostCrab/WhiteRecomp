@@ -91,6 +91,11 @@ public final class MadeUpArchives {
 
     /** A game folder "FINAL FANTASY XIII" with these regions, each with a main archive, an empty models' one and the Ark's zone. */
     static Path game(Path at, String... regions) throws IOException {
+        return game(at, new byte[5000], regions);
+    }
+
+    /** The same with another last entry in each main archive, which gives it another size. */
+    static Path game(Path at, byte[] last, String... regions) throws IOException {
         Path game = at.resolve("FINAL FANTASY XIII");
         Path sys = Files.createDirectories(game.resolve("white_data/sys"));
         Path zone = Files.createDirectories(game.resolve("white_data/zone"));
@@ -104,7 +109,7 @@ public final class MadeUpArchives {
             Map<String, byte[]> main = new LinkedHashMap<>();
             main.put("db/first.bin", "first entry of the main archive".getBytes(StandardCharsets.US_ASCII));
             main.put("zone/filelist_z105" + r + ".win32.bin", z.list());
-            main.put("db/last.bin", new byte[5000]);
+            main.put("db/last.bin", last);
             write(sys, "filelist" + r, "white_img" + r, archive(main, 2));
             write(sys, "filelist_scr" + r, "white_scr" + r, archive(Map.of("chr/a.trb", new byte[] {9}), 2));
         }

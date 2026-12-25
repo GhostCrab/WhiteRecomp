@@ -97,8 +97,13 @@ public final class GameArchive implements Closeable {
         } else {
             fill(channel, stored, entry.offset(), entry.path());
         }
-        if (entry.size() == entry.packedSize()) return stored.array();
-        return inflate(stored.array(), 0, stored.position(), entry.size(), entry.path());
+        return unpacked(stored.array(), entry);
+    }
+
+    /** An entry's content, from its bytes as the archive holds them. */
+    public static byte[] unpacked(byte[] stored, Entry entry) throws IOException {
+        if (entry.size() == entry.packedSize()) return stored;
+        return inflate(stored, 0, stored.length, entry.size(), entry.path());
     }
 
     private void fill(FileChannel from, ByteBuffer into, long at, String what) throws IOException {

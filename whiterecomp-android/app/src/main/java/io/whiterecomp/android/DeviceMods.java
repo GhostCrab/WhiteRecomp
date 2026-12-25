@@ -3,11 +3,15 @@ package io.whiterecomp.android;
 
 import android.content.Context;
 import io.whiterecomp.android.core.GameFiles;
+import io.whiterecomp.android.core.HdFonts;
+import io.whiterecomp.android.core.HdTextures;
 import io.whiterecomp.android.core.ModFolders;
 import io.whiterecomp.android.core.Mods;
 import io.whiterecomp.android.core.mods.ModTurn;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -40,6 +44,18 @@ final class DeviceMods {
                 DeviceStorage.write(file, text);
             }
         };
+    }
+
+    static HdTextures hdTextures(Context c) {
+        ModFolders folders = folders(c);
+        Mods.Store store = store(c);
+        return new HdTextures(folders, store, new HdFonts(folders, store));
+    }
+
+    /** The game's folder; null while there is no game there. */
+    static Path game(Context c) {
+        GameFiles game = GameFiles.look(new DeviceStorage(c));
+        return game.state() == GameFiles.State.THERE ? Paths.get(game.folder()) : null;
     }
 
     static Mods mods(Context c, RuntimeConfigFile config) {

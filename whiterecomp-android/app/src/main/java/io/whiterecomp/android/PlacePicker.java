@@ -13,6 +13,7 @@ import android.util.Log;
 import io.whiterecomp.android.core.mods.ModTurn;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameMove;
+import io.whiterecomp.android.core.ImportedMod;
 import io.whiterecomp.android.core.StorageChoice;
 import java.io.File;
 import java.io.IOException;
@@ -176,9 +177,17 @@ final class PlacePicker {
         } else {
             open = ConfirmDialog.show(activity, "Move the game to \u201c" + place.name() + "\u201d?",
                     StorageChoice.size(bytes) + " to move" + (place.free().isEmpty() ? "" : ", " + place.free() + " there") + ". It goes on while you play or use other apps, and the game stays where it is until everything is over there. "
-                            + "\u201cDon't move\u201d changes only the place: the old files stay, and the game has to be downloaded again.",
+                            + "\u201cDon't move\u201d changes only the place: the old files stay, and the game has to be downloaded again."
+                            + modsStay(),
                     "Move", () -> move(now, place), "Don't move", () -> change(now, place));
         }
+    }
+
+    /** The Mods' files don't move with the game: they are found on whichever storage they lie. */
+    private String modsStay() {
+        boolean any = DeviceMods.mods(activity, new RuntimeConfigFile(activity.getExternalFilesDir(null), () -> GameProcess.running(activity)))
+                .all().stream().anyMatch(mod -> mod instanceof ImportedMod && ((ImportedMod) mod).installed());
+        return any ? "\n\nMods that you added stay where they are, and work from there." : "";
     }
 
     private void move(GameFiles from, StorageChoice.Place to) {

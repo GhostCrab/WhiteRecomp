@@ -4,6 +4,7 @@ package io.whiterecomp.android;
 import android.content.Context;
 import android.util.Log;
 import io.whiterecomp.android.core.GameFiles;
+import io.whiterecomp.android.core.HdTextures;
 import io.whiterecomp.android.core.KeptLog;
 import io.whiterecomp.android.core.Mods;
 import io.whiterecomp.android.core.Translations;
@@ -35,7 +36,8 @@ final class ModWork {
         if (game.state() != GameFiles.State.THERE || folder == null) return null;
         RuntimeConfigFile config = new RuntimeConfigFile(folder, () -> GameProcess.running(c));
         Mods.Store record = DeviceMods.store(c);
-        return new ModFiles(folder.toPath(), ModFiles.in(Paths.get(game.folder())), ModFiles.sources(config, record, new Translations(DeviceMods.folders(c), record)),
+        HdTextures hd = DeviceMods.hdTextures(c);
+        return new ModFiles(folder.toPath(), ModFiles.in(Paths.get(game.folder()), hd::copy), ModFiles.sources(config, record, new Translations(DeviceMods.folders(c), record)),
                 path -> storage.freeBytes(path.toString()));
     }
 

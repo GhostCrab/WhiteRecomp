@@ -52,6 +52,11 @@ final class RarModSource implements ModSource {
     }
 
     @Override
+    public boolean opens() {
+        return false;
+    }
+
+    @Override
     public InputStream open(Item item) {
         throw new UnsupportedOperationException("a RAR archive's files are unpacked together: copy");
     }

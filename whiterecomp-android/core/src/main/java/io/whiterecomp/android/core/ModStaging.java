@@ -27,7 +27,8 @@ import java.util.TreeMap;
  *
  * <p>Where an import may be gone on with ({@link ModImport.Found#version}), a record beside the files names each that is whole: it is
  * written after that file was closed and is on the storage, never before. The record's first line says which version of the files it is;
- * a part of another version is thrown away.
+ * a part of another version is thrown away. A file larger than {@code partEvery} has a line of its own while it is written, "@" and the
+ * bytes of it that are on the storage, after each such part: the next run goes on from there.
  */
 final class ModStaging {
     static final String RECORD = ".done";
@@ -44,6 +45,8 @@ final class ModStaging {
     private final Path record; // (null: nothing is gone on with)
     private final Map<String, String> done; // (name: its line of the record)
     private long written;
+    long partEvery = 256L << 20;
+    private final Map<String, Long> begun = new HashMap<>(); // (by "bytes\tcheck\tname": how much of it is on the storage)
 
     ModStaging(Path folder, long most, Check check, ModImport.Progress progress) {
         this(folder, most, check, progress, null, new HashMap<>());
@@ -68,13 +71,33 @@ final class ModStaging {
             write(record, "version " + version + "\n", StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
             done = new HashMap<>();
         }
-        return new ModStaging(folder, most, check, progress, record, done);
+        ModStaging staging = new ModStaging(folder, most, check, progress, record, done);
+        staging.begun.putAll(begun(folder));
+        return staging;
+    }
+
+    /** The files that were cut off in the middle, by their record's words, with how much of each holds. */
+    private static Map<String, Long> begun(Path folder) throws IOException {
+        Map<String, Long> begun = new HashMap<>();
+        Path record = folder.resolve(RECORD);
+        if (!Files.isRegularFile(record)) return begun;
+        for (String line : lines(record)) {
+            if (!line.startsWith("@")) continue;
+            String[] parts = line.substring(1).split("\t", 4); // (there, bytes, check, name)
+            if (parts.length != 4) continue;
+            Path file = folder.resolve(parts[3]);
+            if (Files.isRegularFile(file) && Files.size(file) >= Long.parseLong(parts[0]) && Files.size(file) < Long.parseLong(parts[1])) {
+                begun.put(parts[1] + "\t" + parts[2] + "\t" + parts[3], Long.parseLong(parts[0]));
+            }
+        }
+        return begun;
     }
 
     /** The bytes of {@code version}'s files that the folder holds whole. */
     static long there(Path folder, String version) throws IOException {
         Map<String, String> done = whole(folder, version);
-        return done == null ? 0 : done.values().stream().mapToLong(line -> Long.parseLong(line.substring(0, line.indexOf('\t')))).sum();
+        return done == null ? 0 : done.values().stream().mapToLong(line -> Long.parseLong(line.substring(0, line.indexOf('\t')))).sum()
+                + begun(folder).values().stream().mapToLong(Long::longValue).sum();
     }
 
     /** The bytes of whatever version's files the folder holds whole, by its record alone: cheap, for a page to show. */
@@ -84,9 +107,9 @@ final class ModStaging {
         long sum = 0;
         for (String line : lines(record)) {
             int tab = line.indexOf('\t');
-            if (tab > 0) sum += Long.parseLong(line.substring(0, tab));
+            if (tab > 0 && !line.startsWith("@")) sum += Long.parseLong(line.substring(0, tab));
         }
-        return sum;
+        return sum + begun(folder).values().stream().mapToLong(Long::longValue).sum();
     }
 
     /** Null: the folder holds no part of that version. Else the record's line of each file that is there as recorded, by its name. */
@@ -97,6 +120,7 @@ final class ModStaging {
         if (lines.isEmpty() || !lines.get(0).equals("version " + version)) return null;
         Map<String, String> done = new HashMap<>();
         for (String line : lines.subList(1, lines.size())) {
+            if (line.startsWith("@")) continue; // (a file's part: begun)
             String[] parts = line.split("\t", 3); // (bytes, check, name)
             Path file = parts.length == 3 ? folder.resolve(parts[2]) : null;
             if (file != null && Files.isRegularFile(file) && Files.size(file) == Long.parseLong(parts[0])) done.put(parts[2], line);
@@ -154,21 +178,30 @@ final class ModStaging {
             else written += item.bytes();
         });
         progress.at(written, most);
+        if (source.opens() && record != null) {
+            for (java.util.Iterator<ModSource.Item> each = missing.iterator(); each.hasNext(); ) {
+                ModSource.Item item = each.next();
+                Long there = begun.get(item.bytes() + "\t" + item.check() + "\t" + wanted.get(item));
+                if (there == null) continue;
+                goOn(source, item, wanted.get(item), there);
+                each.remove();
+            }
+        }
         final Writing[] open = new Writing[1];
         source.copy(missing, new ModSource.Target() {
             @Override
             public OutputStream open(ModSource.Item item) throws IOException {
                 check.go();
                 String name = wanted.get(item);
-                return open[0] = new Writing(name, item.bytes());
+                open[0] = new Writing(name, item.bytes());
+                if (record != null) open[0].note = item.bytes() + "\t" + item.check() + "\t" + name;
+                return open[0];
             }
 
             @Override
             public void complete(ModSource.Item item) throws IOException {
                 open[0].whole();
-                if (record != null) {
-                    ModStaging.write(record, item.bytes() + "\t" + item.check() + "\t" + wanted.get(item) + "\n", StandardOpenOption.APPEND);
-                }
+                recorded(item, wanted.get(item));
             }
         }, () -> {
             try {
@@ -178,6 +211,36 @@ final class ModStaging {
                 return true;
             }
         });
+    }
+
+    private void recorded(ModSource.Item item, String name) throws IOException {
+        if (record != null) write(record, item.bytes() + "\t" + item.check() + "\t" + name + "\n", StandardOpenOption.APPEND);
+    }
+
+    /** The rest of a file of which {@code there} bytes are on the storage. */
+    private void goOn(ModSource source, ModSource.Item item, String name, long there) throws IOException {
+        check.go();
+        written += there;
+        byte[] piece = new byte[1 << 17];
+        try (InputStream in = source.open(item); Writing out = new Writing(name, item.bytes(), there)) {
+            out.note = item.bytes() + "\t" + item.check() + "\t" + name;
+            skip(in, there);
+            for (int n; (n = in.read(piece)) >= 0; ) out.write(piece, 0, n);
+            out.whole();
+        }
+        recorded(item, name);
+    }
+
+    /** Passes over {@code bytes} of a stream: a seek where it is a file's. */
+    static void skip(InputStream in, long bytes) throws IOException {
+        while (bytes > 0) {
+            long n = in.skip(bytes);
+            if (n <= 0) {
+                if (in.read() < 0) throw new ModRefused("That mod is incomplete or damaged. Download it again.");
+                n = 1;
+            }
+            bytes -= n;
+        }
     }
 
     private static void write(Path file, String text, StandardOpenOption... how) throws IOException {
@@ -194,16 +257,30 @@ final class ModStaging {
         private final FileChannel out;
         private long mine;
         private boolean closed;
+        private long noted; // (how much the record says is on the storage)
+        String note; // (the record's words for this file; null: no part of it is noted)
 
         Writing(String name, long bytes) throws IOException {
+            this(name, bytes, 0);
+        }
+
+        Writing(String name, long bytes, long there) throws IOException {
             if (name == null || !ModSource.safe(name) || name.equals(RECORD)) throw new ModRefused("A name in that mod leads out of its place. It was left alone.");
             if (bytes > most - written) throw new ModRefused("That mod holds more than it says. It was left alone.");
             this.bytes = bytes;
             Path file = folder.resolve(name);
             Files.createDirectories(file.getParent());
-            // (what a cut-off run left of it goes)
-            Files.deleteIfExists(file);
-            out = FileChannel.open(file, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+            if (there == 0) {
+                // (what a cut-off run left of it goes)
+                Files.deleteIfExists(file);
+                out = FileChannel.open(file, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+            } else {
+                // (what was written after the last part that was noted isn't trusted)
+                out = FileChannel.open(file, StandardOpenOption.WRITE);
+                out.truncate(there);
+                out.position(there);
+                mine = noted = there;
+            }
         }
 
         @Override
@@ -218,6 +295,11 @@ final class ModStaging {
             for (ByteBuffer b = ByteBuffer.wrap(piece, off, n); b.hasRemaining(); ) out.write(b);
             mine += n;
             written += n;
+            if (note != null && mine - noted >= partEvery && mine < bytes) {
+                out.force(false);
+                ModStaging.write(record, "@" + mine + "\t" + note + "\n", StandardOpenOption.APPEND);
+                noted = mine;
+            }
             progress.at(written, most);
         }
 

@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * HD Fonts and GUI: the Runtime swaps the game's textures for sharper ones, by their contents, out of {@code XRC_HD_DIR/hd_textures}
@@ -18,7 +19,8 @@ import java.util.Optional;
  * files.
  */
 public final class HdFonts implements ImportedMod {
-    static final String FOLDER = "hd/hd_textures";
+    static final String NAME = "hd_textures";
+    static final String FOLDER = "hd/" + NAME;
     public static final String PAGE = "https://www.nexusmods.com/finalfantasy13/mods/67?tab=files";
 
     private static final String KEY = "XRC_HD_DIR";
@@ -26,6 +28,9 @@ public final class HdFonts implements ImportedMod {
 
     private final ModFolders folders;
     private final Mods.Store store;
+
+    /** HD Textures, whose folder this Mod's textures lie beside: it moves them aside while this Mod is off and that one on. */
+    HdTextures settled;
 
     public HdFonts(ModFolders folders, Mods.Store store) {
         this.folders = folders;
@@ -54,8 +59,10 @@ public final class HdFonts implements ImportedMod {
 
     /** The textures, when their marker and database are there: the import moves them in as one folder. */
     private Optional<Path> textures() {
-        return folders.find(FOLDER).filter(f -> Files.isRegularFile(f.resolve(ModImport.MARKER))
-                && Files.isRegularFile(f.resolve("hash_database.txt")));
+        // (aside: off beside HD Textures, which names the folder above, HdTextures.java)
+        return Stream.of(FOLDER, FOLDER + ".aside").map(folders::find).filter(Optional::isPresent).map(Optional::get)
+                .filter(f -> Files.isRegularFile(f.resolve(ModImport.MARKER)) && Files.isRegularFile(f.resolve("hash_database.txt")))
+                .findFirst();
     }
 
     @Override
@@ -84,7 +91,12 @@ public final class HdFonts implements ImportedMod {
 
     @Override
     public boolean on() throws IOException {
-        return installed() && !new RuntimeConfig(store.read()).has(OFF);
+        return installed() && chosen();
+    }
+
+    /** Whether the Player has not switched it off. */
+    boolean chosen() throws IOException {
+        return !new RuntimeConfig(store.read()).has(OFF);
     }
 
     @Override
@@ -93,6 +105,7 @@ public final class HdFonts implements ImportedMod {
         if (on) record.remove(OFF);
         else record.set(OFF, "1");
         store.write(record.text());
+        if (settled != null) settled.settle();
     }
 
     @Override

@@ -149,6 +149,11 @@ public final class ImportService extends WorkService {
             }
 
             @Override
+            public java.nio.file.Path game() {
+                return DeviceMods.game(ImportService.this);
+            }
+
+            @Override
             public boolean stopped() {
                 return stop || cancelled;
             }

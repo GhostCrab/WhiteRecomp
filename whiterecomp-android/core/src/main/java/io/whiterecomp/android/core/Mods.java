@@ -35,11 +35,13 @@ public final class Mods {
 
     /** The App's Mods, in the page's order. A new Mod adds its line here. */
     public static Mods of(OptionsTable.ConfigFile config, ModFolders folders, Store store, RandomizerMod.Guard guard) {
+        HdFonts fonts = new HdFonts(folders, store);
         return new Mods(Arrays.asList(
                 new HardMode(config),
                 new RandomizerMod(store, guard),
                 new ButtonIcons(folders, store),
-                new HdFonts(folders, store),
+                fonts,
+                new HdTextures(folders, store, fonts),
                 new Translations(folders, store)));
     }
 
@@ -60,6 +62,12 @@ public final class Mods {
     public String added(ModImport.Found found) throws IOException {
         for (Mod mod : mods) {
             if (mod instanceof ImportedMod && ((ImportedMod) mod).folder().equals(found.folder())) ((ImportedMod) mod).setOn(true);
+            if (mod instanceof HdTextures && found.folder().equals(HdTextures.FOLDER)) {
+                if (((HdTextures) mod).broughtFonts()) {
+                    for (Mod other : mods) if (other instanceof HdFonts) ((HdFonts) other).setOn(true);
+                }
+                return "The folder you added them from stays and keeps its space until you delete it.";
+            }
             if (mod instanceof Translations && found.folder().startsWith(Translations.FOLDER + "/")) {
                 Translations translations = (Translations) mod;
                 translations.choose(found.folder());
@@ -95,10 +103,22 @@ public final class Mods {
         if (file.gameRuns()) return false;
         Set<String> keys = new LinkedHashSet<>();
         Map<String, String> lines = new LinkedHashMap<>();
+        // (a Mod whose files can't be put where they belong gives no line: the game then reads nothing half there)
+        IOException unsettled = null;
+        Set<String> withheld = new LinkedHashSet<>();
+        for (Mod mod : mods) {
+            try {
+                mod.settle();
+            } catch (IOException e) {
+                unsettled = e;
+                withheld.addAll(mod.keys());
+            }
+        }
         for (Mod mod : mods) {
             keys.addAll(mod.keys());
             lines.putAll(mod.lines());
         }
+        lines.keySet().removeAll(withheld);
         keys.add(ModFiles.KEY);
         if (set.isPresent()) lines.put(ModFiles.KEY, set.get().toString());
         String before = file.read();
@@ -113,6 +133,7 @@ public final class Mods {
             if (mod instanceof Translations) ((Translations) mod).language(config, !without.contains(mod.name()));
         }
         if (!config.text().equals(before)) file.write(config.text());
+        if (unsettled != null) throw unsettled;
         return true;
     }
 }

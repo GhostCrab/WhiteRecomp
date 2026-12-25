@@ -67,9 +67,41 @@ class ModsTest {
     }
 
     @Test
+    void aModWhoseFilesCantBePutInPlaceGivesNoLine() throws IOException {
+        FakeConfig config = new FakeConfig("XRC_HD_DIR=/x/hd\n");
+        Mod stuck = new Mod() {
+            public String name() {
+                return "Stuck";
+            }
+
+            public String summary() {
+                return "";
+            }
+
+            public boolean on() {
+                return true;
+            }
+
+            public void settle() throws IOException {
+                throw new IOException("no");
+            }
+
+            public List<String> keys() {
+                return List.of("XRC_HD_DIR");
+            }
+
+            public java.util.Map<String, String> lines() {
+                return java.util.Map.of("XRC_HD_DIR", "/x/hd");
+            }
+        };
+        org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> new Mods(List.of(stuck)).writeLines(config));
+        assertEquals("", config.text);
+    }
+
+    @Test
     void theModsOfTheAppInThePagesOrder() throws IOException {
         List<Mod> mods = Mods.of(new FakeConfig(""), new ModFolders(List.of()), new FakeStore(), change -> "").all();
-        assertEquals(List.of("Hard Mode", "Randomizer", "Better Button Icons", "HD Fonts and GUI", "Translation packs"), mods.stream().map(Mod::name).collect(java.util.stream.Collectors.toList()));
+        assertEquals(List.of("Hard Mode", "Randomizer", "Better Button Icons", "HD Fonts and GUI", "HD Textures", "Translation packs"), mods.stream().map(Mod::name).collect(java.util.stream.Collectors.toList()));
         assertTrue(mods.get(0).needs().isEmpty());
     }
 

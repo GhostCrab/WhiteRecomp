@@ -6,7 +6,7 @@ Vocabulary: `GLOSSARY.md` (**Mod**, **Save**, **Backup**, **Sync**, **Runtime**,
 
 ## Problem Statement
 
-On a PC, Upstream's launcher offers me a harder game, a randomized one, sharper textures and fonts, other character models, the right button pictures and players' translations. On my handheld there is none of that, although the **Runtime** in the **App** reads such changes as it does on a PC. What is missing is everything before that: nothing on the device unpacks a Mod, makes the changed files, or tells the game where they are. Some Mods can't be made on a handheld at all, since their authors' tools are Windows programs. Those I could make on my PC, but then I have a folder of 8 GB there and no way to tell the App about it.
+On a PC, Upstream's launcher offers me a harder game, a randomized one, sharper textures and fonts, other character models, the right button pictures and players' translations. On my handheld there is none of that, although the **Runtime** in the **App** reads such changes as it does on a PC. What is missing is everything before that: nothing on the device unpacks a Mod, makes the changed files, or tells the game where they are. Some Mods can't be made on a handheld at all, since their authors' tools are Windows programs. Those I could make on my PC, but then I have a folder of 12.5 GB there and no way to tell the App about it.
 
 I also worry about my game. A randomized run writes **Saves** that belong to that run. If one of them lands on Steam, it is in the way of the normal game on my PC.
 
@@ -91,7 +91,7 @@ I pick a mod's file or folder, and the App tells which one it is. For those from
 41. As a Player, I want to run it without installing anything and without developer mode on my handheld, so that it is as easy as it sounds.
 42. As a Player, I want it to work over Wi-Fi and over a USB cable with a shared connection, so that I use the faster one.
 43. As a Player, I want to confirm the connection with a code, so that nobody else on the network sends me something.
-44. As a Player, I want a transfer that broke off to go on where it was, so that 8 GB don't start over.
+44. As a Player, I want a transfer that broke off to go on where it was, so that 12.5 GB don't start over.
 45. As a Player, I want both sides to show how far it is and when it is done, so that I can walk away.
 46. As a Player, I want every file checked when it arrives, so that no broken texture ends up in my game.
 47. As a Player, I want to know when a Mod was made for the other voice language, so that I'm not left wondering why nothing changed.
@@ -137,7 +137,7 @@ I pick a mod's file or folder, and the App tells which one it is. For those from
 - **HD Fonts and GUI:** unpacked, and read by the Runtime. **The mod comes as a RAR archive,** which Android and Java don't open by themselves. The App reads it with a reader under a license that fits the App's; if none fits, the Player unpacks it on a PC and picks the folder, and the page says so.
 - **Translation packs:** Upstream's own format. Several can be there, one is on. It sets the game's text to the language that the pack is based on, and puts the Player's choice back when it is switched off.
 - **Seventh Ark fixes:** made when the Airship option is on. It has no switch of its own, as in Upstream's launcher.
-- **HD Textures:** the finished folder with its marker. It goes on the storage where the game is and is used from there. About 8 GB.
+- **HD Textures:** the finished folder with its marker. It goes on the storage where the game is and is used from there. About 12.5 GB (measured on the folder that the launcher v0.0.43 made: 12,469,407,607 bytes, ticket 65; the launcher says 8).
 - **HD Models+ and Body Sculpting:** the finished model files, a few for each character. The App puts them into the changed set. Where both change a character, Body Sculpting's come first, as in Upstream's. Which model is made is chosen on the PC; the page here has one switch each.
 
 ### From the PC

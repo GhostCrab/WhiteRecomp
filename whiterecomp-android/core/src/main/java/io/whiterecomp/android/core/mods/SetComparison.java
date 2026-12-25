@@ -29,17 +29,22 @@ public final class SetComparison {
 
     private static final Pattern ZONE = Pattern.compile("zone/white_(.+)_img\\.win32\\.bin");
 
-    private final Path game;
+    private final ModFiles.GameData game;
     private final List<String> lines = new ArrayList<>();
     private final List<String> differences = new ArrayList<>();
 
-    private SetComparison(Path game) {
+    private SetComparison(ModFiles.GameData game) {
         this.game = game;
     }
 
     /** @param game the folder "FINAL FANTASY XIII" that both were made from */
     public static Report of(Path ours, Path theirs, Path game) throws IOException {
-        SetComparison comparison = new SetComparison(game.resolve("white_data"));
+        return of(ours, theirs, ModFiles.in(game));
+    }
+
+    /** The same for sets made from the game's files as they are opened, HD Textures' copies where there are some. */
+    public static Report of(Path ours, Path theirs, ModFiles.GameData game) throws IOException {
+        SetComparison comparison = new SetComparison(game);
         comparison.compare(ours, theirs);
         return new Report(comparison.lines, comparison.differences);
     }
@@ -74,13 +79,13 @@ public final class SetComparison {
     }
 
     /** The list of an archive as a set has it: its own file, the game's, or for a zone an entry of the region's main archive. */
-    private byte[] list(Path set, Path game, String archive, boolean original) throws IOException {
+    private byte[] list(Path set, String archive, boolean original) throws IOException {
         Matcher zone = ZONE.matcher(archive);
         if (!zone.matches()) {
             // (sys/white_img<r> and sys/white_scr<r> have their lists in sys/filelist<r> and sys/filelist_scr<r>)
             String list = archive.replace("white_img", "filelist").replace("white_scr", "filelist_scr");
             Path own = set.resolve(list);
-            return Files.readAllBytes(!original && Files.exists(own) ? own : game.resolve(list));
+            return Files.readAllBytes(!original && Files.exists(own) ? own : game.file(list));
         }
         String name = zone.group(1);
         String region = name.substring(name.length() - 1);
@@ -96,10 +101,10 @@ public final class SetComparison {
 
     /** The archive as the Runtime reads it with the set, or as the game has it. */
     private GameArchive open(Path set, String archive, boolean original) throws IOException {
-        byte[] list = list(set, game, archive, original);
+        byte[] list = list(set, archive, original);
         Path extension = set.resolve(archive + ".xrcext");
-        return !original && Files.exists(extension) ? GameArchive.open(list, game.resolve(archive), extension)
-                : GameArchive.open(list, game.resolve(archive));
+        return !original && Files.exists(extension) ? GameArchive.open(list, game.file(archive), extension)
+                : GameArchive.open(list, game.file(archive));
     }
 
     private static Map<String, GameArchive.Entry> byPath(GameArchive archive) {

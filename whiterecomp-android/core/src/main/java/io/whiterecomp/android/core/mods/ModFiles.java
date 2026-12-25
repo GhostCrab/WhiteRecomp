@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -126,6 +127,15 @@ public final class ModFiles {
 
     public static GameData in(Path game) {
         return rel -> game.resolve("white_data").resolve(rel);
+    }
+
+    /**
+     * The same with HD Textures, as the Runtime opens the game's files: a copy of theirs where {@code hd} has one
+     * ({@code HdTextures.copy}), else the game's.
+     */
+    public static GameData in(Path game, Function<String, Optional<Path>> hd) {
+        GameData own = in(game);
+        return rel -> hd.apply(rel).orElseGet(() -> own.file(rel));
     }
 
     public Path set() {

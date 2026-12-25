@@ -32,6 +32,12 @@ public interface Mod {
         return Collections.emptyList();
     }
 
+    /**
+     * Puts the Mod's files where the choices ask for them, before ff13.cfg is written: only quick work, and a throw leaves no line of
+     * its keys in the file.
+     */
+    default void settle() throws IOException {}
+
     /** The lines that ff13.cfg is to have for it now: none while it is off. Two Mods that share a key give the same value. */
     default Map<String, String> lines() throws IOException {
         return Collections.emptyMap();

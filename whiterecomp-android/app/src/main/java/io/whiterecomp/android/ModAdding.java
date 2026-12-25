@@ -70,8 +70,17 @@ final class ModAdding {
 
     void onActivityResult(int request, int result, Intent data) {
         if (request != FILE && request != FOLDER || result != Activity.RESULT_OK || data == null || data.getData() == null) return;
-        Uri picked = data.getData();
-        boolean folder = request == FOLDER;
+        look(data.getData(), request == FOLDER);
+    }
+
+    /** What was picked, or a folder the App offered: looked at, asked about, added. */
+    void look(Uri picked, boolean folder) {
+        problem = "";
+        String busy = DeviceMods.busy(activity, ImportService.running());
+        if (busy != null) {
+            tell(busy);
+            return;
+        }
         Handler screen = new Handler(Looper.getMainLooper());
         Dialog looking = ConfirmDialog.show(activity, "Looking at it", "WhiteRecomp is looking at what is in there.", Collections.emptyList());
         open = looking;
@@ -118,6 +127,11 @@ final class ModAdding {
             @Override
             public long freeBytes(java.nio.file.Path folder) {
                 return new DeviceStorage(activity).freeBytes(folder.toString());
+            }
+
+            @Override
+            public java.nio.file.Path game() {
+                return DeviceMods.game(activity);
             }
 
             @Override
