@@ -4,6 +4,7 @@ package io.whiterecomp.android.core;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.file.FileVisitResult;
@@ -14,6 +15,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 
 /**
  * What the Player picked, a file or a folder, as ModImport and the recognizers (ModKind.java) see it: files, each with a path inside and a
@@ -23,8 +25,14 @@ public interface ModSource extends Closeable {
     /**
      * @param path inside what was picked, with {@code /}
      * @param bytes how large it says it is; reading it gives that many, or fails
+     * @param check what tells its content apart from another of the same size, as far as the source says: an archive's checksum, a
+     *        folder's time of change; empty where it says nothing
      */
-    record Item(String path, long bytes) {
+    record Item(String path, long bytes, String check) {
+        Item(String path, long bytes) {
+            this(path, bytes, "");
+        }
+
         /** The path in lower case: mods are made on Windows, where case says nothing. */
         String lower() {
             return path.toLowerCase(Locale.ROOT);
@@ -44,6 +52,28 @@ public interface ModSource extends Closeable {
 
     InputStream open(Item item) throws IOException;
 
+    /** Where {@link #copy} puts the files. */
+    interface Target {
+        OutputStream open(Item item) throws IOException;
+
+        /** The file opened last was closed, and every byte of it came out as the source has it. */
+        void complete(Item item) throws IOException;
+    }
+
+    /**
+     * The files of {@code wanted}, in the source's own order, into {@code target}. An archive that unpacks its files one after another
+     * (RarModSource) does it in one go.
+     */
+    default void copy(List<Item> wanted, Target target, BooleanSupplier cancelled) throws IOException {
+        byte[] piece = new byte[1 << 17];
+        for (Item item : wanted) {
+            try (InputStream in = open(item); OutputStream out = target.open(item)) {
+                for (int n; (n = in.read(piece)) >= 0; ) out.write(piece, 0, n);
+            }
+            target.complete(item);
+        }
+    }
+
     /**
      * A file the Player picked, told by its first bytes.
      *
@@ -57,9 +87,7 @@ public interface ModSource extends Closeable {
             while (start.hasRemaining() && channel.read(start) >= 0) {}
             byte[] magic = start.array();
             if (magic[0] == 'P' && magic[1] == 'K') return ZipSource.read(channel);
-            if (magic[0] == 'R' && magic[1] == 'a' && magic[2] == 'r' && magic[3] == '!') {
-                throw new ModRefused("That is a RAR archive, which WhiteRecomp can't open yet. HD Fonts and GUI comes as one, and is added to the App in a later version.");
-            }
+            if (magic[0] == 'R' && magic[1] == 'a' && magic[2] == 'r' && magic[3] == '!') return RarModSource.read(channel);
             throw new ModRefused("That isn't a ZIP file. Pick the file as you got it from Nexus, or the folder you unpacked it into.");
         } catch (IOException e) {
             channel.close();
@@ -75,7 +103,8 @@ public interface ModSource extends Closeable {
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
                 if (!attributes.isRegularFile()) return FileVisitResult.CONTINUE;
                 if (items.size() >= MOST_ITEMS) throw new ModRefused("That folder holds too much to be a mod. Pick the mod's own folder.");
-                items.add(new Item(top.relativize(file).toString().replace(file.getFileSystem().getSeparator(), "/"), attributes.size()));
+                items.add(new Item(top.relativize(file).toString().replace(file.getFileSystem().getSeparator(), "/"), attributes.size(),
+                        "m" + attributes.lastModifiedTime().toMillis()));
                 return FileVisitResult.CONTINUE;
             }
         });
@@ -97,7 +126,7 @@ public interface ModSource extends Closeable {
 
     /** Whether a path inside something picked names a place inside it, and nowhere else: no "..", nothing absolute, no drive letter. */
     static boolean safe(String path) {
-        if (path.isEmpty() || path.indexOf('\\') >= 0 || path.indexOf(':') >= 0 || path.indexOf('\0') >= 0) return false;
+        if (path.isEmpty() || path.indexOf('\\') >= 0 || path.indexOf(':') >= 0 || path.chars().anyMatch(c -> c < ' ')) return false;
         for (String part : path.split("/", -1)) {
             if (part.isEmpty() || part.equals(".") || part.equals("..")) return false;
         }

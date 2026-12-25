@@ -24,4 +24,14 @@ class SharedFolderNamesTest {
         for (String name : names) seen.add(name.toLowerCase(Locale.ROOT));
         assertEquals(names.size(), seen.size(), names.toString());
     }
+
+    /** The folders inside "Mods": each imported Mod's, and "hd", which HD Fonts and HD Textures share. */
+    @Test
+    void noTwoFoldersOfTheImportedModsAreOneToAndroid() {
+        List<String> names = Arrays.asList(ButtonIcons.FOLDER, "hd");
+        Set<String> seen = new HashSet<>();
+        for (String name : names) seen.add(name.toLowerCase(Locale.ROOT));
+        assertEquals(names.size(), seen.size(), names.toString());
+        assertEquals("hd", HdFonts.FOLDER.substring(0, HdFonts.FOLDER.indexOf('/')));
+    }
 }

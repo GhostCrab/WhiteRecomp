@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.util.Log;
+import io.whiterecomp.android.core.mods.ModTurn;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameMove;
 import io.whiterecomp.android.core.StorageChoice;
@@ -85,7 +86,7 @@ final class PlacePicker {
 
     /** The files can't go anywhere while they are being written: the Player is told so. */
     private boolean downloads() {
-        if (ImportService.toldToWait(activity)) return true; // (a Mod goes to the storage where the game is)
+        if (ImportService.toldToWait(activity, ModTurn.Work.GAME_FILES)) return true; // (a Mod goes to the storage where the game is)
         if (!DownloadService.status().running()) return false;
         tell("The game is being downloaded or repaired now. Pause that on the Steam page first.");
         return true;

@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.SystemClock;
 import android.util.Log;
+import io.whiterecomp.android.core.mods.ModTurn;
 import io.whiterecomp.android.core.MeteredQuestion;
 import io.whiterecomp.android.core.Prepare;
 import io.whiterecomp.android.core.build.GameBuild;
@@ -47,7 +48,7 @@ public final class PrepareService extends WorkService {
 
     /** Does the step, unless that is happening already. */
     static void run(Context context) {
-        if (status.running() || BuildService.running(context) || ImportService.running()) return; // (never under a Build: it reads what this would write over)
+        if (status.running() || BuildService.running(context) || ImportService.holds(ModTurn.Work.BUILD)) return; // (never under a Build: it reads what this would write over)
         status = new Status(true, null, 0, 0, "", false);
         context.startForegroundService(new Intent(context, PrepareService.class));
     }

@@ -19,5 +19,10 @@ public interface ImportedMod extends Mod {
     /** What removing it frees. */
     long bytes() throws IOException;
 
+    /** What of it is there already from an import that didn't finish, and goes on with the same file. */
+    default long partBytes() throws IOException {
+        return 0;
+    }
+
     void setOn(boolean on) throws IOException;
 }

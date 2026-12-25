@@ -10,15 +10,15 @@
 
 **Status:** ready-for-agent
 
-- [ ] First: a reader for RAR 5 whose license fits GPL-3.0-or-later and that runs on Android 10 and newer. libarchive's is the first to look at. Upstream's own reader has no license and isn't taken over. If none fits, only an unpacked folder or a ZIP of it is taken, and the page says how to make one
-- [ ] Before it begins, the import says how much space it takes and what is free, and refuses with a sentence when it doesn't fit
-- [ ] It runs with a notification and progress, goes on with the App out of sight and the screen off, and can be cancelled. A cancelled one or one that was cut short leaves nothing in use, and picking the file again goes on with what is whole
-- [ ] Each file is checked against the archive's own checksum
-- [ ] In the game, fonts and menus are the sharp ones; the log's line of the Runtime says how many it knows. Switched off, they are the game's own
-- [ ] It works with Better Button Icons on at the same time
-- [ ] On the Nova: memory and frame rate with it and without, in a menu, the field and a battle, by the frames check there is. A clear cost is said on the page
-- [ ] JVM tests: space, cancelling, going on, a broken file
-- [ ] The owner gets screenshots of the same menu with and without it
+- [x] First: a reader for RAR 5 whose license fits GPL-3.0-or-later and that runs on Android 10 and newer. libarchive's is the first to look at. Upstream's own reader has no license and isn't taken over. If none fits, only an unpacked folder or a ZIP of it is taken, and the page says how to make one *(the reader in Java, "The RAR reader" below; on the Nova the real archive was added from it)*
+- [x] Before it begins, the import says how much space it takes and what is free, and refuses with a sentence when it doesn't fit *(Nova: "It takes 3.4 GB, and 12 GB are free."; `HdFontsTest.theRoomIsCheckedWithWhatIsThereCounted`)*
+- [x] It runs with a notification and progress, goes on with the App out of sight and the screen off, and can be cancelled. A cancelled one or one that was cut short leaves nothing in use, and picking the file again goes on with what is whole *(Nova: progress bar, screen off with the notification "The Mod was added", Cancel at about 1.5 GB, the same file again took the rest; `cutOffAtAnyMomentItIsNeverInUseAndGoingOnTakesOnlyWhatIsMissing`)*
+- [x] Each file is checked against the archive's own checksum *(`aBrokenFileInTheArchiveIsNeverInUse`, `RarArchiveTest`; a ZIP by its CRC32, a folder by sizes alone)*
+- [x] In the game, fonts and menus are the sharp ones; the log's line of the Runtime says how many it knows. Switched off, they are the game's own *(Nova: the menu's pictures with and without, the log "xrc: hd textures: 1498 hashes"; switched off, `ff13.cfg` has no `XRC_HD_DIR` and no texture is loaded from the folder)*
+- [x] It works with Better Button Icons on at the same time *(Nova: both on, the log loads `button_xb` and the HD textures, the list of saves shows Xbox buttons)*
+- [ ] On the Nova: memory and frame rate with it and without, in a menu, the field and a battle, by the frames check there is. A clear cost is said on the page *(open: measured once at the end of the spec, together with ticket 65, the orchestrator's word of 2026-12-24; nothing about cost is on the page yet)*
+- [x] JVM tests: space, cancelling, going on, a broken file *(`HdFontsTest`)*
+- [x] The owner gets screenshots of the same menu with and without it *(`60-menu-without-hd-fonts.png`, `60-menu-with-hd-fonts.png`, `60-adding.png` in the run's screenshots)*
 
 **From the owner:** the file of HD Fonts and GUI (Nexus 67). It never goes into the repo.
 
@@ -78,3 +78,35 @@ The tests write their archives themselves (`RarWriter`, `RarBlocks`). They passe
 - The reader in Java instead of libarchive: no native library, no NDK build, runs in the JVM tests, and its speed and memory are no problem.
 - Hard links and references, and archives with old file versions, are refused rather than copied or left out in silence.
 - The license notice lies in `app/src/main/assets/licenses/`, which `check-release-apk.sh` now lets through; ticket 37's page can show it from there. No screen shows it yet.
+
+### The import
+
+**The proof** (Nova, 2026-12-24, before anything was built): `hash_database.txt` alone in `<App folder>/proof-hd/hd_textures/`, `XRC_HD_DIR` to the folder above and `XRC_HD_LOG=1`: "xrc: hd textures: 1498 hashes (" and "no .../gui_scene00000/logo_color.dds" for the textures the game drew. Two made pictures under those names: "loaded gui_scene00000/logo_color (256x128, 1 levels)", and the title drew them.
+
+**Built:** `HdFontsKind` and `HdFonts`, over `ModSource.copy` (a RAR is unpacked in one pass, `RarModSource`; a ZIP or folder file by file). The files go to `Mods/hd/hd_textures.new` with a record `.done` that gets a line only after its file was closed and forced to the storage; a marker with the size is written, and the folder is renamed to `hd_textures` in one step. "Installed" is the marker and the database, the size is the marker's. The record's first line is a hash of all names, sizes and checksums: a part of another version is thrown away.
+
+**On the Nova** (2026-12-24, debug APK, the real archive in Download): 2,197 files, 3,361,784,186 bytes, in 25 s and 22 s (screen off); the last 1.8 GB after a cancel in 15 s. The App's Java heap at most 90 to 140 MB at the looks taken (one after each piece written; `Runtime.totalMemory` less `freeMemory`), of which the reader's window is 32 MiB. Play during the import was refused ("A Mod is being added"). `screen_not_held_up` passed on the Mods page. Removed through the page: 3.4 GB came back.
+
+**What runs beside what** is in `core/mods/ModTurn` (`waits`, `whyNotImport`), tried both ways by `ModTurnTest.anImportAndEachOtherWorkShutEachOtherOut`; the making of the changed set is one of the works (it waits for an import, and an import for it).
+
+**Claims, each with its test** (`HdFontsTest` unless named)
+
+- Cut off at any moment, never in use and never whole: `cutOffAtAnyMomentItIsNeverInUseAndGoingOnTakesOnlyWhatIsMissing`, `aFileThatIsShorterThanItsRecordOrNeverRecordedIsMadeAgain`, `anImportCutInTheMiddleOfItsSwapIsMendedByTheNext`, `anotherVersionReplacesTheInstalledOneWholeAndKeepsItWhileItFails`.
+- Another version is not mixed in: `anArchiveOfAnotherVersionIsNotMixedIn`.
+- Nothing outside its place: `namesThatAreOneOnTheHandheldOrLeadOutAreRefused` (also two names that differ in case, and a file where a folder is), `RarArchiveTest`.
+- The room, with what is there counted: `theRoomIsCheckedWithWhatIsThereCounted`.
+- Switched off or removed, the settings are as before; the rest of `hd` stays: `theRuntimeIsGivenTheFolderAboveAndSwitchedOffNothing`, `theRestOfTheSharedFolderIsLeftAlone`.
+- Unchecked: that the App's parts ask `ModTurn` at every place that starts work (Play alone was tried); a killed App during an import on a device; a folder or ZIP of the textures on a device.
+
+**For ticket 65**
+
+- `XRC_HD_DIR` is `Mods/hd`; this Mod's part is `hd/hd_textures` alone, and `HdFonts.lines` names the folder above it. A Mod of 65 gives the same line.
+- `HdFontsKind` leaves a folder with `whiterecomp_hd.txt` to `LaterMods`: such a folder from the PC may hold `hd_textures/` too, which 65 has to take both of.
+- `ModImport` goes on with a part for a `Found` that names a `version`; `ModStaging.copy` keeps the record.
+- A move of the game does not bring `Mods` along.
+
+**Decided without asking**
+
+- A cancelled or cut-off import keeps its whole files until the same file is added again or the Mod's "Remove" is pressed; the page says so and what it takes.
+- A folder or ZIP of the textures is taken too; only what lies in the folder of the database is.
+

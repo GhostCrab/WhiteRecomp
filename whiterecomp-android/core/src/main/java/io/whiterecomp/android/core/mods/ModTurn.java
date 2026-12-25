@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core.mods;
 
+import java.util.Set;
+
 /**
  * What the Mods' files must not be made beside, in one place: a game (it reads them), a Build and a preparing of shaders (both
  * fill the device's memory and processor), an update of the App (it ends the process), and a repair or move of the game's files
  * (they change what the set is made from), an import or removing of a Mod (likewise). What begins while they are made ends the making between two entries, which leaves
  * nothing half done.
+ *
+ * <p>And what shuts out, and is shut out by, the adding or removing of a Mod that the Player picked (the core's ModImport): the
+ * same things and the making of the set. It goes both ways: nothing of them starts while a Mod is added, and a Mod isn't added
+ * beside any of them.
  */
 public final class ModTurn {
     public record Busy(boolean game, boolean build, boolean shaders, boolean update, boolean gameFiles, boolean importing) {}
@@ -19,7 +25,27 @@ public final class ModTurn {
         if (busy.shaders()) return "shaders are being prepared";
         if (busy.update()) return "the App is being updated";
         if (busy.gameFiles()) return "the game's files are being moved or downloaded";
-        if (busy.importing()) return "a Mod is being added or removed";
+        if (busy.importing()) return "a Mod is being added";
+        return null;
+    }
+
+    /** What can't run beside an import. */
+    public enum Work { GAME, BUILD, SHADERS, UPDATE, GAME_FILES, MAKING_THE_SET, IMPORT }
+
+    /** Whether {@code starting} has to wait for one that runs: the import for any of them, and each of them for the import. */
+    public static boolean waits(Work starting, Set<Work> running) {
+        return starting == Work.IMPORT ? !running.isEmpty() : running.contains(Work.IMPORT);
+    }
+
+    /** Why a Mod can't be added or removed now, in a sentence for the Player; null when it can. */
+    public static String whyNotImport(Set<Work> running) {
+        if (running.contains(Work.GAME)) return "Mods are added and removed while no game runs. Quit the game first.";
+        if (running.contains(Work.BUILD)) return "A Build is running. Add or remove Mods after it.";
+        if (running.contains(Work.SHADERS)) return "Shaders are being prepared. Add or remove Mods after that.";
+        if (running.contains(Work.UPDATE)) return "An update of WhiteRecomp is being installed. Add or remove Mods after it.";
+        if (running.contains(Work.GAME_FILES)) return "The game's files are being moved or downloaded. Add or remove Mods after that.";
+        if (running.contains(Work.MAKING_THE_SET)) return "The Mods' files are being made. Add or remove Mods after that.";
+        if (running.contains(Work.IMPORT)) return "A Mod is being added. Wait for it to finish.";
         return null;
     }
 }

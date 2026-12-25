@@ -38,6 +38,7 @@ public final class Mods {
         return new Mods(Arrays.asList(
                 new HardMode(config),
                 new ButtonIcons(folders, store),
+                new HdFonts(folders, store),
                 new Translations(folders, store)));
     }
 

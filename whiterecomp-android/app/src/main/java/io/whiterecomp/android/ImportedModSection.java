@@ -42,7 +42,7 @@ class ImportedModSection implements ModSection {
 
     @Override
     public String state() throws IOException {
-        if (!mod.installed()) return "Needs its file";
+        if (!mod.installed()) return mod.partBytes() > 0 ? "Not finished" : "Needs its file";
         return mod.on() ? "On" : "Off";
     }
 
@@ -69,14 +69,18 @@ class ImportedModSection implements ModSection {
         try {
             if (!mod.installed()) {
                 Ui.below(pane, Ui.body(activity, "Needs: " + mod.needs().orElse("")), 10);
+                long part = mod.partBytes();
+                if (part > 0) {
+                    Ui.below(pane, Ui.body(activity, ModImport.size(part) + " of it is here already, from an import that didn't finish. Add the same file again to go on."), 6);
+                }
                 rows.add(add(Ui.control(activity, 0, "Add a mod", Ui.Kind.PRIMARY, adding::ask), "Add a mod", focus, 14));
+                if (part > 0) rows.add(add(removeControl(part), removeLabel(part), focus, 8));
             } else {
                 boolean on = mod.on();
                 rows.add(add(Ui.row(activity, "Use it", "Off, the game is as it was.", on ? "On" : "Off", () -> change(() -> mod.setOn(!on), "Use it")),
                         "Use it", focus, 12));
                 rows(rows, focus);
-                String remove = "Remove (frees " + ModImport.size(mod.bytes()) + ")";
-                rows.add(add(Ui.control(activity, 0, remove, Ui.Kind.TONAL, this::askRemove), remove, focus, 14));
+                rows.add(add(removeControl(mod.bytes()), removeLabel(mod.bytes()), focus, 14));
             }
             rows.add(add(Ui.control(activity, 0, "Its page on Nexus", Ui.Kind.TONAL, this::openPage), "Its page on Nexus", focus, 8));
         } catch (IOException e) {
@@ -84,6 +88,14 @@ class ImportedModSection implements ModSection {
             Ui.below(pane, Ui.body(activity, "It can't be read now: this device's storage can't be reached."), 6);
         }
         Ui.chain(rows);
+    }
+
+    private static String removeLabel(long bytes) {
+        return "Remove (frees " + ModImport.size(bytes) + ")";
+    }
+
+    private View removeControl(long bytes) {
+        return Ui.control(activity, 0, removeLabel(bytes), Ui.Kind.TONAL, this::askRemove);
     }
 
     /** The Mod's own rows, between its switch and "Remove". */

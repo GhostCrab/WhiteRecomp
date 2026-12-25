@@ -134,13 +134,11 @@ class ModImportTest {
     @Test
     void somethingElseGetsASentenceAboutWhatItIs() throws IOException {
         assertTrue(refusal("hello".getBytes()).contains("ZIP"), "no archive at all");
-        assertTrue(refusal("Rar!\u001a\u0007\u0001\u0000 and so on".getBytes()).contains("RAR"));
+        assertTrue(refusal("Rar!\u001a\u0007\u0001\u0000 and so on".getBytes()).contains("damaged"), "a RAR cut short");
         assertTrue(refusal(MadeUpButtonMod.zip(Map.of("a/b.txt", new byte[1]))).contains("isn't a mod"));
         assertTrue(refusal(MadeUpButtonMod.zip(Map.of("Data/XIII_Sculpting.bin", new byte[1]))).contains("Body Sculpting"));
         assertTrue(refusal(MadeUpButtonMod.zip(Map.of("Data/Lightning.txt", new byte[1], "Data/FFXIII_Alternate_Models.bin", new byte[1]))).contains("HD Models"));
         assertTrue(refusal(MadeUpButtonMod.zip(Map.of("Data/LoadHDEnemy.txt", new byte[1]))).contains("HD Project"));
-        assertTrue(refusal(MadeUpButtonMod.zip(Map.of("x/whiterecomp_hd.txt", new byte[1]))).contains("HD Textures"));
-        assertTrue(refusal(MadeUpButtonMod.zip(Map.of("x/hd_textures/hash_database.txt", new byte[1]))).contains("HD Fonts"));
         assertTrue(refusal(MadeUpButtonMod.zip(Map.of("x/whiterecomp_hd.txt", new byte[1]))).contains("HD Textures"));
         nothingIsThere();
     }
@@ -299,18 +297,6 @@ class ModImportTest {
         add(bytes.toByteArray());
         byte[] dds = Files.readAllBytes(icons("button_ps.dds"));
         assertArrayEquals(MadeUpButtonMod.pixels(2), Arrays.copyOfRange(dds, 128, dds.length));
-    }
-
-    @Test
-    void theWorkThatShutsAnImportOutIsNamed() {
-        assertEquals(null, ModImport.inTheWay(false, false, false, false, false, false, false));
-        assertTrue(ModImport.inTheWay(true, true, true, true, true, true, false).contains("game"));
-        assertTrue(ModImport.inTheWay(false, true, false, false, false, false, false).contains("Build"));
-        assertTrue(ModImport.inTheWay(false, false, true, false, false, false, false).contains("Shaders"));
-        assertTrue(ModImport.inTheWay(false, false, false, true, false, false, false).contains("update"));
-        assertTrue(ModImport.inTheWay(false, false, false, false, true, false, false).contains("moved"));
-        assertTrue(ModImport.inTheWay(false, false, false, false, false, true, false).contains("Mod"));
-        assertTrue(ModImport.inTheWay(false, false, false, false, false, false, true).contains("files are being made"));
     }
 
     @Test

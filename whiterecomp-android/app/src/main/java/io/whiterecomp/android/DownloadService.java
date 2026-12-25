@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.SystemClock;
 import android.util.Log;
+import io.whiterecomp.android.core.mods.ModTurn;
 import io.whiterecomp.android.core.GameDownload;
 import io.whiterecomp.android.core.GameDownload.Stage;
 import io.whiterecomp.android.core.GameFiles;
@@ -72,7 +73,7 @@ public final class DownloadService extends WorkService {
 
     private static void act(Context context, Change change) {
         if (status.running()) return;
-        if (ImportService.running()) {
+        if (ImportService.holds(ModTurn.Work.GAME_FILES)) {
             status = Status.ended("A Mod is being added. Try again when that is over.", false);
             return;
         }
@@ -102,7 +103,7 @@ public final class DownloadService extends WorkService {
 
     /** Goes on with a download that was cut short. Not with one that the Player paused, or was told of a problem with. */
     static void continueUnfinished(Context context) {
-        if (status.running() || ImportService.running() || !Steam.account(context).signedIn()) return;
+        if (status.running() || ImportService.holds(ModTurn.Work.GAME_FILES) || !Steam.account(context).signedIn()) return;
         if (!status.problem().isEmpty() && !status.signedOut()) return; // (whoever is signed in again wants it to go on)
         try {
             if (GameMove.unfinished(new MoveRecord(context)).isPresent()) return;

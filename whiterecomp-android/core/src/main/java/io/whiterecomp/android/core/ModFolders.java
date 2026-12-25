@@ -56,6 +56,11 @@ public final class ModFolders {
         return places.get(0).resolve(name);
     }
 
+    /** The bytes that an unfinished import of {@code name} holds whole where the next one goes. */
+    long part(String name) throws java.io.IOException {
+        return places.isEmpty() ? 0 : ModStaging.bytesRecorded(places.get(0).resolve(name + ModImport.NEW));
+    }
+
     /** The folder of that name, on whichever storage it is. */
     Optional<Path> find(String name) {
         return places.stream().map(place -> place.resolve(name)).filter(Files::isDirectory).findFirst();

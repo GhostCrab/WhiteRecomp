@@ -14,6 +14,7 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.SystemClock;
 import android.util.Log;
+import io.whiterecomp.android.core.mods.ModTurn;
 import io.whiterecomp.android.core.BuildOptions;
 import io.whiterecomp.android.core.BuildRecord;
 import io.whiterecomp.android.core.ShaderTurn;
@@ -92,7 +93,7 @@ public final class BuildService extends WorkService {
     /** The Player asks for a Build. */
     static synchronized void begin(Context context) throws IOException {
         // (never beside the preparing of shaders: the Builds page says so; nor beside a Mod's import: ImportService.toldToWait)
-        if (running(context) || ShaderService.running() || ImportService.running()) return;
+        if (running(context) || ShaderService.running() || ImportService.holds(ModTurn.Work.BUILD)) return;
         takenUp = 0;
         try {
             ShaderTurn.buildBegan(ShaderFiles.folder(context).toPath(), System.currentTimeMillis()); // (its next step is the shaders: the Launcher sees to that)
@@ -132,7 +133,7 @@ public final class BuildService extends WorkService {
 
     /** Goes on with a Build that isn't over. True when something began. */
     static synchronized boolean continueUnfinished(Context context) {
-        if (!GameBuild.wanted(files(context)) || running(context) || PrepareService.status().running() || ShaderService.running() || ImportService.running()
+        if (!GameBuild.wanted(files(context)) || running(context) || PrepareService.status().running() || ShaderService.running() || ImportService.holds(ModTurn.Work.BUILD)
                 || takenUp >= TAKEN_UP) return false;
         if (PrepareService.step(context).done()) {
             takenUp++;
