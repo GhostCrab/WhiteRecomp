@@ -786,7 +786,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             Log.w(TAG, "the options' defaults can't be written into ff13.cfg", e);
         }
         try {
-            DeviceMods.mods(this, runtimeConfig()).writeLines(runtimeConfig(), set);
+            DeviceMods.mods(this, runtimeConfig()).writeLines(runtimeConfig(), set, modsAtPlay.leftOut());
         } catch (IOException e) {
             Log.w(TAG, "the Mods' lines can't be written into ff13.cfg", e);
         }

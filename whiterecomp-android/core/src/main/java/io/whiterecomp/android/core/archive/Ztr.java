@@ -3,10 +3,13 @@ package io.whiterecomp.android.core.archive;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -15,7 +18,7 @@ import java.util.Map;
  * (ztr.odin, whose header describes the format): big-endian; a head of five numbers, where each text chunk starts, four bytes
  * for each line (its chunk, how far into what its first packed byte unpacks to, and that byte's place), then the IDs and the
  * text, each in chunks of 4096 unpacked bytes with a dictionary of byte pairs. It is written without dictionaries, as the
- * game's own small files are. A line's bytes are the game's own characters and codes; this class never turns them into text.
+ * game's own small files are. A line's bytes are the game's own characters and codes; {@link #line} makes them from text, and nothing makes text of them.
  */
 public final class Ztr {
     private static final int CHUNK = 4096;
@@ -52,22 +55,106 @@ public final class Ztr {
         return any ? new Ztr(ids, now) : null;
     }
 
-    /** Text in ASCII with the game's codes as {@code {xx}} or {@code {xx yy}} (hex), as the game's bytes. */
+    /** Something in a text that the game has no character for. */
+    public static final class Unshowable extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+        private final String character;
+
+        Unshowable(String character) {
+            super("not a character the game has: " + character);
+            this.character = character;
+        }
+
+        /** The character, or the broken {@code {..}} code. */
+        public String character() {
+            return character;
+        }
+    }
+
+    /**
+     * Text as the game's bytes, with its codes written as {@code {xx}} or {@code {xx yy}} (hex), as Upstream's launcher takes
+     * it (ztr.odin, ztr_text_line): ASCII as it is; the upper half of Windows-1252 as the game's row of Latin letters, 0x85
+     * and a byte; half-width katakana as one byte; everything else as code page 932 (Shift-JIS) has it.
+     */
     public static byte[] line(String text) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         for (int i = 0; i < text.length(); ) {
-            char c = text.charAt(i);
+            int c = text.codePointAt(i);
             if (c == '{') {
-                int end = text.indexOf('}', i);
-                for (String hex : text.substring(i + 1, end).split(" ")) out.write(Integer.parseInt(hex, 16));
-                i = end + 1;
+                i = code(text, i, out);
                 continue;
             }
-            if (c < 0x20 || c >= 0x7f) throw new IllegalArgumentException("not ASCII: " + text);
-            out.write(c);
-            i++;
+            String whole = new String(Character.toChars(c));
+            if (c >= 0x20 && c < 0x7f) {
+                out.write(c);
+            } else if (c >= 0xff61 && c <= 0xff9f) {
+                out.write(0xa1 + c - 0xff61);
+            } else {
+                int latin = c >= 0xa0 && c <= 0xff ? c : windows(c);
+                if (latin >= 0) {
+                    out.write(0x85);
+                    out.write(latin <= 0xbe ? latin - 0x40 : latin == 0xbf ? 0x80 : latin - 0x21);
+                } else {
+                    Integer pair = c <= 0xffff ? Japanese.TABLE.get((char) c) : null;
+                    if (pair == null) throw new Unshowable(whole);
+                    out.write(pair >> 8);
+                    out.write(pair);
+                }
+            }
+            i += Character.charCount(c);
         }
         return out.toByteArray();
+    }
+
+    /** The {@code {..}} that begins at {@code at}, written. @return where the text goes on */
+    private static int code(String text, int at, ByteArrayOutputStream out) {
+        int end = text.indexOf('}', at);
+        if (end < 0) throw new Unshowable(text.substring(at));
+        for (String hex : text.substring(at + 1, end).trim().split("\\s+")) {
+            if (hex.isEmpty()) continue;
+            if (!hex.matches("[0-9a-fA-F]{2}")) throw new Unshowable(text.substring(at, end + 1));
+            out.write(Integer.parseInt(hex, 16));
+        }
+        return end + 1;
+    }
+
+    /** What Windows-1252 has at 0x80 to 0x9F, 0 where it has nothing. */
+    private static final String WINDOWS = "\u20ac\0\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\0\u017d\0"
+            + "\0\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\0\u017e\u0178";
+
+    private static int windows(int c) {
+        int at = c == 0 ? -1 : WINDOWS.indexOf(c);
+        return at < 0 ? -1 : 0x80 + at;
+    }
+
+    /**
+     * Code page 932, turned round, from the resource {@code cp932.bin} beside this class: for each lead byte (81 to 9F, E0 to FC)
+     * and each second byte from 40 to FC the character there, two bytes, the low one first; 0 where there is none.
+     */
+    private static final class Japanese {
+        static final Map<Character, Integer> TABLE = read();
+
+        private static Map<Character, Integer> read() {
+            byte[] table;
+            try (InputStream in = Ztr.class.getResourceAsStream("cp932.bin")) {
+                ByteArrayOutputStream all = new ByteArrayOutputStream();
+                byte[] piece = new byte[4096];
+                for (int n; (n = in.read(piece)) >= 0; ) all.write(piece, 0, n);
+                table = all.toByteArray();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            Map<Character, Integer> map = new HashMap<>(16384);
+            int o = 0;
+            for (int l = 0; l < 60; l++) {
+                int lead = l < 31 ? 0x81 + l : 0xe0 + l - 31;
+                for (int trail = 0x40; trail <= 0xfc; trail++, o += 2) {
+                    char c = (char) (table[o] & 0xff | (table[o + 1] & 0xff) << 8);
+                    if (c != 0) map.putIfAbsent(c, lead << 8 | trail);
+                }
+            }
+            return map;
+        }
     }
 
     public static Ztr decode(byte[] b) throws IOException {

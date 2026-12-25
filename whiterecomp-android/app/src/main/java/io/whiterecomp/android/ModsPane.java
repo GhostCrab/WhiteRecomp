@@ -9,6 +9,7 @@ import android.widget.TextView;
 import io.whiterecomp.android.core.ButtonIcons;
 import io.whiterecomp.android.core.HardMode;
 import io.whiterecomp.android.core.Mod;
+import io.whiterecomp.android.core.Translations;
 import java.io.IOException;
 
 /**
@@ -42,6 +43,7 @@ final class ModsPane implements TabbedPage.Content {
     private ModSection section(Mod mod) {
         if (mod instanceof HardMode) return new HardModeSection(activity, (HardMode) mod);
         if (mod instanceof ButtonIcons) return new ButtonIconsSection(activity, (ButtonIcons) mod, file, adding);
+        if (mod instanceof Translations) return new TranslationSection(activity, (Translations) mod, file, adding);
         throw new IllegalStateException("no page for " + mod.name());
     }
 

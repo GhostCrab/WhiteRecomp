@@ -67,9 +67,9 @@ class ModsTest {
     }
 
     @Test
-    void theModsOfTheAppAreHardModeAndButtonIcons() throws IOException {
+    void theModsOfTheAppInThePagesOrder() throws IOException {
         List<Mod> mods = Mods.of(new FakeConfig(""), new ModFolders(List.of()), new FakeStore()).all();
-        assertEquals(List.of("Hard Mode", "Better Button Icons"), mods.stream().map(Mod::name).collect(java.util.stream.Collectors.toList()));
+        assertEquals(List.of("Hard Mode", "Better Button Icons", "Translation packs"), mods.stream().map(Mod::name).collect(java.util.stream.Collectors.toList()));
         assertTrue(mods.get(0).needs().isEmpty());
     }
 

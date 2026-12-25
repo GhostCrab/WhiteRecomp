@@ -48,6 +48,6 @@ final class DeviceMods {
     static String busy(Context c, boolean importing) {
         return ModImport.inTheWay(GameProcess.runsOrStarts(c), BuildService.running(c) || PrepareService.status().running(),
                 ShaderService.running(), Updates.status().stage() == Updates.Stage.INSTALLING,
-                MoveService.status().running() || DownloadService.status().running(), importing);
+                MoveService.status().running() || DownloadService.status().running(), importing, ModService.status().running());
     }
 }

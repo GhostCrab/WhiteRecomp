@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.pc;
 
+import io.whiterecomp.android.core.ModFolders;
+import io.whiterecomp.android.core.ModImport;
+import io.whiterecomp.android.core.ModSource;
+import io.whiterecomp.android.core.Mods;
 import io.whiterecomp.android.core.OptionsTable;
+import io.whiterecomp.android.core.Translations;
 import io.whiterecomp.android.core.mods.ModFiles;
 import io.whiterecomp.android.core.mods.SetComparison;
 import java.io.IOException;
@@ -16,6 +21,7 @@ import java.util.Collections;
  *
  * <pre>
  *   make OUT --game "DIR/FINAL FANTASY XIII" --airship     the set for those choices, in OUT/changed-data
+ *   make OUT --game DIR --translation PACK                  with a translation pack, a ZIP or a folder, added into OUT/Mods
  *   compare OURS THEIRS --game "DIR/FINAL FANTASY XIII"    both sets' folders; fails when anything differs
  * </pre>
  */
@@ -29,28 +35,33 @@ public final class ModFilesCommand {
     static int run(String[] args) throws IOException {
         Path game = null;
         boolean airship = false;
+        Path pack = null;
         int paths = 0;
         Path[] given = new Path[2];
         for (int i = 1; i < args.length; i++) {
             if (args[i].equals("--game") && i + 1 < args.length) game = Paths.get(args[++i]);
             else if (args[i].equals("--airship")) airship = true;
+            else if (args[i].equals("--translation") && i + 1 < args.length) pack = Paths.get(args[++i]);
             else if (paths < 2) given[paths++] = Paths.get(args[i]);
             else return usage();
         }
         if (game == null || args.length == 0) return usage();
-        if (args[0].equals("make") && paths == 1) return make(given[0], game, airship);
+        if (args[0].equals("make") && paths == 1) return make(given[0], game, airship, pack);
         if (args[0].equals("compare") && paths == 2) return compare(given[0], given[1], game);
         return usage();
     }
 
     private static int usage() {
-        System.err.println("make OUT --game DIR [--airship]  |  compare OURS THEIRS --game DIR");
+        System.err.println("make OUT --game DIR [--airship] [--translation PACK]  |  compare OURS THEIRS --game DIR");
         return 2;
     }
 
-    private static int make(Path out, Path game, boolean airship) throws IOException {
+    private static int make(Path out, Path game, boolean airship, Path pack) throws IOException {
         Choices choices = new Choices((airship ? "XRC_AIRSHIP=1\n" : ""));
-        ModFiles files = new ModFiles(out, ModFiles.in(game), ModFiles.sources(choices), folder -> folder.toFile().getUsableSpace());
+        ModFolders folders = new ModFolders(Collections.singletonList(out.resolve("Mods")));
+        Mods.Store record = new Record();
+        if (pack != null) add(pack, folders, record, choices);
+        ModFiles files = new ModFiles(out, ModFiles.in(game), ModFiles.sources(choices, new Translations(folders, record)), folder -> folder.toFile().getUsableSpace());
         long began = System.nanoTime();
         files.make(Collections.emptySet(), (done, total) -> {});
         System.out.println((Files.exists(files.set().resolve(ModFiles.MANIFEST)) ? "made " : "nothing to change: ") + files.set()
@@ -64,6 +75,55 @@ public final class ModFilesCommand {
         report.differences().forEach(d -> System.out.println("DIFFERS: " + d));
         System.out.println(report.differences().isEmpty() ? "the same" : report.differences().size() + " differences");
         return report.differences().isEmpty() ? 0 : 1;
+    }
+
+    /** The pack as the App adds one, and chosen. */
+    private static void add(Path pack, ModFolders folders, Mods.Store record, Choices choices) throws IOException {
+        ModImport imports = new ModImport(folders, new ModImport.Device() {
+            @Override
+            public String busy() {
+                return null;
+            }
+
+            @Override
+            public long freeBytes(Path folder) {
+                return -1;
+            }
+
+            @Override
+            public boolean stopped() {
+                return false;
+            }
+
+            @Override
+            public boolean batteryLow() {
+                return false;
+            }
+
+            @Override
+            public void pause() {}
+        });
+        try (ModSource source = Files.isDirectory(pack) ? ModSource.folder(pack) : ModSource.file(Files.newByteChannel(pack))) {
+            ModImport.Found found = imports.look(source);
+            imports.add(source, found, (done, of) -> {});
+            String more = Mods.of(choices, folders, record).added(found);
+            if (!more.isEmpty()) System.out.println(more);
+        }
+    }
+
+    /** The Mods' record, kept for this run. */
+    private static final class Record implements Mods.Store {
+        private String text = "";
+
+        @Override
+        public String read() {
+            return text;
+        }
+
+        @Override
+        public void write(String now) {
+            text = now;
+        }
     }
 
     /** ff13.cfg as the choices given on the command line. */

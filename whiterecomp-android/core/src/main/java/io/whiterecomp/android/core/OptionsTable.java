@@ -75,6 +75,25 @@ public final class OptionsTable {
     }
 
     static final String BOOST = "XRC_BOOST";
+    static final String LANGUAGE_KEY = "XRC_LANGUAGE";
+
+    /** The game's text language. While a translation pack is on, it is the pack's ({@link Translations}). */
+    static final Option TEXT_LANGUAGE = keyed(Group.LANGUAGE, false, "Text", "Menus and subtitles.", LANGUAGE_KEY, text -> text, "english",
+            Arrays.asList(new Value("english", "English"), new Value("japanese", "Japanese"), new Value("french", "French"), new Value("german", "German"),
+                    new Value("italian", "Italian"), new Value("spanish", "Spanish"), new Value("tchinese", "Traditional Chinese")), Takes.AT_THE_NEXT_START, false);
+
+    /** What the page says of the text option while a translation pack has it. */
+    public static final String SET_BY_TRANSLATION = "Set by the translation that is on. Switch it off under Mods to choose.";
+
+    /** Whether the text option is a translation pack's now, so that it can't be changed. */
+    public static boolean textSetByTranslation(ConfigFile file) throws IOException {
+        return new RuntimeConfig(file.read()).has(Translations.BEFORE);
+    }
+
+    /** Why that option can't be changed now; null when it can. */
+    public static String locked(Option option, ConfigFile file) throws IOException {
+        return option.equals(TEXT_LANGUAGE) && textSetByTranslation(file) ? SET_BY_TRANSLATION : null;
+    }
 
     /**
      * What the Metrics display shows (MetricsDisplay.java). A line of the fork's own, which the Runtime passes over, as the
@@ -270,9 +289,7 @@ public final class OptionsTable {
         all.add(new Option(Group.LANGUAGE, false, "Voices", "The spoken language.", voices, Collections.emptyList(), voices.get(0), false, OptionLines.voices(voices),
                 Takes.AT_THE_NEXT_START, null));
         // (no Korean: this edition's Korean text is placeholders, features.odin)
-        all.add(keyed(Group.LANGUAGE, false, "Text", "Menus and subtitles.", "XRC_LANGUAGE", text -> text, "english",
-                Arrays.asList(new Value("english", "English"), new Value("japanese", "Japanese"), new Value("french", "French"), new Value("german", "German"),
-                        new Value("italian", "Italian"), new Value("spanish", "Spanish"), new Value("tchinese", "Traditional Chinese")), Takes.AT_THE_NEXT_START, false));
+        all.add(TEXT_LANGUAGE);
 
         all.add(METRICS_SHOW);
         all.add(METRICS_STYLE);
@@ -410,6 +427,7 @@ public final class OptionsTable {
 
     /** The choice in {@code config}, with what goes along with it. */
     void change(RuntimeConfig config, Option option, Value value) {
+        if (option.equals(TEXT_LANGUAGE) && config.has(Translations.BEFORE)) return; // (a translation pack's now)
         if (option.equals(METRICS_SHOW)) leaveLevel(config, value.id());
         option.line().write(config, value.id());
         if (option.group() != Group.BOOSTERS) return;

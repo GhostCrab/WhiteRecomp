@@ -5,6 +5,7 @@ import android.content.Context;
 import android.util.Log;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.KeptLog;
+import io.whiterecomp.android.core.Translations;
 import io.whiterecomp.android.core.mods.ModFiles;
 import io.whiterecomp.android.core.mods.ModTaken;
 import io.whiterecomp.android.core.mods.ModTurn;
@@ -32,7 +33,7 @@ final class ModWork {
         File folder = c.getExternalFilesDir(null);
         if (game.state() != GameFiles.State.THERE || folder == null) return null;
         RuntimeConfigFile config = new RuntimeConfigFile(folder, () -> GameProcess.running(c));
-        return new ModFiles(folder.toPath(), ModFiles.in(Paths.get(game.folder())), ModFiles.sources(config),
+        return new ModFiles(folder.toPath(), ModFiles.in(Paths.get(game.folder())), ModFiles.sources(config, new Translations(DeviceMods.folders(c), DeviceMods.store(c))),
                 path -> storage.freeBytes(path.toString()));
     }
 
@@ -44,7 +45,7 @@ final class ModWork {
     static String whyNot(Context c) {
         return ModTurn.whyNot(new ModTurn.Busy(GameProcess.runsOrStarts(c), BuildService.running(c),
                 ShaderService.running(), Updates.status().stage() == Updates.Stage.INSTALLING,
-                MoveService.status().running() || DownloadService.status().running()));
+                MoveService.status().running() || DownloadService.status().running(), ImportService.running()));
     }
 
     /**

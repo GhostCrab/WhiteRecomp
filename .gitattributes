@@ -24,3 +24,4 @@ whiterecomp-android/device-checks/test/stubs/* text eol=lf
 *.jar binary
 *.png binary
 /whiterecomp-android/app/src/main/assets/starter-list.bin binary
+/whiterecomp-android/core/src/main/resources/io/whiterecomp/android/core/archive/cp932.bin binary

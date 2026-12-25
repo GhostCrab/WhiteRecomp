@@ -116,7 +116,9 @@ public final class ImportService extends WorkService {
             String mod = intent.getStringExtra(REMOVE);
             Status ended = mod != null ? removed(mod) : added(intent.getData(), intent.getBooleanExtra(FOLDER, false));
             status = ended;
-            Log.i(LauncherActivity.TAG, "mods: " + ended.said());
+            // (not what was said of a success: a translation pack's name is in it)
+            Log.i(LauncherActivity.TAG, "mods: " + (ended.wrong() ? ended.said() : "a Mod was added or removed"));
+            ModWork.look(this); // (what was added or removed may belong in the changed set)
             if (mod == null && !cancelled && !GameProcess.appInFront(this)) {
                 Notifications.tell(this, NOTICE, "mods-over", "A Mod was added", ended.wrong() ? "The Mod wasn't added" : "The Mod was added",
                         ended.said(), LauncherPage.MODS);
@@ -161,9 +163,9 @@ public final class ImportService extends WorkService {
             imports.add(source, found, this::at);
             RuntimeConfigFile config = new RuntimeConfigFile(getExternalFilesDir(null), () -> GameProcess.running(this));
             Mods mods = DeviceMods.mods(this, config);
-            mods.added(found);
+            String more = mods.added(found);
             mods.writeLines(config);
-            return new Status(false, 0, 0, found.mod() + " is added and on.", false);
+            return new Status(false, 0, 0, found.mod() + " is added and on." + (more.isEmpty() ? "" : " " + more), false);
         } catch (ModImport.Stopped e) {
             return new Status(false, 0, 0, "Adding was cancelled. Nothing of it is kept.", false);
         } catch (ModRefused e) {

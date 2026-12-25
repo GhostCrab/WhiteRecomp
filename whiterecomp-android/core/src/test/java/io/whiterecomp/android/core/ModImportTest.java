@@ -141,7 +141,7 @@ class ModImportTest {
         assertTrue(refusal(MadeUpButtonMod.zip(Map.of("Data/LoadHDEnemy.txt", new byte[1]))).contains("HD Project"));
         assertTrue(refusal(MadeUpButtonMod.zip(Map.of("x/whiterecomp_hd.txt", new byte[1]))).contains("HD Textures"));
         assertTrue(refusal(MadeUpButtonMod.zip(Map.of("x/hd_textures/hash_database.txt", new byte[1]))).contains("HD Fonts"));
-        assertTrue(refusal(MadeUpButtonMod.zip(Map.of("x/translation.txt", new byte[1]))).contains("translation"));
+        assertTrue(refusal(MadeUpButtonMod.zip(Map.of("x/whiterecomp_hd.txt", new byte[1]))).contains("HD Textures"));
         nothingIsThere();
     }
 
@@ -303,13 +303,14 @@ class ModImportTest {
 
     @Test
     void theWorkThatShutsAnImportOutIsNamed() {
-        assertEquals(null, ModImport.inTheWay(false, false, false, false, false, false));
-        assertTrue(ModImport.inTheWay(true, true, true, true, true, true).contains("game"));
-        assertTrue(ModImport.inTheWay(false, true, false, false, false, false).contains("Build"));
-        assertTrue(ModImport.inTheWay(false, false, true, false, false, false).contains("Shaders"));
-        assertTrue(ModImport.inTheWay(false, false, false, true, false, false).contains("update"));
-        assertTrue(ModImport.inTheWay(false, false, false, false, true, false).contains("moved"));
-        assertTrue(ModImport.inTheWay(false, false, false, false, false, true).contains("Mod"));
+        assertEquals(null, ModImport.inTheWay(false, false, false, false, false, false, false));
+        assertTrue(ModImport.inTheWay(true, true, true, true, true, true, false).contains("game"));
+        assertTrue(ModImport.inTheWay(false, true, false, false, false, false, false).contains("Build"));
+        assertTrue(ModImport.inTheWay(false, false, true, false, false, false, false).contains("Shaders"));
+        assertTrue(ModImport.inTheWay(false, false, false, true, false, false, false).contains("update"));
+        assertTrue(ModImport.inTheWay(false, false, false, false, true, false, false).contains("moved"));
+        assertTrue(ModImport.inTheWay(false, false, false, false, false, true, false).contains("Mod"));
+        assertTrue(ModImport.inTheWay(false, false, false, false, false, false, true).contains("files are being made"));
     }
 
     @Test

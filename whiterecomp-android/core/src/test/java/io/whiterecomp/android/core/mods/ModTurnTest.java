@@ -10,11 +10,12 @@ import org.junit.jupiter.api.Test;
 class ModTurnTest {
     @Test
     void nothingIsMadeBesideAGameABuildAPreparingAnUpdateOrAMoveOfTheGame() {
-        assertNull(ModTurn.whyNot(new ModTurn.Busy(false, false, false, false, false)));
-        assertEquals("the game is running", ModTurn.whyNot(new ModTurn.Busy(true, false, false, false, false)));
-        assertNotNull(ModTurn.whyNot(new ModTurn.Busy(false, true, false, false, false)));
-        assertNotNull(ModTurn.whyNot(new ModTurn.Busy(false, false, true, false, false)));
-        assertNotNull(ModTurn.whyNot(new ModTurn.Busy(false, false, false, true, false)));
-        assertNotNull(ModTurn.whyNot(new ModTurn.Busy(false, false, false, false, true)));
+        assertNull(ModTurn.whyNot(new ModTurn.Busy(false, false, false, false, false, false)));
+        assertEquals("the game is running", ModTurn.whyNot(new ModTurn.Busy(true, false, false, false, false, false)));
+        assertNotNull(ModTurn.whyNot(new ModTurn.Busy(false, true, false, false, false, false)));
+        assertNotNull(ModTurn.whyNot(new ModTurn.Busy(false, false, true, false, false, false)));
+        assertNotNull(ModTurn.whyNot(new ModTurn.Busy(false, false, false, true, false, false)));
+        assertNotNull(ModTurn.whyNot(new ModTurn.Busy(false, false, false, false, true, false)));
+        assertNotNull(ModTurn.whyNot(new ModTurn.Busy(false, false, false, false, false, true)));
     }
 }

@@ -5,6 +5,7 @@ import io.whiterecomp.android.core.mods.ModFiles;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -36,7 +37,8 @@ public final class Mods {
     public static Mods of(OptionsTable.ConfigFile config, ModFolders folders, Store store) {
         return new Mods(Arrays.asList(
                 new HardMode(config),
-                new ButtonIcons(folders, store)));
+                new ButtonIcons(folders, store),
+                new Translations(folders, store)));
     }
 
     public List<Mod> all() {
@@ -48,11 +50,25 @@ public final class Mods {
         return writeLines(file, Optional.empty());
     }
 
-    /** What was just imported is on from now on. */
-    public void added(ModImport.Found found) throws IOException {
+    /**
+     * What was just imported is on from now on.
+     *
+     * @return what there is to say about it beyond that; empty for nothing
+     */
+    public String added(ModImport.Found found) throws IOException {
         for (Mod mod : mods) {
             if (mod instanceof ImportedMod && ((ImportedMod) mod).folder().equals(found.folder())) ((ImportedMod) mod).setOn(true);
+            if (mod instanceof Translations && found.folder().startsWith(Translations.FOLDER + "/")) {
+                Translations translations = (Translations) mod;
+                translations.choose(found.folder());
+                Optional<Translations.Pack> pack = translations.chosen();
+                long unshown = pack.isPresent() ? translations.unshown(pack.get()) : 0;
+                if (unshown > 0) {
+                    return unshown + (unshown == 1 ? " line" : " lines") + " of it can't be shown by the game and stay as the game has them. The pack's row names them.";
+                }
+            }
         }
+        return "";
     }
 
     /**
@@ -64,6 +80,16 @@ public final class Mods {
      * @return false when a game runs whose file this isn't the one to write ({@code ConfigFile.gameRuns}): nothing was written
      */
     public boolean writeLines(OptionsTable.ConfigFile file, Optional<Path> set) throws IOException {
+        return writeLines(file, set, Collections.emptySet());
+    }
+
+    /**
+     * The same for a game that plays without some Mods that change the game's data: without the translation pack, its language
+     * is left out too.
+     *
+     * @param without their names ({@code mods/ChangeSource.name})
+     */
+    public boolean writeLines(OptionsTable.ConfigFile file, Optional<Path> set, Set<String> without) throws IOException {
         if (file.gameRuns()) return false;
         Set<String> keys = new LinkedHashSet<>();
         Map<String, String> lines = new LinkedHashMap<>();
@@ -79,6 +105,10 @@ public final class Mods {
             String value = lines.get(key);
             if (value == null) config.remove(key);
             else config.set(key, value);
+        }
+        // (the text's language isn't a line of a Mod's own: off, the Player's line comes back)
+        for (Mod mod : mods) {
+            if (mod instanceof Translations) ((Translations) mod).language(config, !without.contains(mod.name()));
         }
         if (!config.text().equals(before)) file.write(config.text());
         return true;

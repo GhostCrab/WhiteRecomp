@@ -60,6 +60,7 @@ public final class ModImport {
 
     static {
         List<ModKind> kinds = new ArrayList<>();
+        kinds.add(new TranslationKind()); // (first: its translation.txt says what it is, whatever its files are)
         kinds.add(new ButtonIconsKind());
         Collections.addAll(kinds, LaterMods.ALL);
         KINDS = Collections.unmodifiableList(kinds);
@@ -99,7 +100,7 @@ public final class ModImport {
     public void add(ModSource source, Found found, Progress progress) throws IOException {
         notBusy();
         Path place = folders.into(found.folder());
-        Path fresh = place.resolveSibling(found.folder() + NEW), old = place.resolveSibling(found.folder() + OLD);
+        Path fresh = place.resolveSibling(place.getFileName() + NEW), old = place.resolveSibling(place.getFileName() + OLD);
         sweep();
         long free = device.freeBytes(place);
         if (free >= 0 && free < found.bytes() + MARGIN_BYTES) {
@@ -144,7 +145,9 @@ public final class ModImport {
 
     /** What an import that was killed left behind goes. Never while one runs. */
     public void sweep() throws IOException {
-        for (Path place : folders.all()) {
+        List<Path> places = new ArrayList<>(folders.all());
+        for (Path place : folders.all()) places.add(place.resolve(Translations.FOLDER)); // (the packs have a folder of their own)
+        for (Path place : places) {
             if (!Files.isDirectory(place)) continue;
             List<Path> left = new ArrayList<>();
             try (java.nio.file.DirectoryStream<Path> in = Files.newDirectoryStream(place, "*.{new,old}")) {
@@ -185,13 +188,14 @@ public final class ModImport {
     }
 
     /** Which of the work that shuts an import out is going on; null when none. Each with its sentence, the game first. */
-    public static String inTheWay(boolean game, boolean build, boolean shaders, boolean update, boolean files, boolean mod) {
+    public static String inTheWay(boolean game, boolean build, boolean shaders, boolean update, boolean files, boolean mod, boolean making) {
         return game ? "Mods are added and removed while no game runs. Quit the game first."
                 : build ? "A Build is running. Add or remove Mods after it."
                 : shaders ? "Shaders are being prepared. Add or remove Mods after that."
                 : update ? "An update of WhiteRecomp is being installed. Add or remove Mods after it."
                 : files ? "The game's files are being moved or downloaded. Add or remove Mods after that."
                 : mod ? "A Mod is being added. Wait for it to finish."
+                : making ? "The Mods' files are being made. Add or remove Mods after that."
                 : null;
     }
 }
