@@ -4,7 +4,6 @@ package io.whiterecomp.android;
 import android.app.Activity;
 import android.net.Uri;
 import android.view.View;
-import android.widget.LinearLayout;
 import io.whiterecomp.android.core.HdTextures;
 import io.whiterecomp.android.core.StorageChoice;
 import java.io.IOException;
@@ -20,18 +19,17 @@ import java.util.Optional;
  */
 final class HdTexturesSection extends ImportedModSection {
     private static final String[] STEPS = {
-        "1. On a PC, in Upstream's launcher: Features & Mods, HD Textures, and give it the HD Project's ZIP.",
+        "1. On a PC, in WhiteRecomp for Windows: Features & Mods, HD Textures, and give it the HD Project's download.",
         "2. Copy the folder it made to this device, by USB, a card or the network. It is \u201cwhite_data_hd\u201d in the game's folder "
                 + "(or \u201chd\u201d in the launcher's data folder), about 12.5 GB.",
-        "3. Press \u201cAdd a mod\u201d, \u201cA folder\u201d, and pick it. A folder put into \u201cWhiteRecomp Mods\u201d at the top of the "
-                + "storage or the card is offered here by itself, if Android lets WhiteRecomp see it.",
-        "WhiteRecomp makes a copy of its own, so there have to be 12.5 GB free beside your folder: 25 GB in all, until you delete yours."
+        "3. Add the folder here. One put into \u201cWhiteRecomp Mods\u201d at the top of the storage or the card is offered by itself, if "
+                + "Android lets WhiteRecomp see it.",
+        "A copy is made, so there have to be 12.5 GB free beside your folder: 25 GB in all, until you delete yours."
     };
 
     private final HdTextures textures;
     private final ModAdding adding;
     private final RuntimeConfigFile file;
-    private LinearLayout shown;
 
     HdTexturesSection(Activity activity, HdTextures textures, RuntimeConfigFile file, ModAdding adding) {
         super(activity, textures, file, adding);
@@ -41,25 +39,27 @@ final class HdTexturesSection extends ImportedModSection {
     }
 
     @Override
-    public void show(LinearLayout pane) {
-        shown = pane;
-        super.show(pane);
-    }
-
-    @Override
-    void about(List<View> rows, String focus) throws IOException {
-        if (textures.installed()) {
-            Optional<String> warning = textures.warning(file, DeviceMods.game(activity));
-            if (warning.isPresent()) Ui.below(shown, Ui.warning(activity, warning.get()), 8);
+    void missing(List<View> rows, String focus) throws IOException {
+        if (ImportService.adding().equals(textures.name()) || textures.partBytes() > 0) {
+            super.missing(rows, focus);
             return;
         }
-        for (String step : STEPS) Ui.below(shown, Ui.body(activity, step), 6);
+        Ui.below(pane(), Ui.section(activity, "How to get it"), 18);
+        for (String step : STEPS) Ui.below(pane(), Ui.body(activity, step), 6);
         Optional<Path> offered = HdTextures.offered(tops());
         if (offered.isPresent()) {
             String label = "Add the one in \u201c" + HdTextures.OFFERED + "\u201d";
             rows.add(add(Ui.control(activity, 0, label, Ui.Kind.PRIMARY, () -> adding.look(Uri.fromFile(offered.get().toFile()), true)),
                     label, focus, 14));
         }
+        rows.add(add(Ui.leads(Ui.row(activity, "Add the folder", "Pick the folder that was made on the PC.", "", adding::ask),
+                R.drawable.ic_chevron), "Add the folder", focus, offered.isPresent() ? 8 : 14));
+    }
+
+    @Override
+    void rows(List<View> rows, String focus) throws IOException {
+        Optional<String> warning = textures.warning(file, DeviceMods.game(activity));
+        if (warning.isPresent()) Ui.below(pane(), Ui.warning(activity, warning.get()), 8);
     }
 
     private List<Path> tops() {

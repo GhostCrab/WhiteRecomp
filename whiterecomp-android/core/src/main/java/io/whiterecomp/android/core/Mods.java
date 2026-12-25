@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Every Mod the App knows: what each is, whether it is ready and on (Mod.java), and the lines in the Runtime's
@@ -49,6 +50,11 @@ public final class Mods {
         return mods;
     }
 
+    /** Those of one group, in the page's order. */
+    public List<Mod> in(Mod.Group group) {
+        return mods.stream().filter(mod -> mod.group() == group).collect(Collectors.toList());
+    }
+
     /** The same without a changed set of the game's data. */
     public boolean writeLines(OptionsTable.ConfigFile file) throws IOException {
         return writeLines(file, Optional.empty());
@@ -63,10 +69,12 @@ public final class Mods {
         for (Mod mod : mods) {
             if (mod instanceof ImportedMod && ((ImportedMod) mod).folder().equals(found.folder())) ((ImportedMod) mod).setOn(true);
             if (mod instanceof HdTextures && found.folder().equals(HdTextures.FOLDER)) {
+                String came = "";
                 if (((HdTextures) mod).broughtFonts()) {
                     for (Mod other : mods) if (other instanceof HdFonts) ((HdFonts) other).setOn(true);
+                    came = "HD Fonts and GUI came with them and is on too. ";
                 }
-                return "The folder you added them from stays and keeps its space until you delete it.";
+                return came + "The folder you added them from stays and keeps its space until you delete it.";
             }
             if (mod instanceof Translations && found.folder().startsWith(Translations.FOLDER + "/")) {
                 Translations translations = (Translations) mod;
@@ -74,7 +82,8 @@ public final class Mods {
                 Optional<Translations.Pack> pack = translations.chosen();
                 long unshown = pack.isPresent() ? translations.unshown(pack.get()) : 0;
                 if (unshown > 0) {
-                    return unshown + (unshown == 1 ? " line" : " lines") + " of it can't be shown by the game and stay as the game has them. The pack's row names them.";
+                    return (unshown == 1 ? "1 line of it can't be shown by the game and stays as the game has it."
+                            : unshown + " lines of it can't be shown by the game and stay as the game has them.") + " The pack's page names them.";
                 }
             }
         }

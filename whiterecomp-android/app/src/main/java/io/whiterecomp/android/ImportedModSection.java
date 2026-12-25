@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import io.whiterecomp.android.core.ImportedMod;
 import io.whiterecomp.android.core.Mod;
@@ -17,16 +18,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The page of a Mod that comes from a file: what it does, what it still needs and the way to its page on Nexus, or its switch and
- * "Remove". A Mod with a choice of its own adds its rows ({@link #rows}).
+ * The page of a Mod that comes from a file: what it does, and the steps to get it (its page on Nexus, then the file), or its switch,
+ * the way to Nexus and "Remove". A Mod with a choice of its own adds its rows ({@link #rows}).
  */
 class ImportedModSection implements ModSection {
+    private static final String USE = "Use this mod";
+    private static final String PICK = "Pick the file as you downloaded it, or the folder you unpacked it into.";
+
     final Activity activity;
     private final ImportedMod mod;
     private final RuntimeConfigFile file;
     private final ModAdding adding;
     private LinearLayout pane;
+    private View top; // (the page's heading: gone from the screen when another page took its place)
     private String problem = "";
+    private boolean removing;
 
     ImportedModSection(Activity activity, ImportedMod mod, RuntimeConfigFile file, ModAdding adding) {
         this.activity = activity;
@@ -58,49 +64,79 @@ class ImportedModSection implements ModSection {
         return false;
     }
 
-    /** The page anew, with the row of that name focused. */
+    final LinearLayout pane() {
+        return pane;
+    }
+
+    /**
+     * The page anew.
+     *
+     * @param focus the name of the row that gets the controller's focus; empty for the first one
+     */
     final void page(String focus) {
         pane.removeAllViews();
-        Ui.below(pane, Ui.heading(activity, mod.name()), 0);
+        top = Ui.below(pane, Ui.heading(activity, mod.name()), 0);
         Ui.below(pane, Ui.body(activity, mod.summary()), 6);
-        Ui.below(pane, Ui.body(activity, "A change counts the next time the game starts."), 4);
-        if (!problem.isEmpty()) Ui.below(pane, Ui.warning(activity, problem), 8);
+        Ui.below(pane, Ui.body(activity, removing ? "Removing it\u2026" : ModsPane.NEXT_START), 4);
+        if (!problem.isEmpty()) Ui.below(pane, Ui.warning(activity, problem), 10);
         List<View> rows = new ArrayList<>();
         try {
-            about(rows, focus);
-            if (!mod.installed()) {
-                Ui.below(pane, Ui.body(activity, "Needs: " + mod.needs().orElse("")), 10);
-                long part = mod.partBytes();
-                if (part > 0) {
-                    Ui.below(pane, Ui.body(activity, ModImport.size(part) + " of it is here already, from an import that didn't finish. Add the same file again to go on."), 6);
-                }
-                rows.add(add(Ui.control(activity, 0, "Add a mod", Ui.Kind.PRIMARY, adding::ask), "Add a mod", focus, 14));
-                if (part > 0) rows.add(add(removeControl(part), removeLabel(part), focus, 8));
-            } else {
-                boolean on = mod.on();
-                rows.add(add(Ui.row(activity, "Use it", "Off, the game is as it was.", on ? "On" : "Off", () -> change(() -> mod.setOn(!on), "Use it")),
-                        "Use it", focus, 12));
-                rows(rows, focus);
-                rows.add(add(removeControl(mod.bytes()), removeLabel(mod.bytes()), focus, 14));
-            }
-            rows.add(add(Ui.control(activity, 0, "Its page on Nexus", Ui.Kind.TONAL, this::openPage), "Its page on Nexus", focus, 8));
+            if (mod.installed()) installed(rows, focus);
+            else missing(rows, focus);
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "a Mod can't be read: " + mod.name(), e);
-            Ui.below(pane, Ui.body(activity, "It can't be read now: this device's storage can't be reached."), 6);
+            Ui.below(pane, Ui.warning(activity, ModsPane.UNREADABLE), 10);
         }
         Ui.chain(rows);
+        if (focus.isEmpty() && !rows.isEmpty()) rows.get(0).requestFocus();
     }
 
-    private static String removeLabel(long bytes) {
-        return "Remove (frees " + ModImport.size(bytes) + ")";
+    /** What to do for it: the two steps, or the second alone where a part of it is here. */
+    void missing(List<View> rows, String focus) throws IOException {
+        if (ImportService.adding().equals(mod.name())) {
+            Ui.below(pane, Ui.body(activity, "It is being added now. The list of mods shows how far it is."), 14);
+            return;
+        }
+        long part = mod.partBytes();
+        if (part > 0) {
+            Ui.below(pane, Ui.section(activity, "Not finished"), 18);
+            Ui.below(pane, Ui.body(activity, ModImport.size(part) + " of it is here already. Add the same file again, and it goes on from there."), 4);
+            rows.add(add(Ui.leads(Ui.row(activity, "Add the mod", PICK, "", adding::ask), R.drawable.ic_chevron), "Add the mod", focus, 12));
+            Ui.below(pane, ends(part, rows), 14);
+        } else {
+            Ui.below(pane, Ui.section(activity, "How to get it"), 18);
+            rows.add(add(Ui.leads(Ui.row(activity, "1. Download the mod", mod.needs().orElse("") + " Downloading needs an account there.", "", this::openPage),
+                    R.drawable.ic_open), "1. Download the mod", focus, 8));
+            rows.add(add(Ui.leads(Ui.row(activity, "2. Add the mod", PICK, "", adding::ask), R.drawable.ic_chevron), "2. Add the mod", focus, 8));
+        }
     }
 
-    private View removeControl(long bytes) {
-        return Ui.control(activity, 0, removeLabel(bytes), Ui.Kind.TONAL, this::askRemove);
+    private void installed(List<View> rows, String focus) throws IOException {
+        boolean on = mod.on();
+        LinearLayout use = Ui.row(activity, USE, "Off, the game is as it was. The files stay.", on ? "On" : "Off", () -> change(() -> mod.setOn(!on), USE));
+        rows.add(add(on ? use : Ui.quiet(use), USE, focus, 12));
+        rows(rows, focus);
+        Ui.below(pane, ends(mod.bytes(), rows), 14);
     }
 
-    /** What the Mod has to say and offer above the rest, installed or not. */
-    void about(List<View> rows, String focus) throws IOException {}
+    /** The way to Nexus and "Remove", beside each other: seldom wanted, and the second is never the next one down. */
+    final View ends(long bytes, List<View> rows) {
+        LinearLayout both = new LinearLayout(activity);
+        LinearLayout page = Ui.leads(Ui.control(activity, 0, "Nexus page", Ui.Kind.TONAL, this::openPage), R.drawable.ic_open);
+        View remove = Ui.control(activity, 0, "Remove (frees " + ModImport.size(bytes) + ")", Ui.Kind.TONAL, () -> askRemove(bytes));
+        both.addView(page);
+        LinearLayout.LayoutParams rest = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        rest.leftMargin = Ui.dp(activity, 10);
+        both.addView(remove, rest);
+        // (beside the last row, whose up and down it shares)
+        View above = rows.get(rows.size() - 1);
+        if (above.getId() == View.NO_ID) above.setId(View.generateViewId());
+        remove.setId(View.generateViewId());
+        remove.setNextFocusUpId(above.getId());
+        remove.setNextFocusDownId(remove.getId());
+        rows.add(page);
+        return both;
+    }
 
     /** The Mod's own rows, between its switch and "Remove". */
     void rows(List<View> rows, String focus) throws IOException {}
@@ -133,23 +169,30 @@ class ImportedModSection implements ModSection {
         page(focus);
     }
 
-    private void askRemove() {
-        ConfirmDialog.show(activity, "Remove " + mod.name() + "?", "Its files are deleted. The file you added it from stays.", "Remove", () -> {
+    private void askRemove(long bytes) {
+        // (the focus is on leaving it: a second press of A must not delete gigabytes)
+        ConfirmDialog.showUnasked(activity, "Remove " + mod.name() + "?", "This frees " + ModImport.size(bytes) + ". To use the mod again, you add its file again.", "Remove", "Cancel", () -> {
             String why = ImportService.remove(activity, mod.folder());
-            if (why != null) {
-                problem = why;
-                page("");
-            } else {
-                removing();
-            }
+            problem = why == null ? "" : why;
+            removing = why == null;
+            page("");
+            if (removing) followRemoving();
         });
     }
 
     /** Draws the page anew when the removing is over, which takes a moment. */
-    private void removing() {
+    private void followRemoving() {
         pane.postDelayed(() -> {
-            if (ImportService.running()) removing();
-            else if (pane.isAttachedToWindow()) page("");
+            if (ImportService.running()) {
+                followRemoving();
+                return;
+            }
+            removing = false;
+            ImportService.Status ended = ImportService.status();
+            problem = ended.wrong() ? ended.said() : "";
+            ImportService.seen(); // (this page shows it)
+            ImportService.forgetSeen();
+            if (top.isAttachedToWindow()) page("");
         }, 200);
     }
 
@@ -157,7 +200,7 @@ class ImportedModSection implements ModSection {
         try {
             activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(mod.page())));
         } catch (ActivityNotFoundException e) {
-            problem = "This device has no browser. The page: " + mod.page();
+            problem = "This device has no browser. The page is " + mod.page();
             page("");
         }
     }

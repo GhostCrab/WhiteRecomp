@@ -111,6 +111,17 @@ public final class ModImport {
         return device.freeBytes(folders.into(""));
     }
 
+    /** Why there isn't the space for it, in a sentence for the Player; null when there is. What is there already counts. */
+    public String tooLittleSpace(Found found) throws IOException {
+        return tooLittleSpace(found, found.there());
+    }
+
+    private String tooLittleSpace(Found found, long there) throws IOException {
+        long needed = found.bytes() - there + MARGIN_BYTES, free = device.freeBytes(folders.into(found.folder()));
+        if (free < 0 || free >= needed) return null;
+        return "Not enough room for " + found.mod() + ": " + StorageChoice.sizeRoundedUp(needed) + " needed, " + StorageChoice.size(free) + " free.";
+    }
+
     /**
      * Takes what was found. A Mod that is there already stays until the new one is whole.
      *
@@ -127,12 +138,8 @@ public final class ModImport {
         if (Files.isDirectory(old) && !Files.exists(place)) Files.move(old, place, StandardCopyOption.ATOMIC_MOVE);
         delete(old);
         long there = found.version() == null ? 0 : ModStaging.there(fresh, found.version());
-        long needed = found.bytes() - there + MARGIN_BYTES;
-        long free = device.freeBytes(place);
-        if (free >= 0 && free < needed) {
-            throw new ModRefused("Not enough room: it needs " + StorageChoice.sizeRoundedUp(needed) + " free, and there are "
-                    + StorageChoice.size(free) + ".");
-        }
+        String tooLittle = tooLittleSpace(found, there);
+        if (tooLittle != null) throw new ModRefused(tooLittle);
         boolean whole = false;
         try {
             check();

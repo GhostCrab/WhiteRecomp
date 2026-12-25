@@ -57,7 +57,7 @@ final class HdTexturesKind implements ModKind {
             else textures += file.getKey().bytes();
         }
         long bytes = textures + fonts + info(folder.made, textures, fonts > 0).length + (fonts > 0 ? fontsMarker(fonts).length : 0);
-        return new ModImport.Found(fonts > 0 ? "HD Textures, with HD Fonts and GUI" : "HD Textures", HdTextures.FOLDER, bytes, this,
+        return new ModImport.Found("HD Textures", HdTextures.FOLDER, bytes, this,
                 ModStaging.version(wanted), 0);
     }
 

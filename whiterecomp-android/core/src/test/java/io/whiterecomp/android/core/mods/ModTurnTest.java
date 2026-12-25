@@ -20,7 +20,7 @@ class ModTurnTest {
         assertNotNull(ModTurn.whyNot(new ModTurn.Busy(false, false, true, false, false, false)));
         assertNotNull(ModTurn.whyNot(new ModTurn.Busy(false, false, false, true, false, false)));
         assertNotNull(ModTurn.whyNot(new ModTurn.Busy(false, false, false, false, true, false)));
-        assertEquals("a Mod is being added", ModTurn.whyNot(new ModTurn.Busy(false, false, false, false, false, true)));
+        assertEquals("a mod is being added", ModTurn.whyNot(new ModTurn.Busy(false, false, false, false, false, true)));
     }
 
     @Test

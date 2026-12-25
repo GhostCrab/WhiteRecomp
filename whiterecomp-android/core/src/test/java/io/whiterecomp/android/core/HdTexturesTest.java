@@ -410,7 +410,7 @@ class HdTexturesTest {
         fonts().setOn(false);
         ModImport.Found found = add(source(files));
 
-        assertEquals("HD Textures, with HD Fonts and GUI", found.mod());
+        assertEquals("HD Textures", found.mod());
         assertTrue(hd().on() && fonts().on());
         assertEquals(319, fonts().bytes());
         assertTrue(Files.isRegularFile(at("hd/hd_textures/a.dds")));

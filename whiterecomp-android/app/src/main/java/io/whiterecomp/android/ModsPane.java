@@ -3,7 +3,9 @@ package io.whiterecomp.android;
 
 import android.app.Activity;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import io.whiterecomp.android.core.ButtonIcons;
@@ -11,21 +13,33 @@ import io.whiterecomp.android.core.HardMode;
 import io.whiterecomp.android.core.HdTextures;
 import io.whiterecomp.android.core.ImportedMod;
 import io.whiterecomp.android.core.Mod;
+import io.whiterecomp.android.core.ModImport;
+import io.whiterecomp.android.core.Mods;
 import io.whiterecomp.android.core.RandomizerMod;
 import io.whiterecomp.android.core.Translations;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Settings' Mods tab, over the core's Mods: a row for each Mod, and behind it that Mod's own page (ModSection), from which B
- * comes back to the list. Each time the list is shown it is read anew.
+ * Settings' Mods tab, over the core's Mods: a row for each Mod, in groups by what it asks of the Player, and behind it that Mod's own
+ * page (ModSection), from which B comes back to the list. What is going on or went wrong stands above the rows. Each time the list is
+ * shown it is read anew.
  */
 final class ModsPane implements TabbedPage.Content {
+    /** When a change counts: every page of a Mod says it in these words, as the Options do. */
+    static final String NEXT_START = "A change applies the next time the game starts.";
+    static final String UNREADABLE = "It can't be read now: this device's storage can't be reached.";
+
+    private static final String ADD = "Add a mod", CANCEL = "Cancel";
+
     private final Activity activity;
     private final RuntimeConfigFile file;
     private final ModAdding adding;
     private LinearLayout pane;
     private PaneScroll scroll;
     private ModSection open; // (the Mod whose page is shown; null: the list)
+    private List<View> controls = new ArrayList<>(); // (the list's, from top to bottom, each tagged with its name)
     private int listScroll; // (how far down the list was when a Mod was opened from it)
 
     ModsPane(Activity activity, RuntimeConfigFile file, ModAdding adding) {
@@ -34,12 +48,12 @@ final class ModsPane implements TabbedPage.Content {
         this.adding = adding;
     }
 
-    /** An import began, or adding has something to say: the page is drawn anew, as far as it is shown. */
+    /** An import began: the list is drawn anew, if this page is shown. */
     void changed() {
         if (pane == null || !pane.isAttachedToWindow()) return;
-        if (ImportService.running()) open = null; // (the list shows how far it is)
-        if (open == null) showList(null);
-        else open(open);
+        open = null; // (the list shows how far it is)
+        showList(pane.findFocus() == null ? null : ""); // (the first row: how far it is stands above that)
+        scroll.to(0);
     }
 
     /** The App's part for one of the core's Mods: a new Mod adds its line here (and in the core's Mods.of). */
@@ -58,6 +72,7 @@ final class ModsPane implements TabbedPage.Content {
         this.pane = pane;
         scroll = new PaneScroll(pane);
         open = null;
+        ImportService.forgetSeen();
         showList(null);
     }
 
@@ -72,68 +87,122 @@ final class ModsPane implements TabbedPage.Content {
         return true;
     }
 
-    /** @param focus the Mod whose row gets the controller's focus; null: none does */
+    /** @param focus the control that gets the controller's focus, by its name ({@link #named}); null: the one that has it, if any */
     private void showList(String focus) {
+        View had = pane.findFocus();
+        String wanted = focus != null || had == null ? focus : String.valueOf(had.getTag());
         pane.removeAllViews();
-        Ui.below(pane, Ui.heading(activity, "Mods"), 0);
-        Ui.below(pane, Ui.body(activity, "A change counts the next time the game starts."), 6);
-        showFiles();
-        adding(focus);
-        for (Mod mod : DeviceMods.mods(activity, file).all()) {
-            ModSection section = section(mod);
-            String state;
-            try {
-                state = section.state();
-            } catch (IOException e) {
-                Log.w(LauncherActivity.TAG, "a Mod can't be read: " + mod.name(), e);
-                state = "Can't be read now";
-            }
-            View row = Ui.below(pane, Ui.row(activity, mod.name(), mod.summary(), state, () -> open(section)), 8);
-            if (mod.name().equals(focus)) row.requestFocus();
-        }
-    }
-
-    /** What there is to say about the changed set of the game's data, which belongs to no one Mod: the Seventh Ark's fixes have no row. */
-    private void showFiles() {
+        controls = new ArrayList<>();
+        ImportService.Status adding = ImportService.status();
         ModService.Status making = ModService.status();
+        head(adding.running());
+        TextView line = Ui.below(pane, Ui.body(activity, making.running() ? making(making) : NEXT_START), 4);
         if (making.running()) {
-            TextView line = Ui.below(pane, Ui.body(activity, making(making)), 6);
+            // (it takes this line's place: most often it is over in a second, and nothing should jump for that)
             Ui.keepUpToDate(line, () -> {
                 ModService.Status now = ModService.status();
                 return now.running() ? making(now) : null;
             }, () -> {
                 if (open == null) showList(null);
             });
-        } else if (!making.problem().isEmpty()) {
-            Ui.below(pane, Ui.warning(activity, "The Mods' files couldn't be made. " + making.problem()), 6);
         }
+        if (adding.running()) progress(adding);
+        else if (!adding.said().isEmpty()) notice(adding.said(), adding.wrong());
+        ImportService.seen();
+        if (!making.running() && !making.problem().isEmpty()) {
+            notice((making.mod() == null ? "Your mods" : making.mod()) + " couldn't be made ready. " + why(making.problem(), making.mod()), true);
+        } else if (notTaken()) notice("When the game last started, it left your mods out. If that happens again, share the logs on the Help page.", true);
+        Mods mods = DeviceMods.mods(activity, file);
+        for (Mod.Group group : Mod.Group.values()) {
+            if (mods.in(group).isEmpty()) continue;
+            Ui.below(pane, Ui.section(activity, group.label), 16);
+            for (Mod mod : mods.in(group)) row(mod);
+        }
+        Ui.chain(controls);
+        focus(wanted);
+    }
+
+    /** The page's name, and beside it the way to add a mod, whichever it is. */
+    private void head(boolean busy) {
+        LinearLayout line = new LinearLayout(activity);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setMinimumHeight(Ui.dp(activity, 48)); // (the button's, which goes while a mod is added)
+        line.addView(Ui.heading(activity, "Mods"), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (!busy) line.addView(named(ADD, Ui.control(activity, R.drawable.ic_add, ADD, Ui.Kind.TONAL, adding::ask)));
+        Ui.below(pane, line, 0);
+    }
+
+    /** A Mod's row: lit where the next game has it, quiet where it doesn't. */
+    private void row(Mod mod) {
+        ModSection section = section(mod);
+        String state;
+        boolean on = false;
         try {
-            String refused = ModWork.taken(activity).problem();
-            if (refused != null) {
-                Ui.below(pane, Ui.warning(activity, "The game didn't take the Mods' files when it last started (" + refused + ")."), 6);
-            }
+            state = ImportService.adding().equals(mod.name()) ? "Being added" : section.state();
+            on = mod.on();
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "a Mod can't be read: " + mod.name(), e);
+            state = "Can't be read now";
+        }
+        LinearLayout row = Ui.leads(Ui.row(activity, mod.name(), mod.summary(), state, () -> open(section)), R.drawable.ic_chevron);
+        Ui.below(pane, named(mod.name(), on ? row : Ui.quiet(row)), 8);
+    }
+
+    private View named(String name, View control) {
+        control.setTag(name);
+        controls.add(control);
+        return control;
+    }
+
+    /** That control, else the first one but for Cancel: a second press of what began the adding must not end it. */
+    private void focus(String name) {
+        if (name == null) return;
+        View to = null;
+        for (View control : controls) if (control.getTag().equals(name)) to = control;
+        for (View control : controls) if (to == null && !control.getTag().equals(CANCEL)) to = control;
+        if (to != null) to.requestFocus();
+    }
+
+    /** Something that was done, or didn't work, in a box of its own above the list. */
+    private void notice(String text, boolean wrong) {
+        LinearLayout box = Ui.below(pane, Ui.inset(activity), 12);
+        Ui.below(box, wrong ? Ui.warning(activity, text) : Ui.text(activity, text, 15, R.color.text, 400), 0);
+    }
+
+    /** The reason that a making gave, and what to do about one that lies in the game's files. */
+    static String why(String problem, String mod) {
+        return mod == null ? problem : problem + " If this happens again, press \u201cCheck and repair\u201d on the Steam page.";
+    }
+
+    /** Whether the game that ran last didn't take the changed set of its data, which belongs to no one Mod. The log says why. */
+    private boolean notTaken() {
+        try {
+            return ModWork.taken(activity).problem() != null;
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "what the game's log said can't be read", e);
+            return false;
         }
     }
 
     private static String making(ModService.Status status) {
-        return status.paused() ? "The Mods' files are paused: the battery is low." : "Making the Mods' files: " + status.percent() + " %";
+        return status.paused() ? "Getting your mods ready is paused: the battery is low." : "Getting your mods ready: " + status.percent() + " %";
     }
 
-    /** "Add a mod", or how far the one being added is; and how the last one ended. */
-    private void adding(String focus) {
-        ImportService.Status now = ImportService.status();
-        if (now.running()) {
-            ProgressMeter meter = new ProgressMeter(pane, 12);
-            meter.show("Adding a mod", now.percent() + " %", now.done(), now.total());
-            Ui.below(pane, Ui.control(activity, 0, "Cancel", Ui.Kind.TONAL, ImportService::cancel), 8);
-            follow(meter);
-            return;
-        }
-        if (!adding.problem().isEmpty()) Ui.below(pane, Ui.warning(activity, adding.problem()), 8);
-        else if (!now.said().isEmpty()) Ui.below(pane, now.wrong() ? Ui.warning(activity, now.said()) : Ui.body(activity, now.said()), 8);
-        Ui.below(pane, Ui.control(activity, 0, "Add a mod", Ui.Kind.PRIMARY, adding::ask), 12);
+    /** How far the mod being added is, or that one is being removed. */
+    private void progress(ImportService.Status now) {
+        LinearLayout box = Ui.below(pane, Ui.inset(activity), 12);
+        ProgressMeter meter = new ProgressMeter(box, 0);
+        show(meter, now);
+        if (!ImportService.adding().isEmpty()) Ui.below(box, named(CANCEL, Ui.control(activity, 0, CANCEL, Ui.Kind.TONAL, ImportService::cancel)), 12);
+        follow(meter);
+    }
+
+    private static void show(ProgressMeter meter, ImportService.Status now) {
+        String mod = ImportService.adding();
+        meter.show(mod.isEmpty() ? "Removing a mod" : "Adding " + mod, now.total() > 0 ? now.percent() + " %" : "", now.done(), now.total());
+        String line = ImportService.waitsForBattery() ? "Paused: the battery is low. It goes on once a charger is plugged in."
+                : mod.isEmpty() || now.total() == 0 ? "" : ModImport.size(now.done()) + " of " + ModImport.size(now.total()) + ". It goes on with the screen off, too.";
+        if (!line.contentEquals(meter.line.getText())) meter.line.setText(line);
     }
 
     private void follow(ProgressMeter meter) {
@@ -142,17 +211,20 @@ final class ModsPane implements TabbedPage.Content {
             ImportService.Status now = ImportService.status();
             if (!now.running()) {
                 showList(null);
+                scroll.to(0); // (how it ended stands there)
                 return;
             }
-            meter.show("Adding a mod", now.percent() + " %", now.done(), now.total());
+            show(meter, now);
             follow(meter);
         }, 500);
     }
 
     private void open(ModSection section) {
         listScroll = scroll.now();
+        ImportService.forgetSeen(); // (how an import ended is said once)
         open = section;
         pane.removeAllViews();
         section.show(pane);
+        scroll.to(0);
     }
 }

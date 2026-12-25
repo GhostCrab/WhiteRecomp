@@ -61,7 +61,11 @@ final class ModWork {
         LOOKS.execute(() -> {
             try {
                 File folder = c.getExternalFilesDir(null);
-                if (folder != null && !GameProcess.running(c)) taken(c).look(KeptLog.gameLog(folder.toPath()));
+                if (folder != null && !GameProcess.running(c)) {
+                    taken(c).look(KeptLog.gameLog(folder.toPath()));
+                    String refused = taken(c).problem(); // (the page says only that)
+                    if (refused != null) Log.w(LauncherActivity.TAG, "mods: the last game didn't take them: " + refused);
+                }
                 ModFiles files = files(c);
                 if (files == null) return;
                 ModFiles.State state = files.state(Collections.emptySet());

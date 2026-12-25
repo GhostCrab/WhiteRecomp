@@ -19,8 +19,8 @@ public final class HardMode implements Mod {
     /** One of the seven changes, with the words for each of its strengths, the first of them "Off". */
     public record Change(String name, String note, List<String> choices) {}
 
-    /** A ready-made choice: a strength for each change. */
-    public record Preset(String name, List<Integer> values) {}
+    /** A ready-made choice: a strength for each change, and what they come to in words. */
+    public record Preset(String name, String note, List<Integer> values) {}
 
     /** The word for a set of strengths that no ready-made choice has; it isn't one that can be chosen. */
     public static final String CUSTOM = "Custom";
@@ -28,26 +28,27 @@ public final class HardMode implements Mod {
     static final String KEY = "XRC_HARD";
 
     public static final List<Change> CHANGES = Arrays.asList(
-            new Change("Faster enemy ATB", "Enemies' ATB gauges fill faster, so they act more often.", Arrays.asList("Off", "+30%", "+50%")),
-            new Change("Chain bonus limit", "The chain gauge stops at 600% instead of 999.9%, and a stagger adds 60% instead of 100%.",
+            new Change("Faster enemy ATB", "Enemies act more often.", Arrays.asList("Off", "+30%", "+50%")),
+            new Change("Chain bonus limit", "Chains stop at 600%, not at 999.9%. A stagger adds 60%, not 100%.",
                     Arrays.asList("Off", "600%")),
-            new Change("Enemy HP", "Mostly weak enemies get more HP. Option 2 gives the strong ones more too.",
-                    Arrays.asList("Off", "+50% (Option 1)", "+75% (Option 2)")),
-            new Change("Enemy Strength and Magic", "Each enemy's stronger stat grows. Balanced enemies get a bit less in both.",
-                    Arrays.asList("Off", "+20% (Option 1)", "+35% (Option 2)")),
-            new Change("Enemy stagger gauge", "Each attack fills an enemy's stagger gauge half as much, so staggers take longer.",
-                    Arrays.asList("Off", "Half gain")),
-            new Change("Stagger time", "A stagger lasts at most 33.75 seconds instead of 45.", Arrays.asList("Off", "-25%")),
-            new Change("Vercingetorix and Poison", "Mission 64's Vercingetorix resists Poison more, but isn't immune.",
-                    Arrays.asList("Off", "More resistant")));
+            new Change("Enemy HP", "+50% is mostly for weak enemies. +75% gives strong ones more too.",
+                    Arrays.asList("Off", "+50%", "+75%")),
+            new Change("Enemy Strength and Magic", "The stronger of the two grows. Where they are alike, both do, a bit less.",
+                    Arrays.asList("Off", "+20%", "+35%")),
+            new Change("Enemy stagger gauge", "Your attacks fill it half as much.",
+                    Arrays.asList("Off", "Half")),
+            new Change("Stagger time", "At most 33.75 seconds instead of 45.", Arrays.asList("Off", "-25%")),
+            new Change("Vercingetorix and Poison", "In Mission 64 he resists Poison more.",
+                    Arrays.asList("Off", "On")));
 
     public static final List<Preset> PRESETS = Arrays.asList(
-            new Preset("Harder Normal", Arrays.asList(1, 1, 1, 0, 0, 0, 0)),
-            new Preset("Easy Hard", Arrays.asList(1, 1, 1, 1, 0, 0, 0)),
-            new Preset("Hard", Arrays.asList(2, 1, 2, 1, 0, 1, 0)),
-            new Preset("Everything", Arrays.asList(2, 1, 2, 2, 1, 1, 1)));
+            new Preset("Harder Normal", "Enemies act 30% more often, weak ones have more HP, and chains stop at 600%.", Arrays.asList(1, 1, 1, 0, 0, 0, 0)),
+            new Preset("Easy Hard", "The same as Harder Normal, and enemies hit 20% harder.", Arrays.asList(1, 1, 1, 1, 0, 0, 0)),
+            new Preset("Hard", "Enemies act 50% more often, have more HP and hit 20% harder. Chains stop at 600%, and staggers are shorter.", Arrays.asList(2, 1, 2, 1, 0, 1, 0)),
+            new Preset("Everything", "All seven changes at their strongest.", Arrays.asList(2, 1, 2, 2, 1, 1, 1)));
 
-    private static final Preset STANDARD = PRESETS.get(2);
+    /** What the Runtime does without a line. */
+    public static final Preset STANDARD = PRESETS.get(2);
 
     private final OptionsTable.ConfigFile file;
 
@@ -62,7 +63,7 @@ public final class HardMode implements Mod {
 
     @Override
     public String summary() {
-        return "Choose what HARD on the game's title makes harder.";
+        return "What HARD on the title makes harder.";
     }
 
     /** HARD is on the title whatever is chosen. */
@@ -86,6 +87,12 @@ public final class HardMode implements Mod {
     public boolean choosePreset(String name) throws IOException {
         Preset preset = PRESETS.stream().filter(p -> p.name().equals(name)).findFirst().orElse(null);
         return preset != null && write(values(preset));
+    }
+
+    /** Whether it is the only change that is on: turned off, HARD is back to the ready-made choice "Hard". */
+    public boolean isLast(int change) throws IOException {
+        int[] values = changes();
+        return values[change] != 0 && Arrays.stream(values).filter(v -> v != 0).count() == 1;
     }
 
     /**

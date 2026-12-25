@@ -12,6 +12,7 @@ import android.util.Log;
 import io.whiterecomp.android.core.ModImport;
 import io.whiterecomp.android.core.ModRefused;
 import io.whiterecomp.android.core.ModSource;
+import io.whiterecomp.android.core.StorageChoice;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
@@ -27,18 +28,12 @@ final class ModAdding {
     private final Activity activity;
     private final Runnable changed;
     private Dialog open; // (the last question; null: none yet)
-    private String problem = "";
     private boolean gone;
 
-    /** @param changed called when there is something else to say, or an import began */
+    /** @param changed called when an import began */
     ModAdding(Activity activity, Runnable changed) {
         this.activity = activity;
         this.changed = changed;
-    }
-
-    /** Why the last press didn't add anything; empty when nothing is wrong. */
-    String problem() {
-        return problem;
     }
 
     void close() {
@@ -47,14 +42,13 @@ final class ModAdding {
     }
 
     void ask() {
-        problem = "";
         String why = DeviceMods.busy(activity, ImportService.running());
         if (why != null) {
             tell(why);
             return;
         }
         open = ConfirmDialog.show(activity, "Add a mod",
-                "Pick the file as you downloaded it from Nexus, or the folder you unpacked it into. WhiteRecomp tells by what is in it which mod it is.",
+                "Pick the file as you downloaded it, or the folder you unpacked it into. WhiteRecomp sees which mod it is.",
                 List.of(new ConfirmDialog.Choice("A folder", () -> pick(FOLDER)), new ConfirmDialog.Choice("A file", () -> pick(FILE))));
     }
 
@@ -64,7 +58,7 @@ final class ModAdding {
         try {
             activity.startActivityForResult(picker, request);
         } catch (ActivityNotFoundException e) {
-            tell("This device has no file picker.");
+            tell("This device has no app to pick files with.");
         }
     }
 
@@ -75,40 +69,47 @@ final class ModAdding {
 
     /** What was picked, or a folder the App offered: looked at, asked about, added. */
     void look(Uri picked, boolean folder) {
-        problem = "";
         String busy = DeviceMods.busy(activity, ImportService.running());
         if (busy != null) {
             tell(busy);
             return;
         }
         Handler screen = new Handler(Looper.getMainLooper());
-        Dialog looking = ConfirmDialog.show(activity, "Looking at it", "WhiteRecomp is looking at what is in there.", Collections.emptyList());
+        Dialog looking = ConfirmDialog.show(activity, "Looking at it\u2026", "A large file takes a moment.", Collections.emptyList());
         open = looking;
         new Thread(() -> {
-            String said = null, question = null, explanation = null;
+            String said = null, room = null, mod = null, explanation = null;
             try (ModSource source = PickedMod.open(activity, picked, folder)) {
                 ModImport imports = new ModImport(DeviceMods.folders(activity), device());
                 ModImport.Found found = imports.look(source);
                 long free = imports.freeBytes();
-                question = "Add " + found.mod() + "?";
-                explanation = "It takes " + ModImport.size(found.bytes()) + (free < 0 ? "." : ", and " + ModImport.size(free) + " are free.")
-                        + (found.there() > 0 ? " " + ModImport.size(found.there()) + " of it is here already, and isn't unpacked again." : "");
+                mod = found.mod();
+                room = imports.tooLittleSpace(found);
+                boolean again = DeviceMods.folders(activity).find(found.folder()).isPresent();
+                explanation = "It takes " + ModImport.size(found.bytes()) + (free < 0 ? "." : ", and " + StorageChoice.size(free) + " are free.")
+                        + (found.there() > 0 ? " " + ModImport.size(found.there()) + " of it is here already, so that part is quick." : "")
+                        + (again ? " It takes the place of the one you have." : "");
             } catch (ModRefused e) {
                 said = e.getMessage();
             } catch (IOException e) {
                 Log.w(LauncherActivity.TAG, "what was picked can't be read", e);
-                said = "What you picked can't be read. Copy it to this device first, for example to Download.";
+                said = "It can't be read. Copy it to this device first, for example into the Download folder.";
             }
-            String wrong = said, ask = question, about = explanation;
+            String wrong = said, tooLittle = room, found = mod, about = explanation;
             screen.post(() -> {
                 if (gone || open != looking || !looking.isShowing()) return; // (left meanwhile)
                 looking.dismiss();
                 if (wrong != null) {
-                    open = ConfirmDialog.show(activity, "That can't be added", wrong, Collections.emptyList());
+                    // (it comes up by itself: a press that was meant for something else leaves it)
+                    open = ConfirmDialog.showUnasked(activity, "That can't be added", wrong, "Pick another", "Close", this::ask);
                     return;
                 }
-                open = ConfirmDialog.show(activity, ask, about, "Add it", () -> {
-                    String why = ImportService.add(activity, picked, folder);
+                if (tooLittle != null) {
+                    open = ConfirmDialog.tell(activity, "Not enough room", tooLittle + " Free some first, then add it again.");
+                    return;
+                }
+                open = ConfirmDialog.show(activity, "Add " + found + "?", about, "Add it", () -> {
+                    String why = ImportService.add(activity, picked, folder, found);
                     if (why != null) tell(why);
                     else changed.run();
                 });
@@ -150,7 +151,6 @@ final class ModAdding {
     }
 
     private void tell(String text) {
-        problem = text;
-        changed.run();
+        open = ConfirmDialog.tell(activity, "No mod can be added now", text);
     }
 }

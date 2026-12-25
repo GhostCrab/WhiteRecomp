@@ -6,12 +6,12 @@ import android.app.Dialog;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.View;
 import android.widget.LinearLayout;
 import io.whiterecomp.android.core.mods.ModFiles;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -106,8 +106,8 @@ final class ModsAtPlay {
                     UpdateInstaller.takeBack(activity); // (the game that follows would end it anyway)
                     String why = ModWork.whyNot(activity);
                     if (found == null || why != null || ++tries > TRIES) {
-                        String problem = why == null ? "The Mods' files can't be looked at. Is the device's storage full?"
-                                : "The Mods' files can't be made while " + why + ".";
+                        String problem = why == null ? "They can't be looked at. Is the device's storage full?"
+                                : "That can't be done while " + why + ".";
                         ask(ticket, files, problem, null, then);
                         return;
                     }
@@ -129,7 +129,7 @@ final class ModsAtPlay {
         ModService.Status now = ModService.status();
         if (now.running()) {
             if (meter != null) {
-                meter.show(now.paused() ? "Paused: the battery is low" : "Making the Mods' files", now.percent() + " %", now.done(), now.total());
+                meter.show(now.paused() ? "Paused: the battery is low" : "", now.percent() + " %", now.done(), now.total());
             }
             handler.postDelayed(() -> watch(ticket, files, then), 300);
         } else if (!now.problem().isEmpty()) {
@@ -142,8 +142,8 @@ final class ModsAtPlay {
     private void waiting() {
         LinearLayout about = Ui.column(activity);
         meter = new ProgressMeter(about, 0);
-        shown = ConfirmDialog.choose(activity, "Getting the Mods ready", "The game starts by itself when this is done.", about,
-                List.of(new ConfirmDialog.Choice("Cancel", this::leave)));
+        meter.line.setVisibility(View.GONE); // (the question says it)
+        shown = ConfirmDialog.waitFor(activity, "Getting your mods ready", "The game starts by itself when this is done.", about);
         shown.setOnCancelListener(d -> leave());
     }
 
@@ -151,10 +151,16 @@ final class ModsAtPlay {
         if (shown != null) shown.dismiss();
         shown = null;
         meter = null;
-        String name = mod != null ? mod : "the Mods that change the game's data";
+        String name = mod;
+        try {
+            if (name == null) name = String.join(" and ", files.wantedNames());
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "mods: the choices can't be read", e);
+            name = "your mods";
+        }
         String words = mod != null ? files.withoutWords(mod) : "";
-        String text = problem + "\n\nPlay without " + name + "?" + (words.isEmpty() ? "" : " " + words);
-        shown = ConfirmDialog.showUnasked(activity, "The Mods' files couldn't be made", text, "Play without it", "Cancel", () -> {
+        String text = (mod != null ? "This mod" : "What they change") + " couldn't be made ready. " + ModsPane.why(problem, mod) + (words.isEmpty() ? "" : "\n\n" + words);
+        shown = ConfirmDialog.showUnasked(activity, "Play without " + name + "?", text, "Play without it", "Cancel", () -> {
             if (looking != ticket) return;
             try {
                 if (mod != null) without.add(mod);

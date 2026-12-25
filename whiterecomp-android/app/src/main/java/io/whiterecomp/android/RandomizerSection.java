@@ -37,7 +37,7 @@ import java.util.concurrent.Executors;
  * read away from the screen's thread, and can be shared. B comes back from the list and from the ready-made choices.
  */
 final class RandomizerSection implements ModSection {
-    private static final String USE = "Use it", SEED = "Seed", NEW = "New seed", COPY = "Copy seed", READY = "Ready-made choice",
+    private static final String USE = "Use this mod", SEED = "Seed", NEW = "New seed", COPY = "Copy seed", READY = "Ready-made choice",
             MOVED = "What moved where", OVER = "Start the run over";
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(work -> new Thread(work, "randomizer"));
     private static volatile boolean busy;
@@ -92,7 +92,7 @@ final class RandomizerSection implements ModSection {
         pane.removeAllViews();
         Ui.below(pane, Ui.heading(activity, mod.name()), 0);
         Ui.below(pane, Ui.body(activity, mod.summary()), 6);
-        Ui.below(pane, Ui.body(activity, "Begin a new game with it. A change counts the next time the game starts."), 4);
+        Ui.below(pane, Ui.body(activity, "Begin a new game with it. " + ModsPane.NEXT_START), 4);
         Ui.below(pane, Ui.body(activity, "Before each change, all your saves are backed up. While it is on, the automatic sync with Steam pauses;"
                 + " after you switch it off, it goes on, and saves made with it go to Steam then."), 4);
         if (busy) Ui.below(pane, Ui.body(activity, "Backing up your saves\u2026"), 8);
@@ -104,7 +104,7 @@ final class RandomizerSection implements ModSection {
             unknown = mod.runsByUnknownRules();
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "the Randomizer can't be read", e);
-            Ui.below(pane, Ui.body(activity, "It can't be read now: this device's storage can't be reached."), 6);
+            Ui.below(pane, Ui.body(activity, ModsPane.UNREADABLE), 6);
             return;
         }
         List<View> rows = new ArrayList<>();
@@ -133,6 +133,7 @@ final class RandomizerSection implements ModSection {
             row(rows, part.name(), part.tip(), value, focus, 8, () -> change(part.name(), () -> mod.setPart(part, next)));
         }
         Ui.chain(rows);
+        if (focus.isEmpty()) rows.get(0).requestFocus();
     }
 
     private void row(List<View> rows, String name, String note, String value, String focus, int gap, Runnable onPress) {

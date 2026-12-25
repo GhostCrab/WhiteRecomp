@@ -11,6 +11,21 @@ import java.util.Optional;
  * One Mod, as the Mods page shows it. Each has a class of its own (HardMode.java) and a line in {@link Mods#of}.
  */
 public interface Mod {
+    /** What a Mod asks of the Player before it can be used, which is how the page groups them, in this order. */
+    enum Group {
+        READY("Ready to use"), FILE("From a file you add");
+
+        public final String label;
+
+        Group(String label) {
+            this.label = label;
+        }
+    }
+
+    default Group group() {
+        return Group.READY;
+    }
+
     String name();
 
     /** What it does, in a sentence. */
