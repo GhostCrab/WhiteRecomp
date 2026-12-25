@@ -7,6 +7,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import io.whiterecomp.android.core.ButtonIcons;
 import io.whiterecomp.android.core.HardMode;
+import io.whiterecomp.android.core.ImportedMod;
 import io.whiterecomp.android.core.Mod;
 import java.io.IOException;
 
@@ -41,6 +42,7 @@ final class ModsPane implements TabbedPage.Content {
     private ModSection section(Mod mod) {
         if (mod instanceof HardMode) return new HardModeSection(activity, (HardMode) mod);
         if (mod instanceof ButtonIcons) return new ButtonIconsSection(activity, (ButtonIcons) mod, file, adding);
+        if (mod instanceof ImportedMod) return new ImportedModSection(activity, (ImportedMod) mod, file, adding);
         throw new IllegalStateException("no page for " + mod.name());
     }
 

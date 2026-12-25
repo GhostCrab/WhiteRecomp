@@ -33,7 +33,8 @@ public final class Mods {
     public static Mods of(OptionsTable.ConfigFile config, ModFolders folders, Store store) {
         return new Mods(Arrays.asList(
                 new HardMode(config),
-                new ButtonIcons(folders, store)));
+                new ButtonIcons(folders, store),
+                new HdFonts(folders, store)));
     }
 
     public List<Mod> all() {

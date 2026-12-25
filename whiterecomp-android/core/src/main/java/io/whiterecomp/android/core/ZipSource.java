@@ -78,7 +78,7 @@ final class ZipSource implements ModSource {
             if (!ModSource.safe(folder ? name.substring(0, name.length() - 1) : name)) throw new ModRefused(UNSAFE);
             if (folder) continue;
             if ((flags & 1) != 0 || method != 0 && method != 8) throw new ModRefused("That ZIP file has a kind of packing that can't be read. Unpack it and pick the folder.");
-            Item item = new Item(name, unpacked);
+            Item item = new Item(name, unpacked, String.format("%08x", crc));
             if (entries.put(item, new Entry(header, packed, method, crc)) != null) throw new ModRefused(BROKEN);
             items.add(item);
         }

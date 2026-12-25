@@ -43,6 +43,9 @@ public final class ImportService extends WorkService {
 
     private static volatile Status status = new Status(false, 0, 0, "", false);
     private static volatile boolean cancelled;
+    private long mostHeap; // (of this run, for the log: the RAR reader keeps its window on the Java heap)
+    private long batteryLookedAt;
+    private boolean low;
 
     public ImportService() {
         super("import", "Adding Mods", 11, "Adding a Mod");
@@ -143,18 +146,25 @@ public final class ImportService extends WorkService {
             }
 
             @Override
-            public boolean batteryLow() {
-                return BuildService.batteryLow(ImportService.this);
+            public boolean batteryLow() { // (asked between every two pieces of a file, and Android's answer costs more than that)
+                if (SystemClock.elapsedRealtime() - batteryLookedAt >= 2000) {
+                    batteryLookedAt = SystemClock.elapsedRealtime();
+                    low = BuildService.batteryLow(ImportService.this);
+                }
+                return low;
             }
 
             @Override
             public void pause() {
+                batteryLookedAt = 0;
                 SystemClock.sleep(1000);
             }
         };
     }
 
     private Status added(Uri picked, boolean folder) {
+        long began = SystemClock.elapsedRealtime();
+        mostHeap = 0;
         try (ModSource source = PickedMod.open(this, picked, folder)) {
             ModImport imports = new ModImport(DeviceMods.folders(this), device());
             ModImport.Found found = imports.look(source);
@@ -163,6 +173,8 @@ public final class ImportService extends WorkService {
             Mods mods = DeviceMods.mods(this, config);
             mods.added(found);
             mods.writeLines(config);
+            Log.i(LauncherActivity.TAG, "mods: " + found.mod() + ", " + found.bytes() + " bytes (" + found.there() + " of them there before), in "
+                    + (SystemClock.elapsedRealtime() - began) / 1000 + " s, the Java heap at most " + mostHeap / 1_000_000 + " MB");
             return new Status(false, 0, 0, found.mod() + " is added and on.", false);
         } catch (ModImport.Stopped e) {
             return new Status(false, 0, 0, "Adding was cancelled. Nothing of it is kept.", false);
@@ -189,6 +201,8 @@ public final class ImportService extends WorkService {
     }
 
     private void at(long done, long total) {
+        Runtime java = Runtime.getRuntime();
+        mostHeap = Math.max(mostHeap, java.totalMemory() - java.freeMemory());
         Status now = new Status(true, done, total, "", false);
         status = now;
         if (!stop && !cancelled) update(now.percent());

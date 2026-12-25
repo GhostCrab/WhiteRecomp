@@ -52,8 +52,14 @@ public final class ModImport {
      * @param mod its name, as the Mods page has it
      * @param folder its folder's name among the Mods' (ModFolders.java)
      * @param bytes what it takes in space, and no more is written
+     * @param version what its files are, for one that a broken-off import goes on with; null for one that starts anew
+     * @param there how many of the bytes such an import has whole already
      */
-    public record Found(String mod, String folder, long bytes, ModKind kind) {}
+    public record Found(String mod, String folder, long bytes, ModKind kind, String version, long there) {
+        Found(String mod, String folder, long bytes, ModKind kind) {
+            this(mod, folder, bytes, kind, null, 0);
+        }
+    }
 
     /** Every kind that can be told. A Mod that comes from a file adds its line here. */
     static final List<ModKind> KINDS;
@@ -61,13 +67,16 @@ public final class ModImport {
     static {
         List<ModKind> kinds = new ArrayList<>();
         kinds.add(new ButtonIconsKind());
+        kinds.add(new HdFontsKind());
         Collections.addAll(kinds, LaterMods.ALL);
         KINDS = Collections.unmodifiableList(kinds);
     }
 
     /** Left free by an import: what the game and Android need to go on. */
-    private static final long MARGIN_BYTES = 256_000_000L;
-    private static final String NEW = ".new", OLD = ".old";
+    static final long MARGIN_BYTES = 256_000_000L;
+    static final String NEW = ".new", OLD = ".old";
+    /** In a Mod that can be gone on with, written last before it is moved into place: how large it is. */
+    static final String MARKER = ".whiterecomp";
 
     private final ModFolders folders;
     private final Device device;
@@ -80,7 +89,10 @@ public final class ModImport {
     public Found look(ModSource source) throws IOException {
         for (ModKind kind : KINDS) {
             Found found = kind.look(source);
-            if (found != null) return found;
+            if (found == null) continue;
+            if (found.version() == null || folders.all().isEmpty()) return found;
+            long there = ModStaging.there(folders.into(found.folder() + NEW), found.version());
+            return new Found(found.mod(), found.folder(), found.bytes(), found.kind(), found.version(), there);
         }
         throw new ModRefused("That isn't a mod that WhiteRecomp knows. Pick the file as you got it from Nexus, or the folder you unpacked it into.");
     }
@@ -99,33 +111,52 @@ public final class ModImport {
     public void add(ModSource source, Found found, Progress progress) throws IOException {
         notBusy();
         Path place = folders.into(found.folder());
-        Path fresh = place.resolveSibling(found.folder() + NEW), old = place.resolveSibling(found.folder() + OLD);
+        String name = place.getFileName().toString();
+        Path fresh = place.resolveSibling(name + NEW), old = place.resolveSibling(name + OLD);
         sweep();
+        // (killed between the two renames of an import again: the one that was there is still whole)
+        if (Files.isDirectory(old) && !Files.exists(place)) Files.move(old, place, StandardCopyOption.ATOMIC_MOVE);
+        delete(old);
+        long there = found.version() == null ? 0 : ModStaging.there(fresh, found.version());
+        long needed = found.bytes() - there + MARGIN_BYTES;
         long free = device.freeBytes(place);
-        if (free >= 0 && free < found.bytes() + MARGIN_BYTES) {
-            throw new ModRefused("Not enough room: it needs " + StorageChoice.sizeRoundedUp(found.bytes() + MARGIN_BYTES) + " free, and there are "
+        if (free >= 0 && free < needed) {
+            throw new ModRefused("Not enough room: it needs " + StorageChoice.sizeRoundedUp(needed) + " free, and there are "
                     + StorageChoice.size(free) + ".");
         }
         boolean whole = false;
         try {
             check();
-            Files.createDirectories(fresh);
-            found.kind().unpack(source, new ModStaging(fresh, found.bytes(), this::check, progress));
+            ModStaging staging;
+            if (found.version() == null) {
+                delete(fresh);
+                Files.createDirectories(fresh);
+                staging = new ModStaging(fresh, found.bytes(), this::check, progress);
+            } else {
+                Files.createDirectories(place.getParent());
+                staging = ModStaging.resuming(fresh, found.version(), found.bytes(), this::check, progress);
+            }
+            found.kind().unpack(source, staging);
             check();
             notBusy();
+            if (found.version() != null) {
+                Files.write(fresh.resolve(MARKER), ("bytes=" + found.bytes() + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                Files.delete(fresh.resolve(ModStaging.RECORD));
+            }
             if (Files.isDirectory(place)) Files.move(place, old, StandardCopyOption.ATOMIC_MOVE);
             Files.move(fresh, place, StandardCopyOption.ATOMIC_MOVE);
             whole = true;
         } finally {
             if (!whole) {
-                delete(fresh);
+                // (what is whole stays for the next time, beside the place and never in it)
+                if (found.version() == null) delete(fresh);
                 if (!Files.exists(place) && Files.isDirectory(old)) Files.move(old, place, StandardCopyOption.ATOMIC_MOVE);
             }
         }
         // (one on another storage, from before the game moved, would be found first by no one, and only take room)
         for (Path other : folders.all()) {
-            Path there = other.resolve(found.folder());
-            if (!there.equals(place)) delete(there);
+            Path elsewhere = other.resolve(found.folder());
+            if (!elsewhere.equals(place)) delete(elsewhere);
         }
         delete(old);
     }
@@ -139,6 +170,13 @@ public final class ModImport {
             if (Files.isDirectory(there)) Files.move(there, old, StandardCopyOption.ATOMIC_MOVE);
             delete(old);
             delete(place.resolve(folder + NEW));
+            // (a folder that several Mods share, once nothing is in it)
+            Path shared = there.getParent();
+            if (!shared.equals(place) && Files.isDirectory(shared)) {
+                try (java.nio.file.DirectoryStream<Path> in = Files.newDirectoryStream(shared)) {
+                    if (!in.iterator().hasNext()) Files.delete(shared);
+                }
+            }
         }
     }
 

@@ -13,7 +13,7 @@ The install is never changed. The Launcher prepares files in its data folder, an
 | `XRC_BUTTON_ICONS` | A folder with the button-prompt textures (`buttons.odin`; runtime `hle_d3d9.c`) |
 | `XRC_FORCE_BUTTONS` | Forces console button prompts; no files needed |
 
-For cross builds, which include Android, upstream writes only `XRC_FORCE_BUTTONS`. It leaves the other three out because their paths point into the PC's data folder (`build_game.odin` `cfg_game_lines`), not because the runtime lacks them. The Runtime's code for them has no exception for Android (read in v0.0.43's `hle_kernel32_io.c` and `hle_d3d9.c`), so an App that prepares the files on the device and writes device paths should work. Seen on the Nova for `XRC_BUTTON_ICONS` (ticket 59); **[to verify on a device]** for the other two.
+For cross builds, which include Android, upstream writes only `XRC_FORCE_BUTTONS`. It leaves the other three out because their paths point into the PC's data folder (`build_game.odin` `cfg_game_lines`), not because the runtime lacks them. The Runtime's code for them has no exception for Android (read in v0.0.43's `hle_kernel32_io.c` and `hle_d3d9.c`), so an App that prepares the files on the device and writes device paths should work. Seen on the Nova for `XRC_BUTTON_ICONS` (ticket 59) and `XRC_HD_DIR`'s `hd_textures` (ticket 60); **[to verify on a device]** for the other two.
 
 ## The mods
 
@@ -24,7 +24,7 @@ For cross builds, which include Android, upstream writes only `XRC_FORCE_BUTTONS
 | Translation packs | Native Odin (`translation.odin`, `ztr.odin`) → `XRC_MOD_DIR` | As for the Randomizer |
 | Seventh Ark data fixes | Native Odin (`ark.odin`) → `XRC_MOD_DIR` | As for the Randomizer |
 | Better Button Icons (Nexus 60, the player's ZIP) | Native: cuts one texture into `.dds` files (`buttons.odin`) | **Done** (ticket 59): the App's Mods page takes the file (core `ButtonIconsKind`, `ButtonIcons`) |
-| HD Fonts and GUI (Nexus 67, a RAR 5 archive) | The Runtime swaps the textures by their contents (`hle_d3d9.c` `hdt_*`); the launcher only unpacks the archive, with a RAR reader of its own (`rar5/`) | Unpack, then `XRC_HD_DIR`. Java has no RAR reader |
+| HD Fonts and GUI (Nexus 67, a RAR 5 archive) | The Runtime swaps the textures by their contents (`hle_d3d9.c` `hdt_*`); the launcher only unpacks the archive, with a RAR reader of its own (`rar5/`) | **Done** (ticket 60): the App reads the RAR with its own reader (core `rar`, `HdFontsKind`, `HdFonts`) |
 | HD Textures (HD Project, Nexus 17, the player's ZIP) | The mod's own **Windows `.exe` tools** (ff13tool, FFXIII_HDProject), through Wine off Windows (`hd.odin`) | Hard: no Wine on Android; build the archives on a PC and copy them over, or reimplement the tools |
 | HD Models+ (Nexus 11) / Body Sculpting (Nexus 19) | The mods' **Windows `.exe` tools** (`hdmodels.odin`, `sculpt.odin`) → `XRC_MOD_DIR` | Hard, as for HD Textures |
 
