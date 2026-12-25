@@ -3,11 +3,13 @@
 package io.whiterecomp.android.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.whiterecomp.android.core.mods.rando.RandoChoices;
 import io.whiterecomp.android.core.mods.rando.RandoPart;
+import io.whiterecomp.android.core.mods.rando.RandoPresets;
 import io.whiterecomp.android.core.mods.rando.Randomizer;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -87,6 +89,73 @@ class RandomizerModTest {
         assertEquals("no room", mod.setSeed(5));
         assertEquals("no room", mod.setPart(Randomizer.part("cp"), 1));
         assertEquals(before, record);
+    }
+
+    @Test
+    void theFirstTimeItIsStandardAndAReadyMadeChoiceGoesThroughTheBackupToo() throws IOException {
+        mod.setOn(true);
+        assertEquals("Standard", RandoPresets.of(mod.choices()));
+        int before = backedUp.size();
+        assertEquals("", mod.setPreset("Chaos"));
+        assertEquals("Chaos", RandoPresets.of(mod.choices()));
+        assertEquals(before + 1, backedUp.size());
+        mod.setPreset("Chaos");
+        mod.setPreset("Custom");
+        assertEquals(before + 1, backedUp.size());
+        mod.setPart(Randomizer.part("music"), -1);
+        assertEquals("Custom", RandoPresets.of(mod.choices()));
+        refuses = "no";
+        assertEquals("no", mod.setPreset("Light"));
+        assertEquals("Custom", RandoPresets.of(mod.choices()));
+    }
+
+    private RandomizerMod later(int newest, java.util.function.IntPredicate has) {
+        return new RandomizerMod(store, change -> {
+            backedUp.add(record);
+            change.make();
+            return "";
+        }, newest, has);
+    }
+
+    /** A made-up second version: an App that has newer rules and still has the old ones. */
+    @Test
+    void aRunKeepsItsRulesUntilItEnds() throws IOException {
+        mod.setOn(true);
+        assertEquals(2, mod.choices().rules());
+        RandomizerMod newer = later(3, v -> v == 2 || v == 3);
+        assertFalse(newer.runsByUnknownRules());
+        newer.setPart(Randomizer.part("cp"), 1);
+        assertEquals(2, newer.choices().rules(), "a part changed is the same run");
+        newer.setSeed(77);
+        assertEquals(3, newer.choices().rules(), "another seed is another run");
+        newer.setOn(false);
+        assertFalse(record.contains("randomizer.rules"), record);
+        newer.setOn(true);
+        assertEquals(3, newer.choices().rules());
+    }
+
+    @Test
+    void anAppWithoutARunsRulesSaysSoAndLeavesItToThePlayer() throws IOException {
+        mod.setOn(true);
+        String before = record;
+        RandomizerMod newest = later(3, v -> v == 3);
+        assertTrue(newest.runsByUnknownRules());
+        newest.setPart(Randomizer.part("cp"), 1);
+        assertEquals(2, newest.choices().rules(), "nothing moves the run to other rules by itself");
+        assertTrue(newest.runsByUnknownRules());
+        int backups = backedUp.size();
+        assertEquals("", newest.startOver());
+        assertEquals(3, newest.choices().rules());
+        assertEquals(backups + 1, backedUp.size(), "starting over is backed up first");
+        assertFalse(newest.runsByUnknownRules());
+        assertTrue(before.contains("randomizer.rules=2"), before);
+    }
+
+    @Test
+    void aRunBegunBeforeRulesWereNotedGoesByTheFirst() throws IOException {
+        record = "randomizer=1 00000005 cp=1\n";
+        assertEquals(2, mod.choices().rules());
+        assertTrue(later(3, v -> v == 3).runsByUnknownRules());
     }
 
     @Test

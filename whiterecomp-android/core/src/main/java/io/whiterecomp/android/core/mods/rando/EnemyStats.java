@@ -7,10 +7,10 @@ package io.whiterecomp.android.core.mods.rando;
  * is why the three are one step: a changed HP mustn't decide what happens to the other two.
  */
 final class EnemyStats implements RandoStep {
-    static final RandoPart HP = new RandoPart("enemyhp", "Enemy HP", "Each enemy's HP changed by up to this much.", "±10%", "±25%", "±50%");
-    static final RandoPart STRENGTH = new RandoPart("enemystr", "Enemy Strength", "Each enemy's Strength changed by up to this much.",
+    static final RandoPart HP = new RandoPart(RandoPart.ENEMIES, "enemyhp", "Enemy HP", "Each enemy's HP changed by up to this much.", "±10%", "±25%", "±50%");
+    static final RandoPart STRENGTH = new RandoPart(RandoPart.ENEMIES, "enemystr", "Enemy Strength", "Each enemy's Strength changed by up to this much.",
             "±10%", "±25%", "±50%");
-    static final RandoPart MAGIC = new RandoPart("enemymag", "Enemy Magic", "Each enemy's Magic changed by up to this much.",
+    static final RandoPart MAGIC = new RandoPart(RandoPart.ENEMIES, "enemymag", "Enemy Magic", "Each enemy's Magic changed by up to this much.",
             "±10%", "±25%", "±50%");
 
     private static final int HP_AT = 0x10, MAGIC_AT = 0x10c, STRENGTH_AT = 0x10e;
@@ -21,7 +21,7 @@ final class EnemyStats implements RandoStep {
     }
 
     @Override
-    public void apply(Wpd w, String path, RandoChoices choices) {
+    public void apply(Wpd w, String path, RandoChoices choices, StringBuilder moved) {
         double hp = choices.range(HP), strength = choices.range(STRENGTH), magic = choices.range(MAGIC);
         for (Wpd.Record e : EnemyTable.enemies(w)) {
             if (w.word32(e.at + HP_AT) <= 100) continue;

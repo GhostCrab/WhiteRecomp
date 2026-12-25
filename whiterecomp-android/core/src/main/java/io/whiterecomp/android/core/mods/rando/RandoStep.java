@@ -9,5 +9,6 @@ interface RandoStep {
     /** Whether it changes the table at this path with these choices. */
     boolean changes(String path, RandoChoices choices);
 
-    void apply(Wpd table, String path, RandoChoices choices);
+    /** @param moved the list of what moved where, which the step adds to (the first region's only, others get one to throw away) */
+    void apply(Wpd table, String path, RandoChoices choices, StringBuilder moved);
 }

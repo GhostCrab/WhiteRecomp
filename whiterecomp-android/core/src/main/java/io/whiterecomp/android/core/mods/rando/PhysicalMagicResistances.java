@@ -6,7 +6,7 @@ package io.whiterecomp.android.core.mods.rando;
  * 0x128). Shuffle swaps the two, Random draws them anew; never is an enemy immune to both.
  */
 final class PhysicalMagicResistances implements RandoStep {
-    static final RandoPart PART = new RandoPart("physmag", "Physical & Magic Resistance",
+    static final RandoPart PART = new RandoPart(RandoPart.ENEMIES, "physmag", "Physical & Magic Resistance",
             "Shuffle: an enemy's physical and magic resistances trade places. Random: drawn anew (never immune to both).", "Shuffle", "Random");
 
     private static final int PHYSICAL_AT = 0x100, MAGIC_AT = 0x128;
@@ -18,7 +18,7 @@ final class PhysicalMagicResistances implements RandoStep {
     }
 
     @Override
-    public void apply(Wpd w, String path, RandoChoices choices) {
+    public void apply(Wpd w, String path, RandoChoices choices, StringBuilder moved) {
         for (Wpd.Record e : EnemyTable.enemies(w)) {
             int physical = w.byte8(e.at + PHYSICAL_AT) >> 3 & 7, magic = w.byte8(e.at + MAGIC_AT) & 15;
             if (physical > 4 || magic > 5 || (physical >= 4 && magic >= 4)) continue;

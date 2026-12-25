@@ -12,13 +12,18 @@ import java.util.Map;
  * What the Player chose for the Randomizer: whether it is on, the seed, and each part's strength. Kept as one line, in the
  * words of Upstream's launcher's settings file ("1 0000ABCD stats=1,cp=-2,..."): a part's number is its strength counted
  * from 1, below 0 while the part is off, so that its strength is remembered.
+ *
+ * <p>Beside them stands the version of the rules that the run goes by ({@link RandoVersions}), kept apart from that line: a
+ * run is what is played with one seed from switching on to switching off or a new seed, and it keeps its rules.
  */
 public final class RandoChoices {
     private final boolean on;
     private final int seed;
+    private final int rules;
     private final Map<String, Integer> parts;
 
-    private RandoChoices(boolean on, int seed, Map<String, Integer> parts) {
+    private RandoChoices(boolean on, int seed, Map<String, Integer> parts, int rules) {
+        this.rules = rules;
         this.on = on;
         this.seed = seed;
         this.parts = Collections.unmodifiableMap(parts);
@@ -26,7 +31,7 @@ public final class RandoChoices {
 
     /** Never switched on: nothing chosen. */
     public static RandoChoices none() {
-        return new RandoChoices(false, 0, new LinkedHashMap<>());
+        return new RandoChoices(false, 0, new LinkedHashMap<>(), 0);
     }
 
     public static RandoChoices parse(String line) {
@@ -45,7 +50,7 @@ public final class RandoChoices {
                 }
             }
         }
-        return new RandoChoices(fields[0].equals("1"), seed(fields[1]), parts);
+        return new RandoChoices(fields[0].equals("1"), seed(fields[1]), parts, 0);
     }
 
     public String text() {
@@ -123,12 +128,26 @@ public final class RandoChoices {
         return on && known.stream().anyMatch(this::has);
     }
 
+    /** The run's rules; where none were noted, the first ones, which every run before them went by. */
+    public int rules() {
+        return rules == 0 ? RandoVersions.FIRST : rules;
+    }
+
+    /** What is noted; 0 for none. */
+    public int notedRules() {
+        return rules;
+    }
+
+    public RandoChoices withRules(int now) {
+        return new RandoChoices(on, seed, parts, now);
+    }
+
     public RandoChoices withSwitch(boolean now) {
-        return new RandoChoices(now, seed, parts);
+        return new RandoChoices(now, seed, parts, rules);
     }
 
     public RandoChoices withSeed(int now) {
-        return new RandoChoices(on, now, parts);
+        return new RandoChoices(on, now, parts, rules);
     }
 
     /** @param strength counted from 0; -1 switches the part off and keeps the strength it had */
@@ -136,6 +155,6 @@ public final class RandoChoices {
         Map<String, Integer> now = new LinkedHashMap<>(parts);
         int had = Math.abs(now.getOrDefault(part.key(), 1));
         now.put(part.key(), strength < 0 ? -had : strength + 1);
-        return new RandoChoices(on, seed, now);
+        return new RandoChoices(on, seed, now, rules);
     }
 }

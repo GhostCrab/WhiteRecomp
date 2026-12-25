@@ -308,6 +308,7 @@ public final class ModFiles {
             Path into = folder.resolve(MAKING);
             Files.createDirectories(into);
             build(into, regions, progress);
+            ownFiles(into, wanted);
             if (!source.equals(source(wanted(without)))) {
                 throw new Failed(null, "The game's files or the choices changed while the Mods' files were made.", null);
             }
@@ -319,6 +320,18 @@ public final class ModFiles {
         } catch (IOException | RuntimeException e) {
             remove();
             throw new Failed(mod, sentence(words(e)), e);
+        }
+    }
+
+    /** The sources' own files beside the changed archives; a name that could leave the set's folder is refused. */
+    private static void ownFiles(Path into, List<ChangeSource> wanted) throws IOException {
+        for (ChangeSource source : wanted) {
+            for (Map.Entry<String, byte[]> file : source.files().entrySet()) {
+                if (!file.getKey().matches("[a-z0-9_]+\\.txt") || file.getKey().equals(MANIFEST) || file.getKey().equals(RECORD)) {
+                    throw new Failed(source.name(), source.name() + " can't be made: it names a file that has no place in the set.", null);
+                }
+                write(into.resolve(file.getKey()), file.getValue());
+            }
         }
     }
 

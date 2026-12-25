@@ -9,7 +9,7 @@ import java.util.List;
  * to Death stays, and no enemy gets one.
  */
 final class DebuffResistances implements RandoStep {
-    static final RandoPart PART = new RandoPart("debuffs", "Debuff Resistances",
+    static final RandoPart PART = new RandoPart(RandoPart.ENEMIES, "debuffs", "Debuff Resistances",
             "Resistances to Deprotect, Deshell, Poison, Slow, Imperil, Curse, Pain, Daze, Defaith, Debrave, Dispel and Death (an immunity to Death stays).",
             "Shuffle", "Random");
 
@@ -22,7 +22,7 @@ final class DebuffResistances implements RandoStep {
     }
 
     @Override
-    public void apply(Wpd w, String path, RandoChoices choices) {
+    public void apply(Wpd w, String path, RandoChoices choices, StringBuilder moved) {
         for (Wpd.Record e : EnemyTable.enemies(w)) {
             Rng rng = Rng.of(choices.seed(), "enemy debuffs " + e.name);
             boolean mortal = w.byte8(e.at + DEATH) < 100;

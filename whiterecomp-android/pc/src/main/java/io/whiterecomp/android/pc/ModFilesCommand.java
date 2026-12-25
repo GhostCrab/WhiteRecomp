@@ -9,6 +9,8 @@ import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.Translations;
 import io.whiterecomp.android.core.mods.ModFiles;
 import io.whiterecomp.android.core.mods.SetComparison;
+import io.whiterecomp.android.core.mods.rando.RandoChoices;
+import io.whiterecomp.android.core.mods.rando.RandoPresets;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,7 +23,7 @@ import java.util.Collections;
  *
  * <pre>
  *   make OUT --game "DIR/FINAL FANTASY XIII" --airship     the set for those choices, in OUT/changed-data
- *   make OUT --game DIR --randomizer 0000ABCD stats=1,cp=2  with the Randomizer's seed and parts
+ *   make OUT --game DIR --randomizer 0000ABCD stats=1,cp=2  with the Randomizer's seed and parts, or light, standard, chaos
  *   make OUT --game DIR --translation PACK                  with a translation pack, a ZIP or a folder, added into OUT/Mods
  *   compare OURS THEIRS --game "DIR/FINAL FANTASY XIII"    both sets' folders; fails when anything differs
  * </pre>
@@ -63,7 +65,7 @@ public final class ModFilesCommand {
         Choices choices = new Choices((airship ? "XRC_AIRSHIP=1\n" : ""));
         ModFolders folders = new ModFolders(Collections.singletonList(out.resolve("Mods")));
         Record record = new Record();
-        if (randomizer != null) record.write("randomizer=" + randomizer + "\n");
+        if (randomizer != null) record.write("randomizer=" + expanded(randomizer) + "\n");
         if (pack != null) add(pack, folders, record, choices);
         ModFiles files = new ModFiles(out, ModFiles.in(game), ModFiles.sources(choices, record, new Translations(folders, record)), folder -> folder.toFile().getUsableSpace());
         long began = System.nanoTime();
@@ -71,6 +73,17 @@ public final class ModFilesCommand {
         System.out.println((Files.exists(files.set().resolve(ModFiles.MANIFEST)) ? "made " : "nothing to change: ") + files.set()
                 + " in " + (System.nanoTime() - began) / 1_000_000 + " ms");
         return 0;
+    }
+
+    /** "1 SEED standard" as that ready-made choice's parts; another line as it is. */
+    private static String expanded(String line) {
+        String[] words = line.split(" ");
+        for (String preset : RandoPresets.NAMES) {
+            if (words.length == 3 && words[2].equalsIgnoreCase(preset)) {
+                return RandoPresets.apply(RandoChoices.parse(words[0] + " " + words[1]), preset).text();
+            }
+        }
+        return line;
     }
 
     private static int compare(Path ours, Path theirs, Path game) throws IOException {
