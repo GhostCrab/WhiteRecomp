@@ -4,7 +4,7 @@ package io.whiterecomp.android.core.mods.rando;
 /** Weapons' Strength and Magic and their gains per level, and accessories' bonuses and their gains. */
 final class EquipmentStats implements RandoStep {
     static final RandoPart PART = new RandoPart(RandoPart.EQUIPMENT, "equipment", "Equipment Stats",
-            "Weapons' Strength and Magic, accessories' bonuses, and their growth per level.", "±10%", "±25%", "±50%");
+            "What weapons and accessories give, and how it grows.", "±10%", "±25%", "±50%");
 
     @Override
     public boolean changes(String path, RandoChoices choices) {

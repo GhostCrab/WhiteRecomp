@@ -3,7 +3,7 @@ package io.whiterecomp.android.core.mods.rando;
 
 /** Buying and selling prices, each item's by one factor. */
 final class Prices implements RandoStep {
-    static final RandoPart PART = new RandoPart(RandoPart.SHOPS, "prices", "Prices", "Buying and selling prices changed by up to this much.",
+    static final RandoPart PART = new RandoPart(RandoPart.SHOPS, "prices", "Prices", "For buying and for selling.",
             "±25%", "±50%");
 
     @Override

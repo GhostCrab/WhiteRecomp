@@ -97,7 +97,7 @@ public final class Translations implements Mod {
 
     @Override
     public Optional<String> needs() throws IOException {
-        return packs().isEmpty() ? Optional.of("A translation pack: a ZIP, or a folder, with a translation.txt in it.") : Optional.empty();
+        return packs().isEmpty() ? Optional.of("A translation pack.") : Optional.empty();
     }
 
     @Override

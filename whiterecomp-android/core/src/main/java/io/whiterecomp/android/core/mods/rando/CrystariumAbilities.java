@@ -7,7 +7,7 @@ import java.util.List;
 /** The abilities traded among a role's nodes, whatever their stage. */
 final class CrystariumAbilities implements RandoStep {
     static final RandoPart PART = new RandoPart(RandoPart.CRYSTARIUM, "abilities", "Crystarium Abilities",
-            "Each role's abilities move to other nodes of that role: earlier or later.");
+            "A role's abilities come earlier or later.");
 
     @Override
     public boolean changes(String path, RandoChoices choices) {

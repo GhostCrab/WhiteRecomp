@@ -240,7 +240,7 @@ class RandomizerTest {
 
     @Test
     void thePlayerIsWarnedOfTheSaves() {
-        assertEquals("The present saves may belong to the randomized game.", new Randomizer(() -> on(1, "cp=1")).withoutIt());
+        assertEquals("If you have begun a randomized game, don't go on in its saves without the Randomizer.", new Randomizer(() -> on(1, "cp=1")).withoutIt());
     }
 
     private static long word(byte[] b, int at) {

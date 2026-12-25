@@ -109,6 +109,18 @@ class RandomizerModTest {
         assertEquals("Custom", RandoPresets.of(mod.choices()));
     }
 
+    @Test
+    void aPartChangedBeforeTheFirstSwitchingOnLeavesTheOthersAtStandardAsThePageShowsThem() throws IOException {
+        assertEquals("Standard", RandoPresets.of(mod.shown()));
+        assertEquals("", record.contains("randomizer=") ? record : "", "to look writes nothing");
+        mod.setPart(Randomizer.part("music"), -1);
+        assertEquals(-1, mod.choices().strength(Randomizer.part("music")));
+        assertEquals(1, mod.choices().strength(Randomizer.part("enemyhp")));
+        assertFalse(mod.choices().on());
+        mod.setOn(true);
+        assertEquals(-1, mod.choices().strength(Randomizer.part("music")), "the choice stays at switching on");
+    }
+
     private RandomizerMod later(int newest, java.util.function.IntPredicate has) {
         return new RandomizerMod(store, change -> {
             backedUp.add(record);

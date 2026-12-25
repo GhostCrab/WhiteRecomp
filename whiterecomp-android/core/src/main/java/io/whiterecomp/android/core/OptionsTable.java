@@ -83,7 +83,7 @@ public final class OptionsTable {
                     new Value("italian", "Italian"), new Value("spanish", "Spanish"), new Value("tchinese", "Traditional Chinese")), Takes.AT_THE_NEXT_START, false);
 
     /** What the page says of the text option while a translation pack has it. */
-    public static final String SET_BY_TRANSLATION = "Set by the translation that is on. Switch it off under Mods to choose.";
+    public static final String SET_BY_TRANSLATION = "Set by the translation pack that is on. Switch that off under Mods to choose.";
 
     /** Whether the text option is a translation pack's now, so that it can't be changed. */
     public static boolean textSetByTranslation(ConfigFile file) throws IOException {

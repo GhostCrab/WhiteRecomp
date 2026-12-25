@@ -76,6 +76,15 @@ public final class RandomizerMod implements Mod {
         return choices(store);
     }
 
+    /** The same as the page shows it: before anything was chosen, the parts that the first switching on brings. */
+    public RandoChoices shown() throws IOException {
+        return standardAtFirst(choices());
+    }
+
+    private static RandoChoices standardAtFirst(RandoChoices now) {
+        return now.untouched() ? RandoPresets.apply(now, RandoPresets.STANDARD) : now;
+    }
+
     @Override
     public String name() {
         return Randomizer.NAME;
@@ -83,7 +92,7 @@ public final class RandomizerMod implements Mod {
 
     @Override
     public String summary() {
-        return "Shuffles the Crystarium, enemies, battles, treasures, shops, equipment and music from a seed: the same seed gives the same game.";
+        return "Shuffles enemies, loot and more.";
     }
 
     @Override
@@ -103,7 +112,7 @@ public final class RandomizerMod implements Mod {
         return guard.backUpThen(() -> {
             RandoChoices now = choices();
             if (on && now.seed() == 0) now = now.withSeed(RandoChoices.newSeed());
-            if (on && now.untouched()) now = RandoPresets.apply(now, RandoPresets.STANDARD);
+            if (on) now = standardAtFirst(now);
             write(now.withSwitch(on).withRules(on ? newest : 0));
         });
     }
@@ -119,8 +128,8 @@ public final class RandomizerMod implements Mod {
 
     /** @param strength counted from 0; -1 for off */
     public String setPart(RandoPart part, int strength) throws IOException {
-        if (choices().strength(part) == strength) return "";
-        return guard.backUpThen(() -> write(choices().withPart(part, strength)));
+        if (shown().strength(part) == strength) return "";
+        return guard.backUpThen(() -> write(shown().withPart(part, strength)));
     }
 
     /** One of {@link RandoPresets#NAMES}. */

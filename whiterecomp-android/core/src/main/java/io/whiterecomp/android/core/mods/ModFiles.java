@@ -319,7 +319,7 @@ public final class ModFiles {
             throw e;
         } catch (IOException | RuntimeException e) {
             remove();
-            throw new Failed(mod, sentence(words(e)), e);
+            throw new Failed(mod, reason(e), e);
         }
     }
 
@@ -328,14 +328,18 @@ public final class ModFiles {
         for (ChangeSource source : wanted) {
             for (Map.Entry<String, byte[]> file : source.files().entrySet()) {
                 if (!file.getKey().matches("[a-z0-9_]+\\.txt") || file.getKey().equals(MANIFEST) || file.getKey().equals(RECORD)) {
-                    throw new Failed(source.name(), source.name() + " can't be made: it names a file that has no place in the set.", null);
+                    throw new Failed(source.name(), "It names a file that has no place in the set.", null);
                 }
                 write(into.resolve(file.getKey()), file.getValue());
             }
         }
     }
 
-    /** A reason as the Player reads it; the question and the page say what it is about. */
+    /** A reason as the Player reads it, and what to do about files that can't be read; the question and the page say which Mod it is about. */
+    private static String reason(Exception e) {
+        return sentence(words(e)) + (e instanceof IOException ? " If this happens again, press \u201cCheck and repair\u201d on the Steam page." : "");
+    }
+
     private static String sentence(String words) {
         return words.isEmpty() ? words : Character.toUpperCase(words.charAt(0)) + words.substring(1) + (words.endsWith(".") ? "" : ".");
     }
@@ -390,7 +394,7 @@ public final class ModFiles {
                 try {
                     source.changes(archive, read, job.plan);
                 } catch (RuntimeException e) {
-                    throw new Failed(source.name(), source.name() + " can't be made: " + words(e), e);
+                    throw new Failed(source.name(), reason(e), e);
                 }
             }
         }
@@ -459,7 +463,7 @@ public final class ModFiles {
                             content = change.make(() -> read.read(entry));
                         } catch (IOException | RuntimeException e) {
                             String who = job.plan.who.get(path);
-                            throw new Failed(who, who + " can't be made: " + words(e), e);
+                            throw new Failed(who, reason(e), e);
                         }
                         if (content == null) continue;
                     }

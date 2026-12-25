@@ -7,7 +7,7 @@ import java.util.List;
 /** Each ATB segment and accessory slot node trades places with a stat node of its role, a stage away at most. */
 final class CrystariumNodes implements RandoStep {
     static final RandoPart PART = new RandoPart(RandoPart.CRYSTARIUM, "nodes", "ATB & Accessory Nodes",
-            "The ATB segment and accessory slot nodes move to a stat node of the same role, a stage earlier or later at most.");
+            "ATB segments and accessory slots come a stage earlier or later at most.");
 
     @Override
     public boolean changes(String path, RandoChoices choices) {
