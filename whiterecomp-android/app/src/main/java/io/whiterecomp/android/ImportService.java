@@ -165,9 +165,11 @@ public final class ImportService extends WorkService {
     private Status added(Uri picked, boolean folder) {
         long began = SystemClock.elapsedRealtime();
         mostHeap = 0;
+        boolean keeps = false; // (a part of this one stays for the next time)
         try (ModSource source = PickedMod.open(this, picked, folder)) {
             ModImport imports = new ModImport(DeviceMods.folders(this), device());
             ModImport.Found found = imports.look(source);
+            keeps = found.version() != null;
             imports.add(source, found, this::at);
             RuntimeConfigFile config = new RuntimeConfigFile(getExternalFilesDir(null), () -> GameProcess.running(this));
             Mods mods = DeviceMods.mods(this, config);
@@ -177,7 +179,8 @@ public final class ImportService extends WorkService {
                     + (SystemClock.elapsedRealtime() - began) / 1000 + " s, the Java heap at most " + mostHeap / 1_000_000 + " MB");
             return new Status(false, 0, 0, found.mod() + " is added and on.", false);
         } catch (ModImport.Stopped e) {
-            return new Status(false, 0, 0, "Adding was cancelled. Nothing of it is kept.", false);
+            return new Status(false, 0, 0, keeps ? "Adding was cancelled. What is unpacked is kept: add the same file again to go on."
+                    : "Adding was cancelled. Nothing of it is kept.", false);
         } catch (ModRefused e) {
             return new Status(false, 0, 0, e.getMessage(), true);
         } catch (IOException e) {
