@@ -32,7 +32,7 @@ final class ModWork {
         File folder = c.getExternalFilesDir(null);
         if (game.state() != GameFiles.State.THERE || folder == null) return null;
         RuntimeConfigFile config = new RuntimeConfigFile(folder, () -> GameProcess.running(c));
-        return new ModFiles(folder.toPath(), ModFiles.in(Paths.get(game.folder())), ModFiles.sources(config),
+        return new ModFiles(folder.toPath(), ModFiles.in(Paths.get(game.folder())), ModFiles.sources(config, DeviceMods.store(c)),
                 path -> storage.freeBytes(path.toString()));
     }
 

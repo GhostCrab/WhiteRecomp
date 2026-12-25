@@ -20,7 +20,7 @@ For cross builds, which include Android, upstream writes only `XRC_FORCE_BUTTONS
 | Mod | Where upstream does the work | Path to Android |
 |---|---|---|
 | Hard Mode options (`XRC_HARD`) | The Runtime itself, in memory, for a game begun with HARD on the title (`HARD_MODS` in `mods.odin` lists the options) | **Done** (ticket 58): the App's Mods page writes the line (core `HardMode`); no files |
-| Randomizer (seed + options) | Native Odin (`rando.odin`) → `XRC_MOD_DIR` | Port the table editing and the overlay's writer (`mods.odin`) |
+| Randomizer (seed + options) | Native Odin (`rando.odin`) → `XRC_MOD_DIR` | **In part** (ticket 63): the Crystarium's four parts and seven of the enemies', core `mods/rando`; the other thirteen are ticket 64's |
 | Translation packs | Native Odin (`translation.odin`, `ztr.odin`) → `XRC_MOD_DIR` | As for the Randomizer |
 | Seventh Ark data fixes | Native Odin (`ark.odin`) → `XRC_MOD_DIR` | **Done** (ticket 61): core `mods/SeventhArk` over `mods/ModFiles` |
 | Better Button Icons (Nexus 60, the player's ZIP) | Native: cuts one texture into `.dds` files (`buttons.odin`) | **Done** (ticket 59): the App's Mods page takes the file (core `ButtonIconsKind`, `ButtonIcons`) |

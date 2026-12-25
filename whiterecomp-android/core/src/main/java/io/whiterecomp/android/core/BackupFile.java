@@ -67,7 +67,7 @@ public record BackupFile(String save, Why why, long madeAt, long writtenAt, Stri
 
     /** Whether only the Player deletes it. */
     boolean stays() {
-        return why == Why.PLAYER || why == Why.CONFLICT || why == Why.IMPORTED || importedAt != 0 || !name.isEmpty();
+        return why == Why.PLAYER || why == Why.CONFLICT || why == Why.RANDOMIZER || why == Why.IMPORTED || importedAt != 0 || !name.isEmpty();
     }
 
     private static String onOneLine(String name) {

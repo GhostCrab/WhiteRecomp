@@ -33,9 +33,10 @@ public final class Mods {
     }
 
     /** The App's Mods, in the page's order. A new Mod adds its line here. */
-    public static Mods of(OptionsTable.ConfigFile config, ModFolders folders, Store store) {
+    public static Mods of(OptionsTable.ConfigFile config, ModFolders folders, Store store, RandomizerMod.Guard guard) {
         return new Mods(Arrays.asList(
                 new HardMode(config),
+                new RandomizerMod(store, guard),
                 new ButtonIcons(folders, store)));
     }
 

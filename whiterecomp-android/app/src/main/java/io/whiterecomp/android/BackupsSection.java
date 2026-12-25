@@ -160,6 +160,7 @@ final class BackupsSection implements SavesPane.Section {
             case CONFLICT: return "From a conflict: the other side's was kept, " + at + ".";
             case APP: return "Backed up by WhiteRecomp before it replaced this save, " + at + ".";
             case IMPORTED: return "Imported, " + at + ".";
+            case RANDOMIZER: return "Made before the Randomizer, " + at + ".";
             default: return "Put aside by the game itself, with the shared save folder, " + at + ".";
         }
     }

@@ -11,6 +11,7 @@ import android.util.Log;
 import io.whiterecomp.android.core.CloudSync;
 import io.whiterecomp.android.core.CloudSync.Result;
 import io.whiterecomp.android.core.Conflict.Answer;
+import io.whiterecomp.android.core.RandomizerMod;
 import io.whiterecomp.android.core.SaveBackups;
 import io.whiterecomp.android.core.SaveState;
 import java.io.File;
@@ -174,6 +175,11 @@ final class SaveSync {
         }
 
         /** Where the Runtime has it, whichever user of the device this is (docs/upstream-touchpoints.md, "Shared save folder"). */
+        @Override
+        public boolean randomized() {
+            return RandomizerMod.isOn(DeviceMods.store(context));
+        }
+
         @Override
         public Path sharedSaves() {
             return Paths.get("/storage/emulated/0/WhiteRecomp Saves");

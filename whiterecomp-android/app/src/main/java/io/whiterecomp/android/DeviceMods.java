@@ -41,7 +41,7 @@ final class DeviceMods {
     }
 
     static Mods mods(Context c, RuntimeConfigFile config) {
-        return Mods.of(config, folders(c), store(c));
+        return Mods.of(config, folders(c), store(c), SaveSync.of(c));
     }
 
     /** Which other work of the App's is in the way of adding or removing a Mod now; null when none is. */

@@ -51,7 +51,7 @@ public final class SaveSyncService extends JobService {
      */
     static FileObserver watch(Context context) {
         File shared = context.getExternalFilesDir(null);
-        if (shared == null || !SaveSync.of(context).on()) return null;
+        if (shared == null || !SaveSync.of(context).on() || SaveSync.of(context).paused()) return null;
         File saves = new File(shared, CloudSync.SAVES);
         if (!saves.isDirectory() && !saves.mkdirs()) { // (before the first game: only a folder that is there can be watched)
             Log.w(LauncherActivity.TAG, "the game's save folder can't be made");

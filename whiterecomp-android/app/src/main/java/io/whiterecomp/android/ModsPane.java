@@ -9,6 +9,7 @@ import android.widget.TextView;
 import io.whiterecomp.android.core.ButtonIcons;
 import io.whiterecomp.android.core.HardMode;
 import io.whiterecomp.android.core.Mod;
+import io.whiterecomp.android.core.RandomizerMod;
 import java.io.IOException;
 
 /**
@@ -41,6 +42,7 @@ final class ModsPane implements TabbedPage.Content {
     /** The App's part for one of the core's Mods: a new Mod adds its line here (and in the core's Mods.of). */
     private ModSection section(Mod mod) {
         if (mod instanceof HardMode) return new HardModeSection(activity, (HardMode) mod);
+        if (mod instanceof RandomizerMod) return new RandomizerSection(activity, (RandomizerMod) mod);
         if (mod instanceof ButtonIcons) return new ButtonIconsSection(activity, (ButtonIcons) mod, file, adding);
         throw new IllegalStateException("no page for " + mod.name());
     }

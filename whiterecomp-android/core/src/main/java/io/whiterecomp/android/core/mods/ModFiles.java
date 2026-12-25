@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core.mods;
 
+import io.whiterecomp.android.core.Mods;
 import io.whiterecomp.android.core.OptionsTable;
+import io.whiterecomp.android.core.RandomizerMod;
 import io.whiterecomp.android.core.archive.ArchiveList;
 import io.whiterecomp.android.core.archive.GameArchive;
 import io.whiterecomp.android.core.archive.Zlib;
 import io.whiterecomp.android.core.fetch.StoppedException;
 import io.whiterecomp.android.core.files.Folders;
+import io.whiterecomp.android.core.mods.rando.Randomizer;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -18,6 +21,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -115,8 +119,8 @@ public final class ModFiles {
      * The Mods that change the game's data, in the order they have a claim on an entry: the Randomizer (tables), the
      * translation, the Seventh Ark's fixes, the models. A new one adds its line here.
      */
-    public static List<ChangeSource> sources(OptionsTable.ConfigFile config) {
-        return Collections.singletonList(new SeventhArk(config));
+    public static List<ChangeSource> sources(OptionsTable.ConfigFile config, Mods.Store store) {
+        return Arrays.asList(new Randomizer(() -> RandomizerMod.choices(store)), new SeventhArk(config));
     }
 
     public static GameData in(Path game) {
