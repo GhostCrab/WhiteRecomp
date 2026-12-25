@@ -41,20 +41,30 @@ final class HdTexturesSection extends ImportedModSection {
 
     @Override
     void missing(List<View> rows, String focus) throws IOException {
-        if (ImportService.adding().equals(textures.name()) || textures.partBytes() > 0) {
+        if (ImportService.adding().equals(textures.name())) {
             super.missing(rows, focus);
+            return;
+        }
+        if (textures.partBytes() > 0) {
+            super.missing(rows, focus);
+            offer(rows, focus, 14);
             return;
         }
         Ui.below(pane(), Ui.section(activity, "How to get it"), 18);
         for (String step : STEPS) Ui.below(pane(), Ui.body(activity, step), 6);
-        Optional<Path> offered = HdTextures.offered(tops());
-        if (offered.isPresent()) {
-            String label = "Add the one in \u201c" + HdTextures.OFFERED + "\u201d";
-            rows.add(add(Ui.control(activity, 0, label, Ui.Kind.PRIMARY, () -> adding.look(Uri.fromFile(offered.get().toFile()), true)),
-                    label, focus, 14));
-        }
+        boolean offered = offer(rows, focus, 14);
         rows.add(add(Ui.leads(Ui.row(activity, "Add the folder", "Pick the folder that was made on the PC.", "", adding::ask),
-                R.drawable.ic_chevron), "Add the folder", focus, offered.isPresent() ? 8 : 14));
+                R.drawable.ic_chevron), "Add the folder", focus, offered ? 8 : 14));
+    }
+
+    /** The button for a folder found in "WhiteRecomp Mods"; false when there is none to be seen. */
+    private boolean offer(List<View> rows, String focus, int gap) {
+        Optional<Path> found = HdTextures.offered(tops());
+        if (!found.isPresent()) return false;
+        String label = "Add the one in \u201c" + HdTextures.OFFERED + "\u201d";
+        rows.add(add(Ui.control(activity, 0, label, Ui.Kind.PRIMARY, () -> adding.look(Uri.fromFile(found.get().toFile()), true)),
+                label, focus, gap));
+        return true;
     }
 
     @Override
