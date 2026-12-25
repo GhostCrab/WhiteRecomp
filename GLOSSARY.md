@@ -88,6 +88,14 @@ _Avoid_: HUD (the game's own), overlay (alone), stats
 A change to the game's own data or pictures that somebody else made or a seed decides, put into the running game while the game's files stay as they are. Hard Mode, which the **Runtime** does by itself, is offered beside them.
 _Avoid_: patch, booster (a switch of the **Runtime**'s that makes the game easier), hack
 
+**Cutscene**:
+One of the game's prerendered films, kept as a video file for each voice language. Scenes that the game draws itself while it runs are not meant.
+_Avoid_: movie (**Upstream**'s word), FMV, video
+
+**Smaller cutscene**:
+A **Cutscene** made anew from the **Player**'s own original so that it takes less space, on the device or on a PC. It takes the original's place, and going back means downloading the original again.
+_Avoid_: converted movie, compressed video, MP4 (the file's format)
+
 **Shader pack**:
 The game's shaders compiled ahead for one graphics driver on one device, so that nothing is missing from the picture while it is compiled. The **App** makes it from the **Player**'s own game files, and it can be thrown away and made again.
 _Avoid_: shader cache (the driver's file inside it), pipelines, shader build (a **Build** makes the game)
