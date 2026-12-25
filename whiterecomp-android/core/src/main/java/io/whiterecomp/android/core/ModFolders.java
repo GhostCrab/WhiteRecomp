@@ -11,7 +11,7 @@ import java.util.Optional;
 /**
  * Where the files of imported Mods lie: a folder {@code Mods} in the App's own folder on a storage of the device, which needs no
  * permission and goes with the App. A Mod is put on the storage where the game is, since the large ones are to be used from there; one that
- * lies on another storage, after the game moved, is used where it is.
+ * lies on another storage is used where it is, after the game moved, or because HD Textures had no room beside it (ModImport).
  */
 public final class ModFolders {
     static final String NAME = "Mods";
@@ -56,9 +56,30 @@ public final class ModFolders {
         return places.get(0).resolve(name);
     }
 
-    /** The bytes that an unfinished import of {@code name} holds whole where the next one goes. */
+    /** The bytes that an unfinished import of {@code name} holds whole. */
     long part(String name) throws java.io.IOException {
-        return places.isEmpty() ? 0 : ModStaging.bytesRecorded(places.get(0).resolve(name + ModImport.NEW));
+        long most = 0;
+        for (Path place : places) most = Math.max(most, ModStaging.bytesRecorded(place.resolve(name + ModImport.NEW)));
+        return most;
+    }
+
+    /** The storage that {@code path} is on, as the Player calls it. */
+    static String called(Path path) {
+        for (Path part : path) if (part.toString().equals("emulated")) return "this device's own storage";
+        return "the SD card";
+    }
+
+    /** Where the Mod of that folder was put when it was added: kept in the Mods' record. */
+    static String atKey(String folder) {
+        return "at." + folder;
+    }
+
+    /** The storage a Mod was put on that can't be reached now, as the Player calls it; empty while it can, or nothing was put anywhere. */
+    Optional<String> away(Mods.Store store, String folder) throws java.io.IOException {
+        String at = new RuntimeConfig(store.read()).get(atKey(folder));
+        if (at == null) return Optional.empty();
+        Path was = java.nio.file.Paths.get(at.trim());
+        return places.stream().anyMatch(was::startsWith) ? Optional.empty() : Optional.of(called(was));
     }
 
     /** The folder of that name, on whichever storage it is. */

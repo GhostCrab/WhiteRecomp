@@ -66,10 +66,13 @@ public final class ModImport {
      * @param there how many of the bytes such an import has whole already
      * @param about what there is to say of it beyond its name, such as the characters in it; empty for nothing
      * @param moves the folder that was picked is renamed into its place: nothing is copied, and no room is needed
+     * @param at where it goes, on whichever storage; null for a Mod that goes to the game's storage whatever its size
+     * @param beside the Mod whose storage it has to share, by name; null when the storage is free to choose
      */
-    public record Found(String mod, String folder, long bytes, ModKind kind, String version, long there, String about, boolean moves) {
+    public record Found(String mod, String folder, long bytes, ModKind kind, String version, long there, String about, boolean moves, Path at,
+            String beside) {
         Found(String mod, String folder, long bytes, ModKind kind, String version, long there, String about) {
-            this(mod, folder, bytes, kind, version, there, about, false);
+            this(mod, folder, bytes, kind, version, there, about, false, null, null);
         }
 
         Found(String mod, String folder, long bytes, ModKind kind) {
@@ -117,10 +120,7 @@ public final class ModImport {
             if (found == null) continue;
             found.kind().check(source, device);
             if (found.version() == null || folders.all().isEmpty()) return found;
-            long there = ModStaging.there(folders.into(found.folder() + NEW), found.version());
-            Path from = device.moves() ? found.kind().movable(source) : null;
-            boolean moves = from != null && renames(from, folders.into(found.folder()).getParent());
-            return new Found(found.mod(), found.folder(), found.bytes(), found.kind(), found.version(), there, found.about(), moves);
+            return placed(source, found);
         }
         throw new ModRefused("That isn't a mod that WhiteRecomp knows. Pick the file as you got it from Nexus, or the folder you unpacked it into.");
     }
@@ -130,6 +130,68 @@ public final class ModImport {
         return device.freeBytes(folders.into(""));
     }
 
+    /** The free bytes where {@code found} goes; -1 when that isn't known. */
+    public long freeBytes(Found found) throws IOException {
+        return device.freeBytes(place(found));
+    }
+
+    private Path place(Found found) throws IOException {
+        return found.at() != null ? found.at() : folders.into(found.folder());
+    }
+
+    /**
+     * Where it goes. A Mod goes to the storage where the game is. HD Textures, which may not fit there, go to the first storage that has
+     * the room; and since the Runtime reads them and HD Fonts and GUI from one folder, each of the two follows the other to the storage
+     * it is on. An import that broke off goes on where its part is.
+     */
+    private Found placed(ModSource source, Found found) throws IOException {
+        List<Path> places = folders.all();
+        boolean textures = found.folder().equals(HdTextures.FOLDER), fonts = found.folder().equals(HdFonts.FOLDER);
+        String beside = null;
+        List<Path> candidates = textures ? places : places.subList(0, 1);
+        String other = textures ? HdFonts.FOLDER : fonts ? HdTextures.FOLDER : null;
+        // (textures that bring the fonts along take the place of the ones that are there)
+        if (other != null && !(textures && !found.kind().replaces(source).isEmpty())) {
+            for (Path storage : places) {
+                if (Files.isRegularFile(storage.resolve(other).resolve(MARKER))
+                        || textures && Files.isRegularFile(storage.resolve(other + ".aside").resolve(MARKER))) {
+                    candidates = Collections.singletonList(storage);
+                    beside = textures ? "HD Fonts and GUI" : "HD Textures";
+                    break;
+                }
+            }
+        }
+        Path from = device.moves() ? found.kind().movable(source) : null;
+        Path at = null;
+        long there = 0, mostFree = -1;
+        boolean moves = false, fits = false;
+        for (Path storage : candidates) {
+            Path target = storage.resolve(found.folder());
+            long part = ModStaging.there(target.resolveSibling(target.getFileName() + NEW), found.version());
+            boolean renamed = from != null && renames(from, target.getParent());
+            long free = device.freeBytes(target);
+            boolean room = renamed || free < 0 || free >= found.bytes() - part + MARGIN_BYTES;
+            // (the first with room; a later one only when more of it is there already. With none, the one with most free is named)
+            if (room ? !fits || part > there : !fits && (at == null || free > mostFree)) {
+                at = target;
+                there = part;
+                moves = renamed;
+                fits = room;
+                mostFree = free;
+            }
+        }
+        return new Found(found.mod(), found.folder(), found.bytes(), found.kind(), found.version(), there, found.about(), moves, at, beside);
+    }
+
+    /** What the question before an import says when it doesn't go to the game's storage; null when it does. */
+    public String elsewhere(Found found) {
+        List<Path> places = folders.all();
+        if (found.at() == null || places.isEmpty() || found.at().startsWith(places.get(0))) return null;
+        String storage = ModFolders.called(found.at());
+        if (found.beside() != null) return "It goes beside " + found.beside() + ", on " + storage + ".";
+        return "The storage where the game is hasn't the room, so it goes to " + storage + " and is used from there.";
+    }
+
     /** Why there isn't the space for it, in a sentence for the Player; null when there is. What is there already counts. */
     public String tooLittleSpace(Found found) throws IOException {
         return tooLittleSpace(found, found.there());
@@ -137,14 +199,23 @@ public final class ModImport {
 
     private String tooLittleSpace(Found found, long there) throws IOException {
         if (found.moves()) return null;
-        long needed = found.bytes() - there + MARGIN_BYTES, free = device.freeBytes(folders.into(found.folder()));
+        long needed = found.bytes() - there + MARGIN_BYTES, free = device.freeBytes(place(found));
         if (free < 0 || free >= needed) return null;
-        return "Not enough room for " + found.mod() + ": " + StorageChoice.sizeRoundedUp(needed) + " needed, " + StorageChoice.size(free) + " free.";
+        String sizes = StorageChoice.sizeRoundedUp(needed) + " needed, " + StorageChoice.size(free) + " free";
+        if (found.beside() != null) {
+            return found.mod() + " and " + found.beside() + " have to lie on the same storage, and " + ModFolders.called(place(found))
+                    + " hasn't the room: " + sizes + ". Remove " + found.beside() + " first, add " + found.mod() + ", then add "
+                    + found.beside() + " again.";
+        }
+        String where = found.folder().equals(HdTextures.FOLDER) && folders.all().size() > 1 ? " on either storage" : "";
+        return "Not enough room for " + found.mod() + where + ": " + sizes + ". Free some first, then add it again.";
     }
 
     /** Whether a folder in {@code from} can be renamed into {@code to}: tried with an empty one, since Android tells no other way. */
     private static boolean renames(Path from, Path to) {
         Path probe = from.resolve(".whiterecomp-probe"), there = to.resolve(".whiterecomp-probe");
+        List<Path> made = new ArrayList<>();
+        for (Path folder = to; folder != null && !Files.exists(folder); folder = folder.getParent()) made.add(folder);
         try {
             Files.createDirectories(to);
             Files.createDirectories(probe);
@@ -157,6 +228,8 @@ public final class ModImport {
             }
         } catch (IOException e) {
             return false; // (another volume, or a folder that can't be written)
+        } finally {
+            for (Path folder : made) folder.toFile().delete();
         }
     }
 
@@ -185,12 +258,14 @@ public final class ModImport {
      * Takes what was found. A Mod that is there already stays until the new one is whole.
      *
      * @throws ModRefused with what is in the way or wrong, for the Player
-     * @return what was found, {@link Found#moves} saying whether the folder was moved
+     * @return what was found, {@link Found#moves} saying whether the folder was moved and {@link Found#at} where it is now
      * @throws Stopped when it was cancelled
      */
     public Found add(ModSource source, Found found, Progress progress) throws IOException {
         notBusy();
-        Path place = folders.into(found.folder());
+        List<String> replaced = found.kind().replaces(source); // (asked before the folder may be moved away)
+        if (found.version() != null) found = placed(source, found);
+        Path place = place(found);
         String name = place.getFileName().toString();
         Path fresh = place.resolveSibling(name + NEW), old = place.resolveSibling(name + OLD);
         sweep();
@@ -200,11 +275,12 @@ public final class ModImport {
         Path from = found.moves() ? found.kind().movable(source) : null;
         if (from != null && moveIn(source, found, from, place)) {
             delete(fresh); // (what a copy had begun)
-            placed(found, place);
+            replace(found, place, replaced);
             progress.at(found.bytes(), found.bytes());
             return found;
         }
-        found = new Found(found.mod(), found.folder(), found.bytes(), found.kind(), found.version(), found.there(), found.about(), false);
+        found = new Found(found.mod(), found.folder(), found.bytes(), found.kind(), found.version(), found.there(), found.about(), false, place,
+                found.beside());
         long there = found.version() == null ? 0 : ModStaging.there(fresh, found.version());
         String tooLittle = tooLittleSpace(found, there);
         if (tooLittle != null) throw new ModRefused(tooLittle);
@@ -239,12 +315,16 @@ public final class ModImport {
                 if (!Files.exists(place) && Files.isDirectory(old)) Files.move(old, place, StandardCopyOption.ATOMIC_MOVE);
             }
         }
-        placed(found, place);
+        replace(found, place, replaced);
         return found;
     }
 
     /** The new one is in place: the one it replaces goes. */
-    private void placed(Found found, Path place) throws IOException {
+    private void replace(Found found, Path place, List<String> replaced) throws IOException {
+        for (Path other : folders.all()) {
+            if (place.startsWith(other)) continue;
+            for (String folder : replaced) delete(other.resolve(folder));
+        }
         // (one on another storage, from before the game moved, would be found first by no one, and only take room)
         for (Path other : folders.all()) {
             Path elsewhere = other.resolve(found.folder());

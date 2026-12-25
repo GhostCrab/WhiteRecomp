@@ -2,6 +2,7 @@
 package io.whiterecomp.android.core;
 
 import java.io.IOException;
+import java.util.Optional;
 
 /**
  * A Mod whose files the Player gives the App (ModImport): it has a switch, can be removed, and has a page of its own on Nexus. The Mods
@@ -30,4 +31,9 @@ public interface ImportedMod extends Mod {
     }
 
     void setOn(boolean on) throws IOException;
+
+    /** The storage that its files are on and that can't be reached now, such as "the SD card"; empty otherwise. */
+    default Optional<String> away() throws IOException {
+        return Optional.empty();
+    }
 }

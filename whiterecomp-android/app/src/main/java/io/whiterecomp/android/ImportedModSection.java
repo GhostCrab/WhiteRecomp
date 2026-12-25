@@ -48,7 +48,7 @@ class ImportedModSection implements ModSection {
 
     @Override
     public String state() throws IOException {
-        if (!mod.installed()) return mod.partBytes() > 0 ? "Not finished" : "Needs its file";
+        if (!mod.installed()) return mod.away().isPresent() ? "Not here now" : mod.partBytes() > 0 ? "Not finished" : "Needs its file";
         return mod.on() ? "On" : "Off";
     }
 
@@ -81,6 +81,11 @@ class ImportedModSection implements ModSection {
         if (!problem.isEmpty()) Ui.below(pane, Ui.warning(activity, problem), 10);
         List<View> rows = new ArrayList<>();
         try {
+            java.util.Optional<String> away = mod.away();
+            if (away.isPresent()) {
+                Ui.below(pane, Ui.warning(activity, mod.name() + " is on " + away.get() + ", which can't be reached now. The game runs "
+                        + "without it. Put it in again, or add the mod anew."), 10);
+            }
             if (mod.installed()) installed(rows, focus);
             else missing(rows, focus);
         } catch (IOException e) {

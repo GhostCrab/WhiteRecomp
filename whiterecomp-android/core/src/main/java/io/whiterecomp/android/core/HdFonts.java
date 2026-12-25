@@ -80,6 +80,11 @@ public final class HdFonts implements ImportedMod {
     }
 
     @Override
+    public Optional<String> away() throws IOException {
+        return installed() ? Optional.empty() : folders.away(store, FOLDER);
+    }
+
+    @Override
     public long partBytes() throws IOException {
         return folders.part(FOLDER);
     }

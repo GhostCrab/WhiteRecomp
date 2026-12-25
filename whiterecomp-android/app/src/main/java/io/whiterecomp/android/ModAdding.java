@@ -82,13 +82,15 @@ final class ModAdding {
             try (ModSource source = PickedMod.open(activity, picked, folder)) {
                 ModImport imports = new ModImport(DeviceMods.folders(activity), device());
                 ModImport.Found found = imports.look(source);
-                long free = imports.freeBytes();
+                long free = imports.freeBytes(found);
+                String elsewhere = imports.elsewhere(found);
                 mod = found.mod();
                 room = imports.tooLittleSpace(found);
                 boolean again = DeviceMods.folders(activity).find(found.folder()).isPresent();
                 explanation = "It takes " + ModImport.size(found.bytes()) + (found.moves()
-                        ? ". It is on the storage where the game is, so it is moved, not copied: your folder will be gone."
-                        : free < 0 ? "." : ", and " + StorageChoice.size(free) + " are free.")
+                        ? ". It is on that storage already, so it is moved, not copied: your folder will be gone."
+                        : free < 0 ? "." : ", and " + StorageChoice.size(free) + " are free there.")
+                        + (elsewhere == null ? "" : " " + elsewhere)
                         + (found.about().isEmpty() ? "" : " " + found.about())
                         + (found.there() > 0 ? " " + ModImport.size(found.there()) + " of it is here already, so that part is quick." : "")
                         + (again ? " It takes the place of the one you have." : "");
@@ -108,7 +110,7 @@ final class ModAdding {
                     return;
                 }
                 if (tooLittle != null) {
-                    open = ConfirmDialog.tell(activity, "Not enough room", tooLittle + " Free some first, then add it again.");
+                    open = ConfirmDialog.tell(activity, "Not enough room", tooLittle);
                     return;
                 }
                 open = ConfirmDialog.show(activity, "Add " + found + "?", about, "Add it", () -> {

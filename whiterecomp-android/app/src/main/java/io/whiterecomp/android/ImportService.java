@@ -239,7 +239,9 @@ public final class ImportService extends WorkService {
         try {
             new ModImport(DeviceMods.folders(this), device()).remove(mod);
             RuntimeConfigFile config = new RuntimeConfigFile(getExternalFilesDir(null), () -> GameProcess.running(this));
-            DeviceMods.mods(this, config).writeLines(config);
+            Mods mods = DeviceMods.mods(this, config);
+            mods.removed(mod);
+            mods.writeLines(config);
             return new Status(false, 0, 0, "The mod is removed.", false);
         } catch (ModRefused e) {
             return new Status(false, 0, 0, e.getMessage(), true);

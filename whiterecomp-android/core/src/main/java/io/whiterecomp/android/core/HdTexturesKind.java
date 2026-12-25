@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -289,6 +290,11 @@ final class HdTexturesKind implements ModKind {
         }
         Files.write(into.resolve(HdTextures.INFO), info(folder.made, textures, fonts > 0));
         if (fonts > 0) Files.write(into.resolve(HdFonts.NAME).resolve(ModImport.MARKER), fontsMarker(fonts));
+    }
+
+    @Override
+    public List<String> replaces(ModSource source) throws IOException {
+        return HdFontsKind.wanted(source).isEmpty() ? Collections.emptyList() : Arrays.asList(HdFonts.FOLDER, HdFonts.FOLDER + ".aside");
     }
 
     @Override

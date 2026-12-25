@@ -29,9 +29,27 @@ public final class Mods {
     }
 
     private final List<Mod> mods;
+    private final Store store; // (null in a test that imports nothing)
 
     Mods(List<Mod> mods) {
+        this(mods, null);
+    }
+
+    private Mods(List<Mod> mods, Store store) {
         this.mods = mods;
+        this.store = store;
+    }
+
+    /** A Mod was removed: where it was isn't kept. */
+    public void removed(String folder) throws IOException {
+        keepPlace(folder, null);
+    }
+
+    private void keepPlace(String folder, Path at) throws IOException {
+        RuntimeConfig record = new RuntimeConfig(store.read());
+        if (at == null) record.remove(ModFolders.atKey(folder));
+        else record.set(ModFolders.atKey(folder), at.toString());
+        store.write(record.text());
     }
 
     /** The App's Mods, in the page's order. A new Mod adds its line here. */
@@ -45,7 +63,7 @@ public final class Mods {
                 new HdTextures(folders, store, fonts),
                 new ModelsMod(CharacterModels.Kind.HD_MODELS, folders, store),
                 new ModelsMod(CharacterModels.Kind.SCULPT, folders, store),
-                new Translations(folders, store)));
+                new Translations(folders, store)), store);
     }
 
     public List<Mod> all() {
@@ -68,6 +86,7 @@ public final class Mods {
      * @return what there is to say about it beyond that; empty for nothing
      */
     public String added(ModImport.Found found) throws IOException {
+        if (found.at() != null) keepPlace(found.folder(), found.at());
         for (Mod mod : mods) {
             if (mod instanceof ImportedMod && ((ImportedMod) mod).folder().equals(found.folder())) ((ImportedMod) mod).setOn(true);
             if (mod instanceof ModelsMod && ((ModelsMod) mod).folder().equals(found.folder())) {

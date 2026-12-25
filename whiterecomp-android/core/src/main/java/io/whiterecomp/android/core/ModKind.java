@@ -32,6 +32,11 @@ interface ModKind {
     /** Writes the App's records into that folder before it is renamed, as {@link #unpack} would beside its copies. */
     default void record(ModSource source, Path folder) throws IOException {}
 
+    /** Folders of other Mods that what was picked takes the place of, on every storage but the one it goes to. */
+    default java.util.List<String> replaces(ModSource source) throws IOException {
+        return java.util.Collections.emptyList();
+    }
+
     /** Writes what the Mod is to have into its new folder. */
     void unpack(ModSource source, ModStaging into) throws IOException;
 }
