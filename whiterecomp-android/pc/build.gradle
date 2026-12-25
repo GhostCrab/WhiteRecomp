@@ -7,6 +7,7 @@
 // ./gradlew :pc:starterList --args="..." runs StarterListCommand, for the shader combinations the App brings.
 // ./gradlew :pc:modFiles --args="..." runs ModFilesCommand, the App's changed set against Upstream's launcher's.
 // ./gradlew :pc:gameShaders --args="..." runs GameShadersCommand, which reads the shaders out of a copy of the game.
+// ./gradlew :pc:rar --args="..." runs RarCommand, which unpacks a RAR archive with the core's reader.
 plugins {
     id 'application'
     id 'ru.vyarus.animalsniffer'
@@ -84,4 +85,13 @@ tasks.register('modFiles', JavaExec) {
     mainClass = 'io.whiterecomp.android.pc.ModFilesCommand'
     workingDir = rootProject.projectDir
     maxHeapSize = '128m' // (as run above)
+}
+
+tasks.register('rar', JavaExec) {
+    group = 'application'
+    description = "Unpacks a RAR archive with the core's reader (RarCommand)"
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.whiterecomp.android.pc.RarCommand'
+    workingDir = rootProject.projectDir
+    maxHeapSize = '96m' // (the reader's window and buffers are far below the 256 MB of the App's heap)
 }

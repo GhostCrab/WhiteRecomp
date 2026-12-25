@@ -6,10 +6,9 @@ import android.util.Log;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import io.whiterecomp.android.core.ButtonIcons;
 import io.whiterecomp.android.core.HardMode;
 import io.whiterecomp.android.core.Mod;
-import io.whiterecomp.android.core.Mods;
-import io.whiterecomp.android.core.OptionsTable;
 import java.io.IOException;
 
 /**
@@ -18,20 +17,31 @@ import java.io.IOException;
  */
 final class ModsPane implements TabbedPage.Content {
     private final Activity activity;
-    private final OptionsTable.ConfigFile file;
+    private final RuntimeConfigFile file;
+    private final ModAdding adding;
     private LinearLayout pane;
     private PaneScroll scroll;
     private ModSection open; // (the Mod whose page is shown; null: the list)
     private int listScroll; // (how far down the list was when a Mod was opened from it)
 
-    ModsPane(Activity activity, OptionsTable.ConfigFile file) {
+    ModsPane(Activity activity, RuntimeConfigFile file, ModAdding adding) {
         this.activity = activity;
         this.file = file;
+        this.adding = adding;
+    }
+
+    /** An import began, or adding has something to say: the page is drawn anew, as far as it is shown. */
+    void changed() {
+        if (pane == null || !pane.isAttachedToWindow()) return;
+        if (ImportService.running()) open = null; // (the list shows how far it is)
+        if (open == null) showList(null);
+        else open(open);
     }
 
     /** The App's part for one of the core's Mods: a new Mod adds its line here (and in the core's Mods.of). */
     private ModSection section(Mod mod) {
         if (mod instanceof HardMode) return new HardModeSection(activity, (HardMode) mod);
+        if (mod instanceof ButtonIcons) return new ButtonIconsSection(activity, (ButtonIcons) mod, file, adding);
         throw new IllegalStateException("no page for " + mod.name());
     }
 
@@ -60,7 +70,8 @@ final class ModsPane implements TabbedPage.Content {
         Ui.below(pane, Ui.heading(activity, "Mods"), 0);
         Ui.below(pane, Ui.body(activity, "A change counts the next time the game starts."), 6);
         showFiles();
-        for (Mod mod : Mods.of(file).all()) {
+        adding(focus);
+        for (Mod mod : DeviceMods.mods(activity, file).all()) {
             ModSection section = section(mod);
             String state;
             try {
@@ -100,6 +111,34 @@ final class ModsPane implements TabbedPage.Content {
 
     private static String making(ModService.Status status) {
         return status.paused() ? "The Mods' files are paused: the battery is low." : "Making the Mods' files: " + status.percent() + " %";
+    }
+
+    /** "Add a mod", or how far the one being added is; and how the last one ended. */
+    private void adding(String focus) {
+        ImportService.Status now = ImportService.status();
+        if (now.running()) {
+            ProgressMeter meter = new ProgressMeter(pane, 12);
+            meter.show("Adding a mod", now.percent() + " %", now.done(), now.total());
+            Ui.below(pane, Ui.control(activity, 0, "Cancel", Ui.Kind.TONAL, ImportService::cancel), 8);
+            follow(meter);
+            return;
+        }
+        if (!adding.problem().isEmpty()) Ui.below(pane, Ui.warning(activity, adding.problem()), 8);
+        else if (!now.said().isEmpty()) Ui.below(pane, now.wrong() ? Ui.warning(activity, now.said()) : Ui.body(activity, now.said()), 8);
+        Ui.below(pane, Ui.control(activity, 0, "Add a mod", Ui.Kind.PRIMARY, adding::ask), 12);
+    }
+
+    private void follow(ProgressMeter meter) {
+        meter.line.postDelayed(() -> {
+            if (!meter.line.isAttachedToWindow()) return;
+            ImportService.Status now = ImportService.status();
+            if (!now.running()) {
+                showList(null);
+                return;
+            }
+            meter.show("Adding a mod", now.percent() + " %", now.done(), now.total());
+            follow(meter);
+        }, 500);
     }
 
     private void open(ModSection section) {

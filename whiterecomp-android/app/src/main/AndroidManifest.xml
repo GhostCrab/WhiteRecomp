@@ -116,6 +116,12 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- (a Mod that the Player picked is unpacked into the App's folder, or removed) -->
+        <service
+            android:name=".ImportService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- (the Build in a process of its own: what goes wrong in it leaves the Launcher alone, and the other way round) -->
         <service
             android:name=".BuildService"

@@ -47,7 +47,7 @@ public final class PrepareService extends WorkService {
 
     /** Does the step, unless that is happening already. */
     static void run(Context context) {
-        if (status.running() || BuildService.running(context)) return; // (never under a Build: it reads what this would write over)
+        if (status.running() || BuildService.running(context) || ImportService.running()) return; // (never under a Build: it reads what this would write over)
         status = new Status(true, null, 0, 0, "", false);
         context.startForegroundService(new Intent(context, PrepareService.class));
     }

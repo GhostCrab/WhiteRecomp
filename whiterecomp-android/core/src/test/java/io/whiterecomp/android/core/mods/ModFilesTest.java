@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.whiterecomp.android.core.ModFolders;
 import io.whiterecomp.android.core.Mods;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.archive.GameArchive;
@@ -63,6 +64,17 @@ class ModFilesTest {
         public boolean gameRuns() {
             return false;
         }
+    }
+
+    /** No Mod that is added from a file is chosen. */
+    private static final class NoChoices implements Mods.Store {
+        @Override
+        public String read() {
+            return "";
+        }
+
+        @Override
+        public void write(String text) {}
     }
 
     @BeforeEach
@@ -166,7 +178,7 @@ class ModFilesTest {
     void switchedOffTheSetGoesAndTheSettingsAreAsBefore() throws IOException {
         String off = "XRC_HARD=1,1,1,0,0,0,0,0\n# mine\n";
         config.text = off;
-        Mods mods = Mods.of(config);
+        Mods mods = Mods.of(config, new ModFolders(List.of()), new NoChoices());
         mods.writeLines(config, files().usable(ALL));
         assertEquals(off, config.text);
 

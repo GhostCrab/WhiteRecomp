@@ -22,6 +22,7 @@ final class StoragePane implements TabbedPage.Content {
     private final PlacePicker picker;
     private final Runnable changed;
     private final MoveRecord moves;
+    private final Activity activity;
     private View first;
 
     /** @param changed called when a move ended, for the page to be drawn anew */
@@ -30,6 +31,7 @@ final class StoragePane implements TabbedPage.Content {
         this.picker = picker;
         this.changed = changed;
         moves = new MoveRecord(a);
+        activity = a;
     }
 
     /** The first control in the pane; null when there is none. */
@@ -111,12 +113,14 @@ final class StoragePane implements TabbedPage.Content {
             follow(progress, move);
         } else {
             add(pane, Ui.control(c, 0, "Continue the move", Ui.Kind.TONAL, () -> {
+                if (ImportService.toldToWait(activity)) return;
                 MoveService.run(c);
                 changed.run();
             }), 12);
         }
         if (switched && now.running()) return; // (the old files are being deleted, or wait for a game to end)
         add(pane, Ui.control(c, 0, switched ? "Use the old place again" : "Cancel the move", Ui.Kind.TONAL, () -> {
+            if (ImportService.toldToWait(activity)) return;
             MoveService.cancel(c);
             changed.run();
         }), 12);

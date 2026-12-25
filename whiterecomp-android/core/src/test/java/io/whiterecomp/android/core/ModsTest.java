@@ -51,17 +51,32 @@ class ModsTest {
         }
     }
 
+    /** The Mods' own record of what the Player chose, in memory. */
+    static final class FakeStore implements Mods.Store {
+        String text = "";
+
+        @Override
+        public String read() {
+            return text;
+        }
+
+        @Override
+        public void write(String changed) {
+            text = changed;
+        }
+    }
+
     @Test
-    void theModsOfTheAppAreHardModeSoFar() throws IOException {
-        List<Mod> mods = Mods.of(new FakeConfig("")).all();
-        assertEquals(List.of("Hard Mode"), mods.stream().map(Mod::name).collect(java.util.stream.Collectors.toList()));
+    void theModsOfTheAppAreHardModeAndButtonIcons() throws IOException {
+        List<Mod> mods = Mods.of(new FakeConfig(""), new ModFolders(List.of()), new FakeStore()).all();
+        assertEquals(List.of("Hard Mode", "Better Button Icons"), mods.stream().map(Mod::name).collect(java.util.stream.Collectors.toList()));
         assertTrue(mods.get(0).needs().isEmpty());
     }
 
     @Test
     void hardModeAloneLeavesTheFileAsItIs() throws IOException {
         FakeConfig config = new FakeConfig(BEFORE);
-        assertTrue(Mods.of(config).writeLines(config));
+        assertTrue(Mods.of(config, new ModFolders(List.of()), new FakeStore()).writeLines(config));
         assertEquals(BEFORE, config.text);
         assertEquals(0, config.writes);
     }

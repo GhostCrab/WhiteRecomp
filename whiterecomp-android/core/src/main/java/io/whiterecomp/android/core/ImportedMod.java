@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android.core;
+
+import java.io.IOException;
+
+/**
+ * A Mod whose files the Player gives the App (ModImport): it has a switch, can be removed, and has a page of its own on Nexus. The Mods
+ * page shows all of them alike (app/ImportedModSection.java).
+ */
+public interface ImportedMod extends Mod {
+    /** Its folder's name among the Mods' (ModFolders.java), which is what {@link ModImport.Found#folder} says. */
+    String folder();
+
+    /** Its page on Nexus. */
+    String page();
+
+    boolean installed();
+
+    /** What removing it frees. */
+    long bytes() throws IOException;
+
+    void setOn(boolean on) throws IOException;
+}

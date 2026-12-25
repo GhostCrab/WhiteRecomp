@@ -25,7 +25,6 @@ import io.whiterecomp.android.core.GameRun;
 import io.whiterecomp.android.core.Home;
 import io.whiterecomp.android.core.LastGame;
 import io.whiterecomp.android.core.LauncherPage;
-import io.whiterecomp.android.core.Mods;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.ScreenOn;
 import io.whiterecomp.android.core.SetupFlow;
@@ -85,6 +84,8 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private SteamPane steam;
     private DownloadPane download;
     private UpdatesPane updates;
+    private ModAdding adding;
+    private ModsPane mods;
     private SavesPane saves;
     private BuildPane build;
     private Home home; // (what Home shows, or showed last)
@@ -106,7 +107,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private final Runnable lookAtWork = this::keepScreenOn;
     private boolean savesLookedAt; // (since the Launcher came forward)
     private boolean modsLookedAt; // (the same, for the changed set)
-    private ModsAtPlay mods;
+    private ModsAtPlay modsAtPlay;
     private final Handler turns = new Handler(Looper.getMainLooper()); // (not cleared as the Launcher pauses)
     private Object looking; // (the look at the shaders that Play waits for; null when it waits for none)
     private Dialog lookingShown; // (what says so, once it has taken a moment)
@@ -135,10 +136,11 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         download = new DownloadPane(this, storage, this::lookAnew);
         steam = new SteamPane(this, storage, download, this::lookAnew);
         updates = new UpdatesPane(this);
+        adding = new ModAdding(this, () -> mods.changed());
         saves = new SavesPane(this, saved, this::lookAnew);
         build = new BuildPane(this, () -> home, new PreparePane(this::lookAnew), this::lookAnew);
         metered = new Metered.Asking(this);
-        mods = new ModsAtPlay(this);
+        modsAtPlay = new ModsAtPlay(this);
         if (saved == null) {
             goBackToRunningGame();
             // (not once more when Android brings the App back from its list of recent ones, with the intent that opened it once)
@@ -178,6 +180,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         places.onActivityResult(request, result, data);
+        adding.onActivityResult(request, result, data);
         saves.onActivityResult(request, result, data);
     }
 
@@ -190,6 +193,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         modsLookedAt = false;
         BuildService.takeNoticeAway(this);
         ShaderService.takeNoticeAway(this);
+        ImportService.takeNoticeAway(this);
         if (!ShaderService.running()) ShaderFiles.restoreLog(this); // (of a preparing that the App didn't see the end of)
         boolean moving = MoveService.continueUnfinished(this);
         DownloadService.continueUnfinished(this);
@@ -243,7 +247,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         metered.leave();
         stopWaitingForSaves(); // (gone to another app: nothing starts by itself later)
         stopLooking();
-        mods.leave();
+        modsAtPlay.leave();
     }
 
     /** Also false with another App beside the Launcher on a second screen, while the Player is in that one. */
@@ -261,6 +265,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     protected void onDestroy() {
         places.close();
         updates.close();
+        adding.close();
         if (isFinishing()) steam.leave();
         super.onDestroy();
     }
@@ -405,7 +410,8 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 new TabbedPage.Tab("Updates", updates),
                 // (its place in the list: LauncherPage.SHADERS)
                 new TabbedPage.Tab("Shaders", new ShadersPane(this, this::lookAnew, this::open)),
-                new TabbedPage.Tab("Mods", new ModsPane(this, runtimeConfig())),
+                // (its place in the list: LauncherPage.MODS)
+                new TabbedPage.Tab("Mods", mods = new ModsPane(this, runtimeConfig(), adding)),
                 new TabbedPage.Tab("Help", new HelpPane(this, storage)));
     }
 
@@ -496,7 +502,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             show(LauncherPage.Kind.HOME);
         } else if (action == Home.Action.PLAY) {
             waitsLeft = 50; // (5 s: a process that hangs as it ends doesn't make the button do nothing for good)
-            mods.fresh();
+            modsAtPlay.fresh();
             play(false);
         } else {
             show(LauncherPage.Kind.SETUP);
@@ -526,6 +532,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             return;
         }
         if (!running || leaving) { // (never under a running game, whose Dock writes ff13.cfg too)
+            if (ImportService.toldToWait(this)) return; // (it changes what the game would be given)
             if (!synced && syncBeforePlay()) return;
             // (the game never starts beside a preparing, also one that was skipped and hasn't ended yet)
             if (ShaderService.running()) {
@@ -536,7 +543,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             ShaderFiles.restoreLog(this); // (kept for this game, a preparing's log would come back over its own)
             // (the Mods before the shaders: other models need other shaders)
             if (set == null) {
-                mods.get(made -> play(synced, prepared, made));
+                modsAtPlay.get(made -> play(synced, prepared, made));
                 return;
             }
             if (!prepared) {
@@ -779,7 +786,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             Log.w(TAG, "the options' defaults can't be written into ff13.cfg", e);
         }
         try {
-            Mods.of(runtimeConfig()).writeLines(runtimeConfig(), set);
+            DeviceMods.mods(this, runtimeConfig()).writeLines(runtimeConfig(), set);
         } catch (IOException e) {
             Log.w(TAG, "the Mods' lines can't be written into ff13.cfg", e);
         }

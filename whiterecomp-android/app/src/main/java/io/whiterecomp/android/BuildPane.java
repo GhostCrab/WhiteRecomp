@@ -160,6 +160,7 @@ final class BuildPane {
     private View begin(LinearLayout pane, String label, boolean primary) {
         if (!problem.isEmpty()) Ui.below(pane, Ui.warning(activity, problem), 8);
         return Ui.below(pane, Ui.control(activity, primary ? R.drawable.ic_build : 0, label, primary ? Ui.Kind.PRIMARY : Ui.Kind.TONAL, () -> {
+            if (ImportService.toldToWait(activity)) return;
             problem = "";
             Notifications.ask(activity);
             try {

@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android;
+
+import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.SystemClock;
+import android.util.Log;
+import io.whiterecomp.android.core.LauncherPage;
+import io.whiterecomp.android.core.ModImport;
+import io.whiterecomp.android.core.ModRefused;
+import io.whiterecomp.android.core.ModSource;
+import io.whiterecomp.android.core.Mods;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Collections;
+
+/**
+ * Adds a Mod that the Player picked, or removes one (the core's ModImport), going on with the App out of sight and the screen off
+ * (WorkService). While it runs, no game, Build, preparing of shaders, update, download or move starts: each of them asks {@link #running}
+ * or {@link #toldToWait}. The Mods page reads how far it is from {@link #status}; with the App out of sight a notification says how an
+ * import ended. Cut off, it leaves nothing that looks like the Mod, and the Player adds it again.
+ */
+public final class ImportService extends WorkService {
+    private static final String CANCEL = "cancel";
+    private static final String FOLDER = "folder"; // (in the intent: the picked address is a folder's)
+    private static final String REMOVE = "remove"; // (in the intent: the folder of the Mod to remove)
+    private static final int NOTICE = 12;
+
+    /**
+     * @param done of {@code total} bytes; both 0 before that is known
+     * @param said how the last run ended, in a sentence for the Player; empty before there is one
+     */
+    record Status(boolean running, long done, long total, String said, boolean wrong) {
+        int percent() {
+            return WorkService.percent(done, total);
+        }
+    }
+
+    private static volatile Status status = new Status(false, 0, 0, "", false);
+    private static volatile boolean cancelled;
+
+    public ImportService() {
+        super("import", "Adding Mods", 11, "Adding a Mod");
+    }
+
+    static Status status() {
+        return status;
+    }
+
+    static boolean running() {
+        return status.running();
+    }
+
+    /** For a press that would start other work: says why it doesn't now, and gives true. */
+    static boolean toldToWait(Activity activity) {
+        if (!running()) return false;
+        ConfirmDialog.show(activity, "A Mod is being added", "Wait for it to finish, then try again.", Collections.emptyList());
+        return true;
+    }
+
+    /**
+     * @return why it didn't begin; null when it did. The status says it runs from here on, on the thread that asked: the screen's,
+     *         which is where the other work is started too.
+     */
+    static String add(Context c, Uri picked, boolean folder) {
+        String why = begin(c);
+        if (why == null) {
+            c.startForegroundService(new Intent(c, ImportService.class).setData(picked).putExtra(FOLDER, folder)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); // (the grant goes to the service with it)
+        }
+        return why;
+    }
+
+    static String remove(Context c, String mod) {
+        String why = begin(c);
+        if (why == null) c.startForegroundService(new Intent(c, ImportService.class).putExtra(REMOVE, mod));
+        return why;
+    }
+
+    private static synchronized String begin(Context c) {
+        String why = DeviceMods.busy(c, running());
+        if (why != null) return why;
+        cancelled = false;
+        status = new Status(true, 0, 0, "", false);
+        return null;
+    }
+
+    static void cancel() {
+        cancelled = true;
+    }
+
+    /** The Player is in the App again, and sees how it went. */
+    static void takeNoticeAway(Context c) {
+        c.getSystemService(NotificationManager.class).cancel(NOTICE);
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        show(0);
+        if (intent == null) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        if (CANCEL.equals(intent.getAction())) {
+            cancel();
+            perform(startId, () -> {}); // (the service ends after the run before it in the queue)
+            return START_NOT_STICKY;
+        }
+        stop = false;
+        perform(startId, () -> {
+            String mod = intent.getStringExtra(REMOVE);
+            Status ended = mod != null ? removed(mod) : added(intent.getData(), intent.getBooleanExtra(FOLDER, false));
+            status = ended;
+            Log.i(LauncherActivity.TAG, "mods: " + ended.said());
+            if (mod == null && !cancelled && !GameProcess.appInFront(this)) {
+                Notifications.tell(this, NOTICE, "mods-over", "A Mod was added", ended.wrong() ? "The Mod wasn't added" : "The Mod was added",
+                        ended.said(), LauncherPage.MODS);
+            }
+        });
+        return START_NOT_STICKY;
+    }
+
+    private ModImport.Device device() {
+        return new ModImport.Device() {
+            @Override
+            public String busy() {
+                return DeviceMods.busy(ImportService.this, false);
+            }
+
+            @Override
+            public long freeBytes(Path folder) {
+                return new DeviceStorage(ImportService.this).freeBytes(folder.toString());
+            }
+
+            @Override
+            public boolean stopped() {
+                return stop || cancelled;
+            }
+
+            @Override
+            public boolean batteryLow() {
+                return BuildService.batteryLow(ImportService.this);
+            }
+
+            @Override
+            public void pause() {
+                SystemClock.sleep(1000);
+            }
+        };
+    }
+
+    private Status added(Uri picked, boolean folder) {
+        try (ModSource source = PickedMod.open(this, picked, folder)) {
+            ModImport imports = new ModImport(DeviceMods.folders(this), device());
+            ModImport.Found found = imports.look(source);
+            imports.add(source, found, this::at);
+            RuntimeConfigFile config = new RuntimeConfigFile(getExternalFilesDir(null), () -> GameProcess.running(this));
+            Mods mods = DeviceMods.mods(this, config);
+            mods.added(found);
+            mods.writeLines(config);
+            return new Status(false, 0, 0, found.mod() + " is added and on.", false);
+        } catch (ModImport.Stopped e) {
+            return new Status(false, 0, 0, "Adding was cancelled. Nothing of it is kept.", false);
+        } catch (ModRefused e) {
+            return new Status(false, 0, 0, e.getMessage(), true);
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "a Mod can't be added", e);
+            return new Status(false, 0, 0, "It couldn't be added: the file can't be read, or this device's storage is full.", true);
+        }
+    }
+
+    private Status removed(String mod) {
+        try {
+            new ModImport(DeviceMods.folders(this), device()).remove(mod);
+            RuntimeConfigFile config = new RuntimeConfigFile(getExternalFilesDir(null), () -> GameProcess.running(this));
+            DeviceMods.mods(this, config).writeLines(config);
+            return new Status(false, 0, 0, "Removed.", false);
+        } catch (ModRefused e) {
+            return new Status(false, 0, 0, e.getMessage(), true);
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "a Mod can't be removed", e);
+            return new Status(false, 0, 0, "It couldn't be removed.", true);
+        }
+    }
+
+    private void at(long done, long total) {
+        Status now = new Status(true, done, total, "", false);
+        status = now;
+        if (!stop && !cancelled) update(now.percent());
+    }
+
+    @Override
+    Notification.Action action() {
+        PendingIntent cancel = PendingIntent.getService(this, 0, new Intent(this, ImportService.class).setAction(CANCEL), PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Action.Builder(null, "Cancel", cancel).build();
+    }
+}

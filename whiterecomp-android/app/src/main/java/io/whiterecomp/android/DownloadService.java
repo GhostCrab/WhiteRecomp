@@ -72,6 +72,10 @@ public final class DownloadService extends WorkService {
 
     private static void act(Context context, Change change) {
         if (status.running()) return;
+        if (ImportService.running()) {
+            status = Status.ended("A Mod is being added. Try again when that is over.", false);
+            return;
+        }
         try {
             if (GameMove.unfinished(new MoveRecord(context)).isPresent()) {
                 status = Status.ended("The game's files are being moved to another place. Try again when that is over.", false);
@@ -98,7 +102,7 @@ public final class DownloadService extends WorkService {
 
     /** Goes on with a download that was cut short. Not with one that the Player paused, or was told of a problem with. */
     static void continueUnfinished(Context context) {
-        if (status.running() || !Steam.account(context).signedIn()) return;
+        if (status.running() || ImportService.running() || !Steam.account(context).signedIn()) return;
         if (!status.problem().isEmpty() && !status.signedOut()) return; // (whoever is signed in again wants it to go on)
         try {
             if (GameMove.unfinished(new MoveRecord(context)).isPresent()) return;

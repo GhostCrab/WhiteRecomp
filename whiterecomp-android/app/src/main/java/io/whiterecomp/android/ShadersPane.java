@@ -165,6 +165,7 @@ final class ShadersPane implements TabbedPage.Content {
         }
         if (toDo) {
             focusIf("prepare " + driver, Ui.below(card, Ui.control(activity, R.drawable.ic_build, "Prepare now", block.inUse() ? Ui.Kind.PRIMARY : Ui.Kind.TONAL, () -> {
+                if (ImportService.toldToWait(activity)) return;
                 Notifications.ask(activity);
                 ShaderService.run(activity, driver);
                 changed.run();
