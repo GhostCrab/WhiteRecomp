@@ -137,7 +137,7 @@ I pick a mod's file or folder, and the App tells which one it is. For those from
 - **HD Fonts and GUI:** unpacked, and read by the Runtime. **The mod comes as a RAR archive,** which Android and Java don't open by themselves. The App reads it with a reader under a license that fits the App's; if none fits, the Player unpacks it on a PC and picks the folder, and the page says so.
 - **Translation packs:** Upstream's own format. Several can be there, one is on. It sets the game's text to the language that the pack is based on, and puts the Player's choice back when it is switched off.
 - **Seventh Ark fixes:** made when the Airship option is on. It has no switch of its own, as in Upstream's launcher.
-- **HD Textures:** the finished folder with its marker. It goes on the storage where the game is and is used from there. About 12.5 GB (measured on the folder that the launcher v0.0.43 made: 12,469,407,607 bytes, ticket 65; the launcher says 8).
+- **HD Textures:** the finished folder with its marker. It goes on the storage where the game is, or, where that hasn't the room, on another (ticket 65), and is used from there. About 12.5 GB (measured on the folder that the launcher v0.0.43 made: 12,469,407,607 bytes, ticket 65; the launcher says 8).
 - **HD Models+ and Body Sculpting:** the finished model files, a few for each character. The App puts them into the changed set. Where both change a character, Body Sculpting's come first, as in Upstream's. Which model is made is chosen on the PC; the page here has one switch each.
 
 ### From the PC

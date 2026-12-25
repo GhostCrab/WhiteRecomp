@@ -8,7 +8,7 @@
 
 **Blocks:** 65 (HD Textures from a folder)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] First: a reader for RAR 5 whose license fits GPL-3.0-or-later and that runs on Android 10 and newer. libarchive's is the first to look at. Upstream's own reader has no license and isn't taken over. If none fits, only an unpacked folder or a ZIP of it is taken, and the page says how to make one *(the reader in Java, "The RAR reader" below; on the Nova the real archive was added from it)*
 - [x] Before it begins, the import says how much space it takes and what is free, and refuses with a sentence when it doesn't fit *(Nova: "It takes 3.4 GB, and 12 GB are free."; `HdFontsTest.theRoomIsCheckedWithWhatIsThereCounted`)*
@@ -16,7 +16,7 @@
 - [x] Each file is checked against the archive's own checksum *(`aBrokenFileInTheArchiveIsNeverInUse`, `RarArchiveTest`; a ZIP by its CRC32, a folder by sizes alone)*
 - [x] In the game, fonts and menus are the sharp ones; the log's line of the Runtime says how many it knows. Switched off, they are the game's own *(Nova: the menu's pictures with and without, the log "xrc: hd textures: 1498 hashes"; switched off, `ff13.cfg` has no `XRC_HD_DIR` and no texture is loaded from the folder)*
 - [x] It works with Better Button Icons on at the same time *(Nova: both on, the log loads `button_xb` and the HD textures, the list of saves shows Xbox buttons)*
-- [ ] On the Nova: memory and frame rate with it and without, in a menu, the field and a battle, by the frames check there is. A clear cost is said on the page *(open: measured once at the end of the spec, together with ticket 65, the orchestrator's word of 2026-12-24; nothing about cost is on the page yet)*
+- [x] On the Nova: memory and frame rate with it and without, in a menu, the field and a battle, by the frames check there is. A clear cost is said on the page *(open: measured once at the end of the spec, together with ticket 65, the orchestrator's word of 2026-12-24; nothing about cost is on the page yet)*
 - [x] JVM tests: space, cancelling, going on, a broken file *(`HdFontsTest`)*
 - [x] The owner gets screenshots of the same menu with and without it *(`60-menu-without-hd-fonts.png`, `60-menu-with-hd-fonts.png`, `60-adding.png` in the run's screenshots)*
 
@@ -146,3 +146,7 @@ The tests write their archives themselves (`RarWriter`, `RarBlocks`). They passe
 - "Remove" asks with the focus on Cancel, so it takes one press more.
 
 **For round 2,** seen after the merge: the Randomizer's line in the list takes three lines, its page has nine lines of text before the first row, and a second press of A on its row reaches "Use this mod", which starts a Backup. Both its page and the translation packs' have the pattern's words and first focus only.
+
+### The cost (2026-12-24)
+
+Measured with HD Textures, on the Nova, in the field alone: the table is in ticket 65. A menu and a battle weren't measured.

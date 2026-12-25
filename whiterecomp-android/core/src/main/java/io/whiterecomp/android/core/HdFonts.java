@@ -47,6 +47,12 @@ public final class HdFonts implements ImportedMod {
         return "Sharper fonts and menus.";
     }
 
+    /** (measured on the Retroid Pocket Nova, the two together: tickets 60 and 65) */
+    @Override
+    public String cost() {
+        return "HD Textures and HD Fonts and GUI together take about 400 MB more memory, and a save loads a second or two longer.";
+    }
+
     @Override
     public String folder() {
         return FOLDER;

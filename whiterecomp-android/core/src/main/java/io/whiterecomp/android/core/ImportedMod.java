@@ -17,6 +17,11 @@ public interface ImportedMod extends Mod {
         return Group.FILE;
     }
 
+    /** What it costs while it is on, for its page; empty where nothing measurable was found. */
+    default String cost() {
+        return "";
+    }
+
     /** Its page on Nexus. */
     String page();
 

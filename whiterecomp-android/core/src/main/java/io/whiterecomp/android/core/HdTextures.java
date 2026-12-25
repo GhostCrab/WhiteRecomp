@@ -71,6 +71,12 @@ public final class HdTextures implements ImportedMod {
         return "A sharper world. About 12.5 GB.";
     }
 
+    /** (measured on the Retroid Pocket Nova, the two together: tickets 60 and 65) */
+    @Override
+    public String cost() {
+        return "HD Textures and HD Fonts and GUI together take about 400 MB more memory, and a save loads a second or two longer.";
+    }
+
     @Override
     public String folder() {
         return FOLDER;

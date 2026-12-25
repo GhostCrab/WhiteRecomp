@@ -77,6 +77,7 @@ class ImportedModSection implements ModSection {
         pane.removeAllViews();
         top = Ui.below(pane, Ui.heading(activity, mod.name()), 0);
         Ui.below(pane, Ui.body(activity, mod.summary()), 6);
+        if (!mod.cost().isEmpty()) Ui.below(pane, Ui.text(activity, mod.cost(), 13, R.color.text_quiet, 400), 4);
         Ui.below(pane, Ui.body(activity, removing ? "Removing it\u2026" : ModsPane.NEXT_START), 4);
         if (!problem.isEmpty()) Ui.below(pane, Ui.warning(activity, problem), 10);
         List<View> rows = new ArrayList<>();
