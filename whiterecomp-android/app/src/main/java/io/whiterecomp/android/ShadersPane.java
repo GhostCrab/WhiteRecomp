@@ -2,7 +2,6 @@
 package io.whiterecomp.android;
 
 import android.app.Activity;
-import android.graphics.drawable.GradientDrawable;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -142,12 +141,7 @@ final class ShadersPane implements TabbedPage.Content {
         ShaderPack.Standing now = block.standing();
         boolean toDo = now.missing().size() > 0 || block.listWanted();
         Ui.below(blocks, Ui.section(activity, block.inUse() ? "The driver in use" : "The other driver"), 18);
-        LinearLayout card = Ui.below(blocks, Ui.column(activity), 6);
-        GradientDrawable ground = Ui.round(activity.getColor(R.color.background), Ui.dp(activity, 14));
-        ground.setStroke(Ui.dp(activity, 1), activity.getColor(R.color.card_edge));
-        card.setBackground(ground);
-        int pad = Ui.dp(activity, 14);
-        card.setPadding(pad, pad, pad, pad);
+        LinearLayout card = Ui.below(blocks, Ui.inset(activity), 6);
         ProgressMeter meter = new ProgressMeter(card, 0);
         // (a share of the few known before the game's files were read would promise too much)
         String standing = block.listWanted() && now.ready() > 0 ? "Not complete yet" : standing(now);

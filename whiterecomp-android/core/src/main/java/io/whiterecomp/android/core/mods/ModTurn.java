@@ -25,7 +25,7 @@ public final class ModTurn {
         if (busy.shaders()) return "shaders are being prepared";
         if (busy.update()) return "the App is being updated";
         if (busy.gameFiles()) return "the game's files are being moved or downloaded";
-        if (busy.importing()) return "a Mod is being added";
+        if (busy.importing()) return "a mod is being added";
         return null;
     }
 
@@ -39,13 +39,13 @@ public final class ModTurn {
 
     /** Why a Mod can't be added or removed now, in a sentence for the Player; null when it can. */
     public static String whyNotImport(Set<Work> running) {
-        if (running.contains(Work.GAME)) return "Mods are added and removed while no game runs. Quit the game first.";
-        if (running.contains(Work.BUILD)) return "A Build is running. Add or remove Mods after it.";
-        if (running.contains(Work.SHADERS)) return "Shaders are being prepared. Add or remove Mods after that.";
-        if (running.contains(Work.UPDATE)) return "An update of WhiteRecomp is being installed. Add or remove Mods after it.";
-        if (running.contains(Work.GAME_FILES)) return "The game's files are being moved or downloaded. Add or remove Mods after that.";
-        if (running.contains(Work.MAKING_THE_SET)) return "The Mods' files are being made. Add or remove Mods after that.";
-        if (running.contains(Work.IMPORT)) return "A Mod is being added. Wait for it to finish.";
+        if (running.contains(Work.GAME)) return "The game is running. Quit it first, then add or remove mods.";
+        if (running.contains(Work.BUILD)) return "A Build is running. Add or remove mods after it.";
+        if (running.contains(Work.SHADERS)) return "Shaders are being prepared. Add or remove mods after that.";
+        if (running.contains(Work.UPDATE)) return "An update of WhiteRecomp is being installed. Add or remove mods after it.";
+        if (running.contains(Work.GAME_FILES)) return "The game's files are being moved or downloaded. Add or remove mods after that.";
+        if (running.contains(Work.MAKING_THE_SET)) return "Your mods are being made ready. Add or remove mods after that.";
+        if (running.contains(Work.IMPORT)) return "A mod is being added or removed. Wait for it to finish.";
         return null;
     }
 }

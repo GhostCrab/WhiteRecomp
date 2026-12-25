@@ -40,7 +40,8 @@ final class PaneScroll {
      * Keeps a view of the pane at the top of the page once the page is scrolled past it, over the rows from it to {@code last},
      * with which it goes away. A row among them that gets the focus comes to stand below it.
      *
-     * @param view opaque: the rows go away under it
+     * @param view opaque: the rows go away under it. What it has of padding above goes over the page's own air at the top, where the rows
+     *             would show otherwise
      */
     void pin(View view, View last) {
         pinned = view;
@@ -67,7 +68,7 @@ final class PaneScroll {
     private void keepPinned() {
         if (!pins()) return;
         int lowest = last.getBottom() - pinned.getHeight() - pinned.getTop();
-        pinned.setTranslationY(Math.max(0, Math.min(lowest, now() - top(pinned))));
+        pinned.setTranslationY(Math.max(0, Math.min(lowest, now() - top(pinned) - pinned.getPaddingTop())));
     }
 
     private boolean hidden(View row) {
@@ -76,7 +77,7 @@ final class PaneScroll {
 
     /** How far the page may be scrolled for that row to stand below what is pinned. */
     private int clearOf(View row) {
-        return Math.max(0, top(row) - pinned.getHeight() - Ui.dp(pane.getContext(), 8));
+        return Math.max(0, top(row) - pinned.getHeight() + pinned.getPaddingTop() - Ui.dp(pane.getContext(), 8));
     }
 
     /** How far down the page a view of the pane has its place. */

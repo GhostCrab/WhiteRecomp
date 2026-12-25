@@ -13,8 +13,9 @@ import java.util.List;
 
 /**
  * Hard Mode's page, over the core's HardMode: the ready-made choice, and below it each change of its own. An entry with two
- * strengths changes over when it is pressed; the others open a list to pick from, and B leaves it. A choice is written at once,
- * into ff13.cfg, never while the game runs.
+ * strengths changes over when it is pressed; the others open a list to pick from, and B leaves it. The ready-made choice stays in sight
+ * while the changes scroll, since each of them can make it another. A choice is written at once, into ff13.cfg, never while the game
+ * runs.
  */
 final class HardModeSection implements ModSection {
     private static final String PRESET = "Ready-made choice";
@@ -25,7 +26,7 @@ final class HardModeSection implements ModSection {
     private PaneScroll scroll;
     private int picking = -2; // (which list is shown: -1 the ready-made choices, else a change's strengths; -2: the page)
     private int pageScroll; // (how far down the page was when a list was opened from it)
-    private String problem = ""; // (why the last choice wasn't written)
+    private String said = ""; // (why the last choice wasn't written, or what it did beyond itself: over its row)
 
     HardModeSection(Activity activity, HardMode mode) {
         this.activity = activity;
@@ -47,7 +48,7 @@ final class HardModeSection implements ModSection {
         this.pane = pane;
         scroll = new PaneScroll(pane);
         picking = -2;
-        problem = "";
+        said = "";
         showPage(PRESET);
         scroll.to(0);
     }
@@ -66,9 +67,8 @@ final class HardModeSection implements ModSection {
     private void showPage(String focus) {
         pane.removeAllViews();
         Ui.below(pane, Ui.heading(activity, mode.name()), 0);
-        Ui.below(pane, Ui.body(activity, "Pick HARD with a new game on the title. That game's Saves stay HARD."), 6);
-        Ui.below(pane, Ui.body(activity, "A change counts the next time the game starts."), 4);
-        if (!problem.isEmpty()) Ui.below(pane, Ui.warning(activity, problem), 8);
+        Ui.below(pane, Ui.body(activity, "For a new game that you begin with HARD on the title. Its saves stay HARD."), 6);
+        Ui.below(pane, Ui.body(activity, ModsPane.NEXT_START), 4);
         String preset;
         int[] changes;
         try {
@@ -76,22 +76,34 @@ final class HardModeSection implements ModSection {
             changes = mode.changes();
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "Hard Mode can't be read", e);
-            Ui.below(pane, Ui.body(activity, "It can't be read now: this device's storage can't be reached."), 6);
+            Ui.below(pane, Ui.warning(activity, ModsPane.UNREADABLE), 8);
             return;
         }
         List<View> rows = new ArrayList<>();
-        rows.add(focused(Ui.below(pane, Ui.row(activity, PRESET, "From mild to everything. A change of your own makes it Custom.", preset,
-                () -> list(-1)), 12), PRESET, focus));
-        Ui.below(pane, Ui.section(activity, "What HARD changes"), 18);
-        Ui.below(pane, Ui.body(activity, "With all of them off, HARD does what the choice Hard does."), 4);
+        if (PRESET.equals(focus)) sayWhatWasSaid();
+        // (in a column of the card's color: the changes go away under it)
+        LinearLayout top = Ui.below(pane, Ui.column(activity), 4);
+        top.setBackgroundColor(activity.getColor(R.color.card));
+        top.setPadding(0, Ui.dp(activity, 8), 0, Ui.dp(activity, 8));
+        rows.add(focused(Ui.below(top, Ui.leads(Ui.row(activity, PRESET, "Sets all seven changes at once.", preset, () -> list(-1)), R.drawable.ic_chevron), 0),
+                PRESET, focus));
+        Ui.below(pane, Ui.section(activity, "What HARD changes"), 8);
         for (int i = 0; i < changes.length; i++) {
             int change = i;
             HardMode.Change what = HardMode.CHANGES.get(i);
             int now = changes[i];
-            rows.add(focused(Ui.below(pane, Ui.row(activity, what.name(), what.note(), what.choices().get(now), () -> press(change, now)), 8),
-                    what.name(), focus));
+            if (what.name().equals(focus)) sayWhatWasSaid();
+            LinearLayout row = Ui.row(activity, what.name(), what.note(), what.choices().get(now), () -> press(change, now));
+            if (now == 0) Ui.quiet(row);
+            if (what.choices().size() > 2) Ui.leads(row, R.drawable.ic_chevron);
+            rows.add(focused(Ui.below(pane, row, 8), what.name(), focus));
         }
         Ui.chain(rows);
+        scroll.pin(top, rows.get(rows.size() - 1));
+    }
+
+    private void sayWhatWasSaid() {
+        if (!said.isEmpty()) Ui.below(pane, Ui.warning(activity, said), 10);
     }
 
     private View focused(View row, String name, String focus) {
@@ -105,7 +117,7 @@ final class HardModeSection implements ModSection {
             return;
         }
         int at = scroll.now();
-        choose(() -> mode.choose(change, 1 - now));
+        choose(change, 1 - now);
         showPage(HardMode.CHANGES.get(change).name());
         scroll.to(at);
     }
@@ -123,50 +135,53 @@ final class HardModeSection implements ModSection {
         }
         pageScroll = scroll.now();
         picking = which;
-        problem = "";
-        List<String> labels = new ArrayList<>();
-        String now;
+        said = "";
+        List<PickList.Choice> choices = new ArrayList<>();
         if (which < 0) {
-            now = preset;
-            if (preset.equals(HardMode.CUSTOM)) labels.add(HardMode.CUSTOM);
-            for (HardMode.Preset ready : HardMode.PRESETS) labels.add(ready.name());
-        } else {
-            now = HardMode.CHANGES.get(which).choices().get(changes[which]);
-            labels.addAll(HardMode.CHANGES.get(which).choices());
-        }
-        pane.removeAllViews();
-        Ui.below(pane, Ui.heading(activity, which < 0 ? PRESET : HardMode.CHANGES.get(which).name()), 0);
-        Ui.below(pane, Ui.body(activity, which < 0 ? "A ready-made choice sets all the changes at once." : HardMode.CHANGES.get(which).note()), 6);
-        View start = null;
-        for (int i = 0; i < labels.size(); i++) {
-            String label = labels.get(i);
-            int strength = i;
-            View control = Ui.below(pane, Ui.control(activity, 0, label, Ui.Kind.TAB, () -> {
-                if (which < 0) {
-                    if (!label.equals(HardMode.CUSTOM)) choose(() -> mode.choosePreset(label));
-                } else {
-                    choose(() -> mode.choose(which, strength));
-                }
+            int picked = 0;
+            boolean custom = preset.equals(HardMode.CUSTOM);
+            if (custom) choices.add(new PickList.Choice(HardMode.CUSTOM, "The changes as you set them."));
+            for (HardMode.Preset ready : HardMode.PRESETS) {
+                if (ready.name().equals(preset)) picked = choices.size();
+                choices.add(new PickList.Choice(ready == HardMode.STANDARD ? ready.name() + " (default)" : ready.name(), ready.note()));
+            }
+            PickList.show(activity, pane, PRESET, "", choices, picked, place -> {
+                if (!custom || place > 0) write(() -> mode.choosePreset(HardMode.PRESETS.get(custom ? place - 1 : place).name()));
                 back();
-            }), i == 0 ? 12 : 2);
-            control.setSelected(label.equals(now));
-            if (label.equals(now)) start = control;
+            });
+        } else {
+            HardMode.Change change = HardMode.CHANGES.get(which);
+            for (String strength : change.choices()) choices.add(new PickList.Choice(strength, ""));
+            PickList.show(activity, pane, change.name(), change.note(), choices, changes[which], strength -> {
+                choose(which, strength);
+                back();
+            });
         }
         scroll.to(0);
-        if (start != null) start.requestFocus();
+    }
+
+    private void choose(int change, int strength) {
+        boolean last = false;
+        try {
+            last = strength == 0 && mode.isLast(change);
+        } catch (IOException e) { // (the writing says so)
+            Log.w(LauncherActivity.TAG, "Hard Mode can't be read", e);
+        }
+        write(() -> mode.choose(change, strength));
+        if (last && said.isEmpty()) said = "With no change left, HARD is back to the ready-made choice \u201cHard\u201d.";
     }
 
     private interface Choice {
         boolean write() throws IOException;
     }
 
-    private void choose(Choice choice) {
-        problem = "";
+    private void write(Choice choice) {
+        said = "";
         try {
-            if (!choice.write()) problem = "Not changed: the game is running. Close it first.";
+            if (!choice.write()) said = "Not changed: the game is running. Close it first.";
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "Hard Mode can't be written", e);
-            problem = "Not changed: the choice can't be saved now. Is the device's storage full?";
+            said = "Not changed: the choice can't be saved now. Is the device's storage full?";
         }
     }
 }

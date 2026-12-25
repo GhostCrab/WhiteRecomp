@@ -55,7 +55,7 @@ public final class ModService extends WorkService {
     }
 
     public ModService() {
-        super("mods", "Making the Mods' files", 11, "Making the Mods' files");
+        super("mods", "Getting mods ready", 11, "Getting your mods ready");
     }
 
     @Override
@@ -113,8 +113,8 @@ public final class ModService extends WorkService {
 
     /** A game that begins takes the files' place: what was made is nothing to wait for then. */
     private void tell(Status ended) {
-        String title = ended.problem().isEmpty() ? "The Mods' files are ready" : "The Mods' files couldn't be made";
-        String text = ended.problem().isEmpty() ? "They count the next time the game starts." : ended.problem();
-        Notifications.tell(this, NOTICE, "mods-over", "Making the Mods' files is over", title, text, LauncherPage.MODS);
+        String title = ended.problem().isEmpty() ? "Your mods are ready" : "Your mods couldn't be made ready";
+        String text = ended.problem().isEmpty() ? "They apply the next time the game starts." : ended.problem();
+        Notifications.tell(this, NOTICE, "mods-over", "Mods are ready", title, text, LauncherPage.MODS);
     }
 }

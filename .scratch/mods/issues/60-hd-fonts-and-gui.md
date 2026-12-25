@@ -110,3 +110,37 @@ The tests write their archives themselves (`RarWriter`, `RarBlocks`). They passe
 - A cancelled or cut-off import keeps its whole files until the same file is added again or the Mod's "Remove" is pressed; the page says so and what it takes.
 - A folder or ZIP of the textures is taken too; only what lies in the folder of the database is.
 
+### The look, round 1
+
+2026-12-24, for what tickets 58 to 61 put on the page. Before and after are in the run's screenshots as `look1-NN-what.png` (all from the Nova).
+
+**The pattern for the next rounds**
+
+- **The list** is in groups by what a Mod asks of the Player: "Ready to use", "From a file you add" (`Mod.Group`; what comes from a PC adds one). A row has the name, one line that fits beside the state, and the state. Ice blue: the next game has it. Quiet: it doesn't ("Off", "Needs its file", "Not finished").
+- **An arrow at the right** (`Ui.leads`) means that a press opens something, another arrow that it opens the browser. No arrow: a press changes the value in place.
+- **Two values change in place, more open a list** (`PickList`): each choice with a line that says what it means, the picked one filled, the default marked "(default)" as in the Options.
+- **"Add a mod"** stands beside the page's name, since it takes any mod.
+- **A Mod's page:** name, what it does, "A change applies the next time the game starts.", then its rows. Without its file: "How to get it", in two numbered steps. With it: "Use this mod", its own choices, and last "Nexus page" and "Remove (frees ...)" beside each other.
+- **What is going on** stands in a dark box above the groups (`Ui.inset`): adding, with its progress and Cancel; how it ended, said once; what went wrong. The making of the changed set, mostly over in a second, only takes the place of the page's second line, so that nothing jumps.
+- **Why something wasn't changed** stands right over the row that was pressed.
+- **On a long page the choice that sums it up stays in sight** (Hard Mode's ready-made choice, `PaneScroll.pin`). The Randomizer's could too.
+- **Focus:** a page opens on its first row and goes back to the row it was opened from. Up from the first and down from the last row stay there (`Ui.chain`): up went to a sidebar tab before. A question that deletes, or comes by itself, has its focus on the answer that changes nothing.
+- **Words:** "mod" and "saves" are small in what the Player reads, as in the App's other pages; "add" and "remove", never "import"; "getting your mods ready" for the making of the changed set, never "files"; every failure says what to do next.
+
+**The sidebar:** its tabs are 40 dp high without gaps (they were 48 with 2), so all eight stand on the Nova's screen. By their sizes they fit on the Thor Max too, which wasn't looked at. No tab changed its place, so the counts in the device checks stay; `game-end-check.sh` no longer scrolls before it taps Help. Neither script was run.
+
+**Changed beyond the Mods page**
+
+- The header's Back does what B does: out of a part of a tab first (a Mod's page, a list of values), then Home. It went Home at once, and a touch had no way back but the tab.
+- A focused row at the lower edge is whole on every page (`Ui.page`): it was half under the bars.
+- An import says beforehand, by the same count as the import itself, when there isn't the room (`ModImport.tooLittleSpace`; `HdFontsTest.theRoomIsCheckedWithWhatIsThereCounted`). An import that waits for the charger says so.
+- A Mod's page was drawn over the list when the Player went back while it was being removed. Mended; no test, it is in the View.
+- What the game's log says about a set that it didn't take goes to the App's log, no longer on the page.
+
+**Seen on the Nova:** each state on the list and on both kinds of page, by controller and by touch; HD Fonts and GUI added once from the real archive; a wrong file refused; the question at Play and the page's failure, with a made-up game folder; the wait at Play and a paused import, with a battery level that Android was told; `ff13.cfg` had the SHA-1 from before at the end. **Unseen:** the notifications, too little room, a cancelled import of HD Fonts and GUI (its page was seen with a made-up record), the box that says the game left the mods out in its last words (seen beside another), and the Thor Max.
+
+**Open decisions (owner)**
+
+- Sidebar tabs 40 dp high instead of 48: a little less to hit with a thumb. Otherwise the list would scroll, or tabs would have to be put together.
+- Hard Mode's strengths are said as "+50%" and "+75%", without Upstream's "(Option 1)" and "(Option 2)"; the names of the seven changes and of the ready-made choices are Upstream's.
+- "Remove" asks with the focus on Cancel, so it takes one press more.

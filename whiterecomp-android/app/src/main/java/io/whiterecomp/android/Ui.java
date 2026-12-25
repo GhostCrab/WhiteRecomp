@@ -81,7 +81,8 @@ final class Ui {
 
     /**
      * Makes up and down go from each of these controls to the next and back, in this order. Android's own search takes a sidebar's tab
-     * beside them for nearer, where text stands between two controls (seen on the Nova, ticket 58).
+     * beside them for nearer, where text stands between two controls (seen on the Nova, ticket 58). Above the first and below the last
+     * there is nothing: up from there would end on a tab too, which the next A opens.
      */
     static void chain(List<View> controls) {
         for (View control : controls) {
@@ -91,6 +92,10 @@ final class Ui {
             controls.get(i - 1).setNextFocusDownId(controls.get(i).getId());
             controls.get(i).setNextFocusUpId(controls.get(i - 1).getId());
         }
+        if (controls.isEmpty()) return;
+        View first = controls.get(0), last = controls.get(controls.size() - 1);
+        first.setNextFocusUpId(first.getId());
+        last.setNextFocusDownId(last.getId());
     }
 
     static TextView body(Context c, CharSequence s) {
@@ -131,6 +136,16 @@ final class Ui {
         g.setStroke(dp(c, 1), c.getColor(R.color.card_edge));
         l.setBackground(g);
         l.setPadding(dp(c, 18), dp(c, 18), dp(c, 18), dp(c, 18));
+        return l;
+    }
+
+    /** A part of a card that stands for itself, such as a graphics driver's or what is being done now: darker, with a thin edge. */
+    static LinearLayout inset(Context c) {
+        LinearLayout l = column(c);
+        GradientDrawable ground = round(c.getColor(R.color.background), dp(c, 14));
+        ground.setStroke(dp(c, 1), c.getColor(R.color.card_edge));
+        l.setBackground(ground);
+        l.setPadding(dp(c, 14), dp(c, 14), dp(c, 14), dp(c, 14));
         return l;
     }
 
@@ -231,6 +246,43 @@ final class Ui {
         at.leftMargin = dp(c, 14);
         l.addView(v, at);
         l.setContentDescription(label + ": " + value);
+        return l;
+    }
+
+    /**
+     * Marks a {@link #row} by where a press leads: an arrow for a page of its own, another one for the browser. Without either, a press
+     * changes the value in place.
+     */
+    static LinearLayout leads(LinearLayout row, int icon) {
+        Context c = row.getContext();
+        ImageView mark = new ImageView(c);
+        mark.setImageDrawable(icon(c, icon, R.color.text_quiet));
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(dp(c, 20), dp(c, 20));
+        at.leftMargin = dp(c, 6);
+        at.rightMargin = -dp(c, 6); // (into the row's own air, which would cut it off otherwise)
+        row.setClipToPadding(false);
+        row.addView(mark, at);
+        return row;
+    }
+
+    /** A {@link #row}'s value without the ice blue: nothing of it is in the game now. */
+    static LinearLayout quiet(LinearLayout row) {
+        ((TextView) row.getChildAt(1)).setTextColor(row.getContext().getColor(R.color.text_quiet));
+        return row;
+    }
+
+    /** One of several to pick from, with a line about it; the picked one is filled. */
+    static LinearLayout choice(Context c, String label, String note, boolean picked, Runnable onPick) {
+        LinearLayout l = control(c, 0, label, Kind.TAB, onPick);
+        TextView name = (TextView) l.getChildAt(0);
+        name.setTextColor(c.getColor(picked ? R.color.ice : R.color.text));
+        l.removeAllViews();
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 10));
+        below(l, name, 0);
+        if (!note.isEmpty()) below(l, text(c, note, 13, R.color.text_quiet, 400), 0);
+        l.setSelected(picked);
         return l;
     }
 
@@ -422,7 +474,17 @@ final class Ui {
      * bars, a camera cutout and the keyboard.
      */
     static View page(Activity a, LinearLayout column) {
-        ScrollView scroll = new ScrollView(a);
+        ScrollView scroll = new ScrollView(a) {
+            /** Android takes the whole height for visible, and left a focused row half under the bars at the page's lower edge. */
+            @Override
+            protected int computeScrollDeltaToGetChildRectOnScreen(Rect rect) {
+                int now = getScrollY(), height = getHeight();
+                int over = rect.top - getPaddingTop() - now, under = rect.bottom + getPaddingBottom() - now - height;
+                int delta = over < 0 ? over : Math.min(over, Math.max(0, under)); // (of one that is too high, the upper part)
+                int most = getChildAt(0).getHeight() + getPaddingTop() + getPaddingBottom() - height;
+                return Math.max(0, Math.min(most, now + delta)) - now;
+            }
+        };
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
         scroll.setFocusable(false); // (its controls take the focus, never the page itself)

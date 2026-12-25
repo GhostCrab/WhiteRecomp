@@ -99,7 +99,7 @@ public final class ShaderService extends WorkService {
         if (BuildService.running(c) || PrepareService.status().running()) return "The Build is running. Prepare the shaders after it.";
         if (Updates.status().stage() == Updates.Stage.INSTALLING) return "An update of WhiteRecomp is being installed. Prepare the shaders after it.";
         if (MoveService.status().running() || DownloadService.status().running()) return "The game's files are being moved or downloaded. Prepare the shaders after that.";
-        if (ImportService.holds(ModTurn.Work.SHADERS)) return "A Mod is being added. Prepare the shaders after it.";
+        if (ImportService.holds(ModTurn.Work.SHADERS)) return "A mod is being added. Prepare the shaders after it.";
         return null;
     }
 

@@ -79,6 +79,12 @@ public final class SeventhArk implements ChangeSource {
         return OptionsTable.airshipOn(config);
     }
 
+    /** They have no row on the page Mods, so nothing else says where they come from. */
+    @Override
+    public String withoutIt() {
+        return "These fixes come with the option Airship.";
+    }
+
     @Override
     public String madeFrom() {
         return "rules=" + RULES;

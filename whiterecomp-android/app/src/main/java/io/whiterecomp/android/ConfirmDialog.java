@@ -51,6 +51,20 @@ final class ConfirmDialog {
         return show(a, question, explanation, null, null, choices, "Cancel", false);
     }
 
+    /** Something to know, and nothing to decide. */
+    static Dialog tell(Activity a, String what, String explanation) {
+        return show(a, what, explanation, null, null, List.of(), "OK", false);
+    }
+
+    /**
+     * What a press waits for. Its one button, Cancel, ends the waiting, as B does.
+     *
+     * @param about how far it is
+     */
+    static Dialog waitFor(Activity a, String what, String explanation, View about) {
+        return show(a, what, explanation, about, null, List.of(), "Cancel", false);
+    }
+
     /** One that no press of the Player's brought up: A, on its way to something else, must not say yes. */
     static Dialog showUnasked(Activity a, String question, String explanation, String yes, String no, Runnable onYes) {
         return show(a, question, explanation, null, null, List.of(new Choice(yes, onYes)), no, true);

@@ -300,13 +300,13 @@ public final class ModFiles {
             for (ChangeSource s : wanted) need += s.bytes();
             Files.createDirectories(folder);
             if (space.freeBytes(folder) < need) {
-                throw new Failed(null, "Not enough free space: the Mods' files need about " + (need >> 20) + " MB.", null);
+                throw new Failed(null, "Not enough free space: your mods need about " + (need >> 20) + " MB.", null);
             }
             Path into = folder.resolve(MAKING);
             Files.createDirectories(into);
             build(into, regions, progress);
             if (!source.equals(source(wanted(without)))) {
-                throw new Failed(null, "The game's files or the choices changed while the Mods' files were made.", null);
+                throw new Failed(null, "The game's files or your choices changed meanwhile.", null);
             }
             record(into, source);
             Files.move(into, set(), StandardCopyOption.ATOMIC_MOVE);

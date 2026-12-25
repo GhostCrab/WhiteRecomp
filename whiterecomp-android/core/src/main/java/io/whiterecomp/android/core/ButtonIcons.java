@@ -29,18 +29,26 @@ public final class ButtonIcons implements ImportedMod {
 
     /** Which buttons the game shows. */
     public enum Buttons {
-        AUTOMATIC("Automatic", null), XBOX("Xbox", "xb"), PLAYSTATION("PlayStation", "ps");
+        AUTOMATIC("Automatic", "Goes by the controller's name, and can take an Xbox controller for a PlayStation one.", null),
+        XBOX("Xbox", "A, B, X and Y.", "xb"), PLAYSTATION("PlayStation", "Cross, circle, square and triangle.", "ps");
 
         private final String label;
+        private final String note;
         private final String value; // (of XRC_FORCE_BUTTONS; null: no line)
 
-        Buttons(String label, String value) {
+        Buttons(String label, String note, String value) {
             this.label = label;
+            this.note = note;
             this.value = value;
         }
 
         public String label() {
             return label;
+        }
+
+        /** What picking it means. */
+        public String note() {
+            return note;
         }
     }
 
@@ -59,7 +67,7 @@ public final class ButtonIcons implements ImportedMod {
 
     @Override
     public String summary() {
-        return "The game's button prompts as Xbox or PlayStation buttons.";
+        return "Xbox or PlayStation button pictures.";
     }
 
     @Override
@@ -95,7 +103,7 @@ public final class ButtonIcons implements ImportedMod {
 
     @Override
     public Optional<String> needs() {
-        return installed() ? Optional.empty() : Optional.of("The file of \u201cConsole Button Prompts\u201d (version 2.0) from Nexus.");
+        return installed() ? Optional.empty() : Optional.of("\u201cConsole Button Prompts\u201d, version 2.0, from Nexus.");
     }
 
     @Override

@@ -86,8 +86,13 @@ public final class Translations implements Mod {
     }
 
     @Override
+    public Group group() {
+        return Group.FILE;
+    }
+
+    @Override
     public String summary() {
-        return "The game's menus, texts and subtitles in the language of a players' translation.";
+        return "Players' translations of the game.";
     }
 
     @Override
