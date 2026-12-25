@@ -10,6 +10,8 @@
 
 **Status:** ready-for-agent
 
+**Goes with** ticket 89 (`.scratch/faster-setup/`), which changes the same Download step: there the cutscenes come after everything else, and setup goes on meanwhile. Whichever is built second keeps what the first one did.
+
 - [ ] Settings has a Cutscenes page with Original and None. Each says how much is downloaded and how much space it takes. "Include cutscenes" is gone from the Steam tab, and setup's Download step asks the same as the page
 - [ ] Original gets the cutscenes of the language set under Voices. The other language can be added, with its size
 - [ ] None deletes what is there, after a question that names the space, and leaves the game's stand-ins, so that each cutscene is skipped cleanly. It needs no connection where the originals are whole

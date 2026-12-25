@@ -10,6 +10,8 @@
 
 **Status:** ready-for-human
 
+**The last item** (whether the Sync stays off for new Players) goes on in ticket 91 (`.scratch/faster-setup/`): off, and setup asks.
+
 - [ ] Before anything else, the agent copies the owner's Saves anew from Steam and from both handhelds to the owner's PC, outside the repo, and checks the copies by SHA-1
 - [ ] The Saves page on the Thor Max lists Steam's four Saves and its own as they are, with the Conflict at 00
 - [ ] The owner answers the Conflicts. Both sides then have what they chose, and what lost is among the Backups

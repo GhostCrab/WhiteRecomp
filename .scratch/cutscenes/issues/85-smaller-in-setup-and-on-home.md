@@ -10,6 +10,8 @@
 
 **Status:** ready-for-agent
 
+**Goes with** ticket 89 (`.scratch/faster-setup/`): its progress bar at the top of the Launcher and its way of going on with setup while cutscenes are missing are there to be used here, so that Home has one line about cutscenes, not two.
+
 - [ ] Setup's Download step has the three choices. Smaller is chosen where it fits, else None. For Japanese voices it says what there is
 - [ ] Setup's words on space and time count the choice: what is downloaded, what stays, and about how long converting takes by ticket 81's figures
 - [ ] With Smaller, the game is downloaded with stand-ins and Built first. After the shaders, or a skip of them, the cutscenes begin by themselves
