@@ -114,6 +114,13 @@ Settings' Options tab (`OptionsPane`) shows the core's `OptionsTable`: boosters,
 - The Companion's metrics page (`CompanionMetricsPage`) shows Full's items in large from the same core module, and the display over the game is hidden while the page is up and lit (the core's `MetricsPage`).
 - A new option is one entry in `OptionsTable`. Its header says what Upstream's launcher has that isn't there, and why.
 
+### Mods
+
+Settings' Mods tab (`ModsPane`) lists the core's `Mods`, each with its own page (`ModSection`). The Runtime reads what they need from `ff13.cfg`, and the game's own files are never changed. Spec and tickets: `.scratch/mods/`.
+
+- **Hard Mode** (`HardMode`, `HardModeSection`) is the Runtime's own: HARD on the title works already. The page says what it changes, in `XRC_HARD`, and writes no line for "Hard", which is what the Runtime does without one.
+- **A new Mod** is a class in the core that implements `Mod`, a `ModSection` in the App, and one line each in `Mods.of` and `ModsPane.section`. A Mod that needs a line in `ff13.cfg` names its key in `keys()` and gives the line in `lines()` while it is on: `Mods.writeLines`, run at Play, puts it in and takes it out again.
+
 ### Shaders
 
 What the graphics driver compiles is a **combination**: a vertex and a pixel shader with the settings they draw with. The Runtime makes each when the game first draws with it and leaves that thing out until it is ready, so things pop in. It compiles the ones it knows as soon as the game loads their two shaders. The core's `ShaderList` reads and writes its lists:

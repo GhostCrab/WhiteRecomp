@@ -47,9 +47,10 @@ import java.util.stream.Collectors;
  *   <li>Pipeline threads (XRC_VK_PIPE_THREADS): Android's Runtime has its own number. Profiler (XRC_PROF): not in an
  *       Android Build. Memory (XRC_GUEST_2GB): only takes the game back from 4 GB to the
  *       2 GB its original program had. The Steam and account options (XRC_NO_STEAM, XRC_SAVE_PER_ACCOUNT): there is no Steam on the device
- *   <li>Hard Mode (XRC_HARD), HD textures and mods (XRC_HD_DIR, XRC_MOD_DIR), button icons (XRC_BUTTON_ICONS): they need files made on a PC (docs/upstream-mods.md). Force Console Buttons
- *       (XRC_FORCE_BUTTONS)
- *       would only bring back the game's own pictures, or a keyboard's, without those icons
+ *   <li>Hard Mode (XRC_HARD): no option but a Mod, on the page "Mods" (HardMode.java)
+ *   <li>HD textures and mods (XRC_HD_DIR, XRC_MOD_DIR), button icons (XRC_BUTTON_ICONS): Mods too, whose lines the core's Mods
+ *       writes (docs/upstream-mods.md). Force Console Buttons (XRC_FORCE_BUTTONS) would only bring back the game's own pictures, or
+ *       a keyboard's, without those icons
  *   <li>Save Folders (XRC_SAVE_DIRS): more places on a PC to look for saves in
  *   <li>The Input Map with the boosters' hotkeys: a page of its own, which has a line of its own in the file (ButtonMap.java:
  *       instead of XRC_PAD_MAP, XRC_BOOST_HOTKEYS and XRC_SPEED_MODE). A keyboard's keys (XRC_KEY_MAP), and which two

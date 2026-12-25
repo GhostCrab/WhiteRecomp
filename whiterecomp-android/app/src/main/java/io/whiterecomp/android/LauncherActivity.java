@@ -25,6 +25,7 @@ import io.whiterecomp.android.core.GameRun;
 import io.whiterecomp.android.core.Home;
 import io.whiterecomp.android.core.LastGame;
 import io.whiterecomp.android.core.LauncherPage;
+import io.whiterecomp.android.core.Mods;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.ScreenOn;
 import io.whiterecomp.android.core.SetupFlow;
@@ -393,6 +394,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 new TabbedPage.Tab("Updates", updates),
                 // (its place in the list: LauncherPage.SHADERS)
                 new TabbedPage.Tab("Shaders", new ShadersPane(this, this::lookAnew, this::open)),
+                new TabbedPage.Tab("Mods", new ModsPane(this, runtimeConfig())),
                 new TabbedPage.Tab("Help", new HelpPane(this, storage)));
     }
 
@@ -752,6 +754,11 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
             OptionsPane.table(this).prepareForPlay(runtimeConfig());
         } catch (IOException e) {
             Log.w(TAG, "the options' defaults can't be written into ff13.cfg", e);
+        }
+        try {
+            Mods.of(runtimeConfig()).writeLines(runtimeConfig());
+        } catch (IOException e) {
+            Log.w(TAG, "the Mods' lines can't be written into ff13.cfg", e);
         }
     }
 

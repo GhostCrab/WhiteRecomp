@@ -75,6 +75,15 @@ final class RuntimeConfig {
         text = changed.toString();
     }
 
+    /** Takes the key's line out, and no other. */
+    void remove(String key) {
+        StringBuilder changed = new StringBuilder();
+        for (String line : text.split("(?<=\n)")) { // (each with its line end)
+            if (!line.startsWith(key + "=")) changed.append(line);
+        }
+        text = changed.toString();
+    }
+
     /** What follows {@code name} in the game's arguments, e.g. {@code -Shadow=}; null when it isn't among them. */
     String argument(String name) {
         String found = null;

@@ -19,7 +19,7 @@ For cross builds, which include Android, upstream writes only `XRC_FORCE_BUTTONS
 
 | Mod | Where upstream does the work | Path to Android |
 |---|---|---|
-| Hard Mode options (`XRC_HARD`) | The Runtime itself, in memory, for a game begun with HARD on the title (`HARD_MODS` in `mods.odin` lists the options) | Easy: a `.cfg` line, no files |
+| Hard Mode options (`XRC_HARD`) | The Runtime itself, in memory, for a game begun with HARD on the title (`HARD_MODS` in `mods.odin` lists the options) | **Done** (ticket 58): the App's Mods page writes the line (core `HardMode`); no files |
 | Randomizer (seed + options) | Native Odin (`rando.odin`) → `XRC_MOD_DIR` | Port the table editing and the overlay's writer (`mods.odin`) |
 | Translation packs | Native Odin (`translation.odin`, `ztr.odin`) → `XRC_MOD_DIR` | As for the Randomizer |
 | Seventh Ark data fixes | Native Odin (`ark.odin`) → `XRC_MOD_DIR` | As for the Randomizer |

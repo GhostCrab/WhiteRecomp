@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android.core;
+
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Every Mod the App knows: what each is, whether it is ready and on (Mod.java), and the lines in the Runtime's
+ * {@code ff13.cfg} that they need together. The page "Mods" in Settings (app/ModsPane.java) shows them, and Play has the
+ * lines written before the game starts.
+ */
+public final class Mods {
+    private final List<Mod> mods;
+
+    Mods(List<Mod> mods) {
+        this.mods = mods;
+    }
+
+    /** The App's Mods, in the page's order. A new Mod adds its line here. */
+    public static Mods of(OptionsTable.ConfigFile config) {
+        return new Mods(Arrays.asList(
+                new HardMode(config)));
+    }
+
+    public List<Mod> all() {
+        return mods;
+    }
+
+    /**
+     * Makes ff13.cfg say what the Mods need now: the lines of those that are on, and none for a key of theirs that no Mod's
+     * lines have. Other lines stay as they are, and a file that says it already isn't written.
+     *
+     * @return false when a game runs whose file this isn't the one to write ({@code ConfigFile.gameRuns}): nothing was written
+     */
+    public boolean writeLines(OptionsTable.ConfigFile file) throws IOException {
+        if (file.gameRuns()) return false;
+        Set<String> keys = new LinkedHashSet<>();
+        Map<String, String> lines = new LinkedHashMap<>();
+        for (Mod mod : mods) {
+            keys.addAll(mod.keys());
+            lines.putAll(mod.lines());
+        }
+        String before = file.read();
+        RuntimeConfig config = new RuntimeConfig(before);
+        for (String key : keys) {
+            String value = lines.get(key);
+            if (value == null) config.remove(key);
+            else config.set(key, value);
+        }
+        if (!config.text().equals(before)) file.write(config.text());
+        return true;
+    }
+}

@@ -141,7 +141,7 @@ pages() {
 	key BUTTON_A; check "A picks Storage" picked_is "Storage"
 	key BUTTON_R1; check "R1: Steam" picked_is "Steam"
 	# (past Saves by the focus alone, which picks nothing: opened, that tab asks Steam for the owner's list. It did on 2026-12-24)
-	key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; need "down four times: Help has the focus" focus_is "Help"; check "Steam is still the one shown" picked_is "Steam"
+	key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; need "down five times: Help has the focus" focus_is "Help"; check "Steam is still the one shown" picked_is "Steam"
 	key BUTTON_A; check "A picks Help" picked_is "Help"; check "with the focus there" focus_is "Help"
 	shot settings-help
 	key BUTTON_B; check "B goes back to Home, on Settings" focus_is "Settings"
