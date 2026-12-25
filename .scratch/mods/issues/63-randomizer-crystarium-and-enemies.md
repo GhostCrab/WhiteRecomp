@@ -39,8 +39,8 @@
 
 **Claims for the review**
 
-- "No change of the Randomizer happens without a whole Backup before it, also with quick presses": the four tests named above; `CloudSync.backUpThen` holds the lock a Sync holds, and `RandomizerMod` has no other way to write.
-- "While it is on, no path syncs by itself": `whileTheRandomizerIsOnNothingIsSyncedByItself`. Every automatic path is `CloudSync.sync()` with `due()` and `need()` (Play's wait, the sync after a game, the App's start, the job that waits for a connection, the watcher of the game's Saves); a record that can't be read counts as on (`anUnreadableRecordCountsAsOn`). The App's two early returns (`syncBeforePlay`, `SaveSyncService.watch`) have no test of their own.
+- "No change of the Randomizer happens without a whole Backup before it, also with quick presses": the four tests named above; `CloudSync.backUpThen` holds the lock a Sync holds, and `RandomizerMod` has no other way to write. The review broke one case: a game started while the saves were being backed up (`CloudSyncTest.aGameThatStartsWhileTheSavesAreBackedUpIsNotChangedUnder`); Play now waits for a change (`aChangeUnderWayIsToldAndASyncComesAfterIt` for the sync; Play's wait is unchecked).
+- "While it is on, no path syncs by itself": `whileTheRandomizerIsOnNothingIsSyncedByItself`. Every automatic path is `CloudSync.sync()` with `due()` and `need()` (Play's wait, the sync after a game, the App's start, the job that waits for a connection, the watcher of the game's Saves); a record that can't be read counts as on (`anUnreadableRecordCountsAsOn`; the App's record didn't throw until the review: `ModsRecordTest.aRecordThatIsThereAndCantBeReadIsNotEmpty`). The App's two early returns (`syncBeforePlay`, `SaveSyncService.watch`) have no test of their own.
 - A sync under way when the switch goes on: an automatic one is cut short, one the Player pressed is waited for. Unchecked by a test.
 
 **For the tickets that build on this (64)**
@@ -66,3 +66,9 @@ The parts' keys and strengths, "Standard" as the first choices, the names of the
 
 - **Once the Randomizer is switched off, the automatic sync goes on and takes the Saves made with it to Steam.** That is what "pauses" says, and the page says it. What each replaces on Steam is backed up first. Holding those Saves back would be a new rule.
 - The words and layout of the page are plain; the design round may change them.
+
+### From the review of the branch (2026-12-24)
+
+- Story 17, "no failure at Play starts a randomized game without asking": it did when the record couldn't be read, when `ff13.cfg` couldn't be written, and the question left out the warning about the saves where no one Mod failed. `PlayFailureTest`; the App's two questions are unchecked.
+
+**Taken from Upstream's sources, for ticket 41** (also): the reader of the game's `WPD` tables and how fields are packed in them (`mods/rando/Wpd`), and the words of the saved choices' line (`RandoChoices`).

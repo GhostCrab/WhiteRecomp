@@ -191,13 +191,13 @@ I pick a mod's file or folder, and the App tells which one it is. For those from
 2. While the Randomizer is on, Play asks about no **Conflict** either, since nothing is synced
 3. If a Mod can't be made, Play asks instead of starting without it
 4. The Player types an address and a code into the PC program. The handhelds have no camera to scan one
-5. HD Textures go on the storage where the game is
+5. HD Textures go on the storage where the game is, or on another where that one hasn't the room (ticket 65)
 6. The Seventh Ark fixes come with the Airship option, without a row of their own
 7. HD Models+ and Body Sculpting have one switch each here; which model or shape is chosen on the PC
 
 **Needed from the owner,** when it is their turn: the files from Nexus (Better Button Icons 60, HD Fonts and GUI 67, HD Project 17, HD Models+ 11, Body Sculpting 19), each only for its own ticket. The agent sets up Upstream's launcher on the owner's PC in a folder of its own, which they agreed to.
 
-**Upstream's code and going public.** The Randomizer with the same results, the Seventh Ark's texts and the translation's format follow Upstream's launcher sources closely, and those have no license. For the owner's own use that changes nothing. Before a public release it belongs into the message to ps4star (ticket 41), or these three stay out of it.
+**Upstream's code and going public.** The Randomizer with the same results, the Seventh Ark's texts and the translation's format follow Upstream's launcher sources closely, and those have no license. For the owner's own use that changes nothing. Before a public release it belongs into the message to ps4star (ticket 41), or these three stay out of it. The same goes for the names that the App took from those sources: Hard Mode's changes, strengths and ready-made choices (ticket 58), and the names of the character models' choices and their markers' forms (ticket 66).
 
 **Space, on 2026-12-23:** the Nova has about 13 GB free inside and 20 GB on its card, the Thor Max 110 GB and 83 GB, the PC 548 GB. HD Textures fit on both, on the Nova's card more easily.
 

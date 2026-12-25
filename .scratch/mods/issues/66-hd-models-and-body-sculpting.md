@@ -38,7 +38,7 @@
 
 - Body Sculpting's before HD Models+'s, one off leaves the other, on HD Textures' copy, anew when switched: `mods/ModelsSetTest`.
 - Only finished files, leftovers not taken: `ModelsTest.whatAnEarlierChoiceLeftBehindIsNotTaken`, `aCharacterWhoseFilesArentAllThereOrWholeIsLeftOutAndNamed`, `sculptingWantsBothModelsAndItsDigits`, `nothingFinishedOrNoMarkerIsRefused`.
-- Cut off, never in use: `ModelsTest.cutOffAtAnyMomentNeitherIsInUse`.
+- Cut off, never in use: `ModelsTest.cutOffAtAnyMomentNeitherIsInUse`, `ModCutTest.addingAndReplacingModels`, `removingModels`, `anOlderCopyOnTheOtherStorage`, `receivingModelsFromAPc` (until the review a removal cut off could come back half, and the next add deleted the part that going on starts from).
 - The list made again for other models and only then: `GameCombinationsTest.madeAgainForModelsItWasNotMadeWithAndServingAsItIsWithFewer`.
 
 **Taken from Upstream's sources, for ticket 41:** the names of HD Models+'s choices for each character, which of them make two models, the models' numbers, and the markers' names and forms (`CharacterModels`).

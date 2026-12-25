@@ -79,3 +79,8 @@ The shot is the list of saves; the log says "PlayStation buttons" or "Xbox 360 b
 - The ZIP was picked from Download, the App named Better Button Icons and added it. "Buttons" was set to Automatic: the list of saves showed PlayStation buttons (cross, circle, triangle; `59-thor-automatic.png`), and the log said "button icons: PlayStation buttons". The pad is named "Xbox Wireless Controller" there too. The default stays Xbox.
 - With the Seventh Ark's changed set made and removed beside it (Airship on, Play, Airship off, Play) the imported Mod stayed, also a copy of it on the internal storage, where the set lies.
 - "Buttons" back to Xbox, the Mod removed through the page, the ZIP removed from Download, `ff13.cfg` as before.
+
+### From the review of the branch (2026-12-24)
+
+- The icons that the game's log shows as not loaded, or not named by a game that drew, are said on the page: `FolderTakenTest`; no handheld has shown it.
+- A removal or a replacing cut off leaves the Mod as before or as after, never half: `ModCutTest`.

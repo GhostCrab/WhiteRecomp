@@ -29,7 +29,8 @@
 #      device-checks/test/game-start-test.sh for starting the game in the App)
 #   5. the launcher type-checked for every target it ships on (odin check: no link, so a placeholder bundle.bin does)
 #   6. the tests of the shared/ libraries (odin test)
-#   7. the Android App (whiterecomp-android/, Gradle): the core's JVM tests, the PC commands (pc/) compiled, Android lint,
+#   7. the Android App (whiterecomp-android/, Gradle): the core's JVM tests (PcSenderTest, which builds the Mod Sender,
+#      is skipped where Windows' C# compiler csc.exe isn't, CI's Linux among them), the PC commands (pc/) compiled, Android lint,
 #      the debug APK, and Animal Sniffer on the core and pc/ (no Java library call Android 10, the App's minSdk, lacks:
 #      Android lint doesn't check plain Java modules, and pc/ runs on the device too: device-checks/on-device-build.sh);
 #      then the debug APK's manifest (device-checks/game-start-check.sh --manifest-only: Vulkan 1.1 required, a game,

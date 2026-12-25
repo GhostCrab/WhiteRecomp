@@ -49,7 +49,7 @@ So the folder is moved where a trial rename of an empty folder succeeds, and cop
 
 **Claims, each with its test** (`HdTexturesTest` unless named)
 
-- Cut off at any moment, never in use and never looking whole: `cutOffAtAnyMomentItIsNeverInUseAndGoingOnEndsWithTheSameFiles`, `anImportCutOffKeepsTheOneThatIsInPlace`, `aMoveCutBetweenTwoPartsIsMendedBeforeTheFileNamesTheFolder`, `ModsTest.aModWhoseFilesCantBePutInPlaceGivesNoLine`.
+- Cut off at any moment, never in use and never looking whole: `cutOffAtAnyMomentItIsNeverInUseAndGoingOnEndsWithTheSameFiles`, `anImportCutOffKeepsTheOneThatIsInPlace`, `aMoveCutBetweenTwoPartsIsMendedBeforeTheFileNamesTheFolder`, `ModsTest.aModWhoseFilesCantBePutInPlaceGivesNoLine`, and every cut between two file operations: `ModCutTest` (the review found that a removal cut off could leave 12.5 GB that no button freed).
 - Going on after a break starts inside a large file (a part is noted every 256 MB, so a break costs that much at most): `goingOnStartsInsideALargeFileAndNotAgainAtItsStart`. A RAR starts its file again, as before.
 - The game's files and the picked folder are only read: `theGameAndThePickedFolderAreOnlyRead`.
 - The set is made from the copies while on, and anew when switched: `mods/HdTexturesSetTest`.
@@ -97,7 +97,7 @@ Claims: `HdStorageTest` (the choice, both orders, refusals with their words, tex
 
 **Open decisions (owner)**
 
-- **Departs from the spec:** HD Textures may go to another storage than the game's.
+- HD Textures go to another storage than the game's where that one hasn't the room; the spec says so since this ticket. Is that wanted?
 - A player without "All files" access whose folder is on the card can't have it moved, and on a device like the Nova it doesn't fit a second time. Whether the App should offer the access there is the owner's.
 
 ### What it costs, measured once on the Retroid Pocket Nova (2026-12-24, for tickets 60 and 65)
@@ -113,3 +113,7 @@ HD Textures and HD Fonts and GUI together against neither, debug APK of `ticket-
 | Left to the device (`MemAvailable`) | 3.17 to 3.19 million kB | 3.59 to 3.60 million kB |
 
 So about 400 MB more memory, one to three seconds more to load, and about 4 % fewer frames at a resolution far above the screen's (at its own 1280x960 the game is held at 60 either way: not measured). Both Mods' pages say the memory and the loading. A battle and a menu weren't measured: the known walk to a battle is the Thor Max's. The same place at the Nova's own resolution, with and without: `65-10-nova-field-hd-and-fonts.png`, `65-11-nova-field-without.png`.
+
+### From the review of the branch (2026-12-24)
+
+- HD Textures that the game's log shows as not taken are said on the page: `FolderTakenTest`; no handheld has shown it.

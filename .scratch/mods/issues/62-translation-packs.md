@@ -66,3 +66,14 @@
 **Open decisions (owner)**
 
 - The words and layout are plain; the design round may change them. The locked option says "Set by the translation that is on. Switch it off under Mods to choose."
+
+### From the review of the branch (2026-12-24)
+
+- A pack removed and cut off came back half: `ModCutTest.addingReplacingAndRemovingAPack`.
+- A pack on a card that is out is said on the list and the page: `TranslationsTest.aPackOnAStorageThatCantBeReachedIsSaidToBeThere`.
+
+**Taken from Upstream's sources, for ticket 41** (also): the layout of the game's text files, `.ztr`, as `ztr.odin` reads and writes it (listed in ticket 61 too).
+
+**Open decisions (owner)** (also)
+
+- The Dock's row "Text" is locked too while a pack is on, as the options page's is: it keeps the pack's language. Not seen on a handheld.

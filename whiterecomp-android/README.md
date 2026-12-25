@@ -119,6 +119,9 @@ Settings' Options tab (`OptionsPane`) shows the core's `OptionsTable`: boosters,
 Settings' Mods tab (`ModsPane`) lists the core's `Mods`, each with its own page (`ModSection`). The Runtime reads what they need from `ff13.cfg`, and the game's own files are never changed. Spec and tickets: `.scratch/mods/`.
 
 - **Hard Mode** (`HardMode`, `HardModeSection`) is the Runtime's own: HARD on the title works already. The page says what it changes, in `XRC_HARD`, and writes no line for "Hard", which is what the Runtime does without one.
+- **The Mods from a file** (`ImportedMod`: `ButtonIcons`, `HdFonts`, `HdTextures`, `ModelsMod`) are added and removed by `ModImport`, one `ModKind` each. What goes is renamed to `.gone` before it is deleted, `.old` is the Mod that an add has not replaced yet, `.new` what an add is unpacking (`ModCutTest` cuts each operation). The game's log says whether it took them (`FolderTaken`).
+- **HD Textures** (`HdTextures`): the folder that Upstream's launcher made on a PC, on the storage with the room; its `sys/` and `zone/` lie where the Runtime looks only while the Mod is on. **HD Models+ and Body Sculpting** (`ModelsMod`): the finished models made on a PC, put into the changed set.
+- **Receive from a PC** (`ReceiveSection`, `PcLink`, the core's `PcReceiver` and `PcInbox`): takes those three from the Mod Sender below over the local network, with a code, while the page is open or a transfer runs.
 - **A new Mod** is a class in the core that implements `Mod`, a `ModSection` in the App, and one line each in `Mods.of` and `ModsPane.section`. A Mod that needs a line in `ff13.cfg` names its key in `keys()` and gives the line in `lines()` while it is on: `Mods.writeLines`, run at Play, puts it in and takes it out again.
 - **How the page looks:** a Mod's `group()` says under which heading its row stands; a value is ice blue where the next game has it and quiet where not; an arrow (`Ui.leads`) marks a row that opens a page. More than two values open a `PickList`. A Mod with several pages keeps them in a `PageStack`. One that is made on a PC extends `FromPcSection`. Ticket 60's "The look, round 1" has the pattern and the words.
 - **The changed set** (the core's `mods/ModFiles`): a Mod that changes the game's data is a `ChangeSource` in a file of its own and a line in `ModFiles.sources`; all that are on go into one set, `changed-data/` in the App's folder, which `XRC_MOD_DIR` names. It is made anew when a choice, a rule's version, or an archive's size, date or place changed: after a change and after a game in the background (`ModService`), and at Play before the shaders (`ModsAtPlay`), never beside a game, a Build, a preparing or a move of the game. The Seventh Ark's fixes come with the option "Airship".
@@ -245,7 +248,7 @@ The exe runs on Windows 10 and 11 without an install or administrator rights. It
 
 ## PC commands
 
-`pc/` holds four commands. `UpstreamBundleCommand` drives the core's UpstreamFetch (`core/src/main/java/io/whiterecomp/android/core/upstream/`) against **Upstream**'s real release assets. Run it from this folder:
+`pc/` holds six commands. `UpstreamBundleCommand` drives the core's UpstreamFetch (`core/src/main/java/io/whiterecomp/android/core/upstream/`) against **Upstream**'s real release assets. Run it from this folder:
 
 ```sh
 ./gradlew -q :pc:run --args="fetch DIR"                         # download the pinned asset into DIR; refused unless its SHA-256 matches

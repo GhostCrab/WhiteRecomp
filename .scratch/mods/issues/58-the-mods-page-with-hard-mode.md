@@ -57,3 +57,11 @@
 - The page's words and layout are plain, from the App's own parts; the design round may change them.
 - The place of the Mods tab, and whether eight tabs in the sidebar are too many for the Nova.
 
+### From the review of the branch (2026-12-24)
+
+**Taken from Upstream's sources, for ticket 41:** the names of Hard Mode's changes, their strengths and the ready-made choices follow `launcher_src/mods.odin` (`HARD_MODS`, `HARD_PRESETS`); the page's words paraphrase its tips.
+
+**Claims that were broken, each with its test**
+
+- "`mods.txt` keeps what was chosen": two changes at once could lose one; one lock now (`ModsRecordTest.changesFromSeveralThreadsAllStay`). A record that is there and can't be read counted as empty (`ModsRecordTest.aRecordThatIsThereAndCantBeReadIsNotEmpty`).
+- A switch flipped while a Mod was added or the set made now waits, as the packs' did. Unchecked (it is in the View).

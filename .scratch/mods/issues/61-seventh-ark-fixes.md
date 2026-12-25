@@ -81,3 +81,7 @@
 - `ff13.cfg` ended as it was. The handheld has one Save file more than the run's record: `cdrive/.../save/ff13-07.dat`, byte for byte and with the date of `WhiteRecomp Saves/ff13-07.dat`, which was in the record; the Runtime copies newer Saves from the Shared save folder in when a game starts.
 
 **A fault found at the merge, mended on `ticket-63`:** the set was `mods/`, the imports of ticket 59 lie in `Mods/`, and shared storage takes no notice of case, so on a handheld they were one folder: removing the set would have removed the imported Mods. The set is now `changed-data/` (`SharedFolderNamesTest`, `ModFilesTest.makingAndRemovingTheSetLeaveAnImportedModInItsPlace`). Nothing was released.
+
+### From the review of the branch (2026-12-24)
+
+- "Nothing is made beside a game or a Build": the making removed the set and read every archive before its first look; it now looks before each archive (`ModFilesTest.whatBeginsWhileTheArchivesAreReadEndsTheMakingThen`). A choice changed meanwhile ends it without a "couldn't be made ready" (`choicesThatChangeMeanwhileAreNoFailure`). Preparing counts as a Build for the making, and "Move" in the move's question looks again (both unchecked, in the App).

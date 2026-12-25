@@ -96,6 +96,7 @@ The tests write their archives themselves (`RarWriter`, `RarBlocks`). They passe
 - Nothing outside its place: `namesThatAreOneOnTheHandheldOrLeadOutAreRefused` (also two names that differ in case, and a file where a folder is), `RarArchiveTest`.
 - The room, with what is there counted: `theRoomIsCheckedWithWhatIsThereCounted`.
 - Switched off or removed, the settings are as before; the rest of `hd` stays: `theRuntimeIsGivenTheFolderAboveAndSwitchedOffNothing`, `theRestOfTheSharedFolderIsLeftAlone`.
+- A cut between any two file operations (add, replace, remove, on, off) leaves the Mod as before or as after: `ModCutTest`. Until the review, a removal cut off left a half one that the next add took back as whole, or one that no button removed.
 - Unchecked: that the App's parts ask `ModTurn` at every place that starts work (Play alone was tried); a killed App during an import on a device; a folder or ZIP of the textures on a device.
 
 **For ticket 65**
@@ -150,3 +151,13 @@ The tests write their archives themselves (`RarWriter`, `RarBlocks`). They passe
 ### The cost (2026-12-24)
 
 Measured with HD Textures, on the Nova, in the field alone: the table is in ticket 65. A menu and a battle weren't measured.
+
+### From the review of the branch (2026-12-24)
+
+- A game whose log shows that it didn't take HD Fonts and GUI is now said on the page: `FolderTakenTest`; no handheld has shown it.
+
+**Decided without asking** (look round 1, app-wide, listed after the review)
+
+- The header's Back does what B does: out of a part of a tab first, then Home.
+- A focused row at the lower edge is scrolled whole into view on every page.
+- The Shaders page's cards follow the same rows and focus.
