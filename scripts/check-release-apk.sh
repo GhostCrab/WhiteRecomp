@@ -80,6 +80,7 @@ no_debug_class() {
 
 known='^(AndroidManifest\.xml|resources\.arsc|classes[0-9]*\.dex|DebugProbesKt\.bin|res/[A-Za-z0-9_-]+(\.9)?\.(xml|png)'
 known+='|META-INF/([A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+\.(version|properties|textproto|txt|MF|SF|RSA)|META-INF/services/[A-Za-z0-9._]+'
+known+='|assets/licenses/[a-z0-9-]+\.txt' # (the notices that a license asks for beside the App)
 known+='|assets/(dexopt/baseline\.profm?|PublicSuffixDatabase\.list|starter-list\.bin)|assets/([a-z-]+/)?[a-z_]+\.c' # (C files: own_c_files)
 known+='|lib/arm64-v8a/(libgameloader|libzstd-jni-[0-9.-]+)\.so'
 known+='|(google/protobuf|in/dragonbra/javasteam/protobufs)/([a-z_]+/)*[a-z0-9_.]+\.proto|kotlin/([a-z]+/)*[a-z]+\.kotlin_builtins'

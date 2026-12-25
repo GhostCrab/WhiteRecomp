@@ -2,7 +2,7 @@
 
 The fork's Android **App** for FINAL FANTASY XIII (`GLOSSARY.md` at the repo root has the terms). The design is in `.scratch/whiterecomp-android/spec.md`, and the decisions on record are in `docs/adr/`. This folder is the fork's own: no **Upstream** file is edited (ADR 0002), and nothing of Upstream's **Runtime** or translated code is ever put here (ADR 0001).
 
-Licensed under the GNU General Public License, version 3 or later (`LICENSE`). Every source file opens with `SPDX-License-Identifier: GPL-3.0-or-later`. For C files, `scripts/check-no-sources.sh` requires that line as the first line, because it refuses every other C file in the repo.
+Licensed under the GNU General Public License, version 3 or later (`LICENSE`). Every source file opens with `SPDX-License-Identifier: GPL-3.0-or-later`. For C files, `scripts/check-no-sources.sh` requires that line as the first line, because it refuses every other C file in the repo. A part written after someone else's code keeps that license's notice in its source and in `app/src/main/assets/licenses/`, which the APK brings: so far the reader of RAR archives, after libarchive's (BSD).
 
 ## Layout
 
@@ -241,7 +241,7 @@ The same build without a key, for a look at it (Android doesn't install an unsig
 ./gradlew -q :pc:run --args="unpack ASSET DIR"                  # the Build's parts of the asset's Bundle, into DIR; deletes whatever else is in their folders there (gen/, runtime/, include/, ...)
 ```
 
-`AppReleaseCommand` is what the release workflow asks for a tag's version and a release's notes: `./gradlew -q :pc:appRelease --args="..."`, with its commands in its header. `StarterListCommand` puts more into the starter list ("Shaders" above). `GameShadersCommand` reads every shader out of a copy of the game, which it only reads, and says how many there are: `./gradlew -q :pc:gameShaders --args="'PATH/FINAL FANTASY XIII'"`. It also lists the combinations of the game's models and effects, and with `--check LIST...` (recorded `vk_pipelist.bin` files) checks them against what handhelds recorded (its header).
+`AppReleaseCommand` is what the release workflow asks for a tag's version and a release's notes: `./gradlew -q :pc:appRelease --args="..."`, with its commands in its header. `StarterListCommand` puts more into the starter list ("Shaders" above). `GameShadersCommand` reads every shader out of a copy of the game, which it only reads, and says how many there are: `./gradlew -q :pc:gameShaders --args="'PATH/FINAL FANTASY XIII'"`. It also lists the combinations of the game's models and effects, and with `--check LIST...` (recorded `vk_pipelist.bin` files) checks them against what handhelds recorded (its header). `RarCommand` unpacks a RAR archive with the core's reader and checks every file, into a folder outside the repo or nowhere: `./gradlew -q :pc:rar --args="'ARCHIVE' FOLDER"`.
 
 An ASSET is a file on the PC: a launcher, or a `.tar.gz` or `.zip` holding one. Put DIR outside the repo: nothing unpacked from the Bundle may be committed (ADR 0001).
 
