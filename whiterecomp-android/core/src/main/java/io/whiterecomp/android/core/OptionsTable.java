@@ -324,6 +324,12 @@ public final class OptionsTable {
 
     // ---- for ButtonMap, whose switches need the boosters
 
+    /** Whether the option "Airship" is on, which the Seventh Ark's fixes come with (mods/SeventhArk.java). */
+    public static boolean airshipOn(ConfigFile file) throws IOException {
+        String line = new RuntimeConfig(file.read()).get("XRC_AIRSHIP");
+        return line != null && OptionLines.number(line) > 0;
+    }
+
     /** Whether the file has the option "Second screen" on, as it is by default. */
     public static boolean secondScreenOn(ConfigFile file) throws IOException {
         return SECOND_SCREEN.in(new RuntimeConfig(file.read())).id().equals("1");

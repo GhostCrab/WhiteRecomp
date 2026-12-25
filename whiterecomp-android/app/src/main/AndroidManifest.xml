@@ -99,6 +99,9 @@
 
         <!-- (there too: a newer WhiteRecomp's download, and what Android's installer answers) -->
         <service
+            android:name=".ModService"
+            android:foregroundServiceType="dataSync" />
+        <service
             android:name=".UpdateService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />

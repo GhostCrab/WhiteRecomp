@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.SystemClock;
 import android.util.Log;
+import io.whiterecomp.android.core.mods.ModTurn;
 import io.whiterecomp.android.core.GameCombinations;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameShaders;
@@ -71,7 +72,7 @@ public final class ShaderService extends WorkService {
 
     /** @param driver whose pack to prepare, "turnip" or "system"; null: the one the game is set to */
     static synchronized void run(Context context, String driver) {
-        if (status.running() || ImportService.running()) return;
+        if (status.running() || ImportService.holds(ModTurn.Work.SHADERS)) return;
         stopAsked = false;
         hurried = false;
         status = new Status(true, null, "", null, false);
@@ -98,7 +99,7 @@ public final class ShaderService extends WorkService {
         if (BuildService.running(c) || PrepareService.status().running()) return "The Build is running. Prepare the shaders after it.";
         if (Updates.status().stage() == Updates.Stage.INSTALLING) return "An update of WhiteRecomp is being installed. Prepare the shaders after it.";
         if (MoveService.status().running() || DownloadService.status().running()) return "The game's files are being moved or downloaded. Prepare the shaders after that.";
-        if (ImportService.running()) return "A Mod is being added. Prepare the shaders after it.";
+        if (ImportService.holds(ModTurn.Work.SHADERS)) return "A Mod is being added. Prepare the shaders after it.";
         return null;
     }
 

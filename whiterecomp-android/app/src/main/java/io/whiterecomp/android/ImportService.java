@@ -15,6 +15,7 @@ import io.whiterecomp.android.core.ModImport;
 import io.whiterecomp.android.core.ModRefused;
 import io.whiterecomp.android.core.ModSource;
 import io.whiterecomp.android.core.Mods;
+import io.whiterecomp.android.core.mods.ModTurn;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -29,7 +30,7 @@ public final class ImportService extends WorkService {
     private static final String CANCEL = "cancel";
     private static final String FOLDER = "folder"; // (in the intent: the picked address is a folder's)
     private static final String REMOVE = "remove"; // (in the intent: the folder of the Mod to remove)
-    private static final int NOTICE = 12;
+    private static final int NOTICE = 14;
 
     /**
      * @param done of {@code total} bytes; both 0 before that is known
@@ -48,7 +49,7 @@ public final class ImportService extends WorkService {
     private boolean low;
 
     public ImportService() {
-        super("import", "Adding Mods", 11, "Adding a Mod");
+        super("import", "Adding Mods", 13, "Adding a Mod"); // (11 and 12 are ModService's)
     }
 
     static Status status() {
@@ -59,9 +60,14 @@ public final class ImportService extends WorkService {
         return status.running();
     }
 
+    /** Whether {@code work} has to wait for the Mod that is being added or removed (the core's ModTurn). */
+    static boolean holds(ModTurn.Work work) {
+        return ModTurn.waits(work, running() ? Collections.singleton(ModTurn.Work.IMPORT) : Collections.emptySet());
+    }
+
     /** For a press that would start other work: says why it doesn't now, and gives true. */
-    static boolean toldToWait(Activity activity) {
-        if (!running()) return false;
+    static boolean toldToWait(Activity activity, ModTurn.Work work) {
+        if (!holds(work)) return false;
         ConfirmDialog.show(activity, "A Mod is being added", "Wait for it to finish, then try again.", Collections.emptyList());
         return true;
     }

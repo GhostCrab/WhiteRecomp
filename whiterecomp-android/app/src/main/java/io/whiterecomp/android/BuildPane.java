@@ -8,6 +8,7 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import io.whiterecomp.android.core.mods.ModTurn;
 import io.whiterecomp.android.core.BuildRecord;
 import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.Home;
@@ -160,7 +161,7 @@ final class BuildPane {
     private View begin(LinearLayout pane, String label, boolean primary) {
         if (!problem.isEmpty()) Ui.below(pane, Ui.warning(activity, problem), 8);
         return Ui.below(pane, Ui.control(activity, primary ? R.drawable.ic_build : 0, label, primary ? Ui.Kind.PRIMARY : Ui.Kind.TONAL, () -> {
-            if (ImportService.toldToWait(activity)) return;
+            if (ImportService.toldToWait(activity, ModTurn.Work.BUILD)) return;
             problem = "";
             Notifications.ask(activity);
             try {

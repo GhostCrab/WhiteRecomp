@@ -301,17 +301,6 @@ class ModImportTest {
     }
 
     @Test
-    void theWorkThatShutsAnImportOutIsNamed() {
-        assertEquals(null, ModImport.inTheWay(false, false, false, false, false, false));
-        assertTrue(ModImport.inTheWay(true, true, true, true, true, true).contains("game"));
-        assertTrue(ModImport.inTheWay(false, true, false, false, false, false).contains("Build"));
-        assertTrue(ModImport.inTheWay(false, false, true, false, false, false).contains("Shaders"));
-        assertTrue(ModImport.inTheWay(false, false, false, true, false, false).contains("update"));
-        assertTrue(ModImport.inTheWay(false, false, false, false, true, false).contains("moved"));
-        assertTrue(ModImport.inTheWay(false, false, false, false, false, true).contains("Mod"));
-    }
-
-    @Test
     void sizesAreSaidForSmallFilesToo() {
         assertEquals("0.3 MB", ModImport.size(262_400));
         assertEquals("430 MB", ModImport.size(430_000_000L));

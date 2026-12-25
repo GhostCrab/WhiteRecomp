@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import io.whiterecomp.android.core.mods.ModTurn;
 import io.whiterecomp.android.core.GameCombinations;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameLibrary;
@@ -165,7 +166,7 @@ final class ShadersPane implements TabbedPage.Content {
         }
         if (toDo) {
             focusIf("prepare " + driver, Ui.below(card, Ui.control(activity, R.drawable.ic_build, "Prepare now", block.inUse() ? Ui.Kind.PRIMARY : Ui.Kind.TONAL, () -> {
-                if (ImportService.toldToWait(activity)) return;
+                if (ImportService.toldToWait(activity, ModTurn.Work.SHADERS)) return;
                 Notifications.ask(activity);
                 ShaderService.run(activity, driver);
                 changed.run();

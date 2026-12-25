@@ -289,6 +289,7 @@ final class OptionsPane implements TabbedPage.Content {
             if (option.needsRebuild()) DeviceStorage.write(buildOptions(), BuildOptions.choose(DeviceStorage.text(buildOptions()), option, value));
             else if (playing != null) playing.choose(option, value);
             else if (!table.choose(file, option, value)) problem = "Not changed: the game is running. Close it first.";
+            else ModWork.look(activity); // (the Airship option brings the Seventh Ark's fixes)
         } catch (IOException e) {
             notWritten(e);
         }

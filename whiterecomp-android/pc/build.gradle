@@ -5,6 +5,7 @@
 // so it calls only Android 10's Java library (the Animal Sniffer signature below).
 // ./gradlew :pc:appRelease --args="..." runs AppReleaseCommand, for the App's own releases.
 // ./gradlew :pc:starterList --args="..." runs StarterListCommand, for the shader combinations the App brings.
+// ./gradlew :pc:modFiles --args="..." runs ModFilesCommand, the App's changed set against Upstream's launcher's.
 // ./gradlew :pc:gameShaders --args="..." runs GameShadersCommand, which reads the shaders out of a copy of the game.
 // ./gradlew :pc:rar --args="..." runs RarCommand, which unpacks a RAR archive with the core's reader.
 plugins {
@@ -75,6 +76,15 @@ tasks.register('gameShaders', JavaExec) {
     mainClass = 'io.whiterecomp.android.pc.GameShadersCommand'
     workingDir = rootProject.projectDir
     maxHeapSize = '128m' // (as run above: what fits here fits on the device)
+}
+
+tasks.register('modFiles', JavaExec) {
+    group = 'application'
+    description = "Makes the App's changed set of the game's data, and compares two (ModFilesCommand)"
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.whiterecomp.android.pc.ModFilesCommand'
+    workingDir = rootProject.projectDir
+    maxHeapSize = '128m' // (as run above)
 }
 
 tasks.register('rar', JavaExec) {

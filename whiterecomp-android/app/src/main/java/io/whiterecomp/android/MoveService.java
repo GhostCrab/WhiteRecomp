@@ -4,6 +4,7 @@ package io.whiterecomp.android;
 import android.content.Context;
 import android.content.Intent;
 import android.util.Log;
+import io.whiterecomp.android.core.mods.ModTurn;
 import io.whiterecomp.android.core.GameFilesException;
 import io.whiterecomp.android.core.GameMove;
 import java.io.IOException;
@@ -57,7 +58,7 @@ public final class MoveService extends WorkService {
 
     /** Goes on with a move that was cut short, unless something is wrong with it that the Player was told about. True when it did. */
     static boolean continueUnfinished(Context context) {
-        if (status.running() || ImportService.running() || !status.problem().isEmpty()) return false;
+        if (status.running() || ImportService.holds(ModTurn.Work.GAME_FILES) || !status.problem().isEmpty()) return false;
         try {
             if (!GameMove.unfinished(new MoveRecord(context)).isPresent()) return false;
         } catch (IOException e) {

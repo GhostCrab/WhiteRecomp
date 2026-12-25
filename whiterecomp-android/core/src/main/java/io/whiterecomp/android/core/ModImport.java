@@ -221,15 +221,4 @@ public final class ModImport {
         long tenths = (bytes + 99_999) / 100_000;
         return tenths < 100 ? tenths / 10 + "." + tenths % 10 + " MB" : (bytes + 999_999) / 1_000_000 + " MB";
     }
-
-    /** Which of the work that shuts an import out is going on; null when none. Each with its sentence, the game first. */
-    public static String inTheWay(boolean game, boolean build, boolean shaders, boolean update, boolean files, boolean mod) {
-        return game ? "Mods are added and removed while no game runs. Quit the game first."
-                : build ? "A Build is running. Add or remove Mods after it."
-                : shaders ? "Shaders are being prepared. Add or remove Mods after that."
-                : update ? "An update of WhiteRecomp is being installed. Add or remove Mods after it."
-                : files ? "The game's files are being moved or downloaded. Add or remove Mods after that."
-                : mod ? "A Mod is being added. Wait for it to finish."
-                : null;
-    }
 }
