@@ -43,7 +43,7 @@ final class DeviceMods {
     }
 
     static Mods mods(Context c, RuntimeConfigFile config) {
-        return Mods.of(config, folders(c), store(c));
+        return Mods.of(config, folders(c), store(c), SaveSync.of(c));
     }
 
     /** The other work of the App's that runs now, and the import itself where {@code importing} (the core's ModTurn). */

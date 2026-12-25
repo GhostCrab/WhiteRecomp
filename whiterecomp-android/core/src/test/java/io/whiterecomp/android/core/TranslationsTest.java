@@ -71,7 +71,7 @@ class TranslationsTest {
     }
 
     private Mods mods() {
-        return Mods.of(config, folders(), store);
+        return Mods.of(config, folders(), store, change -> "");
     }
 
     private ModImport imports() {
@@ -305,7 +305,7 @@ class TranslationsTest {
     void aPackWhoseStorageIsGoneLeavesThePlayersChoice() throws IOException {
         add(MadeUpPack.files("On", "german"));
         play();
-        Mods.of(config, new ModFolders(List.of(dir.resolve("another"))), store).writeLines(config);
+        Mods.of(config, new ModFolders(List.of(dir.resolve("another"))), store, change -> "").writeLines(config);
         assertEquals("XRC_AIRSHIP=0\nXRC_LANGUAGE=french\n", config.text);
         play(); // (and back again, with the choice still made)
         assertTrue(config.text.contains("XRC_LANGUAGE=german"));

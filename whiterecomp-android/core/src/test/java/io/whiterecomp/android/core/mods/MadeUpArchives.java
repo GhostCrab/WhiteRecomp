@@ -20,16 +20,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.zip.Deflater;
 
-final class MadeUpArchives {
+public final class MadeUpArchives {
     static final String TEXT = "txtres/zone/z105/txtres_us.ztr";
     static final String TILE = "scene/lay/scene00105/bin/scene00105_01_split_00.win32.imgb";
     static final String PLAIN = "scene/other/plain.bin";
 
     /** An archive: its list and its data. */
-    record Archive(byte[] list, byte[] data) {}
+    public record Archive(byte[] list, byte[] data) {}
 
     /** The list's chunks have {@code perChunk} names each. */
-    static Archive archive(Map<String, byte[]> entries, int perChunk) throws IOException {
+    public static Archive archive(Map<String, byte[]> entries, int perChunk) throws IOException {
         ByteArrayOutputStream data = new ByteArrayOutputStream();
         List<String> names = new ArrayList<>();
         for (Map.Entry<String, byte[]> entry : entries.entrySet()) {

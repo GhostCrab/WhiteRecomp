@@ -9,6 +9,8 @@ import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.Translations;
 import io.whiterecomp.android.core.mods.ModFiles;
 import io.whiterecomp.android.core.mods.SetComparison;
+import io.whiterecomp.android.core.mods.rando.RandoChoices;
+import io.whiterecomp.android.core.mods.rando.RandoPresets;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,6 +23,7 @@ import java.util.Collections;
  *
  * <pre>
  *   make OUT --game "DIR/FINAL FANTASY XIII" --airship     the set for those choices, in OUT/changed-data
+ *   make OUT --game DIR --randomizer 0000ABCD stats=1,cp=2  with the Randomizer's seed and parts, or light, standard, chaos
  *   make OUT --game DIR --translation PACK                  with a translation pack, a ZIP or a folder, added into OUT/Mods
  *   compare OURS THEIRS --game "DIR/FINAL FANTASY XIII"    both sets' folders; fails when anything differs
  * </pre>
@@ -35,38 +38,52 @@ public final class ModFilesCommand {
     static int run(String[] args) throws IOException {
         Path game = null;
         boolean airship = false;
+        String randomizer = null;
         Path pack = null;
         int paths = 0;
         Path[] given = new Path[2];
         for (int i = 1; i < args.length; i++) {
             if (args[i].equals("--game") && i + 1 < args.length) game = Paths.get(args[++i]);
             else if (args[i].equals("--airship")) airship = true;
+            else if (args[i].equals("--randomizer") && i + 2 < args.length) randomizer = "1 " + args[++i] + " " + args[++i];
             else if (args[i].equals("--translation") && i + 1 < args.length) pack = Paths.get(args[++i]);
             else if (paths < 2) given[paths++] = Paths.get(args[i]);
             else return usage();
         }
         if (game == null || args.length == 0) return usage();
-        if (args[0].equals("make") && paths == 1) return make(given[0], game, airship, pack);
+        if (args[0].equals("make") && paths == 1) return make(given[0], game, airship, randomizer, pack);
         if (args[0].equals("compare") && paths == 2) return compare(given[0], given[1], game);
         return usage();
     }
 
     private static int usage() {
-        System.err.println("make OUT --game DIR [--airship] [--translation PACK]  |  compare OURS THEIRS --game DIR");
+        System.err.println("make OUT --game DIR [--airship] [--randomizer SEED key=mode,...] [--translation PACK]  |  compare OURS THEIRS --game DIR");
         return 2;
     }
 
-    private static int make(Path out, Path game, boolean airship, Path pack) throws IOException {
+    private static int make(Path out, Path game, boolean airship, String randomizer, Path pack) throws IOException {
         Choices choices = new Choices((airship ? "XRC_AIRSHIP=1\n" : ""));
         ModFolders folders = new ModFolders(Collections.singletonList(out.resolve("Mods")));
-        Mods.Store record = new Record();
+        Record record = new Record();
+        if (randomizer != null) record.write("randomizer=" + expanded(randomizer) + "\n");
         if (pack != null) add(pack, folders, record, choices);
-        ModFiles files = new ModFiles(out, ModFiles.in(game), ModFiles.sources(choices, new Translations(folders, record)), folder -> folder.toFile().getUsableSpace());
+        ModFiles files = new ModFiles(out, ModFiles.in(game), ModFiles.sources(choices, record, new Translations(folders, record)), folder -> folder.toFile().getUsableSpace());
         long began = System.nanoTime();
         files.make(Collections.emptySet(), (done, total) -> {});
         System.out.println((Files.exists(files.set().resolve(ModFiles.MANIFEST)) ? "made " : "nothing to change: ") + files.set()
                 + " in " + (System.nanoTime() - began) / 1_000_000 + " ms");
         return 0;
+    }
+
+    /** "1 SEED standard" as that ready-made choice's parts; another line as it is. */
+    private static String expanded(String line) {
+        String[] words = line.split(" ");
+        for (String preset : RandoPresets.NAMES) {
+            if (words.length == 3 && words[2].equalsIgnoreCase(preset)) {
+                return RandoPresets.apply(RandoChoices.parse(words[0] + " " + words[1]), preset).text();
+            }
+        }
+        return line;
     }
 
     private static int compare(Path ours, Path theirs, Path game) throws IOException {
@@ -106,7 +123,7 @@ public final class ModFilesCommand {
         try (ModSource source = Files.isDirectory(pack) ? ModSource.folder(pack) : ModSource.file(Files.newByteChannel(pack))) {
             ModImport.Found found = imports.look(source);
             imports.add(source, found, (done, of) -> {});
-            String more = Mods.of(choices, folders, record).added(found);
+            String more = Mods.of(choices, folders, record, change -> "").added(found);
             if (!more.isEmpty()) System.out.println(more);
         }
     }

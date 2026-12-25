@@ -5,6 +5,7 @@ import android.content.Context;
 import android.util.Log;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.KeptLog;
+import io.whiterecomp.android.core.Mods;
 import io.whiterecomp.android.core.Translations;
 import io.whiterecomp.android.core.mods.ModFiles;
 import io.whiterecomp.android.core.mods.ModTaken;
@@ -33,7 +34,8 @@ final class ModWork {
         File folder = c.getExternalFilesDir(null);
         if (game.state() != GameFiles.State.THERE || folder == null) return null;
         RuntimeConfigFile config = new RuntimeConfigFile(folder, () -> GameProcess.running(c));
-        return new ModFiles(folder.toPath(), ModFiles.in(Paths.get(game.folder())), ModFiles.sources(config, new Translations(DeviceMods.folders(c), DeviceMods.store(c))),
+        Mods.Store record = DeviceMods.store(c);
+        return new ModFiles(folder.toPath(), ModFiles.in(Paths.get(game.folder())), ModFiles.sources(config, record, new Translations(DeviceMods.folders(c), record)),
                 path -> storage.freeBytes(path.toString()));
     }
 

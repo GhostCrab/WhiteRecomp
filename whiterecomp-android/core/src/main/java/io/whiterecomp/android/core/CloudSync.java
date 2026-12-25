@@ -55,7 +55,7 @@ import java.util.TreeSet;
  * or asked about its number, on either side, until the game has taken it in. Nothing here ever writes to that folder. When a save from
  * Steam was written, which its file can't say, is in the record.
  */
-public final class CloudSync {
+public final class CloudSync implements RandomizerMod.Guard {
     /** A small text file in the App's private folder (SaveSyncRecord). */
     public interface Records {
         /** Empty when there is none. */
@@ -79,6 +79,11 @@ public final class CloudSync {
 
         /** The Shared save folder, only to look at; null when Android doesn't let the App see into it. */
         Path sharedSaves();
+
+        /** Whether the Randomizer is on: nothing is synced by itself then, since the Saves are of a randomized game. */
+        default boolean randomized() {
+            return false;
+        }
 
         /** Where Backups outlive an uninstall; null where Android has no such folder for an App. */
         SaveBackups.Lasting lastingBackups();
@@ -242,7 +247,7 @@ public final class CloudSync {
 
     /** What the Player has to see to before the automatic sync can go on. Nothing while it is off, nor for being offline. */
     public SyncNeed need() {
-        if (!on()) return SyncNeed.NOTHING;
+        if (!on() || paused()) return SyncNeed.NOTHING;
         if (!account.signedIn()) return SyncNeed.SIGN_IN;
         if (storageFull) return SyncNeed.STORAGE;
         SyncNeed stuck = record().stuck();
@@ -279,9 +284,14 @@ public final class CloudSync {
         cutShort();
     }
 
+    /** Whether the automatic Sync pauses though it is on: the Randomizer is. What the Player presses works all the same. */
+    public boolean paused() {
+        return device.randomized();
+    }
+
     /** Whether a game has run since everything was last in step, or a sync found no connection. */
     public boolean due() {
-        return on() && record().due();
+        return on() && !paused() && record().due();
     }
 
     /** When everything was last in step, in milliseconds since 1970; 0 for never. */
@@ -465,7 +475,7 @@ public final class CloudSync {
      * answers, and for a sync under way: not for a thread that draws. It never waits for the Player's.
      */
     public Result sync() {
-        return alone(run -> on() ? everySave(run) : Result.of(State.OFF, ""));
+        return alone(true, run -> on() && !paused() ? everySave(run) : Result.of(State.OFF, ""));
     }
 
     /** The same at the Player's press, with the switch on or off. */
@@ -473,7 +483,7 @@ public final class CloudSync {
         return alone(run -> {
             Result result = everySave(run);
             // (off, no later one makes up for it)
-            return result.state() == State.OFFLINE && !on() ? Result.of(State.OFFLINE, "Steam can't be reached now. Press \u201cSync now\u201d again once it can.") : result;
+            return result.state() == State.OFFLINE && (!on() || paused()) ? Result.of(State.OFFLINE, "Steam can't be reached now. Press \u201cSync now\u201d again once it can.") : result;
         });
     }
 
@@ -565,8 +575,13 @@ public final class CloudSync {
     }
 
     private Result alone(Work work) {
+        return alone(false, work);
+    }
+
+    private Result alone(boolean automatic, Work work) {
         synchronized (oneAtATime) {
             Run run = new Run();
+            run.automatic = automatic;
             synchronized (lock) {
                 current = run;
             }
@@ -598,6 +613,7 @@ public final class CloudSync {
     }
 
     private final class Run {
+        private boolean automatic; // (nobody pressed for it)
         private boolean stopped;
         private SteamPort.Connection connection;
         private Sides sides;
@@ -1011,6 +1027,59 @@ public final class CloudSync {
 
         private void date(String name, String sha1, long writtenAt) throws IOException {
             change(r -> r.date(name, sha1, writtenAt));
+        }
+    }
+
+    // ---- the Randomizer
+
+    /**
+     * Every Save is backed up, then the change is made, with no Sync in between: an automatic one under way is cut short, one
+     * that the Player pressed is waited for. A Save that waits in the Shared save folder, which the next game takes in, and one
+     * there that this device's Save of that number differs from, are backed up too: the randomized game would write over them.
+     */
+    @Override
+    public String backUpThen(RandomizerMod.Change change) throws IOException {
+        synchronized (lock) {
+            if (current != null && current.automatic) current.stop();
+        }
+        synchronized (oneAtATime) {
+            Path app = device.appFolder();
+            if (app == null) return "This device's storage can't be reached now.";
+            if (!mayReplace()) return "The game is running. Quit it before you change the Randomizer.";
+            try {
+                backUpEverySave(app);
+            } catch (IOException e) {
+                return "Your saves couldn't be backed up, so nothing was changed. Is this device's storage full?";
+            }
+            change.make();
+            return "";
+        }
+    }
+
+    private void backUpEverySave(Path app) throws IOException {
+        SaveBackups backups = backups(app);
+        Path saves = app.resolve(SAVES);
+        if (Files.exists(saves)) {
+            for (Path file : Save.files(saves).values()) backUp(backups, file, false);
+        }
+        Path shared = device.sharedSaves();
+        Map<String, Path> others = Collections.emptyMap();
+        try {
+            if (shared != null && Files.isDirectory(shared)) others = Save.files(shared);
+        } catch (IOException e) {
+            // (Android doesn't let the App see it: the game takes nothing from it then either)
+        }
+        for (Path file : others.values()) backUp(backups, file, true);
+    }
+
+    private void backUp(SaveBackups backups, Path file, boolean shared) throws IOException {
+        String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+        long changedAt = Files.getLastModifiedTime(file).toMillis(); // (before its bytes: the game may write it in between)
+        byte[] bytes = Files.readAllBytes(file);
+        if (bytes.length == Save.BYTES) {
+            backups.keep(Why.RANDOMIZER, name, bytes, record().writtenAt(name, Sha1.of(bytes), changedAt));
+        } else if (!shared) {
+            backups.putAside(name, bytes);
         }
     }
 

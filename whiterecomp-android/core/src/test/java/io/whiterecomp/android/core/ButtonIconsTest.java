@@ -33,7 +33,7 @@ class ButtonIconsTest {
     }
 
     private void play() throws IOException {
-        Mods.of(config, folders(), store).writeLines(config);
+        Mods.of(config, folders(), store, change -> "").writeLines(config);
     }
 
     @Test

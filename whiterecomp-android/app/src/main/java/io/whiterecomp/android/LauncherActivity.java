@@ -679,7 +679,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
      * them off; or at once when the Player doesn't want to wait. Without a connection nothing is asked: no answer could be carried out.
      */
     private boolean syncBeforePlay() {
-        if (!SaveSync.of(this).on() || !SaveSync.online(this)) return false;
+        if (!SaveSync.of(this).on() || SaveSync.of(this).paused() || !SaveSync.online(this)) return false;
         waitForSaves("Syncing your saves", "The game starts by itself once your saves are the same here and on Steam.", done -> SaveSync.run(this, done), SYNC_MILLIS,
                 result -> askThenPlay(new ConflictQuestions(result.conflicts()), false));
         return true;

@@ -3,6 +3,7 @@ package io.whiterecomp.android.core.mods;
 
 import io.whiterecomp.android.core.archive.GameArchive;
 import io.whiterecomp.android.core.files.Folders;
+import io.whiterecomp.android.core.mods.rando.Randomizer;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -141,7 +142,7 @@ public final class SetComparison {
         return changed;
     }
 
-    /** The files the Runtime reads: the manifest, the lists and the extensions. */
+    /** The files the Runtime reads: the manifest, the lists and the extensions; and the Randomizer's list of what moved. */
     private void files(Path ours, Path theirs) throws IOException {
         Set<String> names = new LinkedHashSet<>();
         for (Path set : new Path[] {ours, theirs}) {
@@ -151,6 +152,7 @@ public final class SetComparison {
                 }
             }
             if (Files.exists(set.resolve(ModFiles.MANIFEST))) names.add(ModFiles.MANIFEST);
+            if (Files.exists(set.resolve(Randomizer.LIST))) names.add(Randomizer.LIST);
         }
         int same = 0;
         for (String name : names) {

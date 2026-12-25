@@ -68,14 +68,14 @@ class ModsTest {
 
     @Test
     void theModsOfTheAppInThePagesOrder() throws IOException {
-        List<Mod> mods = Mods.of(new FakeConfig(""), new ModFolders(List.of()), new FakeStore()).all();
-        assertEquals(List.of("Hard Mode", "Better Button Icons", "HD Fonts and GUI", "Translation packs"), mods.stream().map(Mod::name).collect(java.util.stream.Collectors.toList()));
+        List<Mod> mods = Mods.of(new FakeConfig(""), new ModFolders(List.of()), new FakeStore(), change -> "").all();
+        assertEquals(List.of("Hard Mode", "Randomizer", "Better Button Icons", "HD Fonts and GUI", "Translation packs"), mods.stream().map(Mod::name).collect(java.util.stream.Collectors.toList()));
         assertTrue(mods.get(0).needs().isEmpty());
     }
 
     @Test
     void thePagesGroupsHoldEachModOnce() throws IOException {
-        Mods mods = Mods.of(new FakeConfig(""), new ModFolders(List.of()), new FakeStore());
+        Mods mods = Mods.of(new FakeConfig(""), new ModFolders(List.of()), new FakeStore(), change -> "");
         List<String> names = new java.util.ArrayList<>();
         for (Mod.Group group : Mod.Group.values()) {
             for (Mod mod : mods.in(group)) {
@@ -89,7 +89,7 @@ class ModsTest {
     @Test
     void hardModeAloneLeavesTheFileAsItIs() throws IOException {
         FakeConfig config = new FakeConfig(BEFORE);
-        assertTrue(Mods.of(config, new ModFolders(List.of()), new FakeStore()).writeLines(config));
+        assertTrue(Mods.of(config, new ModFolders(List.of()), new FakeStore(), change -> "").writeLines(config));
         assertEquals(BEFORE, config.text);
         assertEquals(0, config.writes);
     }

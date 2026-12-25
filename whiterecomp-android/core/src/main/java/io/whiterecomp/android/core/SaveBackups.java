@@ -35,7 +35,7 @@ import java.util.regex.Pattern;
  * installation Android may not show the App what the earlier one has put into the lasting folder: then {@link #earlier} says so, and
  * {@link #bringIn} takes them in again through a folder that the Player has picked.
  *
- * <p>The Player's, a Conflict's and imported ones stay until the Player deletes them, and so does every one with a name. Of the others
+ * <p>The Player's, a Conflict's, those made before the Randomizer and imported ones stay until the Player deletes them, and so does every one with a name. Of the others
  * that the App made before it replaced a Save, the newest {@link #APPS_KEPT} of each Save stay, and the one with the longest play time.
  * The same bytes for the same Save aren't kept twice.
  *
@@ -58,7 +58,9 @@ public final class SaveBackups {
         /** It came from a folder of the Player's, without a reason of its own. */
         IMPORTED,
         /** Put aside by the Runtime. */
-        GAME
+        GAME,
+        /** The App made it before the Randomizer was changed, which makes Saves of another game. */
+        RANDOMIZER
     }
 
     /** @param description of the Save in it */

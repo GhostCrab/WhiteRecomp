@@ -3,6 +3,7 @@ package io.whiterecomp.android.core;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -47,6 +48,8 @@ class CloudSyncTest {
     private String account = "account=cid\ntoken=secret-token\n";
     private String record = "";
     private boolean gameRuns;
+    /** Whether the Randomizer is on. */
+    private boolean randomized;
     /** A game that is seen for the first time after so many looks; -1 for none. */
     private int looksUntilItRuns = -1;
     private boolean online = true;
@@ -89,6 +92,11 @@ class CloudSyncTest {
         @Override
         public long now() {
             return System.currentTimeMillis() + later;
+        }
+
+        @Override
+        public boolean randomized() {
+            return randomized;
         }
 
         @Override
@@ -220,6 +228,124 @@ class CloudSyncTest {
         assertHere(SAVE, 1);
         assertOnSteam(SAVE, 2);
         assertEquals("", record);
+    }
+
+    // ---- the Randomizer: nothing by itself, and a Backup before every change
+
+    private final List<String> changes = new ArrayList<>();
+
+    private String change(String what) throws IOException {
+        return sync.backUpThen(() -> {
+            changes.add(what + " " + kept());
+        });
+    }
+
+    /** Claim: while the Randomizer is on, no path syncs by itself: at Play, after a game, at the App's start, a waiting service. */
+    @Test
+    void whileTheRandomizerIsOnNothingIsSyncedByItself() throws IOException {
+        inStep();
+        int opened = steam.opened;
+        randomized = true;
+        gameWrites(SAVE, 2, NOON + HOUR);
+        cloud.put(SAVE, save(3), NOON + 2 * HOUR); // (both changed: a Conflict, were it asked)
+        sync.gameStarts();
+        assertEquals(State.OFF, sync.sync().state()); // (at Play, and a waiting service's)
+        gameRuns = true;
+        assertEquals(State.OFF, sync.sync().state()); // (a Save written while the game runs)
+        gameRuns = false;
+        assertFalse(sync.due()); // (after the game, at the App's start, the job that waits for a connection)
+        assertEquals(SyncNeed.NOTHING, sync.need());
+        assertEquals(State.OFF, open().sync().state());
+        assertEquals(opened, steam.opened);
+        assertHere(SAVE, 2);
+        assertOnSteam(SAVE, 3);
+        assertTrue(sync.on(), "the switch stays as the Player has it");
+        assertEquals(List.of(), sync.conflicts());
+
+        // switched off again, the sync goes on as before
+        randomized = false;
+        assertTrue(sync.due());
+        assertEquals(1, sync.sync().conflicts().size());
+    }
+
+    @Test
+    void whatThePlayerPressesWorksWhileTheRandomizerIsOn() throws IOException {
+        inStep();
+        randomized = true;
+        gameWrites(SAVE, 2, NOON + HOUR);
+        assertEquals(State.DONE, sync.syncNow().state());
+        assertOnSteam(SAVE, 2);
+    }
+
+    /** Claim: no change of the Randomizer happens without a whole Backup before it. */
+    @Test
+    void aChangeComesOnlyOnceEverySaveIsBackedUp() throws IOException {
+        gameWrites(SAVE, 1, NOON);
+        gameWrites(THIRD, 2, NOON);
+        assertEquals("", change("on"));
+        assertEquals(1, changes.size());
+        assertEquals("on [RANDOMIZER ff13-00.dat 1, RANDOMIZER ff13-02.dat 2]", changes.get(0).replace("RANDOMIZER ff13-02.dat 2, RANDOMIZER ff13-00.dat 1",
+                "RANDOMIZER ff13-00.dat 1, RANDOMIZER ff13-02.dat 2"));
+    }
+
+    @Test
+    void severalChangesInOneVisitMakeOneBackupAlsoWithQuickPresses() throws Exception {
+        gameWrites(SAVE, 1, NOON);
+        List<Thread> presses = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            presses.add(new Thread(() -> {
+                try {
+                    sync.backUpThen(() -> {});
+                } catch (IOException e) {
+                    throw new AssertionError(e);
+                }
+            }));
+        }
+        presses.forEach(Thread::start);
+        for (Thread press : presses) press.join();
+        assertEquals(1, kept().size());
+        change("seed");
+        change("part");
+        assertEquals(1, kept().size());
+
+        // a Save that changed since starts another visit: its new state is backed up too
+        gameWrites(SAVE, 2, NOON + HOUR);
+        change("again");
+        assertEquals(2, kept().size());
+
+        // and a Backup the Player deleted is made again
+        for (Backup b : sync.backups().list()) sync.backups().delete(b);
+        change("after deleting");
+        assertEquals(1, kept().size());
+    }
+
+    @Test
+    void aBackupThatFailsChangesNothing() throws IOException {
+        Files.createDirectories(app.resolve("save-backups"));
+        Files.delete(app.resolve("save-backups"));
+        Files.write(app.resolve("save-backups"), new byte[] {1}); // (no folder can be made there)
+        gameWrites(SAVE, 1, NOON);
+        assertNotEquals("", change("on"));
+        assertEquals(List.of(), changes);
+    }
+
+    @Test
+    void noChangeBesideAGame() throws IOException {
+        gameWrites(SAVE, 1, NOON);
+        gameRuns = true;
+        assertNotEquals("", change("on"));
+        assertEquals(List.of(), changes);
+        assertEquals(List.of(), kept());
+    }
+
+    /** A randomized game writes its saves over those in the Shared save folder, and takes the newer ones from there in. */
+    @Test
+    void whatLiesInTheSharedFolderIsBackedUpToo() throws IOException {
+        gameWrites(SAVE, 1, NOON + HOUR);
+        arrivesInTheSharedFolder(SAVE, save(2), NOON); // (another App's, older: the game would write over it)
+        arrivesInTheSharedFolder(THIRD, save(3), NOON);
+        assertEquals("", change("on"));
+        assertEquals(3, kept().size());
     }
 
     // ---- one side

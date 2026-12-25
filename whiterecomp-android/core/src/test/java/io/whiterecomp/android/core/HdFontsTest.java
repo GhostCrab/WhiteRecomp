@@ -139,7 +139,7 @@ class HdFontsTest {
     void theRuntimeIsGivenTheFolderAboveAndSwitchedOffNothing() throws IOException {
         add(MadeUpRar.of(files(1)));
         OptionsTableTest.FakeConfig config = new OptionsTableTest.FakeConfig("A=1\n");
-        Mods mods = Mods.of(config, folders(), store);
+        Mods mods = Mods.of(config, folders(), store, change -> "");
         mods.writeLines(config);
         assertEquals("A=1\nXRC_HD_DIR=" + dir.resolve("mods/hd") + "\n", config.text);
         fonts().setOn(false);

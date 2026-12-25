@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core.mods;
 
+import io.whiterecomp.android.core.Mods;
 import io.whiterecomp.android.core.OptionsTable;
+import io.whiterecomp.android.core.RandomizerMod;
 import io.whiterecomp.android.core.Translations;
 import io.whiterecomp.android.core.archive.ArchiveList;
 import io.whiterecomp.android.core.archive.GameArchive;
 import io.whiterecomp.android.core.archive.Zlib;
 import io.whiterecomp.android.core.fetch.StoppedException;
 import io.whiterecomp.android.core.files.Folders;
+import io.whiterecomp.android.core.mods.rando.Randomizer;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -117,8 +120,8 @@ public final class ModFiles {
      * The Mods that change the game's data, in the order they have a claim on an entry: the Randomizer (tables), the
      * translation, the Seventh Ark's fixes, the models. A new one adds its line here.
      */
-    public static List<ChangeSource> sources(OptionsTable.ConfigFile config, Translations translations) {
-        return Arrays.asList(new TranslationSource(translations), new SeventhArk(config));
+    public static List<ChangeSource> sources(OptionsTable.ConfigFile config, Mods.Store record, Translations translations) {
+        return Arrays.asList(new Randomizer(() -> RandomizerMod.choices(record)), new TranslationSource(translations), new SeventhArk(config));
     }
 
     public static GameData in(Path game) {
@@ -305,6 +308,7 @@ public final class ModFiles {
             Path into = folder.resolve(MAKING);
             Files.createDirectories(into);
             build(into, regions, progress);
+            ownFiles(into, wanted);
             if (!source.equals(source(wanted(without)))) {
                 throw new Failed(null, "The game's files or your choices changed meanwhile.", null);
             }
@@ -316,6 +320,18 @@ public final class ModFiles {
         } catch (IOException | RuntimeException e) {
             remove();
             throw new Failed(mod, sentence(words(e)), e);
+        }
+    }
+
+    /** The sources' own files beside the changed archives; a name that could leave the set's folder is refused. */
+    private static void ownFiles(Path into, List<ChangeSource> wanted) throws IOException {
+        for (ChangeSource source : wanted) {
+            for (Map.Entry<String, byte[]> file : source.files().entrySet()) {
+                if (!file.getKey().matches("[a-z0-9_]+\\.txt") || file.getKey().equals(MANIFEST) || file.getKey().equals(RECORD)) {
+                    throw new Failed(source.name(), source.name() + " can't be made: it names a file that has no place in the set.", null);
+                }
+                write(into.resolve(file.getKey()), file.getValue());
+            }
         }
     }
 

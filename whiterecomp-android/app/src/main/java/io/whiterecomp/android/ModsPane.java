@@ -14,6 +14,7 @@ import io.whiterecomp.android.core.ImportedMod;
 import io.whiterecomp.android.core.Mod;
 import io.whiterecomp.android.core.ModImport;
 import io.whiterecomp.android.core.Mods;
+import io.whiterecomp.android.core.RandomizerMod;
 import io.whiterecomp.android.core.Translations;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -57,6 +58,7 @@ final class ModsPane implements TabbedPage.Content {
     /** The App's part for one of the core's Mods: a new Mod adds its line here (and in the core's Mods.of). */
     private ModSection section(Mod mod) {
         if (mod instanceof HardMode) return new HardModeSection(activity, (HardMode) mod);
+        if (mod instanceof RandomizerMod) return new RandomizerSection(activity, (RandomizerMod) mod);
         if (mod instanceof ButtonIcons) return new ButtonIconsSection(activity, (ButtonIcons) mod, file, adding);
         if (mod instanceof Translations) return new TranslationSection(activity, (Translations) mod, file, adding);
         if (mod instanceof ImportedMod) return new ImportedModSection(activity, (ImportedMod) mod, file, adding);

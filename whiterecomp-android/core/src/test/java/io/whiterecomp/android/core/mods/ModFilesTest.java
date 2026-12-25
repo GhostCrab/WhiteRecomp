@@ -85,7 +85,7 @@ class ModFilesTest {
     }
 
     private ModFiles files() {
-        return files(ModFiles.sources(config, new Translations(new ModFolders(List.of()), new NoChoices())));
+        return files(ModFiles.sources(config, new NoChoices(), new Translations(new ModFolders(List.of()), new NoChoices())));
     }
 
     private ModFiles files(List<ChangeSource> sources) {
@@ -169,7 +169,7 @@ class ModFilesTest {
         config.text = "XRC_AIRSHIP=0\n";
         ModFiles files = new ModFiles(app, rel -> {
             throw new AssertionError("looked at " + rel);
-        }, ModFiles.sources(config, new Translations(new ModFolders(List.of()), new NoChoices())), folder -> free);
+        }, ModFiles.sources(config, new NoChoices(), new Translations(new ModFolders(List.of()), new NoChoices())), folder -> free);
         assertEquals(ModFiles.State.NOTHING, files.state(ALL));
         files.make(ALL, QUIET);
         assertFalse(Files.exists(app.resolve("changed-data")));
@@ -179,7 +179,7 @@ class ModFilesTest {
     void switchedOffTheSetGoesAndTheSettingsAreAsBefore() throws IOException {
         String off = "XRC_HARD=1,1,1,0,0,0,0,0\n# mine\n";
         config.text = off;
-        Mods mods = Mods.of(config, new ModFolders(List.of()), new NoChoices());
+        Mods mods = Mods.of(config, new ModFolders(List.of()), new NoChoices(), change -> "");
         mods.writeLines(config, files().usable(ALL));
         assertEquals(off, config.text);
 
@@ -421,7 +421,7 @@ class ModFilesTest {
     void theComparisonFindsTheSameAndFindsADifference() throws IOException {
         files().make(ALL, QUIET);
         Path other = temp.resolve("other");
-        new ModFiles(other, ModFiles.in(game), ModFiles.sources(config, new Translations(new ModFolders(List.of()), new NoChoices())), folder -> free).make(ALL, QUIET);
+        new ModFiles(other, ModFiles.in(game), ModFiles.sources(config, new NoChoices(), new Translations(new ModFolders(List.of()), new NoChoices())), folder -> free).make(ALL, QUIET);
         SetComparison.Report same = SetComparison.of(app.resolve("changed-data"), other.resolve("changed-data"), game);
         assertEquals(List.of(), same.differences());
         assertTrue(same.lines().contains("zone/white_z105u_img.win32.bin: 2 changed by us, 2 by them, 2 the same bytes"), same.lines().toString());
@@ -448,6 +448,65 @@ class ModFilesTest {
         assertTrue(files().idle(), "an import is no set");
         files().make(ALL, QUIET);
         assertTrue(Files.exists(imported));
+    }
+
+    /** A source with a file of its own for the set, named {@code name}. */
+    private static final class Listing implements ChangeSource {
+        private final String name;
+
+        Listing(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String name() {
+            return "Listing";
+        }
+
+        @Override
+        public boolean wanted() {
+            return true;
+        }
+
+        @Override
+        public String madeFrom() {
+            return name;
+        }
+
+        @Override
+        public long bytes() {
+            return 100;
+        }
+
+        @Override
+        public void changes(Archive archive, GameArchive read, Changes changes) {
+            if (archive.kind() == Archive.Kind.MAIN) changes.change("db/first.bin", original -> new byte[] {1});
+        }
+
+        @Override
+        public Map<String, byte[]> files() {
+            return Map.of(name, new byte[] {4, 2});
+        }
+    }
+
+    @Test
+    void aSourcesOwnFileIsPartOfTheSet() throws IOException {
+        files(List.of(new Listing("a_list.txt"))).make(ALL, QUIET);
+        assertArrayEquals(new byte[] {4, 2}, Files.readAllBytes(app.resolve("changed-data/a_list.txt")));
+        Files.delete(app.resolve("changed-data/a_list.txt"));
+        assertEquals(ModFiles.State.TO_MAKE, files(List.of(new Listing("a_list.txt"))).state(ALL), "made with it, gone with it");
+        files(List.of(new Listing("a_list.txt"))).remove();
+        assertFalse(Files.exists(app.resolve("changed-data")));
+    }
+
+    @Test
+    void aSourcesFileCannotLeadOutOfTheSet() {
+        for (String name : new String[] {"../out.txt", "xrc_mods.txt", "made.txt", "a/b.txt", "A.txt"}) {
+            ModFiles.Failed failed = assertThrows(ModFiles.Failed.class, () -> files(List.of(new Listing(name))).make(ALL, QUIET), name);
+            assertEquals("Listing", failed.mod());
+            assertFalse(Files.exists(app.resolve("changed-data")));
+            assertFalse(Files.exists(app.resolve("out.txt")));
+        }
     }
 
     @Test

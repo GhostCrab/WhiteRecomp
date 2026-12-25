@@ -8,13 +8,13 @@
 
 **Blocks:** 60 (HD Fonts and GUI), 62 (Translation packs)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] "Add a mod" opens Android's picker for a file, or for a folder that was unpacked before. No permission is asked for *(Nova: the zip picked from Download, and an unpacked folder `wr59-unpacked` picked with Android's "Use this folder"; the App asked for no permission)*
 - [x] The Mod is told by what is in it, never by its name. Something else gets a sentence saying what it is or isn't, a known Mod that has no ticket yet included *(`ModImportTest.itIsToldByWhatIsInItWhateverItIsCalled`, `somethingElseGetsASentenceAboutWhatItIs`; only the right file was picked on the Nova)*
 - [x] The row says what is missing, has a link to the mod's page on Nexus, and after the import a switch and "Remove" with the space it frees *(Nova: "Needs its file" with the sentence, then the switch, the choice and "Remove (frees 0.3 MB)", used. "Its page on Nexus" was not pressed)*
 - [x] The icons are cut out of the mod's two files as Upstream's launcher does it, and checked in the same way. An import cut short leaves nothing that looks whole *(Nova: the mod's own file, the pictures seen in the game; `ModImportTest`)*
-- [ ] Automatic, Xbox or PlayStation. What Automatic shows on both handhelds is looked at and said in Comments; if it is wrong there, the default is the right one of the other two
+- [x] Automatic, Xbox or PlayStation. What Automatic shows on both handhelds is looked at and said in Comments; if it is wrong there, the default is the right one of the other two *(Automatic shows PlayStation buttons on both handhelds, though both pads are named "Xbox Wireless Controller", so Xbox is the default; see Comments)*
 - [x] In the game the buttons are the chosen ones. Switched off, they are the game's own. The game's files are untouched *(Nova, the title's list of saves: Xbox, PlayStation, and switched off the game's own; screenshots. The App writes only into its `Mods` folder and `ff13.cfg`)*
 - [x] JVM tests with made-up files: telling Mods apart, a wrong file, one cut short, an import again, removing *(`ModImportTest`, `ButtonIconsTest`)*
 - [x] The ledger has its row. The owner gets a screenshot of the game with each kind *(the row "Better Button Icons"; `59-xbox.png`, `59-playstation.png`, `59-mod-page.png`, `59-proof-made-picture.png` in the run's screenshots)*
@@ -74,3 +74,8 @@ The shot is the list of saves; the log says "PlayStation buttons" or "Xbox 360 b
 - The default is Xbox, not Automatic (above).
 - Without the Mod a handheld shows keyboard keys in the game's prompts. `XRC_FORCE_BUTTONS=generic` would show the game's own controller pictures and needs no file: not built.
 
+**On the Thor Max** (2026-12-24, the App of `ticket-63`, the game and so the Mod on the card)
+
+- The ZIP was picked from Download, the App named Better Button Icons and added it. "Buttons" was set to Automatic: the list of saves showed PlayStation buttons (cross, circle, triangle; `59-thor-automatic.png`), and the log said "button icons: PlayStation buttons". The pad is named "Xbox Wireless Controller" there too. The default stays Xbox.
+- With the Seventh Ark's changed set made and removed beside it (Airship on, Play, Airship off, Play) the imported Mod stayed, also a copy of it on the internal storage, where the set lies.
+- "Buttons" back to Xbox, the Mod removed through the page, the ZIP removed from Download, `ff13.cfg` as before.

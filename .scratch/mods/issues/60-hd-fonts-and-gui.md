@@ -144,3 +144,5 @@ The tests write their archives themselves (`RarWriter`, `RarBlocks`). They passe
 - Sidebar tabs 40 dp high instead of 48: a little less to hit with a thumb. Otherwise the list would scroll, or tabs would have to be put together.
 - Hard Mode's strengths are said as "+50%" and "+75%", without Upstream's "(Option 1)" and "(Option 2)"; the names of the seven changes and of the ready-made choices are Upstream's.
 - "Remove" asks with the focus on Cancel, so it takes one press more.
+
+**For round 2,** seen after the merge: the Randomizer's line in the list takes three lines, its page has nine lines of text before the first row, and a second press of A on its row reaches "Use this mod", which starts a Backup. Both its page and the translation packs' have the pattern's words and first focus only.

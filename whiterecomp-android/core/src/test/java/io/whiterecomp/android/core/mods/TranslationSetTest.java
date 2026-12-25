@@ -122,7 +122,7 @@ class TranslationSetTest {
     }
 
     private ModFiles files() {
-        return new ModFiles(app, ModFiles.in(game), ModFiles.sources(config, translations()), folder -> 1L << 30);
+        return new ModFiles(app, ModFiles.in(game), ModFiles.sources(config, new NoRecord(), translations()), folder -> 1L << 30);
     }
 
     private ModFiles made() throws IOException {
@@ -249,5 +249,16 @@ class TranslationSetTest {
         assertEquals(ModFiles.State.TO_REMOVE, files().state(ALL));
         made();
         assertEquals(ModFiles.State.NOTHING, files().state(ALL));
+    }
+
+    /** The Randomizer is chosen nowhere here. */
+    private static final class NoRecord implements io.whiterecomp.android.core.Mods.Store {
+        @Override
+        public String read() {
+            return "";
+        }
+
+        @Override
+        public void write(String text) {}
     }
 }
