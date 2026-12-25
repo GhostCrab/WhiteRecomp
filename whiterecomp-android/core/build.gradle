@@ -32,9 +32,14 @@ test {
     useJUnitPlatform()
     finalizedBy 'animalsnifferMain' // (List.of passed every test and isn't in Android 10: ticket 12)
     // (a failing test prints its name and full assertion, locally and in CI's log, even under ./gradlew --quiet)
+    // (the outer settings count for Gradle's usual log level alone: --quiet, which scripts/check.sh passes, has its own)
     testLogging {
         events 'failed'
         exceptionFormat 'full'
+        quiet {
+            events 'failed'
+            exceptionFormat 'full'
+        }
     }
 }
 

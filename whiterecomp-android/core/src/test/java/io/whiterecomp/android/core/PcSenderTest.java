@@ -17,6 +17,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -153,6 +155,33 @@ class PcSenderTest {
         PcReceiver.beatMs = 5_000;
     }
 
+    /**
+     * Windows may hold a program's file for a moment after the program ended, and JUnit, which then can't delete the temporary folder,
+     * fails the test that passed (CI, 2026-12-25). So what was run is deleted here first, as soon as Windows lets go of it.
+     */
+    private static void deleteOnceFree(Path exe) throws Exception {
+        long end = System.currentTimeMillis() + 30_000;
+        while (true) {
+            try {
+                Files.deleteIfExists(exe);
+                return;
+            } catch (AccessDeniedException held) {
+                if (System.currentTimeMillis() > end) throw held;
+                Thread.sleep(20);
+            }
+        }
+    }
+
+    @AfterEach
+    void theCopyThatWasRunIsGone() throws Exception {
+        deleteOnceFree(dir.resolve("copy/sender.exe"));
+    }
+
+    @AfterAll
+    static void theProgramThatWasRunIsGone() throws Exception {
+        if (program != null) deleteOnceFree(program);
+    }
+
     private record Ran(int code, String said) {}
 
     private Process start(Path exe, Map<String, String> environment, String... args) throws IOException {
@@ -226,7 +255,7 @@ class PcSenderTest {
     void itFindsTheDataFolderByTheLaunchersRules() throws Exception {
         Path beside = dir.resolve("copy");
         Files.createDirectories(beside);
-        Path copy = Files.copy(program, beside.resolve("sender.exe"));
+        Path copy = Files.copy(program, beside.resolve("sender.exe")); // (deleted in theCopyThatWasRunIsGone)
         Files.write(beside.resolve("WhiteRecomp_data_folder.txt"), (data + "\n").getBytes(StandardCharsets.UTF_8));
         assertTrue(run(copy, Collections.emptyMap(), "--list").said.contains("Body Sculpting"), "the pointer beside the launcher");
 

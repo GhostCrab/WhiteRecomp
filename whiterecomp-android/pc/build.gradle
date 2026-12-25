@@ -33,6 +33,10 @@ test {
     testLogging { // (as in core/build.gradle)
         events 'failed'
         exceptionFormat 'full'
+        quiet {
+            events 'failed'
+            exceptionFormat 'full'
+        }
     }
 }
 
