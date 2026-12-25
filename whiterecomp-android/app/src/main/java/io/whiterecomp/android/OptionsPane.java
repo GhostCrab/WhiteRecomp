@@ -199,7 +199,7 @@ final class OptionsPane implements TabbedPage.Content {
             String locked = locked(option);
             String note = locked != null ? locked : note(option);
             String value = values.get(option).label();
-            View row = Ui.below(pane, playing == null ? Ui.row(activity, option.label(), note, value, () -> press(option))
+            View row = Ui.below(pane, playing == null ? row(option, note, value, locked != null)
                     : Ui.narrowRow(activity, option.label(), note, waits(option, values.get(option)) ? NEXT_TIME : "", value, () -> press(option)), 8);
             if (group == Option.Group.METRICS) last = row;
             if (option.label().equals(focus)) row.requestFocus();
@@ -212,6 +212,11 @@ final class OptionsPane implements TabbedPage.Content {
             View more = Ui.below(pane, Ui.control(activity, 0, "Advanced", Ui.Kind.TONAL, this::openAdvanced), 18);
             if ("Advanced".equals(focus)) more.requestFocus();
         }
+    }
+
+    private LinearLayout row(Option option, String note, String value, boolean locked) {
+        LinearLayout row = Ui.row(activity, option.label(), note, value, () -> press(option));
+        return locked ? Ui.quiet(row) : row;
     }
 
     /** What the choice looks like; null while the display is off. */

@@ -19,7 +19,7 @@ import java.util.TreeSet;
  */
 final class Encounters implements RandoRemap {
     static final RandoPart PART = new RandoPart(RandoPart.BATTLES, "encounters", "Encounters",
-            "A battle may come with another formation of its area (its own kinds of enemies only; not bosses, missions or chapters 1 and 2).");
+            "Other groups of the same area. Not bosses, missions, or chapters 1 and 2.");
 
     private static final String ENTRY = "btscene/wdb/entry/";
     private static final String[] MISSION_FIELDS = {"sMissionTitleStringId", "sMissionExplanationStringId", "sMissionTargetStringId",

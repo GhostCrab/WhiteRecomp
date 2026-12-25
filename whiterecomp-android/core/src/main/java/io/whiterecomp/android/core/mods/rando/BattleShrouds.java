@@ -10,7 +10,7 @@ import java.util.List;
  */
 final class BattleShrouds implements RandoStep {
     static final RandoPart PART = new RandoPart(RandoPart.BATTLES, "shrouds", "Battle Shrouds",
-            "The shroud a battle can leave behind, traded among the battles.");
+            "What battles can leave behind, traded among them.");
 
     private static final String PATH = "db/resident/bt_scene.wdb";
     private static final int WORD = 13;

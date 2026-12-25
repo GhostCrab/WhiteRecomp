@@ -7,10 +7,10 @@ package io.whiterecomp.android.core.mods.rando;
  * is why the three are one step: a changed HP mustn't decide what happens to the other two.
  */
 final class EnemyStats implements RandoStep {
-    static final RandoPart HP = new RandoPart(RandoPart.ENEMIES, "enemyhp", "Enemy HP", "Each enemy's HP changed by up to this much.", "±10%", "±25%", "±50%");
-    static final RandoPart STRENGTH = new RandoPart(RandoPart.ENEMIES, "enemystr", "Enemy Strength", "Each enemy's Strength changed by up to this much.",
+    static final RandoPart HP = new RandoPart(RandoPart.ENEMIES, "enemyhp", "Enemy HP", "More or less of it, for each enemy.", "±10%", "±25%", "±50%");
+    static final RandoPart STRENGTH = new RandoPart(RandoPart.ENEMIES, "enemystr", "Enemy Strength", "More or less of it, for each enemy.",
             "±10%", "±25%", "±50%");
-    static final RandoPart MAGIC = new RandoPart(RandoPart.ENEMIES, "enemymag", "Enemy Magic", "Each enemy's Magic changed by up to this much.",
+    static final RandoPart MAGIC = new RandoPart(RandoPart.ENEMIES, "enemymag", "Enemy Magic", "More or less of it, for each enemy.",
             "±10%", "±25%", "±50%");
 
     private static final int HP_AT = 0x10, MAGIC_AT = 0x10c, STRENGTH_AT = 0x10e;

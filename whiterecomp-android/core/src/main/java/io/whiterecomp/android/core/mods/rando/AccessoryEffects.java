@@ -12,7 +12,7 @@ import java.util.TreeMap;
  */
 final class AccessoryEffects implements RandoStep {
     static final RandoPart PART = new RandoPart(RandoPart.EQUIPMENT, "accessories", "Accessory Effects",
-            "What each accessory does, traded between accessory families (upgrades keep the effect).");
+            "What each one does, traded between families of accessories.");
 
     @Override
     public boolean changes(String path, RandoChoices choices) {

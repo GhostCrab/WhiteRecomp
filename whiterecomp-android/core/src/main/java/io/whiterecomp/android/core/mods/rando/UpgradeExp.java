@@ -4,7 +4,7 @@ package io.whiterecomp.android.core.mods.rando;
 /** The experience that weapons and accessories take for their levels. */
 final class UpgradeExp implements RandoStep {
     static final RandoPart PART = new RandoPart(RandoPart.EQUIPMENT, "exp", "Upgrade EXP",
-            "The experience weapons and accessories need to level up.", "±25%", "±50%");
+            "What weapons and accessories need for a level.", "±25%", "±50%");
 
     @Override
     public boolean changes(String path, RandoChoices choices) {

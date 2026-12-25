@@ -237,7 +237,7 @@ final class Ui {
         l.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 10));
         LinearLayout words = column(c);
         words.addView(text(c, label, 15, R.color.text, 600));
-        words.addView(text(c, note, 13, R.color.text_quiet, 400));
+        if (!note.isEmpty()) words.addView(text(c, note, 13, R.color.text_quiet, 400));
         l.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView v = text(c, value, 15, R.color.ice, 600);
         v.setGravity(Gravity.END);

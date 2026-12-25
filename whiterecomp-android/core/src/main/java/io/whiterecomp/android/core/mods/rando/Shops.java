@@ -16,7 +16,7 @@ import java.util.Set;
  */
 final class Shops implements RandoStep {
     static final RandoPart ITEMS = new RandoPart(RandoPart.SHOPS, "shopitems", "Shop Items",
-            "What each shop sells: every item it sells becomes another shop item.");
+            "Every item for sale becomes another one.");
     static final RandoPart PASSES = new RandoPart(RandoPart.SHOPS, "shoppasses", "Shop Passes", "Which pass opens which shop.");
 
     private static final String PATH = "db/resident/shop.wdb";

@@ -94,6 +94,7 @@ final class ModsPane implements TabbedPage.Content {
         View had = pane.findFocus();
         String wanted = focus != null || had == null ? focus : String.valueOf(had.getTag());
         pane.removeAllViews();
+        pane.setTag(null);
         controls = new ArrayList<>();
         ImportService.Status adding = ImportService.status();
         ModService.Status making = ModService.status();
@@ -112,7 +113,7 @@ final class ModsPane implements TabbedPage.Content {
         else if (!adding.said().isEmpty()) notice(adding.said(), adding.wrong());
         ImportService.seen();
         if (!making.running() && !making.problem().isEmpty()) {
-            notice((making.mod() == null ? "Your mods" : making.mod()) + " couldn't be made ready. " + why(making.problem(), making.mod()), true);
+            notice((making.mod() == null ? "Your mods" : "The " + making.mod()) + " couldn't be made ready. " + making.problem(), true);
         } else if (notTaken()) notice("When the game last started, it left your mods out. If that happens again, share the logs on the Help page.", true);
         Mods mods = DeviceMods.mods(activity, file);
         for (Mod.Group group : Mod.Group.values()) {
@@ -171,11 +172,6 @@ final class ModsPane implements TabbedPage.Content {
         Ui.below(box, wrong ? Ui.warning(activity, text) : Ui.text(activity, text, 15, R.color.text, 400), 0);
     }
 
-    /** The reason that a making gave, and what to do about one that lies in the game's files. */
-    static String why(String problem, String mod) {
-        return mod == null ? problem : problem + " If this happens again, press \u201cCheck and repair\u201d on the Steam page.";
-    }
-
     /** Whether the game that ran last didn't take the changed set of its data, which belongs to no one Mod. The log says why. */
     private boolean notTaken() {
         try {
@@ -226,6 +222,7 @@ final class ModsPane implements TabbedPage.Content {
         ImportService.forgetSeen(); // (how an import ended is said once)
         open = section;
         pane.removeAllViews();
+        pane.setTag(section);
         section.show(pane);
         scroll.to(0);
     }

@@ -8,7 +8,7 @@ package io.whiterecomp.android.core.mods.rando;
  */
 final class ElementalResistances implements RandoStep {
     static final RandoPart PART = new RandoPart(RandoPart.ENEMIES, "elements", "Elemental Resistances",
-            "Shuffle: an enemy's own weaknesses and resistances move to other elements. Random: drawn anew (one element always hurts).",
+            "What an enemy is weak to and what it resists.",
             "Shuffle", "Random");
 
     /** Each element's byte and the shift within it. */

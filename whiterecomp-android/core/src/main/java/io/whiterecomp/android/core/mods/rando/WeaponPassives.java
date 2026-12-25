@@ -9,7 +9,7 @@ import java.util.TreeMap;
 /** The weapons' special abilities, with their help texts, traded among each character's weapons (wea_who_...). */
 final class WeaponPassives implements RandoStep {
     static final RandoPart PART = new RandoPart(RandoPart.EQUIPMENT, "wpassives", "Weapon Passives",
-            "The weapons' special abilities, traded among each character's weapons.");
+            "Special abilities, traded among a character's weapons.");
 
     @Override
     public boolean changes(String path, RandoChoices choices) {

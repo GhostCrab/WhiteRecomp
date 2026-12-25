@@ -10,7 +10,7 @@ import java.util.List;
  */
 final class DebuffResistances implements RandoStep {
     static final RandoPart PART = new RandoPart(RandoPart.ENEMIES, "debuffs", "Debuff Resistances",
-            "Resistances to Deprotect, Deshell, Poison, Slow, Imperil, Curse, Pain, Daze, Defaith, Debrave, Dispel and Death (an immunity to Death stays).",
+            "Against Poison, Slow, Deprotect and others. An immunity to Death stays.",
             "Shuffle", "Random");
 
     private static final int DEATH = 0x13c;

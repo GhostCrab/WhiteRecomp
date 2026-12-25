@@ -10,7 +10,7 @@ import java.util.Map;
 /** The music tracks traded among the scenes, by entries that point at each other's data; the fanfare and jingles stay. */
 final class Music implements RandoRemap {
     static final RandoPart PART = new RandoPart(RandoPart.MUSIC, "music", "Music",
-            "The game's music tracks traded among the scenes (the fanfare and jingles stay).");
+            "Tracks traded among the scenes. The fanfare stays.");
 
     private static final List<String> KEPT = Arrays.asList("music_fanfare", "music_result", "music_6gameover");
 
