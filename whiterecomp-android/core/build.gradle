@@ -37,3 +37,9 @@ test {
         exceptionFormat 'full'
     }
 }
+
+// (PcSenderTest builds the PC's program, mod-sender/, and sends with it: it runs again when that changed)
+tasks.named('test') {
+    inputs.files(fileTree(rootProject.file('mod-sender')) { exclude 'build' }).withPropertyName('modSender')
+    systemProperty 'modSender', rootProject.file('mod-sender').path
+}
