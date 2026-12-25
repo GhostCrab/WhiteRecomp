@@ -83,7 +83,8 @@ public final class RandomizerMod implements Mod {
         if (choices().on() == on) return "";
         return guard.backUpThen(() -> {
             RandoChoices now = choices();
-            if (on && now.seed() == 0) now = first(now);
+            if (on && now.seed() == 0) now = now.withSeed(RandoChoices.newSeed());
+            if (on && now.untouched()) now = first(now);
             write(now.withSwitch(on));
         });
     }
@@ -100,7 +101,7 @@ public final class RandomizerMod implements Mod {
     }
 
     private static RandoChoices first(RandoChoices none) {
-        RandoChoices now = none.withSeed(RandoChoices.newSeed());
+        RandoChoices now = none;
         for (String chosen : FIRST) {
             String[] parts = chosen.split("=");
             now = now.withPart(Randomizer.part(parts[0]), Integer.parseInt(parts[1]) - 1);

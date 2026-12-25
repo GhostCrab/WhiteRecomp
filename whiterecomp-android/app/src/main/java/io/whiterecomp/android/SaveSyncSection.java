@@ -37,7 +37,7 @@ final class SaveSyncSection implements SavesPane.Section {
         boolean on = page.sync.on();
         Ui.below(pane, Ui.row(page.activity, "Automatic sync with Steam Cloud", on ? "Your saves are kept the same here and on your PC: before you play, when you save, and after you quit."
                 : "No save is replaced here or on Steam until you press a button for it on this page.", on ? "On" : "Off", () -> flip(on)), 12);
-        if (page.sync.paused()) {
+        if (on && page.sync.paused()) {
             Ui.below(pane, Ui.warning(page.activity, "The automatic sync is paused while the Randomizer is on, so that saves of a randomized game don't reach your PC by"
                     + " themselves. The buttons here still work: \u201cSync now\u201d and \u201cSend to Steam\u201d send such saves to Steam."), 12);
         }

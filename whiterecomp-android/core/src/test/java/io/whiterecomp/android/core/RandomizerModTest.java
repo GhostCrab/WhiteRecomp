@@ -55,6 +55,14 @@ class RandomizerModTest {
     }
 
     @Test
+    void aSeedTypedBeforeTheFirstSwitchingOnStaysAndStandardIsStillChosen() throws IOException {
+        mod.setSeed(0xabcd);
+        mod.setOn(true);
+        assertEquals(0xabcd, mod.choices().seed());
+        assertEquals(1, mod.choices().strength(Randomizer.part("enemyhp")));
+    }
+
+    @Test
     void everyChangeGoesThroughTheBackupAndWhatChangesNothingDoesNot() throws IOException {
         mod.setOn(true);
         mod.setOn(true);

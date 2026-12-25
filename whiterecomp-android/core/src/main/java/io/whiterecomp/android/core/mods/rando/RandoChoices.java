@@ -96,6 +96,11 @@ public final class RandoChoices {
         return n <= 0 ? -1 : Math.min(n - 1, Math.max(0, part.strengths().size() - 1));
     }
 
+    /** Whether any part was ever switched on or off: till then the first switching on chooses them. */
+    public boolean untouched() {
+        return parts.isEmpty();
+    }
+
     /** Whether the part is chosen, whatever the switch says. */
     public boolean has(RandoPart part) {
         return strength(part) >= 0;
