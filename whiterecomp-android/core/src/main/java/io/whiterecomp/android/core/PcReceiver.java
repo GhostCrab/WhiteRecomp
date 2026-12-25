@@ -510,7 +510,7 @@ public final class PcReceiver implements Closeable {
                     beside = room.beside();
                 }
                 long needed = 0;
-                coming.have = coming.inbox.have(coming.files);
+                coming.have = coming.inbox.reconcile(coming.files);
                 for (int i = 0; i < coming.files.size(); i++) {
                     long size = coming.files.get(i).size();
                     total += size;

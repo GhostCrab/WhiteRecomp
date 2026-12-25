@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.View;
 import io.whiterecomp.android.core.LauncherPage;
 import io.whiterecomp.android.core.ModImport;
 import io.whiterecomp.android.core.ModRefused;
@@ -21,6 +22,7 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
  * Adds a Mod that the Player picked, or removes one (the core's ModImport), going on with the App out of sight and the screen off
@@ -49,6 +51,7 @@ public final class ImportService extends WorkService {
     private static volatile Status status = new Status(false, 0, 0, "", false);
     private static volatile boolean cancelled;
     private static volatile String name = ""; // (of the Mod being added; empty while one is removed)
+    private static volatile boolean removes; // (this run takes a Mod away, and adds none)
     private static volatile boolean low; // (it waits: the battery is low, with no charger)
     private static volatile boolean seen; // (the Player was shown how the last run ended)
     private long mostHeap; // (of this run, for the log: the RAR reader keeps its window on the Java heap)
@@ -69,6 +72,25 @@ public final class ImportService extends WorkService {
     /** The Mod being added, as the Mods page has it, or a translation pack's own name; empty when none is. */
     static String adding() {
         return running() ? name : "";
+    }
+
+    /** Whether a Mod is being removed. */
+    static boolean removing() {
+        return running() && removes;
+    }
+
+    /** For a page that asked for a removal: {@code over} gets what went wrong, empty for nothing, once it has ended. */
+    static void whenRemoved(View on, Consumer<String> over) {
+        on.postDelayed(() -> {
+            if (running()) {
+                whenRemoved(on, over);
+                return;
+            }
+            Status ended = status();
+            seen(); // (that page shows it)
+            forgetSeen();
+            over.accept(ended.wrong() ? ended.said() : "");
+        }, 200);
     }
 
     static boolean waitsForBattery() {
@@ -113,6 +135,7 @@ public final class ImportService extends WorkService {
 
     static String remove(Context c, String mod) {
         String why = begin(c, "");
+        removes = why == null || removes;
         if (why == null) c.startForegroundService(new Intent(c, ImportService.class).putExtra(REMOVE, mod));
         return why;
     }
@@ -122,6 +145,7 @@ public final class ImportService extends WorkService {
         if (why != null) return why;
         cancelled = false;
         name = mod;
+        removes = false;
         low = false;
         seen = false;
         status = new Status(true, 0, 0, "", false);

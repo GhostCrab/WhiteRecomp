@@ -81,7 +81,7 @@ public final class PcInbox {
      * How much of each offered file is here. A part that has all its bytes is checked now and put in place; what is of another content,
      * or of a file that isn't offered, goes.
      */
-    long[] have(List<Offered> offered) throws IOException {
+    long[] reconcile(List<Offered> offered) throws IOException {
         Map<String, String> recorded = recorded();
         // (the storage takes no notice of case, so neither do the names here; and a part is one, though two files may have its content)
         Set<String> wanted = new HashSet<>(), given = new HashSet<>();

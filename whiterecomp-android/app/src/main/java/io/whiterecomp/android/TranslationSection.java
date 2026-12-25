@@ -183,25 +183,16 @@ final class TranslationSection implements ModSection {
             problem = why == null ? "" : why;
             removing = why == null;
             pages.drawAnew();
-            if (removing) followRemoving();
+            if (removing) ImportService.whenRemoved(pane, this::removed);
         });
     }
 
-    /** Goes back to the packs when the removing is over, which takes a moment. */
-    private void followRemoving() {
-        pane.postDelayed(() -> {
-            if (ImportService.running()) {
-                followRemoving();
-                return;
-            }
-            removing = false;
-            ImportService.Status ended = ImportService.status();
-            problem = ended.wrong() ? ended.said() : "";
-            ImportService.seen(); // (this page shows it)
-            ImportService.forgetSeen();
-            if (pane.getTag() != this) return; // (another page took its place)
-            if (ended.wrong()) pages.drawAnew();
-            else pages.back();
-        }, 200);
+    /** Back to the packs, unless it went wrong. */
+    private void removed(String wrong) {
+        removing = false;
+        problem = wrong;
+        if (pane.getTag() != this) return; // (another page took its place)
+        if (wrong.isEmpty()) pages.back();
+        else pages.drawAnew();
     }
 }

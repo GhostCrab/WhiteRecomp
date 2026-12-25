@@ -747,9 +747,9 @@ class PcReceiverTest {
         PcInbox.Offered before = new PcInbox.Offered("hd_textures/Menu/a.dds", 3, PcInbox.hex(PcClient.sha(content)));
         PcInbox.Offered after = new PcInbox.Offered("hd_textures/menu/a.dds", 3, before.sum());
         arrive(inbox, before, content);
-        if (inbox.have(Collections.singletonList(after))[0] == 0) arrive(inbox, after, content);
+        if (inbox.reconcile(Collections.singletonList(after))[0] == 0) arrive(inbox, after, content);
 
-        assertEquals(3, inbox.have(Collections.singletonList(after))[0]);
+        assertEquals(3, inbox.reconcile(Collections.singletonList(after))[0]);
 
         assertTrue(Files.isRegularFile(inbox.files().resolve(after.name())), "what is said to be here is here");
     }
@@ -767,7 +767,7 @@ class PcReceiverTest {
         assertThrows(IllegalStateException.class, () -> arrive(inbox, new PcInbox.Offered("hope.txt", 3, PcInbox.hex(PcClient.sha(two))), two));
         io.whiterecomp.android.core.files.Folders.before = () -> {};
 
-        assertEquals(0, inbox.have(Collections.singletonList(first))[0], "the earlier sum doesn't vouch for the later content");
+        assertEquals(0, inbox.reconcile(Collections.singletonList(first))[0], "the earlier sum doesn't vouch for the later content");
     }
 
     private static void arrive(PcInbox inbox, PcInbox.Offered file, byte[] content) throws IOException {

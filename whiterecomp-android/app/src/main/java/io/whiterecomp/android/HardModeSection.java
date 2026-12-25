@@ -24,7 +24,9 @@ final class HardModeSection implements ModSection {
     private final HardMode mode;
     private LinearLayout pane;
     private PaneScroll scroll;
-    private int picking = -2; // (which list is shown: -1 the ready-made choices, else a change's strengths; -2: the page)
+    /** What {@link #shownList} says beside a change's place in {@code HardMode.CHANGES}: the page itself, or the ready-made choices. */
+    private static final int THE_PAGE = -2, READY_MADE = -1;
+    private int shownList = THE_PAGE;
     private int pageScroll; // (how far down the page was when a list was opened from it)
     private String said = ""; // (why the last choice wasn't written, or what it did beyond itself: over its row)
 
@@ -47,7 +49,7 @@ final class HardModeSection implements ModSection {
     public void show(LinearLayout pane) {
         this.pane = pane;
         scroll = new PaneScroll(pane);
-        picking = -2;
+        shownList = THE_PAGE;
         said = "";
         showPage(PRESET);
         scroll.to(0);
@@ -55,9 +57,9 @@ final class HardModeSection implements ModSection {
 
     @Override
     public boolean back() {
-        if (picking == -2) return false;
-        String from = picking < 0 ? PRESET : HardMode.CHANGES.get(picking).name();
-        picking = -2;
+        if (shownList == THE_PAGE) return false;
+        String from = shownList == READY_MADE ? PRESET : HardMode.CHANGES.get(shownList).name();
+        shownList = THE_PAGE;
         showPage(from);
         scroll.to(pageScroll);
         return true;
@@ -134,7 +136,7 @@ final class HardModeSection implements ModSection {
             return;
         }
         pageScroll = scroll.now();
-        picking = which;
+        shownList = which;
         said = "";
         List<PickList.Choice> choices = new ArrayList<>();
         if (which < 0) {

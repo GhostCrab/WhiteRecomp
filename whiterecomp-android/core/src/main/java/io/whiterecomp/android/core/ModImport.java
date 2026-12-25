@@ -246,8 +246,7 @@ public final class ModImport {
         if (found.moves()) return null;
         long needed = found.bytes() - there + MARGIN_BYTES, free = device.freeBytes(place(found));
         if (free < 0 || free >= needed) return null;
-        String sizes = size(needed) + " needed, " + (free >= 1_000_000_000L ? gigabytes(free / 100_000_000L) : StorageChoice.size(free))
-                + " free";
+        String sizes = size(needed) + " needed, " + freeSize(free) + " free";
         if (found.beside() != null) {
             return found.mod() + " and " + found.beside() + " have to lie on the same storage, and " + ModFolders.called(place(found))
                     + " hasn't the room: " + sizes + ". Remove " + found.beside() + " first, add " + found.mod() + ", then add "
@@ -476,6 +475,11 @@ public final class ModImport {
 
     private static void delete(Path path) throws IOException {
         if (Files.exists(path)) Folders.delete(path);
+    }
+
+    /** The room that is free, for a sentence that also says a Mod's {@link #size}; never more than there is. */
+    public static String freeSize(long bytes) {
+        return bytes >= 1_000_000_000L ? gigabytes(bytes / 100_000_000L) : bytes / 1_000_000 + " MB";
     }
 
     private static String gigabytes(long tenths) {

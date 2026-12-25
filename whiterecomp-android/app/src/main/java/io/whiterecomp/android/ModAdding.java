@@ -12,7 +12,6 @@ import android.util.Log;
 import io.whiterecomp.android.core.ModImport;
 import io.whiterecomp.android.core.ModRefused;
 import io.whiterecomp.android.core.ModSource;
-import io.whiterecomp.android.core.StorageChoice;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
@@ -98,7 +97,7 @@ final class ModAdding {
                 boolean again = DeviceMods.folders(activity).find(found.folder()).isPresent();
                 explanation = "It takes " + ModImport.size(found.bytes()) + (found.moves()
                         ? " and needs no more room: your folder is moved into WhiteRecomp, and is gone from where it lies now."
-                        : free < 0 ? "." : ", and " + StorageChoice.size(free) + " are free there.")
+                        : free < 0 ? "." : ", and " + ModImport.freeSize(free) + " are free there.")
                         + (elsewhere == null ? "" : " " + elsewhere)
                         + (found.about().isEmpty() ? "" : " " + found.about())
                         + (found.there() > 0 ? " " + ModImport.size(found.there()) + " of it is here already, so that part is quick." : "")

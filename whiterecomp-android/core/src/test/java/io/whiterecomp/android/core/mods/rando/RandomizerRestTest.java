@@ -80,11 +80,11 @@ class RandomizerRestTest {
 
     private static byte[] boxes() {
         Texts t = new Texts();
-        String[] items = {"", "it_potion", "it_ether", "material_x", "key_c_omega", "phoenix", "it_tent", "it_spark", "weapon_y"};
+        String[] items = {"", "it_made_a", "it_made_b", "material_made", "key_made_a", "phoenix", "it_made_c", "it_made_d", "other_made"};
         Map<String, byte[]> records = new LinkedHashMap<>();
         for (int i = 0; i < items.length; i++) records.put("tre_" + i, words(t.of(items[i]), items[i].isEmpty() ? 100 + 10 * i : i + 1, 0));
-        records.put("tre_led", words(t.of("it_potion"), 1, 0)); // (the box another leads to)
-        records.put("tre_chain", words(t.of("it_ether"), 2, t.of("tre_led")));
+        records.put("tre_led", words(t.of("it_made_a"), 1, 0)); // (the box another leads to)
+        records.put("tre_chain", words(t.of("it_made_b"), 2, t.of("tre_led")));
         records.put("tre_none", words(0, 0, 0));
         return MadeUpTables.table(records, t.all.toString(), 2, 3, 2);
     }
@@ -128,7 +128,7 @@ class RandomizerRestTest {
     @Test
     void onlyTheShroudsTradeAndAStorysRewardStays() {
         Texts t = new Texts();
-        String[] held = {"it_redsmoke", "it_bluesmoke", "", "key_eidolon", "it_greensmoke", "it_potion"};
+        String[] held = {"it_made1smoke", "it_made2smoke", "", "key_made_b", "it_made3smoke", "it_made_a"};
         Map<String, byte[]> records = new LinkedHashMap<>();
         for (int i = 0; i < held.length; i++) {
             int[] w = new int[14];
@@ -153,7 +153,7 @@ class RandomizerRestTest {
     private static byte[] shops() {
         Texts t = new Texts();
         Map<String, byte[]> records = new LinkedHashMap<>();
-        String[][] sold = {{"key_shop_a", "it_potion", "it_ether"}, {"key_shop_a", "it_potion", "it_ether", "it_tent"}, {"key_shop_b", "material_x"}};
+        String[][] sold = {{"key_made_shop_a", "it_made_a", "it_made_b"}, {"key_made_shop_a", "it_made_a", "it_made_b", "it_made_c"}, {"key_made_shop_b", "material_made"}};
         for (int i = 0; i < sold.length; i++) {
             int[] w = new int[38];
             w[0] = t.of(sold[i][0]);
@@ -201,7 +201,7 @@ class RandomizerRestTest {
     void dropsTradeByKindAndKeyItemsStay() {
         Texts t = new Texts();
         Map<String, byte[]> records = new LinkedHashMap<>();
-        String[][] drops = {{"it_a", "it_b"}, {"it_c", ""}, {"key_ctool", "it_d"}, {"", ""}, {"it_e", "it_f"}};
+        String[][] drops = {{"it_a", "it_b"}, {"it_c", ""}, {"key_made_c", "it_d"}, {"", ""}, {"it_e", "it_f"}};
         for (int i = 0; i < drops.length; i++) {
             byte[] enemy = MadeUpTables.enemy(i, 500);
             ByteBuffer.wrap(enemy).putInt(0xf0, t.of(drops[i][0])).putInt(0xf4, t.of(drops[i][1]));

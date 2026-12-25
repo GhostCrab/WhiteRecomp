@@ -242,15 +242,15 @@ final class ModsPane implements TabbedPage.Content {
         LinearLayout box = Ui.below(pane, Ui.inset(activity), 12);
         ProgressMeter meter = new ProgressMeter(box, 0);
         show(meter, now);
-        if (!ImportService.adding().isEmpty()) Ui.below(box, named(CANCEL, Ui.control(activity, 0, CANCEL, Ui.Kind.TONAL, ImportService::cancel)), 12);
+        if (!ImportService.removing()) Ui.below(box, named(CANCEL, Ui.control(activity, 0, CANCEL, Ui.Kind.TONAL, ImportService::cancel)), 12);
         follow(meter);
     }
 
     private static void show(ProgressMeter meter, ImportService.Status now) {
         String mod = ImportService.adding();
-        meter.show(mod.isEmpty() ? "Removing a mod" : "Adding " + mod, now.total() > 0 ? now.percent() + " %" : "", now.done(), now.total());
+        meter.show(ImportService.removing() ? "Removing a mod" : "Adding " + mod, now.total() > 0 ? now.percent() + " %" : "", now.done(), now.total());
         String line = ImportService.waitsForBattery() ? "Paused: the battery is low. It goes on once a charger is plugged in."
-                : mod.isEmpty() || now.total() == 0 ? "" : ModImport.size(now.done()) + " of " + ModImport.size(now.total()) + ". It goes on with the screen off, too.";
+                : ImportService.removing() || now.total() == 0 ? "" : ModImport.size(now.done()) + " of " + ModImport.size(now.total()) + ". It goes on with the screen off, too.";
         if (!line.contentEquals(meter.line.getText())) meter.line.setText(line);
     }
 

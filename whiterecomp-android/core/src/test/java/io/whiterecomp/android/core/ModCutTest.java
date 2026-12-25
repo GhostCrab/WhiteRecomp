@@ -437,7 +437,7 @@ class ModCutTest {
             for (Map.Entry<String, byte[]> file : files.entrySet()) {
                 offered.add(new PcInbox.Offered(file.getKey(), file.getValue().length, PcInbox.hex(PcClient.sha(file.getValue()))));
             }
-            long[] have = inbox.have(offered);
+            long[] have = inbox.reconcile(offered);
             for (int i = 0; i < offered.size(); i++) {
                 if (have[i] == offered.get(i).size()) continue;
                 byte[] content = files.get(offered.get(i).name());

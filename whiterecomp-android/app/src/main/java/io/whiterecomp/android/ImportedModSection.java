@@ -184,24 +184,14 @@ class ImportedModSection implements ModSection {
             problem = why == null ? "" : why;
             removing = why == null;
             page("");
-            if (removing) followRemoving();
+            if (removing) ImportService.whenRemoved(pane, this::removed);
         });
     }
 
-    /** Draws the page anew when the removing is over, which takes a moment. */
-    private void followRemoving() {
-        pane.postDelayed(() -> {
-            if (ImportService.running()) {
-                followRemoving();
-                return;
-            }
-            removing = false;
-            ImportService.Status ended = ImportService.status();
-            problem = ended.wrong() ? ended.said() : "";
-            ImportService.seen(); // (this page shows it)
-            ImportService.forgetSeen();
-            if (top.isAttachedToWindow()) page("");
-        }, 200);
+    private void removed(String wrong) {
+        removing = false;
+        problem = wrong;
+        if (top.isAttachedToWindow()) page("");
     }
 
     final void openPage() {

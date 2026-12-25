@@ -90,6 +90,15 @@ class ModImportTest {
         assertFalse(Files.exists(mods.resolve(ButtonIcons.FOLDER)));
     }
 
+    /** What is free stands beside what is needed: the same form, and never more than there is. */
+    @Test
+    void theFreeRoomIsSaidWithItsTenthAndNeverAsMoreThanItIs() {
+        assertEquals("12.9 GB", ModImport.freeSize(12_990_000_000L)); // (beside "12.5 GB" needed, not "12 GB")
+        assertEquals("1.0 GB", ModImport.freeSize(1_000_000_000L));
+        assertEquals("430 MB", ModImport.freeSize(430_900_000L));
+        assertEquals("0 MB", ModImport.freeSize(0));
+    }
+
     @Test
     void theButtonModsIconsAreCutOutOfItsTwoFiles() throws IOException {
         add(MadeUpButtonMod.zip(MadeUpButtonMod.files()));
