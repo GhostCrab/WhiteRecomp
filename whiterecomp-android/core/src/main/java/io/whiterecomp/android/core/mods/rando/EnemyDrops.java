@@ -7,7 +7,7 @@ import java.util.List;
 /** The common and rare drops of the enemies, each kind traded among those that drop something; key items stay. */
 final class EnemyDrops implements RandoStep {
     static final RandoPart PART = new RandoPart(RandoPart.ENEMIES, "drops", "Enemy Drops",
-            "The common and rare items enemies drop, traded among the enemies.");
+            "Common and rare ones, traded among the enemies.");
 
     private static final int COMMON_AT = 0xf0; // (the rare one 4 bytes on)
 

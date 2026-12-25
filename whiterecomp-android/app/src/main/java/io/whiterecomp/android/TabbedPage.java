@@ -101,6 +101,7 @@ final class TabbedPage implements Page {
             controls.get(i).setSelected(i == tab);
         }
         pane.removeAllViews();
+        pane.setTag(null); // (which a tab may set for itself)
         tabs.get(tab).content().show(pane);
     }
 

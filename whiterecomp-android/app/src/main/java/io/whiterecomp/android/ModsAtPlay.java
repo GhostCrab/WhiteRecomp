@@ -156,11 +156,11 @@ final class ModsAtPlay {
             if (name == null) name = String.join(" and ", files.wantedNames());
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "mods: the choices can't be read", e);
-            name = "your mods";
+            name = "mods";
         }
         String words = mod != null ? files.withoutWords(mod) : "";
-        String text = (mod != null ? "This mod" : "What they change") + " couldn't be made ready. " + ModsPane.why(problem, mod) + (words.isEmpty() ? "" : "\n\n" + words);
-        shown = ConfirmDialog.showUnasked(activity, "Play without " + name + "?", text, "Play without it", "Cancel", () -> {
+        String text = (mod != null ? "This mod" : "What they change") + " couldn't be made ready. " + problem + (words.isEmpty() ? "" : "\n\n" + words);
+        shown = ConfirmDialog.showUnasked(activity, "Play without the " + name + "?", text, "Play without it", "Cancel", () -> {
             if (looking != ticket) return;
             try {
                 if (mod != null) without.add(mod);

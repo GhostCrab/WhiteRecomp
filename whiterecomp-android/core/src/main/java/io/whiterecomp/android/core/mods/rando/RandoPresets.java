@@ -14,6 +14,10 @@ public final class RandoPresets {
     public static final String STANDARD = "Standard";
     public static final List<String> NAMES = Arrays.asList("Light", STANDARD, "Chaos");
 
+    /** What each comes to, for the page, in the order of {@link #NAMES}. */
+    private static final List<String> NOTES = Arrays.asList("11 of the 24 parts. Numbers change by up to 10%, prices and costs by up to 25%.",
+            "All but one of the 24 parts. Numbers change by up to 25%.", "All 24 parts at their strongest. Numbers change by up to 50%.");
+
     private static final int[][] VALUES = {
         {1, 0, 0, 1, 1, 1, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1},
         {1, 1, 0, 1, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1},
@@ -28,6 +32,10 @@ public final class RandoPresets {
             if (matches(choices, VALUES[i])) return NAMES.get(i);
         }
         return CUSTOM;
+    }
+
+    public static String note(String name) {
+        return NOTES.get(NAMES.indexOf(name));
     }
 
     private static boolean matches(RandoChoices choices, int[] values) {

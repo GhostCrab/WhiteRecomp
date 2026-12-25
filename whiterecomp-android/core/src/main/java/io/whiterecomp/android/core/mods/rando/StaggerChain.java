@@ -4,7 +4,7 @@ package io.whiterecomp.android.core.mods.rando;
 /** How far each enemy's chain gauge must go to stagger, and how much its chain resists. */
 final class StaggerChain implements RandoStep {
     static final RandoPart PART = new RandoPart(RandoPart.ENEMIES, "stagger", "Stagger & Chain",
-            "How far each enemy's chain gauge must go to stagger, and how much its chain resists.", "±10%", "±25%", "±50%");
+            "How soon enemies stagger, and how much their chain resists.", "±10%", "±25%", "±50%");
 
     private static final int POINT_AT = 0x126, CHAIN_AT = 0x24;
 

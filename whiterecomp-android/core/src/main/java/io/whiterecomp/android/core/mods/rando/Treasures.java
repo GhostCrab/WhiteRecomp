@@ -13,7 +13,7 @@ import java.util.Set;
  */
 final class Treasures implements RandoStep {
     static final RandoPart PART = new RandoPart(RandoPart.SHOPS, "treasures", "Treasures",
-            "What the treasure spheres and Cie'th Stone missions give, traded among them (key items stay). With amounts: how many too.",
+            "What spheres and missions give. Key items stay.",
             "Contents", "Contents & Amounts");
 
     private static final String PATH = "db/resident/treasurebox.wdb";

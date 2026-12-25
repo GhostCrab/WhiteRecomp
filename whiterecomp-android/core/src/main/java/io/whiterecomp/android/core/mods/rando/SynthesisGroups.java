@@ -7,7 +7,7 @@ import java.util.List;
 /** Which synthesis group each accessory belongs to, traded among the accessories. */
 final class SynthesisGroups implements RandoStep {
     static final RandoPart PART = new RandoPart(RandoPart.EQUIPMENT, "synthesis", "Synthesis Groups",
-            "Which synthesis group each accessory belongs to (synthesized abilities).");
+            "Which accessories make an ability together.");
 
     @Override
     public boolean changes(String path, RandoChoices choices) {

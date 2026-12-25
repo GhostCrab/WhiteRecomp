@@ -53,3 +53,33 @@ The ready-made choices' table (`RANDO_PRESETS`), the field lists (`TREASURE_FIEL
 - **For the owner:** the first treasure, and that it holds what the list says (`tre_...` lines). The run got no further than the first boss: its second tutorial insists on one command that the script's presses didn't get past in the time.
 - Mended from reading the page as design round 1 left it: a change that ended after the Player had left the page drew it over the list of Mods (and left a page opened again at "Backing up your saves"); and the question before the list opened with "Show it" focused, right after a press of A.
 - Left: Randomizer off, its record taken out, `ff13.cfg` as before, no set.
+
+### The look, round 2
+
+2026-12-24, for the Randomizer (63, 64) and the translation packs (62). The pattern is ticket 60's "The look, round 1". Before and after are in the run's screenshots as `look2-NN-what.png`, all from the Nova, with the test App and made-up Saves.
+
+**What was settled**
+
+- **To start at once:** the switch is the first row and the seed the second. The six groups of parts are a row each ("All 8", "3 of 4") under the ready-made choice, and the parts are behind them. Music, a group of one, is switched right there.
+- **The switch asks first, both ways,** with the focus on Cancel, so a double press of A on the Randomizer's row changes nothing. On: begin a new game with it, and the saves are backed up first. Off, with the automatic Sync on: the randomized saves then go to Steam and the PC, and how to keep them here. Off, with it off: load an older save for the normal game.
+- **Another seed and "Start the run over" ask too** while a run goes on, since the saves of the run don't fit the new one. Changes of parts don't ask.
+- **A seed is typed on sixteen keys of the page's own,** which the D-pad reaches, with Delete and Paste.
+- **Before the first choice the page shows Standard,** which is what switching on brings. A part changed then leaves the others at Standard; before, it left them off (`RandomizerModTest.aPartChangedBeforeTheFirstSwitchingOnLeavesTheOthersAtStandardAsThePageShowsThem`).
+- **"Backing up your saves"** takes the place of the page's second line. A change that wasn't made says why over the row that was pressed; if the Player is on a list by then, once they are back on a page with choices.
+- **The list of what moved** opens on its sections with their number of lines, and "Find a word" looks through all of them (`MovedList`, `MovedListTest`). The codes stay the game's own: names for them would be new logic. "Share the list" stands below the sections.
+- **The Saves page** says "Paused" where the automatic Sync's switch is, and why, and that the buttons still send randomized saves.
+- **When the set can't be made,** the question names the mod and gives the reason alone. "Check and repair" is named only where the game's files couldn't be read (`ModFiles.reason`). With the Randomizer: don't go on in a randomized game's saves without it.
+- **Translation packs:** a row for each with its language, author and version, and a page behind it with "Use this pack", "Remove" and the lines that can't be shown. The locked Text option is quiet.
+- `PageStack` holds the pages behind each other, for the next Mod with several.
+- Ticket 64's two mends are kept: a change that ends draws only a page with choices that is still shown, on the newest section, and the question before the list has its focus on Cancel.
+
+**The sets are Upstream's still:** the parts' sentences were rewritten in every file of `core/mods/rando`, so Standard and Chaos with seed 0000ABCD were compared again after the merge: 372 of 372 entries in each `white_img`, 6 of 6 files, and both lists, byte for byte.
+
+**Seen on the Nova, in the test App:** every page above, a failed Backup (a folder under a Save's name), a run of unknown rules (its number changed by hand), the question at Play (a made-up list of files), two made-up packs added, one switched and removed, the switch pressed and the page left at once. The list's text was a real one of Upstream's launcher. The stand-in for Steam got nothing. The test App copied the owner's three Saves out of the Shared save folder into its own Backups; those five Backups and all else it made were removed by name, and the Saves are as they were. **Unseen:** the question before "Start over" being answered, the share sheet from the new page, Android's keyboard over "Find a word" (the word was typed through adb), and the Thor Max.
+
+**Open decisions (owner)**
+
+- Switching off with the automatic Sync on sends the randomized saves to Steam, as ticket 63 has it. The question says so and names the way round it. A third button, "Switch off, and the sync too", would be easier to get right, but is new behaviour: not built.
+- "Find a word" needs Android's keyboard; the sections can be read by controller alone.
+
+**Seen beyond it:** leaving the Randomizer's page at the moment of a change leaves the list of Mods with the old "Off" until it is drawn again.

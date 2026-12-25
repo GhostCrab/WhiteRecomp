@@ -7,7 +7,7 @@ package io.whiterecomp.android.core.mods.rando;
  */
 final class PhysicalMagicResistances implements RandoStep {
     static final RandoPart PART = new RandoPart(RandoPart.ENEMIES, "physmag", "Physical & Magic Resistance",
-            "Shuffle: an enemy's physical and magic resistances trade places. Random: drawn anew (never immune to both).", "Shuffle", "Random");
+            "How well each enemy takes the two.", "Shuffle", "Random");
 
     private static final int PHYSICAL_AT = 0x100, MAGIC_AT = 0x128;
     private static final int[] WEIGHTS = {50, 15, 15, 12, 8};
