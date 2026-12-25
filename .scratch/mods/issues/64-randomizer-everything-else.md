@@ -79,7 +79,12 @@ The ready-made choices' table (`RANDO_PRESETS`), the field lists (`TREASURE_FIEL
 
 **Open decisions (owner)**
 
-- Switching off with the automatic Sync on sends the randomized saves to Steam, as ticket 63 has it. The question says so and names the way round it. A third button, "Switch off, and the sync too", would be easier to get right, but is new behaviour: not built.
+- Switching off with the automatic Sync on: settled on 2026-12-25, below.
 - "Find a word" needs Android's keyboard; the sections can be read by controller alone.
 
 **Seen beyond it:** leaving the Randomizer's page at the moment of a change leaves the list of Mods with the old "Off" until it is drawn again.
+
+### 2026-12-25: open decisions settled
+
+- **Switching the Randomizer off offers to switch the automatic Sync off too** (the owner: "ya sure"; new work, built): with that Sync on, the question has "Switch both off" beside "Switch off". Both are done behind the same Backup, the Sync first, so no moment has the Randomizer off and the Sync on: `RandomizerMod.switchOffAfter`, `RandomizerModTest.switchedOffAfterSomethingElseThatComesFirst`, `CloudSyncTest.switchedOffWithTheRandomizerNoRandomizedSaveGoesToSteam`. Seen on the Nova in the test App with a stand-in for Steam: Backups made, both off, nothing sent
+- **Decided without asking:** the Sync stays off until the Player switches it on again on the Saves page, and then takes the randomized Saves along, which the question says. "Switch off" alone does what it did

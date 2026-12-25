@@ -64,7 +64,7 @@ The parts' keys and strengths, "Standard" as the first choices, the names of the
 
 **Open decisions (owner)**
 
-- **Once the Randomizer is switched off, the automatic sync goes on and takes the Saves made with it to Steam.** That is what "pauses" says, and the page says it. What each replaces on Steam is backed up first. Holding those Saves back would be a new rule.
+- **Once the Randomizer is switched off, the automatic sync goes on and takes the Saves made with it to Steam.** That is what "pauses" says, and the page says it. What each replaces on Steam is backed up first. Holding those Saves back would be a new rule. Settled on 2026-12-25 (ticket 64): the question offers to switch the sync off as well.
 - The words and layout of the page are plain; the design round may change them.
 
 ### From the review of the branch (2026-12-24)

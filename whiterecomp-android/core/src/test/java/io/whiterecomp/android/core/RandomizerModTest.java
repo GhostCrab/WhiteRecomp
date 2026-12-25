@@ -5,6 +5,7 @@ package io.whiterecomp.android.core;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.whiterecomp.android.core.mods.rando.RandoChoices;
@@ -78,6 +79,27 @@ class RandomizerModTest {
         assertEquals(5, backedUp.size());
         assertEquals(-1, mod.choices().strength(hp));
         assertTrue(record.contains("enemyhp=-3"), "a part switched off keeps its strength: " + record);
+    }
+
+    /** Switched off together with the Sync: the Sync first, so that a cut between the two leaves the randomized saves here. */
+    @Test
+    void switchedOffAfterSomethingElseThatComesFirst() throws IOException {
+        mod.setOn(true);
+        List<Boolean> stillOn = new ArrayList<>();
+        refuses = "no room";
+        assertEquals("no room", mod.switchOffAfter(() -> stillOn.add(mod.on())));
+        assertEquals(List.of(), stillOn, "without the Backup neither is done");
+        assertTrue(mod.on());
+
+        refuses = "";
+        assertThrows(IOException.class, () -> mod.switchOffAfter(() -> {
+            throw new IOException("the storage is full");
+        }));
+        assertTrue(mod.on(), "it stays on where the first can't be done");
+
+        assertEquals("", mod.switchOffAfter(() -> stillOn.add(mod.on())));
+        assertEquals(List.of(true), stillOn);
+        assertFalse(mod.on());
     }
 
     @Test

@@ -117,6 +117,19 @@ public final class RandomizerMod implements Mod {
         });
     }
 
+    /**
+     * Switched off once {@code first} is done, both behind the same Backup: the automatic Sync's switch, so that no moment has the
+     * Randomizer off and the Sync still on, in which the randomized Saves would go to Steam.
+     *
+     * @return why neither was done; empty when both were
+     */
+    public String switchOffAfter(Change first) throws IOException {
+        return guard.backUpThen(() -> {
+            first.make();
+            write(choices().withSwitch(false).withRules(0));
+        });
+    }
+
     /** Another seed is another run. */
     public String setSeed(int seed) throws IOException {
         if (seed == 0 || choices().seed() == seed) return "";

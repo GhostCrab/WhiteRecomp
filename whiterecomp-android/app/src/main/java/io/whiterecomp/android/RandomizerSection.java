@@ -14,6 +14,7 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import io.whiterecomp.android.core.CloudSync;
 import io.whiterecomp.android.core.Mod;
 import io.whiterecomp.android.core.RandomizerMod;
 import io.whiterecomp.android.core.mods.ModFiles;
@@ -378,18 +379,21 @@ final class RandomizerSection implements ModSection {
     /** Asked both ways: a second press of A on the row that opened this page would switch it otherwise. */
     private void askSwitch(boolean on) {
         if (busy) return;
-        boolean syncs = SaveSync.of(activity).on();
-        String about;
+        CloudSync sync = SaveSync.of(activity);
         if (!on) {
-            about = "Begin a new game with it: the saves you have now don't fit it. They are all backed up first."
-                    + (syncs ? "\n\nThe automatic sync with Steam pauses until you switch the Randomizer off." : "");
-        } else {
-            about = (syncs ? "Your randomized saves then go to Steam and to your PC: the automatic sync starts again. To keep them here, cancel, and first switch"
-                    + " that sync off on the Saves page.\n\n" : "") + "For your normal game, load an older save. All your saves are backed up first"
-                    + (syncs ? ", and so is what is replaced on Steam." : ".");
+            ConfirmDialog.showUnasked(activity, "Switch the Randomizer on?", "Begin a new game with it: the saves you have now don't fit it. They are all backed up first."
+                    + (sync.on() ? "\n\nThe automatic sync with Steam pauses until you switch the Randomizer off." : ""), "Switch on", "Cancel", () -> change(USE, () -> mod.setOn(true)));
+            return;
         }
-        ConfirmDialog.showUnasked(activity, on ? "Switch the Randomizer off?" : "Switch the Randomizer on?", about, on ? "Switch off" : "Switch on", "Cancel",
-                () -> change(USE, () -> mod.setOn(!on)));
+        String normal = "For your normal game, load an older save. All your saves are backed up first";
+        ConfirmDialog.Choice off = new ConfirmDialog.Choice("Switch off", () -> change(USE, () -> mod.setOn(false)));
+        if (!sync.on()) {
+            ConfirmDialog.showUnasked(activity, "Switch the Randomizer off?", normal + ".", "Cancel", List.of(off));
+            return;
+        }
+        ConfirmDialog.showUnasked(activity, "Switch the Randomizer off?", "The automatic sync then starts again, and your randomized saves go to Steam and to your PC."
+                + " \u201cSwitch both off\u201d keeps them here, until you switch the sync on again on the Saves page.\n\n" + normal + ", and so is what is replaced on Steam.",
+                "Cancel", List.of(off, new ConfirmDialog.Choice("Switch both off", () -> change(USE, () -> mod.switchOffAfter(sync::switchOff)))));
     }
 
     // ---- the list of what moved where

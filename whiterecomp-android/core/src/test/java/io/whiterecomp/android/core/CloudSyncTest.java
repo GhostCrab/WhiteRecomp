@@ -268,6 +268,27 @@ class CloudSyncTest {
         assertEquals(1, sync.sync().conflicts().size());
     }
 
+    /** Switched off in the same step as the Randomizer, it takes no randomized save to Steam, by no path. */
+    @Test
+    void switchedOffWithTheRandomizerNoRandomizedSaveGoesToSteam() throws IOException {
+        inStep();
+        randomized = true;
+        gameWrites(SAVE, 2, NOON + HOUR);
+        int opened = steam.opened;
+        assertEquals("", sync.backUpThen(() -> {
+            sync.switchOff();
+            randomized = false;
+        }));
+        assertFalse(sync.on());
+        assertFalse(sync.due());
+        assertEquals(SyncNeed.NOTHING, sync.need());
+        assertEquals(State.OFF, sync.sync().state());
+        assertEquals(State.OFF, open().sync().state()); // (at the App's next start)
+        assertEquals(opened, steam.opened);
+        assertOnSteam(SAVE, 1);
+        assertHere(SAVE, 2);
+    }
+
     @Test
     void whatThePlayerPressesWorksWhileTheRandomizerIsOn() throws IOException {
         inStep();

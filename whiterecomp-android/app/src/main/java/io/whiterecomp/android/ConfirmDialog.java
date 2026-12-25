@@ -67,7 +67,12 @@ final class ConfirmDialog {
 
     /** One that no press of the Player's brought up: A, on its way to something else, must not say yes. */
     static Dialog showUnasked(Activity a, String question, String explanation, String yes, String no, Runnable onYes) {
-        return show(a, question, explanation, null, null, List.of(new Choice(yes, onYes)), no, true);
+        return showUnasked(a, question, explanation, no, List.of(new Choice(yes, onYes)));
+    }
+
+    /** The same with more than one way to say yes, beside {@code no}, which has the focus. */
+    static Dialog showUnasked(Activity a, String question, String explanation, String no, List<Choice> choices) {
+        return show(a, question, explanation, null, null, choices, no, true);
     }
 
     /**
