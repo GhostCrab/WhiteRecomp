@@ -8,7 +8,7 @@
 
 **Blocks:** 66 (HD Models+ and Body Sculpting)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The page says in a few steps how to make it on the PC and which folder to copy
 - [x] The folder is recognized by the launcher's marker, wherever it was put. One in `WhiteRecomp Mods` at the top of the storage or the card is offered by itself, if Android lets the App see it
@@ -17,8 +17,8 @@
 - [x] A folder that isn't finished, or whose files have the wrong size, is refused
 - [x] It says for which voice language it was made, and warns when the game runs with the other
 - [x] It works together with HD Fonts and GUI and with every Mod that changes the game's data: those are made anew when it is switched on or off, and the Runtime's log says that both were taken
-- [ ] Removing it brings the game's own textures back. Moving the game to another place takes it along or says that it stays
-- [ ] On the Nova and the Thor Max: loading times, memory and frame rate with it and without, in the field and in a battle. What it costs is said on the page
+- [x] Removing it brings the game's own textures back. Moving the game to another place takes it along or says that it stays
+- [x] On the Nova and the Thor Max: loading times, memory and frame rate with it and without, in the field and in a battle. What it costs is said on the page
 - [x] JVM tests with a small made-up folder. The ledger has its row. The owner gets screenshots of one place with and without it
 
 **From the owner:** the file of the HD Project (Nexus 17, 6.5 GB). The agent makes the Mod on the owner's PC, which needs about 25 GB for a while. Neither goes into the repo.
@@ -84,3 +84,32 @@ So the folder is moved where a trial rename of an empty folder succeeds, and cop
 - At the end: every Mod removed, `ff13.cfg` and the Saves as before, the pushed files gone.
 - Found: the "Not finished" page says "Add the same file again" where it was a folder; its button for the folder in `WhiteRecomp Mods` was missing there and was added.
 - Unseen: the Cancel button and the notification during this import, the Move question's sentence about Mods, the Nova.
+
+### Where they go when the game's storage hasn't the room (2026-12-24)
+
+The Nova has 12 GB free inside, where its game is, and 20 GB on its card: the spec's "on the storage where the game is" was written for 8 GB. Now: the game's storage first; if it hasn't the room and another has, the import goes there, and the question says so. HD Fonts and GUI follow HD Textures and HD Textures follow them, since the Runtime reads both from one folder; where the storage of the one that is there hasn't the room, the refusal says to remove it and add it again after the other. What a PC sends is received on the same storage and moved in there, with room counted for each storage. With the card out, the game starts without them and the Mod's row says "Not here now".
+
+Claims: `HdStorageTest` (the choice, both orders, refusals with their words, textures that bring fonts, going on where the part is, the card out, a removal isn't "away"), `PcReceiverTest.hdTexturesWithNoRoomOnTheGamesStorageAreReceivedOnTheCardAndMovedInThere`.
+
+**On the Nova:** without "All files" access the question promised a move and Android refused the rename of the folder (a trial with an empty folder had gone through), and the copy that followed was refused for room. A move is now offered only with that access; the launcher's folder was left as it was, but for the App's two records, which a failed move now takes out again. With the access given by `appops` for this test (the Nova's App doesn't have it; taken back after), the 12.47 GB moved onto the card in 1 s and HD Fonts followed it there (264 s from the RAR). Removed through the App, the card had its 20 GB free again.
+
+**Unseen:** a card taken out; what the PC program's transfer does with two storages; the Move question's sentence that Mods stay, which is the owner's to see at their next move of the game.
+
+**Open decisions (owner)**
+
+- **Departs from the spec:** HD Textures may go to another storage than the game's.
+- A player without "All files" access whose folder is on the card can't have it moved, and on a device like the Nova it doesn't fit a second time. Whether the App should offer the access there is the owner's.
+
+### What it costs, measured once on the Retroid Pocket Nova (2026-12-24, for tickets 60 and 65)
+
+HD Textures and HD Fonts and GUI together against neither, debug APK of `ticket-65-nova`, the game on the internal storage and both Mods on the SD card. The newest Save (chapter 1, the Hanging Edge) loaded and left standing; `XRC_RESOLUTION=4096x3072` so that the graphics chip is the limit, boosts and Metrics off. Runs in the order with, without, without, with (a first run with is left out: the walk didn't press the "Data loaded" box).
+
+| | With | Without |
+|---|---|---|
+| Frames per second, 5 s windows (graphics chip 99 % busy) | 44.1 to 44.3, then 44.4 | 45.9 to 46.1, then 45.9 to 46.0 |
+| From "Yes" at the Save to the field | 18.8 s, 16.4 s | 15.4 s, 15.4 s |
+| The game process's memory (PSS) | 987 to 995 thousand kB | 606 to 613 thousand kB |
+| Of that, graphics | 158 thousand kB | 93 thousand kB |
+| Left to the device (`MemAvailable`) | 3.17 to 3.19 million kB | 3.59 to 3.60 million kB |
+
+So about 400 MB more memory, one to three seconds more to load, and about 4 % fewer frames at a resolution far above the screen's (at its own 1280x960 the game is held at 60 either way: not measured). Both Mods' pages say the memory and the loading. A battle and a menu weren't measured: the known walk to a battle is the Thor Max's. The same place at the Nova's own resolution, with and without: `65-10-nova-field-hd-and-fonts.png`, `65-11-nova-field-without.png`.

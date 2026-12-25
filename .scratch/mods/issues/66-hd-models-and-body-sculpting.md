@@ -8,7 +8,7 @@
 
 **Blocks:** 67 (The PC program)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The finished files of each are recognized in a folder that was copied over. The page says which folders those are and lists the characters in them
 - [x] One switch for HD Models+ and one for Body Sculpting. Which model or shape is made is chosen on the PC, and the page says so
@@ -58,3 +58,5 @@
 - **Seen**, with test Saves of chapters 7 and 8: Lightning in the field, Lightning, Fang and Hope in a battle (`66-01-thor-battle-with-models.png`), Sazh and Vanille in the field (`66-02-thor-field-with-models.png`, and `66-04` the same place with the models off).
 - **Frame rate** as the Metrics pill showed it, HD Textures on: 60 in the battle and Palumpolum, 47 in Nautilus with the models and 48 without. One look each, not a measuring.
 - **Not seen:** a scene of the game's own engine (no known way there).
+
+**Left to the owner:** a scene of the game's own engine with the changed models; no known way leads there.
