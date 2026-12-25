@@ -84,7 +84,7 @@ final class ModsPane implements TabbedPage.Content {
         if (open.back()) return true;
         Mod from = open.mod();
         open = null;
-        showList(from.name());
+        showList(from == null ? ReceiveSection.NAME : from.name()); // (null: the page "Receive from a PC")
         scroll.to(listScroll);
         return true;
     }
@@ -120,6 +120,9 @@ final class ModsPane implements TabbedPage.Content {
             Ui.below(pane, Ui.section(activity, group.label), 16);
             for (Mod mod : mods.in(group)) row(mod);
         }
+        LinearLayout receive = Ui.leads(Ui.row(activity, ReceiveSection.NAME, "The mods made on a PC, sent over your network.", "",
+                () -> open(new ReceiveSection(activity))), R.drawable.ic_chevron);
+        Ui.below(pane, named(ReceiveSection.NAME, receive), 16);
         Ui.chain(controls);
         focus(wanted);
     }

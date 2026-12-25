@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android.core;
+
+import io.whiterecomp.android.core.files.Folders;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * What has arrived of one Mod that a PC sends, until it is all there and added like a folder that the Player picked. It lies beside the
+ * Mods' places, on the storage where the next one goes:
+ *
+ * <pre>
+ *   received/&lt;mod&gt;/files/   the files under the names they have in the Mod: whole and checked, or not there
+ *   received/&lt;mod&gt;/part/    what has come of a file, named by the sum it is to have: a file of another content starts anew
+ *   received/&lt;mod&gt;/have.txt a line for each file in files/, its sum, size and name, written after the file is in place
+ * </pre>
+ *
+ * A file goes into {@code files} only once it is on the storage and its SHA-256 is the one that was said, so one cut off at any moment
+ * is never taken for whole. A transfer goes on where it was by what lies here, after either side was closed.
+ */
+public final class PcInbox {
+    static final String NAME = "received";
+
+    private final Path top, files, parts, record;
+
+    private PcInbox(Path top) {
+        this.top = top;
+        this.files = top.resolve("files");
+        this.parts = top.resolve("part");
+        this.record = top.resolve("have.txt");
+    }
+
+    static PcInbox of(ModFolders folders, PcMod mod) throws ModRefused {
+        return new PcInbox(folders.into(NAME).resolve(mod.inbox));
+    }
+
+    /** The folder to add, as if it had been picked. */
+    Path files() {
+        return files;
+    }
+
+    /** One file as the PC says it: its name in the Mod (PcMod.name), its size and SHA-256 in hex. */
+    record Offered(String name, long size, String sum) {}
+
+    /**
+     * How much of each offered file is here. A part that has all its bytes is checked now and put in place; what is of another content,
+     * or of a file that isn't offered, goes.
+     */
+    long[] have(List<Offered> offered) throws IOException {
+        Map<String, String> recorded = recorded();
+        Set<String> wanted = new HashSet<>();
+        long[] have = new long[offered.size()];
+        for (int i = 0; i < offered.size(); i++) {
+            Offered file = offered.get(i);
+            wanted.add(file.name());
+            Path there = files.resolve(file.name()), part = parts.resolve(file.sum());
+            if (Files.isRegularFile(there) && Files.size(there) == file.size()
+                    && (file.sum() + " " + file.size()).equals(recorded.get(file.name()))) {
+                have[i] = file.size();
+                continue;
+            }
+            if (!Files.isRegularFile(part)) continue;
+            long size = Files.size(part);
+            if (size > file.size()) Files.delete(part);
+            else if (size < file.size()) have[i] = size;
+            else if (sum(part).equals(file.sum())) {
+                place(file);
+                have[i] = file.size();
+            } else {
+                Files.delete(part);
+            }
+        }
+        keep(wanted);
+        return have;
+    }
+
+    /** Everything in files/ that isn't offered goes: what is added is what the PC has now. */
+    private void keep(Set<String> wanted) throws IOException {
+        if (!Files.isDirectory(files)) return;
+        Files.walkFileTree(files, new SimpleFileVisitor<Path>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+                if (!wanted.contains(files.relativize(file).toString().replace('\\', '/'))) Files.delete(file);
+                return FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
+    private Map<String, String> recorded() throws IOException {
+        Map<String, String> recorded = new HashMap<>();
+        if (!Files.isRegularFile(record)) return recorded;
+        String text = new String(Files.readAllBytes(record), StandardCharsets.UTF_8);
+        int end = text.lastIndexOf('\n'); // (the last line may have been cut off)
+        if (end < 0) return recorded;
+        for (String line : text.substring(0, end).split("\n")) {
+            String[] words = line.split(" ", 3);
+            if (words.length == 3) recorded.put(words[2], words[0] + " " + words[1]);
+        }
+        return recorded;
+    }
+
+    /** A file that is coming: from {@code at}, what is there of it, to its size. */
+    final class Arriving implements AutoCloseable {
+        private final Offered file;
+        private final MessageDigest sha = sha();
+        private final FileChannel out;
+        private long at;
+
+        private Arriving(Offered file, long at) throws IOException {
+            this.file = file;
+            Files.createDirectories(parts);
+            Path part = parts.resolve(file.sum());
+            if (at > 0) {
+                try (InputStream in = Files.newInputStream(part)) {
+                    byte[] piece = new byte[1 << 16];
+                    for (long left = at; left > 0; ) {
+                        int n = in.read(piece, 0, (int) Math.min(piece.length, left));
+                        if (n < 0) throw new IOException("the part is shorter than it was");
+                        sha.update(piece, 0, n);
+                        left -= n;
+                    }
+                }
+            }
+            this.out = FileChannel.open(part, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+            out.truncate(at);
+            out.position(at);
+            this.at = at;
+        }
+
+        long left() {
+            return file.size() - at;
+        }
+
+        void write(byte[] piece) throws IOException {
+            if (piece.length > left()) throw new IOException("more than was announced");
+            for (ByteBuffer b = ByteBuffer.wrap(piece); b.hasRemaining(); ) out.write(b);
+            sha.update(piece);
+            at += piece.length;
+        }
+
+        /** @return whether it is as it was said, and so in place; if not, nothing of it is kept */
+        boolean finish() throws IOException {
+            out.force(true);
+            out.close();
+            if (!hex(sha.digest()).equals(file.sum())) {
+                Files.delete(parts.resolve(file.sum()));
+                return false;
+            }
+            place(file);
+            return true;
+        }
+
+        @Override
+        public void close() throws IOException {
+            out.close();
+        }
+    }
+
+    Arriving arriving(Offered file, long at) throws IOException {
+        return new Arriving(file, at);
+    }
+
+    private void place(Offered file) throws IOException {
+        Path there = files.resolve(file.name()).normalize();
+        if (!there.startsWith(files.normalize())) throw new IOException("a name that leads elsewhere"); // (PcMod.name lets none through)
+        Files.createDirectories(there.getParent());
+        Files.move(parts.resolve(file.sum()), there, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        try (FileChannel out = FileChannel.open(record, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.APPEND);
+                OutputStream line = Channels.newOutputStream(out)) {
+            line.write((file.sum() + " " + file.size() + " " + file.name() + "\n").getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    /** Nothing of this Mod is wanted any more. */
+    void clear() throws IOException {
+        if (Files.exists(top)) Folders.delete(top);
+    }
+
+    /** The bytes that have arrived of Mods that aren't added, on every storage: what {@link #discard} frees. */
+    public static long bytes(ModFolders folders) throws IOException {
+        long[] sum = new long[1];
+        for (Path place : folders.all()) {
+            if (!Files.isDirectory(place.resolve(NAME))) continue;
+            Files.walkFileTree(place.resolve(NAME), new SimpleFileVisitor<Path>() {
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                    sum[0] += attributes.size();
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        }
+        return sum[0];
+    }
+
+    public static void discard(ModFolders folders) throws IOException {
+        for (Path place : folders.all()) {
+            if (Files.exists(place.resolve(NAME))) Folders.delete(place.resolve(NAME));
+        }
+    }
+
+    private static String sum(Path file) throws IOException {
+        MessageDigest sha = sha();
+        try (InputStream in = Files.newInputStream(file)) {
+            byte[] piece = new byte[1 << 16];
+            for (int n; (n = in.read(piece)) >= 0; ) sha.update(piece, 0, n);
+        }
+        return hex(sha.digest());
+    }
+
+    private static MessageDigest sha() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e); // (every Java has it)
+        }
+    }
+
+    static String hex(byte[] bytes) {
+        StringBuilder hex = new StringBuilder();
+        for (byte b : bytes) hex.append(String.format("%02x", b));
+        return hex.toString();
+    }
+}

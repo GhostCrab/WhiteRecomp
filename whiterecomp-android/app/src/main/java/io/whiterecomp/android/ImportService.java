@@ -19,16 +19,20 @@ import io.whiterecomp.android.core.mods.ModTurn;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Adds a Mod that the Player picked, or removes one (the core's ModImport), going on with the App out of sight and the screen off
- * (WorkService). While it runs, no game, Build, preparing of shaders, update, download or move starts: each of them asks {@link #running}
+ * (WorkService). A transfer from a PC (PcLink) is one of its runs too: the PC's thread does the work, and the service stands by it. While it runs, no game, Build, preparing of shaders, update, download or move starts: each of them asks {@link #running}
  * or {@link #toldToWait}. The Mods page reads how far it is from {@link #status}; with the App out of sight a notification says how an
  * import ended. Cut off, it leaves nothing that looks like the Mod, and the Player adds it again.
  */
 public final class ImportService extends WorkService {
     private static final String CANCEL = "cancel";
     private static final String FOLDER = "folder"; // (in the intent: the picked address is a folder's)
+    private static final String RECEIVE = "receive"; // (in the intent: a PC sends; the run lasts until it is over)
+    private static volatile CountDownLatch receiving = new CountDownLatch(0);
     private static final String REMOVE = "remove"; // (in the intent: the folder of the Mod to remove)
     private static final int NOTICE = 14;
 
@@ -126,6 +130,47 @@ public final class ImportService extends WorkService {
 
     static void cancel() {
         cancelled = true;
+        PcLink.cancel();
+    }
+
+    static boolean cancelled() {
+        return cancelled;
+    }
+
+    /**
+     * A PC with the code asks to send, on the screen's thread.
+     *
+     * @param mod the first Mod of what it sends
+     * @param over counted down by the sender when the transfer is over
+     * @return why it can't now; null when it runs from here on
+     */
+    static String receive(Context c, String mod, CountDownLatch over) {
+        String why = begin(c, mod);
+        if (why != null) return why;
+        receiving = over;
+        try {
+            c.startForegroundService(new Intent(c, ImportService.class).putExtra(RECEIVE, true));
+        } catch (IllegalStateException e) { // (Android 12 and newer: not from out of sight, such as with the screen just gone off)
+            status = new Status(false, 0, 0, "", false);
+            return "Open \"Receive from a PC\" on the handheld again, then send.";
+        }
+        return null;
+    }
+
+    /** How far the transfer is. */
+    static void receiving(String mod, long done, long total) {
+        if (!running()) return;
+        name = mod;
+        status = new Status(true, done, total, "", false);
+    }
+
+    /** The transfer is over. */
+    static void received(String said, boolean wrong) {
+        status = new Status(false, 0, 0, said, wrong);
+    }
+
+    static void batteryLow(boolean is) {
+        low = is;
     }
 
     /** The Player is in the App again, and sees how it went. */
@@ -146,6 +191,11 @@ public final class ImportService extends WorkService {
             return START_NOT_STICKY;
         }
         stop = false;
+        if (intent.getBooleanExtra(RECEIVE, false)) {
+            CountDownLatch over = receiving;
+            perform(startId, () -> standBy(over));
+            return START_NOT_STICKY;
+        }
         perform(startId, () -> {
             String mod = intent.getStringExtra(REMOVE);
             Status ended = mod != null ? removed(mod) : added(intent.getData(), intent.getBooleanExtra(FOLDER, false));
@@ -153,12 +203,33 @@ public final class ImportService extends WorkService {
             // (not what was said of a success: a translation pack's name is in it)
             Log.i(LauncherActivity.TAG, "mods: " + (ended.wrong() ? ended.said() : "a Mod was added or removed"));
             ModWork.look(this); // (what was added or removed may belong in the changed set)
-            if (mod == null && !cancelled && !GameProcess.appInFront(this)) {
-                Notifications.tell(this, NOTICE, "mods-over", "A mod was added", ended.wrong() ? "The mod wasn't added" : "The mod was added",
-                        ended.said(), LauncherPage.MODS);
-            }
+            if (mod == null && !cancelled) tellOver(ended);
         });
         return START_NOT_STICKY;
+    }
+
+    /** With the App out of sight, a notification says how an adding ended. */
+    private void tellOver(Status ended) {
+        if (!GameProcess.appInFront(this)) {
+            Notifications.tell(this, NOTICE, "mods-over", "A mod was added", ended.wrong() ? "The mod wasn't added" : "The mod was added",
+                    ended.said(), LauncherPage.MODS);
+        }
+    }
+
+    /** The service of a transfer: its notification is kept up to date until the sender says it is over. */
+    private void standBy(CountDownLatch over) {
+        try {
+            while (!over.await(500, TimeUnit.MILLISECONDS)) {
+                if (stop) PcLink.cancel(); // (Android ends the service: what arrived stays, and the PC is told)
+                else update(status.percent());
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        Status ended = status;
+        Log.i(LauncherActivity.TAG, "mods: a transfer from a PC is over" + (ended.wrong() ? ": " + ended.said() : ""));
+        ModWork.look(this);
+        if (!cancelled) tellOver(ended);
     }
 
     private ModImport.Device device() {
@@ -215,10 +286,7 @@ public final class ImportService extends WorkService {
             ModImport.Found found = imports.look(source);
             keeps = found.version() != null;
             found = imports.add(source, found, this::at);
-            RuntimeConfigFile config = new RuntimeConfigFile(getExternalFilesDir(null), () -> GameProcess.running(this));
-            Mods mods = DeviceMods.mods(this, config);
-            String more = mods.added(found);
-            mods.writeLines(config);
+            String more = took(this, found);
             // (a translation pack's name is the pack's own, and stays out of the log)
             String what = found.folder().startsWith("translations/") ? "a translation pack" : found.mod();
             Log.i(LauncherActivity.TAG, "mods: " + what + ", " + found.bytes() + " bytes (" + found.there() + " of them there before), in "
@@ -233,6 +301,15 @@ public final class ImportService extends WorkService {
             Log.w(LauncherActivity.TAG, "a Mod can't be added", e);
             return new Status(false, 0, 0, "The mod couldn't be added: its file can't be read, or this device's storage is full.", true);
         }
+    }
+
+    /** An added Mod is switched on and the game's file written. What more there is to say of it; empty for nothing. */
+    static String took(Context c, ModImport.Found found) throws IOException {
+        RuntimeConfigFile config = new RuntimeConfigFile(c.getExternalFilesDir(null), () -> GameProcess.running(c));
+        Mods mods = DeviceMods.mods(c, config);
+        String more = mods.added(found);
+        mods.writeLines(config);
+        return more;
     }
 
     private Status removed(String mod) {

@@ -9,17 +9,82 @@
 **Status:** ready-for-agent
 
 - [ ] One file that runs on Windows 10 and 11 without an install, without administrator rights and without developer mode on the handheld
-- [ ] It finds the launcher's data folder by the launcher's own rules, or lets the Player pick it, and lists the finished Mods with their size. It changes nothing on the PC
+- [x] It finds the launcher's data folder by the launcher's own rules, or lets the Player pick it, and lists the finished Mods with their size. It changes nothing on the PC -- `PcSenderTest`: `itListsWhatIsFinished`, `itFindsTheDataFolderByTheLaunchersRules`, `itSendsWhatIsTickedAndChangesNothingOnThePc`; the rule for `%LOCALAPPDATA%\ff13-launcher` is unchecked
 - [ ] The App's "Receive from a PC" shows an address and a code that is new each time, and listens only while that page is open or a transfer runs
 - [ ] The program calls the App, so that Windows asks for no exception. It also looks for the App in the network by itself; where that doesn't work, the address is typed
 - [ ] It works over Wi-Fi, and over a USB cable with the handheld's connection shared. Both are tried, with their speeds in Comments
-- [ ] Without the right code nothing is taken and nothing told. After a few wrong ones the App stops listening
-- [ ] The App takes only the kinds of files that these Mods have, only into their own place, whatever path is sent, and never more than was announced
+- [x] Without the right code nothing is taken and nothing told. After a few wrong ones the App stops listening -- `PcReceiverTest` (PC)
+- [x] The App takes only the kinds of files that these Mods have, only into their own place, whatever path is sent, and never more than was announced -- `PcReceiverTest` (PC)
 - [ ] Each file is checked by size and SHA-256. A transfer that broke off goes on where it was, after either side was closed too
 - [ ] The space is checked before it begins. Both sides show how far it is, and the handheld goes on with the screen off
 - [ ] Afterwards the Mod is ready on the Mods page, as if it had been picked as a folder
-- [ ] JVM tests for the App's side: a wrong code, a wrong checksum, a path that leads elsewhere, too much data, a break. A test of the program against the App's side on the PC
+- [x] JVM tests for the App's side: a wrong code, a wrong checksum, a path that leads elsewhere, too much data, a break. A test of the program against the App's side on the PC -- `PcReceiverTest`, `PcSenderTest`
 - [ ] HD Textures whole to the Thor Max, broken off once by Wi-Fi off and once by closing the program
-- [ ] The program holds nothing of Upstream's code and nothing of a mod's or the game's. Its source and how to build it are in the repo; publishing it is the owner's decision
+- [x] The program holds nothing of Upstream's code and nothing of a mod's or the game's. Its source and how to build it are in the repo; publishing it is the owner's decision -- `whiterecomp-android/mod-sender/`
 - [ ] A security review of the App's listening side
 - [ ] The owner sends one Mod themselves, by the page's words alone
+
+## Comments
+
+### Built and tried on the PC, before any handheld (2026-12-24)
+
+**Parts.** App's side in the core: `PcWire` (handshake, frames), `PcMod` (the files each Mod may hold), `PcInbox` (what has arrived), `PcReceiver` (listener, session, adding through `ModImport` over `ModSource.folder`, so the same recognizers, checks and going on as a picked folder; HD Textures are moved into place). In the App: `ReceiveSection` (the row "Receive from a PC" on the Mods page, a plain view), `PcLink` (addresses, the device), `ImportService` (a transfer is one of its runs: notification, wake lock, Cancel, battery pause, nothing else starts beside it). The program: `whiterecomp-android/mod-sender/`, C# for the compiler in `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319` (C# 5; the PC also has Go, .NET and Rust, whose exe would be larger or need a runtime). One exe of about 40 KB; `build.cmd` builds it; `scripts/check.sh` and CI build and try it through `core`'s tests (skipped where that compiler is missing).
+
+**SmartScreen:** unsigned, so a copy downloaded from the internet gets "Windows protected your PC" ("More info", "Run anyway"); a copy built or copied locally doesn't. An antivirus may also look twice at it: it calls 254 addresses to find the handheld. Not seen: Windows 10, another PC's SmartScreen.
+
+**Permissions.** The App needs nothing new: INTERNET covers a listening socket at target SDK 36, and nothing is multicast. A Player is asked nothing. From target SDK 37 (Android 17) the permission ACCESS_LOCAL_NETWORK ("Nearby devices") is needed (`docs/android-constraints.md`). The program only calls, never listens, so Windows has no reason to ask about its firewall (unseen: the tests stayed on 127.0.0.1).
+
+**Claims, each with its test** (`PcReceiverTest` unless named)
+
+- Nothing taken or told without the code; few tries: `aWrongCodeTakesAndTellsNothing`, `afterFiveWrongCodesItListensNoLonger`, `aFrameWithoutTheHandshakeIsNothing`, `theCodeNeverGoesOverTheWire`, `aCodeIsNewEachTimeAndReadAsTyped`.
+- Nothing it doesn't know: `anotherVersionOrKindIsRefusedInWords`, `aPathThatLeadsElsewhereIsNotTaken`, `twoNamesThatOnlyDifferInCaseAreNotTaken`.
+- Nothing outside its place, nor more than announced: the same, `noMoreThanWasAnnouncedIsWritten`, `announcedSizesAreLimited`.
+- Changed or repeated on the way: `aByteChangedOnTheWayEndsItAndNothingOfItIsTaken`, `aFrameSentTwiceIsNotTakenTwice`, `aWrongSumIsNotKeptAndTheFileMayComeAgain`.
+- Listens only while the page is open or a transfer runs: `itListensOnlyWhileThePageIsOpenOrATransferRuns` (the core's half; that the page tells it on leaving and on going out of sight is unchecked until the handheld).
+- A silent or slow peer: `aSilentPeerIsDroppedAndTheNextIsServed`, `aPeerThatDribblesIsDroppedAtTheHandshakesEnd`, `aPeerThatStopsInTheMiddleIsDroppedAfterAWhile`.
+- Cut off at any moment, never in use, never whole; goes on: `aTransferThatBrokeOffGoesOnWhereItWasAfterEitherSideWasClosed` (7 places), `aRecordCutOffIsNotTrustedAndTheFileComesAgain`, `anAddingThatIsCutOffIsNeverInUseAndNeedsNothingSentAgain`, `theNextModOfAKindKeepsTheOldOneUntilItIsWhole`, `whatOnlyThePcNowHasIsWhatIsAdded`, `PcSenderTest.closingTheProgramBreaksOffAndGoingOnSendsOnlyTheRest`, `cancelledOnTheHandheldItIsToldAndGoesOnTheNextTime`; HD Textures' move itself is `HdTexturesTest`'s.
+- The game's files are only read: `severalModsGoInOneConnectionAndTheLargeOneIsMovedNotCopied`.
+- Beside other work, room, battery: `besideOtherWorkNothingIsReceived`, `theRoomIsCheckedBeforeAnythingComes`, `aLowBatteryPausesAndGoesOn`; that a game, a Build and the rest wait for a transfer goes through `ImportService.running()` (`ModTurnTest`; the App's wiring unchecked).
+- Unchecked: a power cut while a file is written (the SHA-256 at its end is what catches it); a full storage in the middle.
+
+The tests passed when first run, so six safeguards were broken one at a time (frame MAC, SHA-256, the list of names, the count of tries, the handshake's deadline, the room) and the closing after a transfer: each made a test fail, after the deadline's test was tightened.
+
+### For the security review
+
+**Relied on**
+
+- The code: 10 letters of 32 (50 bits), `SecureRandom`, new each time it starts listening, never on the wire. K = PBKDF2-HMAC-SHA256(code, both sides' 32 random bytes, 200,000). Both prove K by HMAC over the whole hello and answer, the PC first. Frames are HMAC'd with a key per direction over a counter, type, length and payload (`PcWire`'s comment).
+- A recording of a handshake, or a false App that takes the PC's proof, allows codes to be tried offline: 2^50 codes x 2^18.6 hashes each. That is why the code is this long and no password-authenticated exchange was built (neither Java nor the .NET Framework has one, and building one would be inventing). The code is worth nothing once the page is closed.
+- **Not encrypted:** what goes over is the Player's own textures and models, their names, sizes and sums. Nobody gets in by reading them; changing them is what the MACs stop. Encrypting would add AES with the .NET Framework's parts (no AES-GCM there), for no secret.
+- Names: only those of `PcMod.name`, stored in the App's spelling; partial files are named by their sum, never by the peer's name.
+- Limits: 38 and 32 bytes before the proof (nothing else allocated), 15 s for the whole handshake, 30 s of silence after it, one connection at a time, offer at most 4 MiB, 20,000 files a Mod, 8 GB a file, 64 GB in all, 1 MiB a data frame. Peers outside private, link-local and loopback addresses are closed unanswered. 5 wrong codes end the listening.
+
+**Unsure of**
+
+- Anyone on the network can hold the one connection for 15 s at a time, again and again, and so keep the PC out. No remedy built.
+- Who finds the port learns that a WhiteRecomp waits there (the answer to the hello), nothing else.
+- A VPN that routes private addresses reaches it like a home network.
+- The custom protocol as a whole: TLS-PSK is in neither Java's nor Android's own library in a usable form, so it wasn't an option without a new dependency.
+- The imports' own parsers (`ModKind`s) now also read what came over the network, though only from one who has the code.
+
+**Decided without asking**
+
+- C#, the .NET Framework's compiler; the source under `whiterecomp-android/mod-sender/`.
+- Finding the handheld: the PC calls every address beside its own (/24, private ones) on port 47813 (to 47817): no broadcast and no listening, so no firewall question. The App shows a port only where it isn't 47813.
+- What arrives lies in `Mods/received/` until added; a broken-off transfer is kept until it is sent again, added, or deleted on the page ("Delete what arrived").
+- A Mod whose adding the App refuses (another version of the game) stays there too, so that only what changed is sent again.
+- "A file that is there already isn't sent again" holds for what has arrived and isn't added yet; a Mod that is added is sent whole again.
+- The launcher's markers go without their `zip=`, `zip_path=`, `archive=`, `archive_path=` lines (paths of the PC).
+- The program also looks for `WhiteRecomp_data` in its own folder, in Downloads and on the Desktop, after the launcher's own places; the window shows which it took.
+- HD Fonts and GUI goes only as part of HD Textures' folder, as the launcher keeps it; alone it isn't listed (the ticket's Mods are the three).
+- While the page waits, the screen stays on; with the App out of sight and no transfer running, it stops listening, and coming back gives a new code. A transfer that breaks off while the page is open keeps the code.
+- Voice language (story 47): HD Textures' page warns after the adding, as for a picked folder; the program says nothing of it.
+
+**Open decisions (owner)**
+
+- The words and looks of both the page and the window are plain; the design round follows.
+- Whether the program is published, and signed (SmartScreen).
+
+**Left open for the handhelds:** the page by controller; screen off during a transfer (whether Wi-Fi slows then); Wi-Fi and USB-shared speeds; HD Textures whole, broken off by Wi-Fi off and by closing the program; the notification; a game refused during a transfer. **Left for the owner:** the last item. **Left:** the security review.
+
+**Screenshot:** `67-pc-program-window.png` (the window, drawn without being shown).

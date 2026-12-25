@@ -233,6 +233,16 @@ The same build without a key, for a look at it (Android doesn't install an unsig
 ./gradlew assembleRelease && bash ../scripts/check-release-apk.sh app/build/outputs/apk/release/app-release-unsigned.apk --unsigned
 ```
 
+## The Mod Sender (the PC's program)
+
+`mod-sender/` is a small program for Windows that finds the Mods which Upstream's launcher finished (HD Textures, HD Models+, Body Sculpting) and sends them to the App's "Receive from a PC" (Settings, Mods). One command builds it, with the C# compiler that comes with Windows (nothing to install), into `mod-sender/build/`:
+
+```bat
+mod-sender\build.cmd
+```
+
+The exe runs on Windows 10 and 11 without an install or administrator rights. It is unsigned, so a downloaded copy makes SmartScreen say "Windows protected your PC": "More info", then "Run anyway". It only reads on the PC, and it only calls (it never listens), so Windows asks for no firewall exception. Publishing it is the owner's decision. Without its window it is driven by arguments (`mod-sender/Program.cs`), and `core`'s `PcSenderTest` builds it and sends to the App's side over the loopback; what the two say to each other is told in `PcWire.java`.
+
 ## PC commands
 
 `pc/` holds four commands. `UpstreamBundleCommand` drives the core's UpstreamFetch (`core/src/main/java/io/whiterecomp/android/core/upstream/`) against **Upstream**'s real release assets. Run it from this folder:
