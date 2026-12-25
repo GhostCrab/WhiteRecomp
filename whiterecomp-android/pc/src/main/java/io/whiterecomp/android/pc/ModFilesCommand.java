@@ -15,7 +15,7 @@ import java.util.Collections;
  * choices. The game's files are only read, and both sets stay on the PC. {@code ./gradlew :pc:modFiles --args="..."}:
  *
  * <pre>
- *   make OUT --game "DIR/FINAL FANTASY XIII" --airship     the set for those choices, in OUT/mods
+ *   make OUT --game "DIR/FINAL FANTASY XIII" --airship     the set for those choices, in OUT/changed-data
  *   compare OURS THEIRS --game "DIR/FINAL FANTASY XIII"    both sets' folders; fails when anything differs
  * </pre>
  */

@@ -29,7 +29,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * The changed set: the files in the folder {@code mods} of the App's shared storage that the Runtime reads in place of parts of
+ * The changed set: the files in the folder {@code changed-data} of the App's shared storage that the Runtime reads in place of parts of
  * the game's archives, whose line in ff13.cfg is {@link #KEY}. One set holds the changes of all Mods that are on
  * ({@link ChangeSource}). The game's own files are only read.
  *
@@ -38,7 +38,7 @@ import java.util.stream.Stream;
  * the changed entries, which it reads as if they were attached to the archive's end. It takes them only for an archive of that
  * size. The order and the layout are those of Upstream's launcher (mods.odin, mods_make), so that the two can be compared.
  *
- * <p>The set is made in {@code mods.new} and renamed once, and the record {@code made.txt} of what it was made from is its last
+ * <p>The set is made in {@code changed-data.new} and renamed once, and the record {@code made.txt} of what it was made from is its last
  * file: a making cut off anywhere leaves no set, and the set that stood there before is removed first, so that a stale one is
  * never in use. It is made again when the record differs from what would be recorded now: the Mods and their choices, the
  * versions of their rules, the archives' sizes and dates, or where they are read from.
@@ -46,8 +46,10 @@ import java.util.stream.Stream;
 public final class ModFiles {
     /** The line of ff13.cfg that names the set's folder. */
     public static final String KEY = "XRC_MOD_DIR";
-    public static final String FOLDER = "mods";
-    private static final String NEW = "mods.new";
+    /** Its name differs from that of the imports' folder "Mods" in more than case: shared storage takes no notice of that. */
+    public static final String FOLDER = "changed-data";
+    /** Where it is made, beside it. */
+    public static final String MAKING = FOLDER + ".new";
     public static final String MANIFEST = "xrc_mods.txt";
     private static final String RECORD = "made.txt";
     /** The layout of the set and of the record; a change of it makes every set again. */
@@ -149,13 +151,13 @@ public final class ModFiles {
 
     /** Nothing is wanted and nothing is there, told from ff13.cfg and two names: what Play asks first. */
     public boolean idle() throws IOException {
-        return wanted(Collections.emptySet()).isEmpty() && !Files.exists(set()) && !Files.exists(folder.resolve(NEW));
+        return wanted(Collections.emptySet()).isEmpty() && !Files.exists(set()) && !Files.exists(folder.resolve(MAKING));
     }
 
     /** Cheap when nothing is wanted: no file of the game's is looked at then. */
     public State state(Set<String> without) throws IOException {
         List<ChangeSource> wanted = wanted(without);
-        if (wanted.isEmpty()) return Files.exists(set()) || Files.exists(folder.resolve(NEW)) ? State.TO_REMOVE : State.NOTHING;
+        if (wanted.isEmpty()) return Files.exists(set()) || Files.exists(folder.resolve(MAKING)) ? State.TO_REMOVE : State.NOTHING;
         List<String> record = Files.isRegularFile(set().resolve(RECORD))
                 ? Files.readAllLines(set().resolve(RECORD), StandardCharsets.UTF_8) : null;
         return record != null && current(record, wanted) ? State.CURRENT : State.TO_MAKE;
@@ -196,7 +198,7 @@ public final class ModFiles {
     public void remove() throws IOException {
         Files.deleteIfExists(set().resolve(MANIFEST));
         Folders.delete(set());
-        Folders.delete(folder.resolve(NEW));
+        Folders.delete(folder.resolve(MAKING));
     }
 
     /** What the set is made from, as lines. */
@@ -290,7 +292,7 @@ public final class ModFiles {
             if (space.freeBytes(folder) < need) {
                 throw new Failed(null, "Not enough free space: the Mods' files need about " + (need >> 20) + " MB.", null);
             }
-            Path into = folder.resolve(NEW);
+            Path into = folder.resolve(MAKING);
             Files.createDirectories(into);
             build(into, regions, progress);
             if (!source.equals(source(wanted(without)))) {

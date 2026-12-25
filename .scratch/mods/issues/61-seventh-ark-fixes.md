@@ -79,3 +79,5 @@
 - A set that can't be made (`game_dir.txt` pointed at a made-up folder in the App's own, then put back): the question came up; screenshot `61-02-question-when-the-set-cannot-be-made.png` in the run's folder, taken before the reason was shortened.
 - Not seen: the wait with its progress bar (the making is over before it shows), the notification (the App was in front), the pause for a low battery, the lines on the Mods page.
 - `ff13.cfg` ended as it was. The handheld has one Save file more than the run's record: `cdrive/.../save/ff13-07.dat`, byte for byte and with the date of `WhiteRecomp Saves/ff13-07.dat`, which was in the record; the Runtime copies newer Saves from the Shared save folder in when a game starts.
+
+**A fault found at the merge, mended on `ticket-63`:** the set was `mods/`, the imports of ticket 59 lie in `Mods/`, and shared storage takes no notice of case, so on a handheld they were one folder: removing the set would have removed the imported Mods. The set is now `changed-data/` (`SharedFolderNamesTest`, `ModFilesTest.makingAndRemovingTheSetLeaveAnImportedModInItsPlace`). Nothing was released.

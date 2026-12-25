@@ -105,7 +105,7 @@ class ModFilesTest {
 
     /** An entry of an archive as the Runtime would read it with the set: through the set's list and extension. */
     private byte[] read(String list, String data, String path) throws IOException {
-        Path set = app.resolve("mods");
+        Path set = app.resolve("changed-data");
         try (GameArchive archive = GameArchive.open(Files.readAllBytes(set.resolve(list)), game.resolve("white_data").resolve(data),
                 set.resolve(data + ".xrcext"))) {
             return archive.read(archive.entries().stream().filter(e -> e.path().equals(path)).findFirst().orElseThrow());
@@ -116,7 +116,7 @@ class ModFilesTest {
     private byte[] readZone(String r, String path) throws IOException {
         byte[] list = read("sys/filelist" + r + ".win32.bin", "sys/white_img" + r + ".win32.bin", "zone/filelist_z105" + r + ".win32.bin");
         try (GameArchive archive = GameArchive.open(list, game.resolve("white_data/zone/white_z105" + r + "_img.win32.bin"),
-                app.resolve("mods/zone/white_z105" + r + "_img.win32.bin.xrcext"))) {
+                app.resolve("changed-data/zone/white_z105" + r + "_img.win32.bin.xrcext"))) {
             return archive.read(archive.entries().stream().filter(e -> e.path().equals(path)).findFirst().orElseThrow());
         }
     }
@@ -130,8 +130,8 @@ class ModFilesTest {
         files.make(ALL, QUIET);
 
         assertEquals(ModFiles.State.CURRENT, files.state(ALL));
-        assertEquals(Optional.of(app.resolve("mods")), files.usable(ALL));
-        List<String> manifest = Files.readAllLines(app.resolve("mods/xrc_mods.txt"));
+        assertEquals(Optional.of(app.resolve("changed-data")), files.usable(ALL));
+        List<String> manifest = Files.readAllLines(app.resolve("changed-data/xrc_mods.txt"));
         assertEquals(4, manifest.size());
         assertEquals("- zone/white_z105u_img.win32.bin " + Files.size(game.resolve("white_data/zone/white_z105u_img.win32.bin")), manifest.get(0));
         assertEquals("sys/filelistu.win32.bin sys/white_imgu.win32.bin " + Files.size(game.resolve("white_data/sys/white_imgu.win32.bin")),
@@ -171,7 +171,7 @@ class ModFilesTest {
         }, ModFiles.sources(config), folder -> free);
         assertEquals(ModFiles.State.NOTHING, files.state(ALL));
         files.make(ALL, QUIET);
-        assertFalse(Files.exists(app.resolve("mods")));
+        assertFalse(Files.exists(app.resolve("changed-data")));
     }
 
     @Test
@@ -185,14 +185,14 @@ class ModFilesTest {
         config.text = off + "XRC_AIRSHIP=1\n";
         files().make(ALL, QUIET);
         mods.writeLines(config, files().usable(ALL));
-        assertEquals(off + "XRC_AIRSHIP=1\nXRC_MOD_DIR=" + app.resolve("mods") + "\n", config.text);
+        assertEquals(off + "XRC_AIRSHIP=1\nXRC_MOD_DIR=" + app.resolve("changed-data") + "\n", config.text);
 
         config.text = config.text.replace("XRC_AIRSHIP=1\n", "");
         assertEquals(ModFiles.State.TO_REMOVE, files().state(ALL));
         files().make(ALL, QUIET);
         mods.writeLines(config, files().usable(ALL));
         assertEquals(off, config.text);
-        assertFalse(Files.exists(app.resolve("mods")));
+        assertFalse(Files.exists(app.resolve("changed-data")));
         assertEquals(ModFiles.State.NOTHING, files().state(ALL));
     }
 
@@ -215,8 +215,8 @@ class ModFilesTest {
             if (!stopped[0]) break;
             assertEquals(ModFiles.State.TO_MAKE, files().state(ALL), "stopped at " + stopAt);
             assertFalse(files().usable(ALL).isPresent());
-            assertFalse(Files.exists(app.resolve("mods")));
-            assertFalse(Files.exists(app.resolve("mods.new")));
+            assertFalse(Files.exists(app.resolve("changed-data")));
+            assertFalse(Files.exists(app.resolve("changed-data.new")));
         }
         assertEquals(ModFiles.State.CURRENT, files().state(ALL));
     }
@@ -224,16 +224,16 @@ class ModFilesTest {
     @Test
     void whatAKillLeftBehindDoesNotCount() throws IOException {
         // killed while the set was being written: the folder beside it, with files and no record
-        Path half = Files.createDirectories(app.resolve("mods.new/sys"));
+        Path half = Files.createDirectories(app.resolve("changed-data.new/sys"));
         Files.write(half.resolve("filelistu.win32.bin"), new byte[10]);
-        Files.write(app.resolve("mods.new/xrc_mods.txt"), "x".getBytes(StandardCharsets.US_ASCII));
+        Files.write(app.resolve("changed-data.new/xrc_mods.txt"), "x".getBytes(StandardCharsets.US_ASCII));
         assertEquals(ModFiles.State.TO_MAKE, files().state(ALL));
         assertFalse(files().usable(ALL).isPresent());
         files().make(ALL, QUIET);
-        assertFalse(Files.exists(app.resolve("mods.new")));
+        assertFalse(Files.exists(app.resolve("changed-data.new")));
         assertEquals(ModFiles.State.CURRENT, files().state(ALL));
         // a file of a finished set cut short or gone, as by a full card
-        Path ext = app.resolve("mods/sys/white_imgu.win32.bin.xrcext");
+        Path ext = app.resolve("changed-data/sys/white_imgu.win32.bin.xrcext");
         byte[] whole = Files.readAllBytes(ext);
         Files.write(ext, java.util.Arrays.copyOf(whole, whole.length - 1));
         assertEquals(ModFiles.State.TO_MAKE, files().state(ALL));
@@ -241,14 +241,14 @@ class ModFilesTest {
         assertEquals(ModFiles.State.TO_MAKE, files().state(ALL));
         // the record gone
         files().make(ALL, QUIET);
-        Files.delete(app.resolve("mods/made.txt"));
+        Files.delete(app.resolve("changed-data/made.txt"));
         assertFalse(files().usable(ALL).isPresent());
     }
 
     @Test
     void itIsMadeAgainWhenSomethingItWasMadeFromChangedAndOnlyThen() throws IOException {
         files().make(ALL, QUIET);
-        Path made = app.resolve("mods/made.txt");
+        Path made = app.resolve("changed-data/made.txt");
         FileTime first = Files.getLastModifiedTime(made);
         // nothing changed, also an option that is none of its business
         config.text += "XRC_BOOST=1\n";
@@ -374,7 +374,7 @@ class ModFilesTest {
         List<ChangeSource> sources = List.of(bad, new Made("good", "from good"));
         ModFiles.Failed failed = assertThrows(ModFiles.Failed.class, () -> files(sources).make(ALL, QUIET));
         assertEquals("bad", failed.mod());
-        assertFalse(Files.exists(app.resolve("mods")));
+        assertFalse(Files.exists(app.resolve("changed-data")));
         assertFalse(files(sources).usable(ALL).isPresent());
 
         files(sources).make(Set.of("bad"), QUIET);
@@ -389,7 +389,7 @@ class ModFilesTest {
         free = 1 << 20;
         ModFiles.Failed failed = assertThrows(ModFiles.Failed.class, () -> files().make(ALL, QUIET));
         assertTrue(failed.getMessage().contains("free space"), failed.getMessage());
-        assertFalse(Files.exists(app.resolve("mods")));
+        assertFalse(Files.exists(app.resolve("changed-data")));
     }
 
     @Test
@@ -397,7 +397,7 @@ class ModFilesTest {
         Files.write(game.resolve("white_data/sys/filelistu.win32.bin"), new byte[40]);
         ModFiles.Failed failed = assertThrows(ModFiles.Failed.class, () -> files().make(ALL, QUIET));
         assertTrue(failed.getMessage().contains("Not a list of files"), failed.getMessage());
-        assertFalse(Files.exists(app.resolve("mods")));
+        assertFalse(Files.exists(app.resolve("changed-data")));
     }
 
     @Test
@@ -421,18 +421,32 @@ class ModFilesTest {
         files().make(ALL, QUIET);
         Path other = temp.resolve("other");
         new ModFiles(other, ModFiles.in(game), ModFiles.sources(config), folder -> free).make(ALL, QUIET);
-        SetComparison.Report same = SetComparison.of(app.resolve("mods"), other.resolve("mods"), game);
+        SetComparison.Report same = SetComparison.of(app.resolve("changed-data"), other.resolve("changed-data"), game);
         assertEquals(List.of(), same.differences());
         assertTrue(same.lines().contains("zone/white_z105u_img.win32.bin: 2 changed by us, 2 by them, 2 the same bytes"), same.lines().toString());
 
         // another line in one entry, and another set of changed entries
         Path third = temp.resolve("third");
         new ModFiles(third, ModFiles.in(game), List.of(new Made("one", "from one")), folder -> free).make(ALL, QUIET);
-        assertFalse(SetComparison.of(app.resolve("mods"), third.resolve("mods"), game).differences().isEmpty());
+        assertFalse(SetComparison.of(app.resolve("changed-data"), third.resolve("changed-data"), game).differences().isEmpty());
         Path fourth = temp.resolve("fourth");
         new ModFiles(fourth, ModFiles.in(game), List.of(new Made("one", "from two")), folder -> free).make(ALL, QUIET);
-        assertTrue(SetComparison.of(third.resolve("mods"), fourth.resolve("mods"), game).differences().stream()
+        assertTrue(SetComparison.of(third.resolve("changed-data"), fourth.resolve("changed-data"), game).differences().stream()
                 .anyMatch(d -> d.endsWith("db/first.bin differs")));
+    }
+
+    @Test
+    void makingAndRemovingTheSetLeaveAnImportedModInItsPlace() throws IOException {
+        Path imported = Files.createDirectories(app.resolve("Mods/button_icons")).resolve("button_ps.dds");
+        Files.write(imported, new byte[] {1, 2, 3});
+        files().make(ALL, QUIET);
+        assertArrayEquals(new byte[] {1, 2, 3}, Files.readAllBytes(imported));
+        files().remove();
+        assertArrayEquals(new byte[] {1, 2, 3}, Files.readAllBytes(imported));
+        config.text = "";
+        assertTrue(files().idle(), "an import is no set");
+        files().make(ALL, QUIET);
+        assertTrue(Files.exists(imported));
     }
 
     @Test
