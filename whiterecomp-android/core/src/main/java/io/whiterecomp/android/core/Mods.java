@@ -43,6 +43,8 @@ public final class Mods {
                 new ButtonIcons(folders, store),
                 fonts,
                 new HdTextures(folders, store, fonts),
+                new ModelsMod(CharacterModels.Kind.HD_MODELS, folders, store),
+                new ModelsMod(CharacterModels.Kind.SCULPT, folders, store),
                 new Translations(folders, store)));
     }
 
@@ -68,6 +70,16 @@ public final class Mods {
     public String added(ModImport.Found found) throws IOException {
         for (Mod mod : mods) {
             if (mod instanceof ImportedMod && ((ImportedMod) mod).folder().equals(found.folder())) ((ImportedMod) mod).setOn(true);
+            if (mod instanceof ModelsMod && ((ModelsMod) mod).folder().equals(found.folder())) {
+                ModelsMod models = (ModelsMod) mod;
+                if (models.broughtSculpt()) {
+                    models.settle();
+                    for (Mod other : mods) {
+                        if (other instanceof ModelsMod && ((ModelsMod) other).kind() == CharacterModels.Kind.SCULPT) ((ModelsMod) other).setOn(true);
+                    }
+                }
+                return found.about();
+            }
             if (mod instanceof HdTextures && found.folder().equals(HdTextures.FOLDER)) {
                 String came = "";
                 if (((HdTextures) mod).broughtFonts()) {

@@ -26,6 +26,6 @@ For cross builds, which include Android, upstream writes only `XRC_FORCE_BUTTONS
 | Better Button Icons (Nexus 60, the player's ZIP) | Native: cuts one texture into `.dds` files (`buttons.odin`) | **Done** (ticket 59): the App's Mods page takes the file (core `ButtonIconsKind`, `ButtonIcons`) |
 | HD Fonts and GUI (Nexus 67, a RAR 5 archive) | The Runtime swaps the textures by their contents (`hle_d3d9.c` `hdt_*`); the launcher only unpacks the archive, with a RAR reader of its own (`rar5/`) | **Done** (ticket 60): the App reads the RAR with its own reader (core `rar`, `HdFontsKind`, `HdFonts`) |
 | HD Textures (HD Project, Nexus 17, the player's ZIP) | The mod's own **Windows `.exe` tools** (ff13tool, FFXIII_HDProject), through Wine off Windows (`hd.odin`) | **Done** (ticket 65) for the finished folder: made on a PC and added to the App (core `HdTexturesKind`, `HdTextures`); about 12.5 GB |
-| HD Models+ (Nexus 11) / Body Sculpting (Nexus 19) | The mods' **Windows `.exe` tools** (`hdmodels.odin`, `sculpt.odin`) → `XRC_MOD_DIR` | Hard, as for HD Textures |
+| HD Models+ (Nexus 11) / Body Sculpting (Nexus 19) | The mods' **Windows `.exe` tools** (`hdmodels.odin`, `sculpt.odin`) → `XRC_MOD_DIR` | **Done** (ticket 66) for the finished models: made on a PC and added to the App (core `CharacterModels`, `ModelsSource`) |
 
 All of this lives in upstream files. Porting any of it is new fork code that follows upstream's file formats, so record each port in the upstream touchpoints ledger.

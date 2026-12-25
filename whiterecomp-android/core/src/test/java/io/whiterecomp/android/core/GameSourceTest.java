@@ -34,7 +34,7 @@ class GameSourceTest {
         List<Long> given = new ArrayList<>();
         int[] looked = {0, 0};
 
-        assertTrue(new GameSource(folder).read(Set.of(hash(VERTEX, 1)), Set.of(hash(PIXEL, 2)), s -> given.add(s.hash()), (done, of) -> {
+        assertTrue(new GameSource(folder, java.util.List.of()).read(Set.of(hash(VERTEX, 1)), Set.of(hash(PIXEL, 2)), s -> given.add(s.hash()), (done, of) -> {
             looked[0] = done;
             looked[1] = of;
         }));

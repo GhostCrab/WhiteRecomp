@@ -37,7 +37,7 @@ final class ModWork {
         RuntimeConfigFile config = new RuntimeConfigFile(folder, () -> GameProcess.running(c));
         Mods.Store record = DeviceMods.store(c);
         HdTextures hd = DeviceMods.hdTextures(c);
-        return new ModFiles(folder.toPath(), ModFiles.in(Paths.get(game.folder()), hd::copy), ModFiles.sources(config, record, new Translations(DeviceMods.folders(c), record)),
+        return new ModFiles(folder.toPath(), ModFiles.in(Paths.get(game.folder()), hd::copy), ModFiles.sources(config, record, new Translations(DeviceMods.folders(c), record), DeviceMods.folders(c)),
                 path -> storage.freeBytes(path.toString()));
     }
 

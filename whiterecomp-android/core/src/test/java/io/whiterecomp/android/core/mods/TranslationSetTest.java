@@ -122,7 +122,7 @@ class TranslationSetTest {
     }
 
     private ModFiles files() {
-        return new ModFiles(app, ModFiles.in(game), ModFiles.sources(config, new NoRecord(), translations()), folder -> 1L << 30);
+        return new ModFiles(app, ModFiles.in(game), ModFiles.sources(config, new NoRecord(), translations(), new ModFolders(List.of())), folder -> 1L << 30);
     }
 
     private ModFiles made() throws IOException {

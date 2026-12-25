@@ -87,6 +87,7 @@ final class ModAdding {
                 room = imports.tooLittleSpace(found);
                 boolean again = DeviceMods.folders(activity).find(found.folder()).isPresent();
                 explanation = "It takes " + ModImport.size(found.bytes()) + (free < 0 ? "." : ", and " + StorageChoice.size(free) + " are free.")
+                        + (found.about().isEmpty() ? "" : " " + found.about())
                         + (found.there() > 0 ? " " + ModImport.size(found.there()) + " of it is here already, so that part is quick." : "")
                         + (again ? " It takes the place of the one you have." : "");
             } catch (ModRefused e) {

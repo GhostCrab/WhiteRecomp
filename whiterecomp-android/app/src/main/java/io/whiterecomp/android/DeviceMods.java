@@ -2,6 +2,10 @@
 package io.whiterecomp.android;
 
 import android.content.Context;
+import android.util.Log;
+import io.whiterecomp.android.core.CharacterModels;
+import io.whiterecomp.android.core.GameCombinations;
+import io.whiterecomp.android.core.ModelsMod;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.HdFonts;
 import io.whiterecomp.android.core.HdTextures;
@@ -56,6 +60,24 @@ final class DeviceMods {
     static Path game(Context c) {
         GameFiles game = GameFiles.look(new DeviceStorage(c));
         return game.state() == GameFiles.State.THERE ? Paths.get(game.folder()) : null;
+    }
+
+    /** The models that Mods bring, as the shaders need them; none while they can't be read. */
+    static GameCombinations.Models models(Context c) {
+        ModFolders folders = folders(c);
+        Mods.Store store = store(c);
+        List<GameCombinations.Model> on = new ArrayList<>(), installed = new ArrayList<>();
+        for (CharacterModels.Kind kind : CharacterModels.Kind.values()) {
+            ModelsMod mod = new ModelsMod(kind, folders, store);
+            try {
+                List<GameCombinations.Model> models = mod.models();
+                installed.addAll(models);
+                if (mod.on()) on.addAll(models);
+            } catch (IOException e) {
+                Log.w(LauncherActivity.TAG, "a Mod's models can't be read: " + mod.name(), e);
+            }
+        }
+        return new GameCombinations.Models(on, installed);
     }
 
     static Mods mods(Context c, RuntimeConfigFile config) {

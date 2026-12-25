@@ -14,6 +14,7 @@ import io.whiterecomp.android.core.HdTextures;
 import io.whiterecomp.android.core.ImportedMod;
 import io.whiterecomp.android.core.Mod;
 import io.whiterecomp.android.core.ModImport;
+import io.whiterecomp.android.core.ModelsMod;
 import io.whiterecomp.android.core.Mods;
 import io.whiterecomp.android.core.RandomizerMod;
 import io.whiterecomp.android.core.Translations;
@@ -63,6 +64,7 @@ final class ModsPane implements TabbedPage.Content {
         if (mod instanceof ButtonIcons) return new ButtonIconsSection(activity, (ButtonIcons) mod, file, adding);
         if (mod instanceof Translations) return new TranslationSection(activity, (Translations) mod, file, adding);
         if (mod instanceof HdTextures) return new HdTexturesSection(activity, (HdTextures) mod, file, adding);
+        if (mod instanceof ModelsMod) return new ModelsSection(activity, (ModelsMod) mod, file, adding);
         if (mod instanceof ImportedMod) return new ImportedModSection(activity, (ImportedMod) mod, file, adding);
         throw new IllegalStateException("no page for " + mod.name());
     }

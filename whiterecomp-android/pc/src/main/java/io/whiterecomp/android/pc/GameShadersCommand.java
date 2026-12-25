@@ -42,8 +42,11 @@ public final class GameShadersCommand {
                     + " [--out FILE]\"");
             System.exit(2);
         }
-        if (args.length == 3 && args[1].equals("--keep")) {
-            keep(Paths.get(args[0]), Paths.get(args[2]));
+        if (args.length >= 3 && args[1].equals("--keep")) {
+            // (--model FILE: a Mod's model file, read with the game's)
+            List<GameCombinations.Model> models = new ArrayList<>();
+            for (int i = 3; i + 1 < args.length && args[i].equals("--model"); i += 2) models.add(new GameCombinations.Model(args[i + 1], Paths.get(args[i + 1])));
+            keep(Paths.get(args[0]), Paths.get(args[2]), new GameCombinations.Models(models, models));
             return;
         }
         ShaderList learn = new ShaderList();
@@ -102,8 +105,8 @@ public final class GameShadersCommand {
         }
     }
 
-    private static void keep(Path game, Path folder) throws IOException {
-        GameCombinations kept = new GameCombinations(folder, game, "");
+    private static void keep(Path game, Path folder, GameCombinations.Models models) throws IOException {
+        GameCombinations kept = new GameCombinations(folder, game, models);
         long start = System.nanoTime();
         boolean current = kept.current();
         System.out.printf("asked whether it is current: %b, %.3f s%n", current, (System.nanoTime() - start) / 1e9);

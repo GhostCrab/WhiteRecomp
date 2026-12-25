@@ -4,7 +4,9 @@ package io.whiterecomp.android.core.mods;
 import io.whiterecomp.android.core.archive.GameArchive;
 import io.whiterecomp.android.core.files.Folders;
 import io.whiterecomp.android.core.mods.rando.Randomizer;
+import java.io.BufferedInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -147,6 +149,18 @@ public final class SetComparison {
         return changed;
     }
 
+    /** Byte for byte, a piece at a time: a set with models has files of a hundred MB and more. */
+    private static boolean same(Path a, Path b) throws IOException {
+        if (Files.size(a) != Files.size(b)) return false;
+        try (InputStream x = new BufferedInputStream(Files.newInputStream(a), 1 << 16);
+                InputStream y = new BufferedInputStream(Files.newInputStream(b), 1 << 16)) {
+            for (int n; (n = x.read()) >= 0; ) {
+                if (n != y.read()) return false;
+            }
+        }
+        return true;
+    }
+
     /** The files the Runtime reads: the manifest, the lists and the extensions; and the Randomizer's list of what moved. */
     private void files(Path ours, Path theirs) throws IOException {
         Set<String> names = new LinkedHashSet<>();
@@ -165,7 +179,7 @@ public final class SetComparison {
             if (!Files.exists(a) || !Files.exists(b)) {
                 differences.add("the file " + name + " is in " + (Files.exists(a) ? "ours" : "theirs") + " alone");
             } else if (name.equals(ModFiles.MANIFEST) ? Files.readAllLines(a).equals(Files.readAllLines(b))
-                    : Arrays.equals(Files.readAllBytes(a), Files.readAllBytes(b))) {
+                    : same(a, b)) {
                 same++;
             } else {
                 differences.add("the file " + name + " differs");

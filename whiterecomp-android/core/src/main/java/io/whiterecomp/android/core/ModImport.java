@@ -59,10 +59,15 @@ public final class ModImport {
      * @param bytes what it takes in space, and no more is written
      * @param version what its files are, for one that a broken-off import goes on with; null for one that starts anew
      * @param there how many of the bytes such an import has whole already
+     * @param about what there is to say of it beyond its name, such as the characters in it; empty for nothing
      */
-    public record Found(String mod, String folder, long bytes, ModKind kind, String version, long there) {
+    public record Found(String mod, String folder, long bytes, ModKind kind, String version, long there, String about) {
         Found(String mod, String folder, long bytes, ModKind kind) {
             this(mod, folder, bytes, kind, null, 0);
+        }
+
+        Found(String mod, String folder, long bytes, ModKind kind, String version, long there) {
+            this(mod, folder, bytes, kind, version, there, "");
         }
     }
 
@@ -75,6 +80,8 @@ public final class ModImport {
         kinds.add(new ButtonIconsKind());
         kinds.add(new HdTexturesKind()); // (before HD Fonts: its folder may hold that one's too)
         kinds.add(new HdFontsKind());
+        kinds.add(new ModelsKind(CharacterModels.Kind.HD_MODELS)); // (first: it takes Body Sculpting's too from a folder of both)
+        kinds.add(new ModelsKind(CharacterModels.Kind.SCULPT));
         Collections.addAll(kinds, LaterMods.ALL);
         KINDS = Collections.unmodifiableList(kinds);
     }
@@ -101,7 +108,7 @@ public final class ModImport {
             found.kind().check(source, device);
             if (found.version() == null || folders.all().isEmpty()) return found;
             long there = ModStaging.there(folders.into(found.folder() + NEW), found.version());
-            return new Found(found.mod(), found.folder(), found.bytes(), found.kind(), found.version(), there);
+            return new Found(found.mod(), found.folder(), found.bytes(), found.kind(), found.version(), there, found.about());
         }
         throw new ModRefused("That isn't a mod that WhiteRecomp knows. Pick the file as you got it from Nexus, or the folder you unpacked it into.");
     }

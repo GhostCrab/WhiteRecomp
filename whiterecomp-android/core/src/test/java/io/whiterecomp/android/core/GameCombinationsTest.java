@@ -42,7 +42,7 @@ class GameCombinationsTest {
     }
 
     private GameCombinations combinations() {
-        return new GameCombinations(shaders(), game(), "");
+        return new GameCombinations(shaders(), game(), GameCombinations.Models.NONE);
     }
 
     private List<Long> make() throws IOException {
@@ -90,12 +90,49 @@ class GameCombinationsTest {
         assertTrue(combinations().current());
     }
 
+    /** A Mod's model with a material of its own. */
+    private GameCombinations.Model modModel() throws IOException {
+        Path file = folder.resolve("mod.trb");
+        Files.write(file, join(flagged("other", 0x810, VS, shader(PIXEL, 9)), model(mesh("other", "", 0, 12, SHAPE))));
+        return new GameCombinations.Model("abc", file);
+    }
+
+    private GameCombinations with(GameCombinations.Model... on) {
+        return new GameCombinations(shaders(), game(), new GameCombinations.Models(List.of(on), List.of(on)));
+    }
+
     @Test
-    void madeAgainForOtherModelsOfAModAndForANewerRule() throws IOException {
+    void madeAgainForModelsItWasNotMadeWithAndServingAsItIsWithFewer() throws IOException {
         write(0x812);
         make();
-        assertFalse(new GameCombinations(shaders(), game(), "a mod").current());
+        int own = combinations().list(1, false).size();
+        GameCombinations.Model mod = modModel();
+        assertFalse(with(mod).current());
 
+        List<Long> given = new ArrayList<>();
+        assertTrue(with(mod).make(s -> given.add(s.hash()), (done, of) -> {}));
+        assertEquals(3, given.size(), "the Mod's own shader is read for it");
+        assertTrue(with(mod).current());
+        assertTrue(with(mod).list(1, false).size() > own);
+        String stamp = with(mod).stamp();
+
+        // switched off, still there
+        GameCombinations off = new GameCombinations(shaders(), game(), new GameCombinations.Models(List.of(), List.of(mod)));
+        assertTrue(off.current(), "it covers the game without the Mod");
+        assertEquals(stamp, off.stamp(), "and nothing follows");
+        assertEquals(with(mod).files(), off.files());
+
+        // taken away: what of it was left out as absent is looked for again once it is back
+        assertTrue(combinations().current());
+        assertNotEquals(with(mod).files(), combinations().files());
+
+        assertFalse(with(new GameCombinations.Model("def", mod.file())).current(), "other models");
+    }
+
+    @Test
+    void madeAgainForANewerRule() throws IOException {
+        write(0x812);
+        make();
         Path note = shaders().resolve(GameCombinations.FOLDER).resolve("list.txt");
         Files.writeString(note, Files.readString(note).replace("rule=" + ModelCombinations.RULE, "rule=0"));
         assertFalse(combinations().current());

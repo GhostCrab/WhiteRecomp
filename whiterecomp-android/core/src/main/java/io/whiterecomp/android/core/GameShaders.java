@@ -94,8 +94,13 @@ public final class GameShaders {
      * and goes up to the caller.
      */
     public static Found read(Path game, Sink sink, Progress progress) throws IOException {
+        return read(game, sink, progress, Collections.emptyList());
+    }
+
+    /** The same with the model files that Mods bring ({@code more}), read after the game's; one that is gone is passed over. */
+    public static Found read(Path game, Sink sink, Progress progress, List<Path> more) throws IOException {
         GameShaders reading = new GameShaders(sink);
-        reading.all(game, progress);
+        reading.all(game, progress, more);
         for (GameModels.Mesh mesh : reading.elsewhere) reading.draw(mesh, reading.named.getOrDefault(mesh.reference(), Collections.emptyList()));
         return new Found(reading.vertex, reading.pixel, reading.program, reading.materials, reading.effects, reading.draws, reading.effectDraws, reading.depthWriting,
                 reading.unreadable);
@@ -116,7 +121,7 @@ public final class GameShaders {
         return Files.isRegularFile(sys.resolve("filelistu.win32.bin")) ? "u" : "c";
     }
 
-    private void all(Path game, Progress progress) throws IOException {
+    private void all(Path game, Progress progress, List<Path> more) throws IOException {
         Path file = game.resolve(PROGRAM);
         if (!Files.isRegularFile(file)) throw new FileNotFoundException("no game here: " + file);
         for (Whole s : shaders(Files.readAllBytes(file))) {
@@ -133,12 +138,17 @@ public final class GameShaders {
             zones(game, first, archives);
             int of = 0;
             for (GameArchive archive : archives) of += archive.entries().size();
+            of += more.size();
             int done = 0;
             for (GameArchive archive : archives) {
                 for (GameArchive.Entry entry : archive.entries()) {
                     if (mayHold(entry.path())) look(archive, entry);
                     progress.entries(++done, of);
                 }
+            }
+            for (Path model : more) {
+                if (Files.isRegularFile(model)) look(Files.readAllBytes(model));
+                progress.entries(++done, of);
             }
         } finally {
             for (GameArchive archive : archives) archive.close();
@@ -172,6 +182,10 @@ public final class GameShaders {
             unreadable++;
             return;
         }
+        look(bytes);
+    }
+
+    private void look(byte[] bytes) throws IOException {
         List<Whole> found = shaders(bytes);
         List<GameModels.Material> blocks = found.isEmpty() ? Collections.emptyList() : GameModels.materials(bytes);
         List<Shaders> own = new ArrayList<>();

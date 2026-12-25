@@ -174,7 +174,7 @@ public final class ShaderService extends WorkService {
         ShaderFiles.takeOver(this);
         OptionsTable.ShaderSettings settings = ShaderFiles.settings(this);
         ShaderPack pack = ShaderFiles.pack(this, driver);
-        ShaderPreparation preparation = new ShaderPreparation(new Device(), new GameSource(Paths.get(game.folder())), new ShaderProcess(this, driver, pack),
+        ShaderPreparation preparation = new ShaderPreparation(new Device(), new GameSource(Paths.get(game.folder()), DeviceMods.models(this).files()), new ShaderProcess(this, driver, pack),
                 pack, needed(driver, settings.antiAliasing()), settings.antiAliasing(), this::at);
         long began = SystemClock.elapsedRealtime();
         ShaderPreparation.Result result = preparation.run();

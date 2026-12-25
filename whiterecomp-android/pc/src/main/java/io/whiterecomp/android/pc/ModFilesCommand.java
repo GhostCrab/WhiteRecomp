@@ -15,7 +15,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -29,6 +31,8 @@ import java.util.Optional;
  *   look FOLDER --game DIR                                 which Mod a folder is, as "Add a mod" tells it: nothing is added
  *   compare OURS THEIRS --game "DIR/FINAL FANTASY XIII"    both sets' folders; fails when anything differs
  * </pre>
+ *
+ * {@code --add FOLDER} adds a Mod from a folder, such as the launcher's sculpt/out, and has it on.
  *
  * With {@code --hd DIR}, the launcher's white_data_hd, both go by the files as the game opens them with HD Textures on.
  */
@@ -44,6 +48,7 @@ public final class ModFilesCommand {
         boolean airship = false;
         String randomizer = null;
         Path pack = null;
+        List<Path> mods = new ArrayList<>();
         int paths = 0;
         Path[] given = new Path[2];
         for (int i = 1; i < args.length; i++) {
@@ -52,28 +57,30 @@ public final class ModFilesCommand {
             else if (args[i].equals("--airship")) airship = true;
             else if (args[i].equals("--randomizer") && i + 2 < args.length) randomizer = "1 " + args[++i] + " " + args[++i];
             else if (args[i].equals("--translation") && i + 1 < args.length) pack = Paths.get(args[++i]);
+            else if (args[i].equals("--add") && i + 1 < args.length) mods.add(Paths.get(args[++i]));
             else if (paths < 2) given[paths++] = Paths.get(args[i]);
             else return usage();
         }
         if (game == null || args.length == 0) return usage();
-        if (args[0].equals("make") && paths == 1) return make(given[0], data(game, hd), airship, randomizer, pack);
+        if (args[0].equals("make") && paths == 1) return make(given[0], data(game, hd), airship, randomizer, pack, mods);
         if (args[0].equals("look") && paths == 1) return look(given[0], game);
         if (args[0].equals("compare") && paths == 2) return compare(given[0], given[1], data(game, hd));
         return usage();
     }
 
     private static int usage() {
-        System.err.println("make OUT --game DIR [--airship] [--randomizer SEED key=mode,...] [--translation PACK] [--hd DIR]  |  compare OURS THEIRS --game DIR [--hd DIR]");
+        System.err.println("make OUT --game DIR [--airship] [--randomizer SEED key=mode,...] [--translation PACK] [--add FOLDER]... [--hd DIR]  |  compare OURS THEIRS --game DIR [--hd DIR]");
         return 2;
     }
 
-    private static int make(Path out, ModFiles.GameData game, boolean airship, String randomizer, Path pack) throws IOException {
+    private static int make(Path out, ModFiles.GameData game, boolean airship, String randomizer, Path pack, List<Path> mods) throws IOException {
         Choices choices = new Choices((airship ? "XRC_AIRSHIP=1\n" : ""));
         ModFolders folders = new ModFolders(Collections.singletonList(out.resolve("Mods")));
         Record record = new Record();
         if (randomizer != null) record.write("randomizer=" + expanded(randomizer) + "\n");
         if (pack != null) add(pack, folders, record, choices);
-        ModFiles files = new ModFiles(out, game, ModFiles.sources(choices, record, new Translations(folders, record)), folder -> folder.toFile().getUsableSpace());
+        for (Path models : mods) add(models, folders, record, choices);
+        ModFiles files = new ModFiles(out, game, ModFiles.sources(choices, record, new Translations(folders, record), folders), folder -> folder.toFile().getUsableSpace());
         long began = System.nanoTime();
         files.make(Collections.emptySet(), (done, total) -> {});
         System.out.println((Files.exists(files.set().resolve(ModFiles.MANIFEST)) ? "made " : "nothing to change: ") + files.set()

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core.mods;
 
+import io.whiterecomp.android.core.CharacterModels;
+import io.whiterecomp.android.core.ModFolders;
+import io.whiterecomp.android.core.ModelsMod;
 import io.whiterecomp.android.core.Mods;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.RandomizerMod;
@@ -121,8 +124,11 @@ public final class ModFiles {
      * The Mods that change the game's data, in the order they have a claim on an entry: the Randomizer (tables), the
      * translation, the Seventh Ark's fixes, the models. A new one adds its line here.
      */
-    public static List<ChangeSource> sources(OptionsTable.ConfigFile config, Mods.Store record, Translations translations) {
-        return Arrays.asList(new Randomizer(() -> RandomizerMod.choices(record)), new TranslationSource(translations), new SeventhArk(config));
+    public static List<ChangeSource> sources(OptionsTable.ConfigFile config, Mods.Store record, Translations translations, ModFolders folders) {
+        // (the models last, Body Sculpting's before HD Models+'s: the first source that names a file has it)
+        return Arrays.asList(new Randomizer(() -> RandomizerMod.choices(record)), new TranslationSource(translations), new SeventhArk(config),
+                new ModelsSource(new ModelsMod(CharacterModels.Kind.SCULPT, folders, record)),
+                new ModelsSource(new ModelsMod(CharacterModels.Kind.HD_MODELS, folders, record)));
     }
 
     public static GameData in(Path game) {

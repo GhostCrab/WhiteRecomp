@@ -188,11 +188,11 @@ final class ShaderFiles {
                 fromFiles(c, antiAliasing));
     }
 
-    /** The list from the game's files; empty while the game isn't there. No Mod brings models yet. */
+    /** The list from the game's files and the Mods' models; empty while the game isn't there. */
     static Optional<GameCombinations> combinations(Context c) {
         GameFiles game = GameFiles.look(new DeviceStorage(c));
         if (game.state() != GameFiles.State.THERE) return Optional.empty();
-        return Optional.of(new GameCombinations(folder(c).toPath(), Paths.get(game.folder()), ""));
+        return Optional.of(new GameCombinations(folder(c).toPath(), Paths.get(game.folder()), DeviceMods.models(c)));
     }
 
     /**

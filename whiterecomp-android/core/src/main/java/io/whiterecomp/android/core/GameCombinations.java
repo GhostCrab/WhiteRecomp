@@ -16,15 +16,18 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
  * The complete list of combinations from the Player's own game files (ModelCombinations: the models', then the effects'), made once on the device
  * and kept in {@code list/} beside the Shader packs: without any option's variants, which follow from a record alone, so that another choice
- * of the options needs no new reading. It is made again when the game's files or a Mod's models have changed, or the App brings a newer rule.
+ * of the options needs no new reading. It is made again when the game's files have changed, when a Mod brings models that it wasn't made
+ * with, or the App brings a newer rule. A list made with more Mods than are on now serves as it is: it covers what they cover.
  *
  * <p>{@code list.txt} says what it was made from and is written last: a making that is cut off leaves a list that doesn't count. Whether it
  * counts is told from the files' lists and sizes alone, without reading the archives, so that Play can ask. The sum of those is kept in
@@ -38,37 +41,61 @@ public final class GameCombinations {
 
     private final Path folder;
     private final Path game;
-    private final String mods;
+    private final Models mods;
+
+    /** A model file of a Mod's, with what tells its content apart. */
+    public record Model(String id, Path file) {}
+
+    /** @param on of the Mods that are on; {@code installed} of all that are there, on or off */
+    public record Models(List<Model> on, List<Model> installed) {
+        public static final Models NONE = new Models(Collections.emptyList(), Collections.emptyList());
+
+        private static String ids(List<Model> models) {
+            return models.stream().map(Model::id).distinct().sorted().collect(Collectors.joining(","));
+        }
+
+        /** The files of the installed ones, for the reading of a shader's code. */
+        public List<Path> files() {
+            return installed.stream().map(Model::file).collect(Collectors.toList());
+        }
+    }
 
     /**
      * @param shaders ShaderPack's folder
      * @param game the folder "FINAL FANTASY XIII"
-     * @param mods what tells apart the models that Mods bring; empty without any (none exist yet: a Mod's models aren't read over the game's)
+     * @param mods the models that Mods bring
      */
-    public GameCombinations(Path shaders, Path game, String mods) {
+    public GameCombinations(Path shaders, Path game, Models mods) {
         this.folder = shaders.resolve(FOLDER);
         this.game = game;
         this.mods = mods;
     }
 
-    /** Whether the kept list is that of these files, these Mods and this rule. */
+    /** Whether the kept list is that of these files and this rule, with the models of every Mod that is on. */
     public boolean current() throws IOException {
-        return Files.exists(folder.resolve(NOTE)) && madeFrom(source());
+        return Files.exists(folder.resolve(NOTE)) && kept(source()) != null;
     }
 
-    private boolean madeFrom(String source) throws IOException {
+    /** The note of the kept list, when that list serves for {@code source}; null when it doesn't. */
+    private String kept(String source) throws IOException {
         String note;
         try {
             note = new String(Files.readAllBytes(folder.resolve(NOTE)), StandardCharsets.UTF_8);
         } catch (NoSuchFileException e) {
-            return false;
+            return null;
         }
-        return note.equals(source) && Files.isRegularFile(folder.resolve(MODELS)) && Files.isRegularFile(folder.resolve(EFFECTS));
+        if (!Files.isRegularFile(folder.resolve(MODELS)) || !Files.isRegularFile(folder.resolve(EFFECTS))) return null;
+        String[] made = note.split("\n"), wanted = source.split("\n");
+        if (made.length != 3 || !made[0].equals(wanted[0]) || !made[2].equals(wanted[2])) return null;
+        return Arrays.asList(made[1].substring("mods=".length()).split(",")).containsAll(mods.on.isEmpty() ? Collections.emptyList()
+                : Arrays.asList(wanted[1].substring("mods=".length()).split(","))) ? note : null;
     }
 
-    /** What changes whenever the game's files do, or a Mod's models, or the rule that makes their list. */
+    /** What changes whenever the game's files do, a Mod's models are added or taken away, or the rule that makes their list. */
     public String files() throws IOException {
-        return source().replace('\n', ' ').trim();
+        String source = source(), note = kept(source);
+        String has = mods.installed.isEmpty() ? "" : " has=" + Models.ids(mods.installed);
+        return (note == null ? source : note).replace('\n', ' ').trim() + has;
     }
 
     /**
@@ -76,8 +103,8 @@ public final class GameCombinations {
      * first made of them. As cheap as {@link #current}.
      */
     public String stamp() throws IOException {
-        String source = source();
-        return (madeFrom(source) ? "made " : "unread ") + source.replace('\n', ' ').trim();
+        String source = source(), note = kept(source);
+        return (note == null ? "unread " + source : "made " + note).replace('\n', ' ').trim();
     }
 
     /**
@@ -90,7 +117,8 @@ public final class GameCombinations {
         String source = source(); // (of the files as they are when the reading begins)
         Files.createDirectories(folder);
         Files.deleteIfExists(folder.resolve(NOTE));
-        GameShaders.Found found = GameShaders.read(game, sink::accept, progress);
+        GameShaders.Found found = GameShaders.read(game, sink::accept, progress,
+                mods.on.stream().map(Model::file).collect(Collectors.toList()));
         // (putting the list together takes a while too: the progress is asked in between, which can end it)
         Runnable goingOn = () -> progress.entries(1, 1);
         goingOn.run();
@@ -179,7 +207,7 @@ public final class GameCombinations {
             files = hex(sum.digest());
             see(looks.toString(), files);
         }
-        return "rule=" + ModelCombinations.RULE + "\nmods=" + mods + "\nfiles=" + files + "\n";
+        return "rule=" + ModelCombinations.RULE + "\nmods=" + Models.ids(mods.on) + "\nfiles=" + files + "\n";
     }
 
     /** The sum that went with those sizes and times; null when they are others. */
