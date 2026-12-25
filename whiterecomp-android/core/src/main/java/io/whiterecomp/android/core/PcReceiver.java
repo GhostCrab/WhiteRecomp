@@ -27,8 +27,9 @@ import java.util.TimerTask;
 
 /**
  * "Receive from a PC": the App waits and the PC calls (PcWire.java says what they say). It listens from its {@link #open} until the
- * page is left and no transfer runs, and stops for good after a few wrong codes. One connection at a time. Without the code nothing is
- * taken and nothing told. What has arrived is kept (PcInbox.java), and a Mod that is whole is added by the same ModImport as a folder
+ * page is left and no transfer runs, and stops for good after a few wrong codes. A few callers may be in the handshake side by side, so
+ * that silent strangers don't keep the Player's PC out; one that has proved the code is served at a time, and the next waits its turn.
+ * Without the code nothing is taken and nothing told. What has arrived is kept (PcInbox.java), and a Mod that is whole is added by the same ModImport as a folder
  * that the Player picked.
  *
  * <p>What the App does around it is its {@link Host}: whether anything is in the way, the service that keeps a transfer going with the
@@ -41,6 +42,8 @@ public final class PcReceiver implements Closeable {
     /** A code that is wrong this often ends the listening. */
     static final int MOST_WRONG = 5;
     private static final int MOST_FILES = 20_000, MOST_NAME = 300;
+    /** The callers that may be in the handshake at once; one more ends the oldest of them. */
+    static final int MOST_CALLING = 8;
     private static final long MOST_BYTES = 64L << 30;
     private static final long WORKING_EVERY_MS = 500;
 
@@ -76,6 +79,9 @@ public final class PcReceiver implements Closeable {
     private final SecureRandom random;
     private final Timer deadline = new Timer("pc-deadline", true);
     private volatile Socket open; // (the connection that is being served)
+    private final List<Caller> calling = new ArrayList<>(); // (in the handshake, the oldest first; guarded by itself)
+    private final Object turn = new Object(); // (held by the one session that runs)
+    private final Object tries = new Object(); // (guards the count of wrong codes, and what is answered to a proof)
     private volatile boolean closed, locked, transferring, cancelled;
     private boolean pageOpen = true;
     private int wrong;
@@ -159,28 +165,68 @@ public final class PcReceiver implements Closeable {
     public synchronized void close() {
         closed = true;
         deadline.cancel();
+        end(server);
+        end(open);
+        synchronized (calling) {
+            for (Caller caller : calling) end(caller.connection);
+        }
+    }
+
+    private static void end(Closeable what) {
         try {
-            server.close();
-            Socket connection = open;
-            if (connection != null) connection.close();
+            if (what != null) what.close();
         } catch (IOException e) {
             // (there is nothing left to do with it)
         }
     }
 
+    /** A connection that hasn't proved the code yet. */
+    private static final class Caller {
+        final Socket connection;
+        volatile boolean saidHello;
+
+        Caller(Socket connection) {
+            this.connection = connection;
+        }
+    }
+
     private void accept() {
-        while (!closed) {
-            try (Socket connection = server.accept()) {
-                if (!homely(connection.getInetAddress())) continue;
-                open = connection;
-                if (!closed) serve(connection);
+        while (!closed && !server.isClosed()) {
+            Socket connection;
+            try {
+                connection = server.accept();
             } catch (IOException e) {
-                // (the connection broke, or the listening ended: what has to be said of it was said in serve)
-            } catch (RuntimeException e) {
-                // (what a peer sends must never end the App: the next one is served)
-            } finally {
-                open = null;
+                continue; // (the listening ended)
             }
+            if (!homely(connection.getInetAddress())) {
+                end(connection);
+                continue;
+            }
+            Caller caller = new Caller(connection);
+            synchronized (calling) {
+                if (calling.size() >= MOST_CALLING) {
+                    // (one that hasn't said a word goes first: the Player's PC speaks at once)
+                    Caller oldest = calling.stream().filter(c -> !c.saidHello).findFirst().orElse(calling.get(0));
+                    calling.remove(oldest);
+                    end(oldest.connection);
+                }
+                calling.add(caller);
+            }
+            Thread serving = new Thread(() -> {
+                try (Socket mine = caller.connection) {
+                    if (!closed) serve(caller);
+                } catch (IOException e) {
+                    // (the connection broke, or the listening ended: what has to be said of it was said in serve)
+                } catch (RuntimeException e) {
+                    // (what a peer sends must never end the App)
+                } finally {
+                    synchronized (calling) {
+                        calling.remove(caller);
+                    }
+                }
+            }, "pc-caller");
+            serving.setDaemon(true);
+            serving.start();
         }
     }
 
@@ -190,7 +236,8 @@ public final class PcReceiver implements Closeable {
         return from instanceof Inet6Address && (from.getAddress()[0] & 0xfe) == 0xfc; // (IPv6's local addresses, fc00::/7)
     }
 
-    private void serve(Socket connection) throws IOException {
+    private void serve(Caller caller) throws IOException {
+        Socket connection = caller.connection;
         TimerTask cut = new TimerTask() {
             @Override
             public void run() {
@@ -209,15 +256,13 @@ public final class PcReceiver implements Closeable {
 
         byte[] hello = new byte[PcWire.MAGIC.length + 2 + PcWire.NONCE];
         in.readFully(hello);
+        caller.saidHello = true;
         for (int i = 0; i < PcWire.MAGIC.length; i++) if (hello[i] != PcWire.MAGIC[i]) return;
         int version = hello[4] & 0xff, kind = hello[5] & 0xff;
         if (version != PcWire.VERSION || kind != PcWire.MODS) {
             out.write(PcWire.MAGIC);
             out.writeByte(PcWire.VERSION);
             out.writeByte(version != PcWire.VERSION ? 1 : 2);
-            out.writeUTF(version != PcWire.VERSION
-                    ? "The program on the PC and WhiteRecomp on the handheld don't fit each other. Update both."
-                    : "WhiteRecomp can't receive that kind of thing yet. Update it on the handheld.");
             out.flush();
             drain(connection, in);
             return;
@@ -231,29 +276,44 @@ public final class PcReceiver implements Closeable {
         byte[] proof = new byte[PcWire.PROOF];
         in.readFully(proof);
         byte[] key = PcWire.key(code, java.util.Arrays.copyOfRange(hello, 6, hello.length), nonce);
-        if (!PcWire.same(proof, PcWire.hmac(key, PcWire.ascii("wr client"), hello, answer))) {
-            wrong++;
-            out.writeByte(1);
-            out.writeUTF(wrong >= MOST_WRONG ? "Too many wrong codes. The handheld stopped listening: press Receive again there."
-                    : "That code isn't the one on the handheld.");
-            out.flush();
-            if (wrong >= MOST_WRONG) {
+        boolean right = PcWire.same(proof, PcWire.hmac(key, PcWire.ascii("wr client"), hello, answer));
+        int verdict;
+        synchronized (tries) {
+            // (after the lock no proof is answered, the right one neither: several may be on their way at once)
+            if (locked) return;
+            if (!right && ++wrong >= MOST_WRONG) {
                 locked = true;
                 closed = true;
-                server.close();
+                end(server);
             }
+            verdict = right ? 0 : locked ? 2 : 1;
+        }
+        if (!right) {
+            out.writeByte(verdict);
+            out.flush();
             drain(connection, in);
             return;
+        }
+        synchronized (calling) {
+            calling.remove(caller); // (proved: no newer caller ends it)
         }
         out.writeByte(0);
         out.write(PcWire.hmac(key, PcWire.ascii("wr server"), hello, answer));
         out.flush();
         cut.cancel();
-        connection.setSoTimeout(silentMs);
-        cancelled = false;
-        new Session(connection, in,
-                new PcWire.In(in, PcWire.hmac(key, PcWire.ascii("wr keys c"), hello, answer)),
-                new PcWire.Out(out, PcWire.hmac(key, PcWire.ascii("wr keys s"), hello, answer))).run();
+        synchronized (turn) { // (one session at a time; what this PC offers waits in the connection meanwhile)
+            if (closed) return; // (the page was left while it waited)
+            open = connection;
+            try {
+                connection.setSoTimeout(silentMs);
+                cancelled = false;
+                new Session(connection, in,
+                        new PcWire.In(in, PcWire.hmac(key, PcWire.ascii("wr keys c"), hello, answer)),
+                        new PcWire.Out(out, PcWire.hmac(key, PcWire.ascii("wr keys s"), hello, answer))).run();
+            } finally {
+                open = null;
+            }
+        }
     }
 
     /** What was written reaches the other side before the connection is closed: closing with bytes unread would throw it away. */

@@ -52,7 +52,8 @@ final class HdFontsKind implements ModKind {
         if (!database.isPresent()) return wanted;
         String top = database.get().path().substring(0, database.get().path().length() - DATABASE.length());
         for (ModSource.Item item : source.items()) {
-            if (item.path().startsWith(top)) wanted.put(item, item.path().substring(top.length()));
+            // (in any case: the storage, like the PC the mod was made on, takes two spellings of a folder for one)
+            if (item.path().regionMatches(true, 0, top, 0, top.length())) wanted.put(item, item.path().substring(top.length()));
         }
         return wanted;
     }

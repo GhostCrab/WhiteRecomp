@@ -21,6 +21,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -41,6 +42,7 @@ public final class PcInbox {
     static final String NAME = "received";
 
     private final Path top, files, parts, record;
+    Runnable moved = () -> {}; // (the tests end it between a file's move into place and its record)
 
     private PcInbox(Path top) {
         this.top = top;
@@ -67,21 +69,25 @@ public final class PcInbox {
      */
     long[] have(List<Offered> offered) throws IOException {
         Map<String, String> recorded = recorded();
-        Set<String> wanted = new HashSet<>();
+        // (the storage takes no notice of case, so neither do the names here; and a part is one, though two files may have its content)
+        Set<String> wanted = new HashSet<>(), given = new HashSet<>();
         long[] have = new long[offered.size()];
         for (int i = 0; i < offered.size(); i++) {
             Offered file = offered.get(i);
-            wanted.add(file.name());
+            wanted.add(low(file.name()));
             Path there = files.resolve(file.name()), part = parts.resolve(file.sum());
             if (Files.isRegularFile(there) && Files.size(there) == file.size()
-                    && (file.sum() + " " + file.size()).equals(recorded.get(file.name()))) {
+                    && (file.sum() + " " + file.size()).equals(recorded.get(low(file.name())))) {
                 have[i] = file.size();
                 continue;
             }
-            if (!Files.isRegularFile(part)) continue;
+            if (!Files.isRegularFile(part) || given.contains(file.sum())) continue;
             long size = Files.size(part);
             if (size > file.size()) Files.delete(part);
-            else if (size < file.size()) have[i] = size;
+            else if (size < file.size()) {
+                have[i] = size;
+                given.add(file.sum()); // (the next file of this content starts anew, after this one took the part)
+            }
             else if (sum(part).equals(file.sum())) {
                 place(file);
                 have[i] = file.size();
@@ -99,7 +105,7 @@ public final class PcInbox {
         Files.walkFileTree(files, new SimpleFileVisitor<Path>() {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-                if (!wanted.contains(files.relativize(file).toString().replace('\\', '/'))) Files.delete(file);
+                if (!wanted.contains(low(files.relativize(file).toString().replace('\\', '/')))) Files.delete(file);
                 return FileVisitResult.CONTINUE;
             }
         });
@@ -113,7 +119,7 @@ public final class PcInbox {
         if (end < 0) return recorded;
         for (String line : text.substring(0, end).split("\n")) {
             String[] words = line.split(" ", 3);
-            if (words.length == 3) recorded.put(words[2], words[0] + " " + words[1]);
+            if (words.length == 3) recorded.put(low(words[2]), words[0] + " " + words[1]);
         }
         return recorded;
     }
@@ -183,11 +189,22 @@ public final class PcInbox {
         Path there = files.resolve(file.name()).normalize();
         if (!there.startsWith(files.normalize())) throw new IOException("a name that leads elsewhere"); // (PcMod.name lets none through)
         Files.createDirectories(there.getParent());
+        note("- 0 " + file.name()); // (what was recorded of this name no longer holds, whatever becomes of the move)
         Files.move(parts.resolve(file.sum()), there, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        moved.run();
+        note(file.sum() + " " + file.size() + " " + file.name());
+    }
+
+    /** A line of the record; it begins a line of its own also after one that was cut off. */
+    private void note(String line) throws IOException {
         try (FileChannel out = FileChannel.open(record, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.APPEND);
-                OutputStream line = Channels.newOutputStream(out)) {
-            line.write((file.sum() + " " + file.size() + " " + file.name() + "\n").getBytes(StandardCharsets.UTF_8));
+                OutputStream to = Channels.newOutputStream(out)) {
+            to.write(("\n" + line + "\n").getBytes(StandardCharsets.UTF_8));
         }
+    }
+
+    private static String low(String name) {
+        return name.toLowerCase(Locale.ROOT);
     }
 
     /** Nothing of this Mod is wanted any more. */

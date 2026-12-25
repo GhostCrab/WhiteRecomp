@@ -247,7 +247,13 @@ namespace ModSender
             byte[] answer = new byte[38];
             Fill(answer, 0, 6);
             if (Encoding.ASCII.GetString(answer, 0, 4) != "WRPC") throw new SendFailed("That address isn't a handheld that waits for this program.");
-            if (answer[5] != 0) throw new SendFailed(Words());
+            // (who has proved nothing yet puts no words of its own before the Player: the byte says which of these it is)
+            if (answer[5] != 0)
+            {
+                throw new SendFailed(answer[5] == 1
+                    ? "This program and WhiteRecomp on the handheld don't fit each other. Update both."
+                    : "WhiteRecomp on the handheld can't receive mods this way. Update it.");
+            }
             Fill(answer, 6, 32);
             byte[] salt = new byte[64], theirs = new byte[32];
             Array.Copy(answer, 6, theirs, 0, 32);
@@ -262,23 +268,18 @@ namespace ModSender
             stream.Write(proof, 0, proof.Length);
             byte[] ok = new byte[1];
             Fill(ok, 0, 1);
-            if (ok[0] != 0) throw new SendFailed(Words());
+            if (ok[0] != 0)
+            {
+                throw new SendFailed(ok[0] == 2
+                    ? "Too many wrong codes. The handheld stopped listening: press New code there."
+                    : "That code isn't the one on the handheld.");
+            }
             byte[] theirProof = new byte[32];
             Fill(theirProof, 0, 32);
             // (nothing is sent to one that can't prove it knows the code too)
             if (!Same(theirProof, Hmac(key, "wr server", hello, answer))) throw new SendFailed("What answered doesn't know the code. Nothing was sent.");
             sends = new HMACSHA256(Hmac(key, "wr keys c", hello, answer));
             hears = new HMACSHA256(Hmac(key, "wr keys s", hello, answer));
-        }
-
-        /// A u16 length and words.
-        string Words()
-        {
-            byte[] length = new byte[2];
-            Fill(length, 0, 2);
-            byte[] words = new byte[Math.Min(length[0] << 8 | length[1], 4096)];
-            Fill(words, 0, words.Length);
-            return Encoding.UTF8.GetString(words);
         }
 
         static bool Same(byte[] a, byte[] b)
