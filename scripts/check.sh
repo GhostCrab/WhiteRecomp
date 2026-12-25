@@ -3,7 +3,7 @@
 #
 #   scripts/check.sh            everything (what CI runs)
 #   scripts/check.sh --staged   what the staged change needs (the pre-commit hook): forbidden files, the doc
-#                               guards, the on-device Build's flags, the options' keys and the operations' names always; the linters only when staged files
+#                               guards, the files a release's APK may hold, the on-device Build's flags, the options' keys and the operations' names always; the linters only when staged files
 #                               touch a workflow or a shell script, the fake-device tests only when they touch
 #                               device-checks/, game-hooks/ or launcher_src/, the Odin checks only when they touch launcher_src/,
 #                               the App's Gradle build only when they touch what Gradle builds (whiterecomp-android/,
@@ -13,7 +13,8 @@
 #
 # Steps:
 #   1. no forbidden files in git's index (scripts/check-no-sources.sh), and that check refuses what it should (scripts/check-no-sources-test.sh); with --staged also that the commit names GitHub's private
-#      address (scripts/check-author.sh; .githooks/pre-push looks at every commit that is pushed)
+#      address (scripts/check-author.sh; .githooks/pre-push looks at every commit that is pushed), and the App's assets and resources are
+#      files that a release's APK may hold (scripts/check-release-apk.sh --sources)
 #   2. relative links in the agent docs resolve, backticked paths they name exist, and every agent doc is UTF-8
 #   3. the fork's workflows and shell scripts linted: actionlint (with shellcheck on their run: blocks) on the
 #      fork-owned workflows (macos-launcher.yml is Upstream's, mirrored), shellcheck on scripts/, .githooks/ and the
@@ -126,7 +127,18 @@ paths_exist() {
 	echo "ok"
 }
 
+# (a release's build takes over a minute, so the hook leaves it out: this finds a file of a new kind before that)
+apk_files() {
+	local said
+	if printf '%s\n' whiterecomp-android/core/src/main/resources/some/table.bin | bash scripts/check-release-apk.sh --sources > /dev/null; then
+		echo "a file that no one named passes: the check can't see"; return 1
+	fi
+	said=$(git ls-files | bash scripts/check-release-apk.sh --sources) || { printf '%s\n' "$said"; return 1; }
+	echo "ok"
+}
+
 begin forbidden_files
+begin apk_files
 begin links_resolve
 begin paths_exist
 step "no forbidden files"
@@ -135,6 +147,8 @@ if [[ $staged == 1 ]]; then
 	step "the commit's address is GitHub's private one"
 	bash scripts/check-author.sh || flunk
 fi
+step "a release's APK may hold the App's assets and resources"
+judge apk_files
 step "relative links in agent docs resolve"
 judge links_resolve
 step "paths named in agent docs exist"

@@ -4,6 +4,8 @@
 #
 #   scripts/check-release-apk.sh APK --unsigned   what is in it: steps 1 to 3
 #   scripts/check-release-apk.sh APK TAG          that, and that it is TAG's signed release: steps 1 to 4
+#   scripts/check-release-apk.sh --sources        no APK: the repo's paths on standard input, and which of them step 3 would refuse. The
+#                                                 commit hook runs it (seconds): cp932.bin passed the hook, and main was red (ticket 62)
 #
 #   1. its size is at most LIMIT. Players download it whole with every update. Its libraries made it 32.1 MB (JavaSteam and what
 #      that brings: tickets 16 and 17); a change that needs more raises the limit here, in view
@@ -20,7 +22,25 @@
 # without the file no release passes. LIMIT in bytes, for the test (scripts/check-release-apk-test.sh).
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-usage="usage: scripts/check-release-apk.sh APK --unsigned | TAG"
+usage="usage: scripts/check-release-apk.sh APK --unsigned | TAG, or --sources"
+
+# The files that an APK of the App may hold, by their names in it. Add one only if it is the fork's own or a library's
+known='^(AndroidManifest\.xml|resources\.arsc|classes[0-9]*\.dex|DebugProbesKt\.bin|res/[A-Za-z0-9_-]+(\.9)?\.(xml|png)'
+known+='|META-INF/([A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+\.(version|properties|textproto|txt|MF|SF|RSA)|META-INF/services/[A-Za-z0-9._]+'
+known+='|assets/licenses/[a-z0-9-]+\.txt' # (the notices that a license asks for beside the App)
+known+='|io/whiterecomp/android/core/archive/cp932\.bin' # (code page 932, generated from the JDK's windows-31j: Ztr.java)
+known+='|assets/(dexopt/baseline\.profm?|PublicSuffixDatabase\.list|starter-list\.bin)|assets/([a-z-]+/)?[a-z_]+\.c' # (C files: own_c_files)
+known+='|lib/arm64-v8a/(libgameloader|libzstd-jni-[0-9.-]+)\.so'
+known+='|(google/protobuf|in/dragonbra/javasteam/protobufs)/([a-z_]+/)*[a-z0-9_.]+\.proto|kotlin/([a-z]+/)*[a-z]+\.kotlin_builtins'
+known+='|org/bouncycastle/([a-z0-9]+/)*[A-Za-z0-9_.]+\.properties)$'
+if [[ "${1:-}" == --sources ]]; then # (where the sources' assets, resources, pictures and libraries land in the APK)
+	others=$(tr -d '\r' | sed -nE 's#^whiterecomp-android/app/src/(main|release)/assets/#assets/#p
+		s#^whiterecomp-android/(app|core)/src/(main|release)/resources/##p
+		s#^whiterecomp-android/app/src/(main|release)/res/[^/]+/#res/#p
+		s#^whiterecomp-android/app/src/(main|release)/jniLibs/#lib/#p' | grep -vE "$known" || true)
+	[[ -z "$others" ]] || { echo "these would be in the APK, and a release with them is refused (name one in scripts/check-release-apk.sh only if it is the fork's own or a library's):"; echo "$others"; exit 1; }
+	exit 0
+fi
 apk=${1:?$usage}
 tag=${2:?$usage}
 LIMIT=${LIMIT:-35000000}
@@ -78,14 +98,6 @@ no_debug_class() {
 	return $bad
 }
 
-known='^(AndroidManifest\.xml|resources\.arsc|classes[0-9]*\.dex|DebugProbesKt\.bin|res/[A-Za-z0-9_-]+(\.9)?\.(xml|png)'
-known+='|META-INF/([A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+\.(version|properties|textproto|txt|MF|SF|RSA)|META-INF/services/[A-Za-z0-9._]+'
-known+='|assets/licenses/[a-z0-9-]+\.txt' # (the notices that a license asks for beside the App)
-known+='|io/whiterecomp/android/core/archive/cp932\.bin' # (code page 932, generated from the JDK's windows-31j: Ztr.java)
-known+='|assets/(dexopt/baseline\.profm?|PublicSuffixDatabase\.list|starter-list\.bin)|assets/([a-z-]+/)?[a-z_]+\.c' # (C files: own_c_files)
-known+='|lib/arm64-v8a/(libgameloader|libzstd-jni-[0-9.-]+)\.so'
-known+='|(google/protobuf|in/dragonbra/javasteam/protobufs)/([a-z_]+/)*[a-z0-9_.]+\.proto|kotlin/([a-z]+/)*[a-z]+\.kotlin_builtins'
-known+='|org/bouncycastle/([a-z0-9]+/)*[A-Za-z0-9_.]+\.properties)$'
 only_known_files() {
 	local others
 	others=$(grep -vE "$known|/$" <<<"$entries" || true)

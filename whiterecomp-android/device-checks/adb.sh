@@ -71,8 +71,20 @@
 # "|| true": under set -e the first failure ends the trap too, and once left the game library aside (ticket 18).
 # ADB overrides the adb on PATH; ANDROID_SERIAL picks the device when several are connected. Without it, device-checks/device.env
 # does, where a worktree has one (scripts/worktree.sh --device): it names the worktree's own handheld and adb server, so that two
-# sessions side by side never reach each other's.
+# sessions side by side never reach each other's. A shell that lacks ADB, JAVA_HOME or ANDROID_HOME gets them from the worktree's
+# .claude/settings.local.json, where it has one: agents set them by hand 155 times in the Mods run.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then # (run, not sourced: what there is; the reasons are in the header above)
+	sed -n -e 's/^#   - \([a-z_0-9]*().*\)/\1/p' "$0"
+	echo "How they are called:"
+	sed -nE 's/^([a-z_0-9]+)\(\) \{.* # (\1( |:).*)/  \2/p' "$0"
+	exit
+fi
 PKG=io.whiterecomp.android
+settings=$(dirname "${BASH_SOURCE[0]}")/../../.claude/settings.local.json
+from_settings() { [[ ! -f "$settings" ]] || sed -n "s/^ *\"$1\": *\"\(.*\)\",\{0,1\}\r\{0,1\}$/\1/p" "$settings"; }
+if [[ -z "${ADB:-}" ]] && ! command -v adb > /dev/null; then ADB=$(from_settings ADB); fi
+[[ -n "${JAVA_HOME:-}" ]] || { JAVA_HOME=$(from_settings JAVA_HOME); export JAVA_HOME; }
+[[ -n "${ANDROID_HOME:-}" ]] || { ANDROID_HOME=$(from_settings ANDROID_HOME); export ANDROID_HOME; }
 ADB=${ADB:-adb}
 failed=0
 device_env=$(dirname "${BASH_SOURCE[0]}")/device.env
@@ -206,10 +218,11 @@ check_result() { # the script's last line: exits non-zero when any check failed
 	[[ $failed == 0 ]] && echo "ALL PASSED" || { echo "SOME CHECKS FAILED"; exit 1; }
 }
 
+LAUNCHER=io.whiterecomp.android.LauncherActivity # (whole: the test App has an ID of its own, and the same classes)
 tap_icon() { # start the App with the intent a home screen sends for its icon: the main action, the launcher category, and
 	# new task + reset task if needed (0x10200000). Android compares it with the running task's to choose between them
 	no_real_sync
-	adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n "$PKG/.LauncherActivity" > /dev/null
+	adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n "$PKG/$LAUNCHER" > /dev/null
 }
 open_plainly() { # start the App by its component alone, as a game frontend may: to Android not the icon's intent
 	no_real_sync

@@ -35,7 +35,7 @@ Tickets under `.scratch/<feature>/issues/` are worked one per session in a fixed
    - State whether the work is ready to release, from the Release notes and any device checks still open.
    - Name the next frontier ticket (its blockers all `resolved`, and not itself in the `backlog`) and give the owner the exact commands: `/clear`, then `/implement <path>`.
 
-Commit directly on `main`, one commit per step, unless the owner names another branch. The pre-commit hook runs `scripts/check.sh --staged`; fix what it reports rather than bypassing it. Push to `origin` after every commit (the owner's standing rule), then follow its CI run in the background (`gh run watch <id> --exit-status`, about 10 minutes). Work is done when it's committed, pushed and **green**: a red run is fixed before the next step.
+Commit directly on `main`, one commit per step, unless the owner names another branch. The pre-commit hook runs `scripts/check.sh --staged`; fix what it reports rather than bypassing it. Push to `origin` after every commit (the owner's standing rule), and follow its CI run, both by `scripts/push-main.sh` in the background (about 10 minutes): it pushes nothing where another session's commit came first, and its exit code is that of this commit's own run. Work is done when it's committed, pushed and **green**: a red run is fixed before the next step.
 
 ## Several tickets at once
 
@@ -45,6 +45,15 @@ When a spec's tickets are built side by side (`/implement-spec`), each ticket ge
 
 It also sets an hourly wake-up (`CronCreate`, recurring; it fires only while the session is idle), because a usage limit ends every agent and nothing else resumes the run: one stood still from 3:20 to 6:44, with a game open in a battle. Its prompt names the skill and its argument as the owner gave them, and says: "Continue this run where it stands: resume the agents that a limit cut off, with SendMessage, after looking at their worktrees and handhelds. Nothing to resume: end the turn. The run is finished: delete this wake-up and start nothing else." The orchestrator deletes it (`CronDelete`) before its closing summary.
 
+**What holds in every run,** so that the owner's prompt needs only what is special about this one (the spec, the models, files and reserved handhelds, claims to break):
+
+- Only the named spec's tickets are built. What turns up beyond them is written down.
+- **These wait for the owner,** and the run goes on with the rest: what the backlog holds; publishing, tags, releases, contacting Upstream; whatever reaches Steam; whatever could lose Saves or game files; changes to the PC's setup (installs, firewall, services, a USB connection that adds a network adapter); restarting a handheld, a purchase, a sign-in, a download from Nexus.
+- Nobody is asked in between: run-brief.md, "Building and deciding", says how decisions are made and listed.
+- Files from outside are read where the owner put them, and worked on as copies. Removals name the whole path. One that the safety check refuses is left and named in the summary.
+- **After a usage limit,** before any agent is resumed: each worktree, both handhelds and `scripts/leftovers.sh --all`, and a game or an import that was left running is closed.
+- **At the end:** everything on `main`, pushed and green; no worktree left; both handhelds with the App of `main`, a Build made by the App, the owner's options, and the shaders prepared, so that Play starts at once. Then one short summary: what works and how it was proved, what is open and why, what to try by hand and on which handheld, the decisions made for the owner with the weightiest first, and where the time went.
+
 **Order**
 
 - **Code first, device after.** An agent commits its code with the ticket still open, so that it can be merged and the next tickets can build on it. Its short try on a handheld is a second commit.
@@ -52,6 +61,7 @@ It also sets an hourly wake-up (`CronCreate`, recurring; it fires only while the
 - **A merge that isn't a fast-forward is committed with `git merge --no-commit`, then `git commit`,** so that the commit hook builds and tests the result: two branches can each add the same function and merge without a conflict into code that no longer builds.
 - **The last round on a handheld covers what changed since each ticket's own try,** in ten minutes at most. With the cost, it is the only device work after the review.
 - **An answer that closes a gate is read before it is taken,** above all a "no": the orchestrator looks in the ticket for the routes that weren't tried (run-brief.md, "shows its evidence") and sends the same agent back for those.
+- **A review of more than some 5,000 lines is split by package,** each reviewer with its own part, and every report lists the files that were read whole. What nobody lists goes back to a reviewer. In the Mods run one reviewer of 25,000 lines sampled, and left out the parts where a fault weighs most.
 - The foundation ticket's notes list the shared helpers it provides, so the parallel tickets reuse them rather than each writing its own.
 
 **On the PC**
@@ -71,7 +81,7 @@ It also sets an hourly wake-up (`CronCreate`, recurring; it fires only while the
 
 1. `git rebase main`, then `./gradlew -q :core:test :app:assembleDebug`: the other ticket may have landed meanwhile.
 2. Finish the device checks on that merged App, and commit.
-3. `git push origin ticket-NN:main`, and follow its CI run. Rejected means the other session pushed first: `git fetch`, `git rebase origin/main`, and again.
+3. `scripts/push-main.sh` from the worktree. Not pushed means the other session pushed first: `git rebase origin/main`, and again.
 4. Tell the other session to pull (`SendMessage`): its own `main` is behind now.
 
 ## A small change with no ticket
