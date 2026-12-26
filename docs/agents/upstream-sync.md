@@ -7,7 +7,7 @@ Work it as a ticket, `.scratch/upstream-sync/issues/<NN>-<version>.md`, by [tick
 ## Steps
 
 1. **See what is out.**
-   - `git fetch upstream`, then `git log main..upstream/main`. A clone without the remote: `git remote add upstream https://github.com/ps4star/WhiteRecomp.git`, `git remote set-url --push upstream DISABLED`, `git config remote.upstream.tagOpt --no-tags` (its tags stay out of ours).
+   - `git fetch upstream`, then `git log main..upstream/main`. A clone without the remote: `git remote add upstream https://github.com/ps4star/WhiteRecomp.git`, `git remote set-url --push upstream DISABLED`, `git config remote.upstream.tagOpt --no-tags` (its tags stay out of ours), and **`gh repo set-default GhostCrab/WhiteRecomp`**: with that remote there, `gh` otherwise takes Upstream's repository for ours, so CI isn't found and an issue or release would go to Upstream.
    - `gh release view vX.Y.Z -R ps4star/WhiteRecomp`: the notes, whole. They name behaviour that no diff explains.
    - **Look for files replaced under the same version** ("the launchers below were replaced"). The App refuses a file with another SHA-256, so a replaced asset stops every new setup and Build until an App update pins the new one. Compare `gh api repos/ps4star/WhiteRecomp/releases/tags/vX.Y.Z --jq '.assets[]|"\(.name) \(.size) \(.digest)"'` with the pin at the start and again before the commit.
 2. **Merge, uncommitted:** `git merge --no-commit --no-ff upstream/main`. The fork edits no mirrored file, so a conflict means one was edited here: take Upstream's and find out why.
