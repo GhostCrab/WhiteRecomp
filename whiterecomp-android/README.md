@@ -59,7 +59,7 @@ Download (`DownloadPane`, and the repair on Settings' Steam tab) fetches depot 2
 
 Prepare gets what a **Build** needs, with nothing to press (`PrepareService`, the core's `Prepare`). On the way to the first game library the Build is asked for along with it, and follows by itself (`SetupFlow.buildsByItself`); later ones wait for a press:
 
-- It downloads two pinned release assets, 111 MB together: Upstream's, which the **Bundle** is in (`UpstreamRelease.PINNED`), and the **Toolchain kit** (`ToolchainKitFetch.PINNED`). A new pin also means new unpacked sizes in `Prepare`. A download cut short goes on where it stopped, and one whose SHA-256 isn't the pinned one is deleted.
+- It downloads two pinned release assets, 112 MB together: Upstream's, which the **Bundle** is in (`UpstreamRelease.PINNED`), and the **Toolchain kit** (`ToolchainKitFetch.PINNED`). A new pin also means new unpacked sizes in `Prepare`. A download cut short goes on where it stopped, and one whose SHA-256 isn't the pinned one is deleted.
 - It unpacks them into `files/build/bundle` and `files/build/kit` in the App's private folder, 0.85 GB, and deletes the downloads (`files/build/download`).
 - `files/build/prepared.txt` names the SHA-256 that each was unpacked from. A folder with its line there is passed over. An App that pins another release does only that one again, and files that an older Bundle left are deleted.
 
@@ -263,7 +263,7 @@ The exe runs on Windows 10 and 11 without an install or administrator rights. It
 
 An ASSET is a file on the PC: a launcher, or a `.tar.gz` or `.zip` holding one. Put DIR outside the repo: nothing unpacked from the Bundle may be committed (ADR 0001).
 
-On each Upstream upgrade, download every asset of the new release (`gh release download <tag> -R ps4star/WhiteRecomp`) and run `report` on all of them. Pin the smallest asset with no missing Build parts in `UpstreamRelease.PINNED`. On Windows, `unpack` loses 8 sysroot headers whose names differ only by case (`docs/android-constraints.md`); the device's storage keeps them. `device-checks/on-device-build.sh` runs `unpack` on the device for that reason. The core and `pc/` may call only the Java library Android 10 has: `scripts/check.sh` runs Animal Sniffer against Android 10's API (`core/build.gradle`).
+On each Upstream upgrade, `docs/agents/upstream-sync.md` says when to run which. On Windows, `unpack` loses 8 sysroot headers whose names differ only by case (`docs/android-constraints.md`); the device's storage keeps them. `device-checks/on-device-build.sh` runs `unpack` on the device for that reason. The core and `pc/` may call only the Java library Android 10 has: `scripts/check.sh` runs Animal Sniffer against Android 10's API (`core/build.gradle`).
 
 ## Device checks
 

@@ -12,11 +12,12 @@ public final class UpstreamRelease {
     public static final String REPO = "ps4star/WhiteRecomp";
 
     /**
-     * The release asset this App release fetches the Bundle from. The smallest asset of Upstream's v0.0.43 whose
-     * Bundle carries every part the Build needs (ticket 03's report, in docs/upstream-touchpoints.md).
+     * The release asset this App release fetches the Bundle from. The smallest asset of Upstream's v0.0.44 whose
+     * Bundle carries every part the Build needs (docs/upstream-touchpoints.md). Upstream replaced that release's files on 2026-12-25 under
+     * the same tag: this is the second set, and the first is refused.
      */
-    public static final ReleaseAsset PINNED = new ReleaseAsset(REPO, "v0.0.43", "WhiteRecomp-v0.0.43-linux-arm64.tar.gz",
-            56_654_107L, "24ae59c4b4b66241d6d8d6e215bc3f5250f927b27e0d38275c8c790f092deb08");
+    public static final ReleaseAsset PINNED = new ReleaseAsset(REPO, "v0.0.44", "WhiteRecomp-v0.0.44-linux-arm64.tar.gz",
+            57_356_170L, "0484cbbd72e15b9758cc599313624b7b8562d245232158c8b5bd7a28e6ebdc4f");
 
     private UpstreamRelease() {}
 }

@@ -133,6 +133,7 @@ class LastGameTest {
     void aGameThatEndsItselfWithAnErrorSaysSo() {
         assertEquals(Ending.ERROR, ending(RAN, EXIT_SELF, 2));
         assertEquals(Ending.ERROR, ending(RAN + GameRun.FINISHED, EXIT_SELF, 1)); // (one it closes the Activity for)
+        assertEquals(Ending.ERROR, ending(RAN + GameRun.FINISHED, EXIT_SELF, 4)); // (a fatal one of the graphics: game-hooks/dock.c)
     }
 
     @Test

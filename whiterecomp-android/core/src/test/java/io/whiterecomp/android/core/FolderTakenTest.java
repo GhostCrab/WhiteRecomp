@@ -44,6 +44,15 @@ class FolderTakenTest {
     }
 
     @Test
+    void theIconsAreKnownByTheWordsOfEitherRelease() throws IOException { // (a Build from v0.0.43 plays on after the App's update)
+        String hd = FAR + "xrc: hd: /card/Mods/hd/sys/filelistu.win32.bin\n" + "xrc: hd textures: 2 hashes (/card/Mods/hd/hd_textures/hash_database.txt)\n";
+        assertEquals(Set.of(), missedAfter(hd + "xrc: button icons: on (/card/Mods/button_icons)\n"));
+        assertEquals(Set.of(), missedAfter(hd + "xrc: button icons: imported ones found\n"));
+        assertEquals(Set.of("Better Button Icons"), missedAfter(hd + "xrc: button icons: imported ones not found\n"));
+        assertEquals(Set.of("Better Button Icons"), missedAfter(hd + "xrc: button icons: imported ones found\nxrc: button icons: button_xb not loaded\n"));
+    }
+
+    @Test
     void aGameThatDrewAndNamesNoneOfThemDidNotTakeThem() throws IOException {
         assertEquals(Set.copyOf(ALL), missedAfter(FAR));
     }

@@ -70,7 +70,8 @@ class ButtonIconsTest {
         assertTrue(config.text.contains("XRC_FORCE_BUTTONS=xb\n"), config.text);
         mod.choose(ButtonIcons.Buttons.AUTOMATIC);
         play();
-        assertFalse(config.text.contains("XRC_FORCE_BUTTONS"), config.text);
+        // (said, not left out: since v0.0.44 the Runtime on Android takes no line for the game's own pictures)
+        assertTrue(config.text.contains("XRC_FORCE_BUTTONS=auto\n"), config.text);
     }
 
     @Test

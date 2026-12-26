@@ -696,16 +696,17 @@ quit_from_dock() { # the Dock opened, down to Quit game, and down to Quit in its
 }
 start_and_select() { pad_events 315:1 314:1 0.15 314:0 315:0; } # which opens the Dock
 sound_history() { # Android's record of how loud its output was, silence left out: "SECONDS new|on" a line, by the device's clock (a line
-	# for each half second; "new" where a silence came before it). The first line is the clock now
-	adb shell 'date +%H:%M:%S; dumpsys media.audio_flinger' | tr -d '\r' | awk '
+	# for each half second; "new" where a silence came before it). The first line is the clock now.
+	# Today's alone: the record keeps other days', and with the media volume at 0 it stands still, so a check needs it above that
+	adb shell 'date "+%m-%d %H:%M:%S"; dumpsys media.audio_flinger' | tr -d '\r' | awk '
 		function seconds(clock, t) { split(clock, t, ":"); return t[1] * 3600 + t[2] * 60 + t[3] }
-		NR == 1 { print seconds($1), "now"; next }
+		NR == 1 { day = $1; print seconds($2), "now"; next }
 		/Signal power history:$/ { on = 1; next }
 		on && /-\|/ { exit }
-		on && /^ *[0-9][0-9]-[0-9][0-9] / { print seconds($2), ($3 == "[" ? "new" : "on") }'
+		on && /^ *[0-9][0-9]-[0-9][0-9] / && $1 == day { print seconds($2), ($3 == "[" ? "new" : "on") }'
 }
 sound_stopped() { # silent for the last 2 s, and there was a sound in the 8 s before
-	sound_history | awk 'NR == 1 { now = $1; next } { last = $1 } END { exit !(NR > 1 && now - last >= 2 && now - last < 10) }' || { echo "      (there is a sound, or there was none before)"; return 1; }
+	sound_history | awk 'NR == 1 { now = $1; next } { last = $1 } END { exit !(NR > 1 && now - last >= 2 && now - last < 10) }' || { echo "      (there is a sound, or there was none before: is the media volume at 0?)"; return 1; }
 }
 sound_goes_on_whole() { # a sound within the last 2 s, and one silence before it at most in the last 4: the pause's own
 	sound_history | awk 'NR == 1 { now = $1; next } { last = $1 } now - $1 < 4 && $2 == "new" { gaps++ } END { exit !(NR > 1 && now - last < 2 && gaps <= 1) }' \

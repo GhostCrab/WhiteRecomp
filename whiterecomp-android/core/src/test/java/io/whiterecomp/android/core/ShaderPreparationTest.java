@@ -707,6 +707,21 @@ class ShaderPreparationTest {
     }
 
     @Test
+    void aBuildFromAnotherReleaseMakesItsPackAnewWithTheSameDriver() throws Exception { // (v0.0.44 makes other code of the game's shaders)
+        ShaderPack.Version driverFile = new ShaderPack.Version("turnip-1", "Turnip");
+        assertEquals(driverFile, driverFile.under("v0.0.43")); // (the packs there are keep their place)
+        assertEquals(driverFile, driverFile.under("?"));
+        use(ShaderPack.TURNIP, "turnip-1");
+        run(needed(10));
+        version = driverFile.under("v0.0.44");
+        assertEquals(0, standing(needed(10)).ready());
+        assertTrue(pack().earlier().isPresent());
+        run(needed(10));
+        assertEquals(10, standing(needed(10)).ready());
+        assertTrue(pack().earlier().isEmpty());
+    }
+
+    @Test
     void goingBackToTheEarlierVersionBeforeThatFindsItsPack() throws Exception {
         run(needed(400));
         use(ShaderPack.SYSTEM, "system-b");

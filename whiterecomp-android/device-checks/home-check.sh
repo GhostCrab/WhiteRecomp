@@ -12,7 +12,7 @@
 #      or deleted, and both come back at the end, also when the run is cut short. After a run whose device went away,
 #      the next run puts them back first. What the App knows of the last game is moved aside the same way, and so is game_dir.txt
 #      where the game is on an SD card or in another folder. Where setup's Prepare step was never done, it downloads and unpacks what
-#      a Build needs first (111 MB, internet needed), and that is deleted again at the end
+#      a Build needs first (112 MB, internet needed), and that is deleted again at the end
 #      (a run cut short leaves it: the App's next use of the step takes it up). In setup the Build follows that step by itself (ticket 35):
 #      this check takes it back while the step runs, since it takes minutes and stays in the Builds' history
 #   5. a screen narrower than 600dp (the display density raised for a moment): Settings has its tabs in a row. Android
@@ -161,7 +161,7 @@ states() {
 	was_prepared=$(adb shell "run-as $PKG sh -c 'if [ ! -e files/build ]; then echo never; elif [ -e files/build/download ] || [ \$(grep -c = files/build/prepared.txt) != 2 ]; then echo begun; else echo done; fi'" | tr -d '\r')
 	open_app
 	check "Build can be pressed" press "Build"
-	# (setup's Prepare step runs by itself the first time: 111 MB from GitHub, 12 s on the Thor Max. The Build would follow by itself, and
+	# (setup's Prepare step runs by itself the first time: 112 MB from GitHub, 12 s on the Thor Max. The Build would follow by itself, and
 	# is taken back meanwhile. With the step done before, setup waits at the Build for a press)
 	if [[ "$was_prepared" != "done" ]]; then
 		check "setup prepares the Build by itself" wait_for_log "Prepare: "
@@ -202,7 +202,7 @@ states() {
 	shot narrow-home
 	check "Settings can be tapped" press "Settings"
 	check "its tabs stand in a row" tabs_in_a_row
-	key BUTTON_R1 BUTTON_R1 BUTTON_R1 BUTTON_R1 BUTTON_R1
+	key BUTTON_R1 BUTTON_R1 BUTTON_R1 BUTTON_R1 BUTTON_R1 BUTTON_R1 BUTTON_R1
 	check "R1 reaches the last tab, which is scrolled into view" focus_is "Help"
 	shot narrow-settings
 	adb shell wm density reset

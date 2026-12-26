@@ -39,6 +39,8 @@ import java.util.stream.Collectors;
  *       (XRC_TAA, XRC_FSR, XRC_FSR_DLL, XRC_FSR4_DLL, XRC_DLSS, XRC_DLSS_PRESET, XRC_INTERNAL_RES)
  *   <li>HDR, its peak and paper white: not in the menu on Android, whose screens the Runtime drives in SDR
  *       (XRC_HDR, XRC_HDR_PEAK, XRC_HDR_PAPER)
+ *   <li>VSync (XRC_VSYNC, since v0.0.44): not offered yet, the owner's to decide with the release's other new options
+ *       (.scratch/upstream-sync/issues/93-new-options-of-v0.0.44.md). Without a line it is on, as before
  *   <li>Fullscreen, Display, Window Size, Keep Mouse in Window: there is no window and no mouse
  *       (XRC_FULLSCREEN, XRC_DISPLAY, XRC_WINDOW_SIZE, XRC_MOUSE_CONFINE)
  *   <li>GPU (XRC_VK_GPU): a handheld has one; what it can choose is the driver, which is here
@@ -48,7 +50,7 @@ import java.util.stream.Collectors;
  *       Android Build. Memory (XRC_GUEST_2GB): only takes the game back from 4 GB to the
  *       2 GB its original program had. The Steam and account options (XRC_NO_STEAM, XRC_SAVE_PER_ACCOUNT): there is no Steam on the device
  *   <li>Hard Mode (XRC_HARD): no option but a Mod, on the page "Mods" (HardMode.java)
- *   <li>HD textures and mods (XRC_HD_DIR, XRC_MOD_DIR), button icons (XRC_BUTTON_ICONS): Mods too, whose lines the core's Mods
+ *   <li>HD textures and mods (XRC_HD_DIR, XRC_MOD_DIR), button icons (XRC_BUTTON_ICONS, XRC_BUTTON_ICONS_AUTO): Mods too, whose lines the core's Mods
  *       writes (docs/upstream-mods.md). Force Console Buttons (XRC_FORCE_BUTTONS) is a choice of Better Button Icons there
  *       (ButtonIcons.java): without those icons it would only bring back the game's own pictures, or a keyboard's
  *   <li>Save Folders (XRC_SAVE_DIRS): more places on a PC to look for saves in

@@ -113,7 +113,7 @@ final class BuildPlanner {
                         + " -Wl,--wrap=xrc_android_player,--wrap=xrc_touch_pad,--wrap=xrc_input_release_all,--wrap=AKeyEvent_getKeyCode"
                         + " -Wl,--wrap=xrc_boost_on,--wrap=xrc_osd_show"
                         + " -Wl,--wrap=xrc_menu_show,--wrap=xrc_menu_key,--wrap=AInputQueue_getEvent,--wrap=xrc_android_frame,--wrap=host_audio_queued_ms"
-                        + ",--wrap=xrc_vk_window_lost,--wrap=xrc_vk_window_new,--wrap=xrc_bench_time,--wrap=xrc_bench_on,--wrap=AAudioStreamBuilder_setDataCallback"
+                        + ",--wrap=xrc_vk_window_lost,--wrap=xrc_vk_window_new,--wrap=xrc_bench_time,--wrap=xrc_bench_on,--wrap=AAudioStreamBuilder_setDataCallback,--wrap=xrc_exit_now"
                         + " -Wl,--wrap=xrc_translation_of"
                         + " -Wl,--wrap=d3_be_init,--wrap=dlsym,--wrap=host_steam_cloud_sync"
                         + " -Wl,--threads=1"));

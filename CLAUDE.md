@@ -57,6 +57,10 @@ Start at the header comment of `main.odin`: it maps the window's tabs to their f
 
 Working a `.scratch/` ticket (`/implement <ticket>`): follow `docs/agents/ticket-workflow.md`, including its step marker and its one commit per step on `main`.
 
+### A new Upstream release
+
+Follow `docs/agents/upstream-sync.md`: the merge, what to compare in the Bundle, trying the update on a handheld.
+
 ### Issue tracker
 
 Issues live as local markdown files under `.scratch/<feature>/` (issues are disabled on the GhostCrab fork). See `docs/agents/issue-tracker.md`.

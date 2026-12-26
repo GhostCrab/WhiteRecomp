@@ -284,7 +284,7 @@ int main(int argc, char **argv) {
 	put_file("shader-prepare.txt", request, sizeof request - 1);
 	whiterecomp_prepare_start(".");
 	EXPECT(!strcmp(getenv("XRC_VK_PLIST"), "list") && !strcmp(getenv("XRC_VK_PCACHE"), "cache"));
-	EXPECT(!strcmp(getenv("XRC_VK_PLIST_SEED"), "") && !strcmp(getenv("XRC_CPU_BG"), "ffffffff"));
+	EXPECT(!strcmp(getenv("XRC_VK_PLIST_SEED"), "") && !strcmp(getenv("XRC_CPU_BG"), "ffffffff") && !strcmp(getenv("XRC_VK_WARMUP"), "0"));
 	host_steam_cloud_sync("a", "b");
 	d3_be_init(); // (in the mode it never returns)
 	printf("it returned\nFAILED\n");

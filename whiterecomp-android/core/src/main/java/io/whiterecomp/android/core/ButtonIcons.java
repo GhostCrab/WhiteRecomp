@@ -12,7 +12,8 @@ import java.util.Optional;
 
 /**
  * Better Button Icons: the Runtime shows Xbox or PlayStation buttons instead of the game's own pictures, out of the folder that
- * XRC_BUTTON_ICONS names (its hle_d3d9.c, bbi_*). XRC_FORCE_BUTTONS says which; without it the Runtime goes by the controller's name,
+ * XRC_BUTTON_ICONS names (its hle_d3d9.c, bbi_*). XRC_FORCE_BUTTONS says which, and is always written: without it the Runtime shows
+ * the game's own pictures (since v0.0.44, on Android). "auto" goes by the controller's name,
  * and takes any "Wireless Controller" for a PlayStation one, the Nova's "Xbox Wireless Controller" too (its hle_dinput.c, kind_by_name).
  * So Xbox is what the App chooses until the Player says otherwise. The pictures come from the Player's file of the mod
  * (ButtonIconsKind.java).
@@ -29,12 +30,12 @@ public final class ButtonIcons implements ImportedMod {
 
     /** Which buttons the game shows. */
     public enum Buttons {
-        AUTOMATIC("Automatic", "Goes by the controller's name, and can take an Xbox controller for a PlayStation one.", null),
+        AUTOMATIC("Automatic", "Goes by the controller's name, and can take an Xbox controller for a PlayStation one.", "auto"),
         XBOX("Xbox", "A, B, X and Y.", "xb"), PLAYSTATION("PlayStation", "Cross, circle, square and triangle.", "ps");
 
         private final String label;
         private final String note;
-        private final String value; // (of XRC_FORCE_BUTTONS; null: no line)
+        private final String value; // (of XRC_FORCE_BUTTONS)
 
         Buttons(String label, String note, String value) {
             this.label = label;
@@ -139,8 +140,7 @@ public final class ButtonIcons implements ImportedMod {
         Optional<Path> folder = pictures();
         if (!folder.isPresent() || !on()) return lines;
         lines.put(FOLDER_KEY, folder.get().toString());
-        String kind = choice().value;
-        if (kind != null) lines.put(KIND_KEY, kind);
+        lines.put(KIND_KEY, choice().value);
         return lines;
     }
 }

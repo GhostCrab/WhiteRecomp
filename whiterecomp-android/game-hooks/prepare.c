@@ -64,7 +64,7 @@ typedef struct {
 	void (*release)(void *o);
 } Backend; // (the first five of D3Backend's)
 
-enum { OBJ_KIND = 0, OBJ_GUEST = 4, OBJ_MEM = 76, OBJ_SIZE = 44, OBJ_HOST = 88, OBJ_BYTES = 936 };
+enum { OBJ_KIND = 0, OBJ_GUEST = 4, OBJ_MEM = 76, OBJ_SIZE = 44, OBJ_HOST = 88, OBJ_BYTES = 944 };
 enum { DEV_FREQ = 416, DEV_DECL = 484, DEV_VS = 488, DEV_PS = 492, DEV_DECLO = 936, DEV_VSO = 944, DEV_PSO = 952, DEV_BYTES = 46240 };
 enum { KIND_DECL = 10, KIND_VS = 11, KIND_PS = 12, GUEST_OBJECT = 16 };
 
@@ -148,6 +148,7 @@ void whiterecomp_prepare_start(const char *files) {
 	setenv("XRC_VK_PLIST", request.list, 1);
 	setenv("XRC_VK_PLIST_SEED", "", 1);
 	setenv("XRC_VK_PCACHE", request.cache, 1);
+	setenv("XRC_VK_WARMUP", "0", 1); // (or a frame handed over could wait up to a minute for the builders)
 	request.taken_ms = now_us() / 1000;
 	request.on = 1;
 }

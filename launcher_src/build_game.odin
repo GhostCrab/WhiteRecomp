@@ -482,15 +482,18 @@ game_out_dir :: proc() -> string {
 cfg_game_lines :: proc(b: ^strings.Builder, spec: Build_Spec = {}) {
 	s := build_settings(spec)
 	fmt.sbprintf(b, "XRC_GAME_ARGS=%s\n", game_args(s))
-	{rr := RESOLUTIONS; r := rr[clamp(s.resolution, 0, len(rr) - 1)]; fmt.sbprintf(b, "XRC_RESOLUTION=%dx%d\n", r.w, r.h)} // (the same again, alone: RecompLauncher's game page sets it -- the runtime takes it over the -Width= / -Height= above, hle_kernel32.c)
+	if s.res_auto {fmt.sbprintf(b, "XRC_RESOLUTION=auto\n")} else {rr := RESOLUTIONS; r := rr[clamp(s.resolution, 0, len(rr) - 1)]; fmt.sbprintf(b, "XRC_RESOLUTION=%dx%d\n", r.w, r.h)} // (the same again, alone: RecompLauncher's game page sets it -- the runtime takes it over the -Width= / -Height= above, hle_kernel32.c)
 	fmt.sbprintf(b, "%s", internal_res_cfg(s)) // (Display > Internal Resolution, with DLSS / FSR: the game drawn at that height, upscaled -- hle_kernel32.c)
 	fmt.sbprintf(b, "XRC_LANGUAGE=%s\n", tl_language(s, subtitle_for_game(s.subs))) // (the text language: Features & Mods > Subtitles & UI, or the Translation's -- translation.odin)
 	fmt.sbprintf(b, "XRC_VOICE=%s\n", s.voice_jp ? "japanese" : "english") // (the same as XRC_GAME_ARGS's -VoiceJPMode, alone: RecompLauncher's game page sets it -- hle_kernel32.c)
 	if len(s.save_dirs) > 0 {fmt.sbprintf(b, "XRC_SAVE_DIRS=%s\n", strings.join(s.save_dirs[:], "|", context.temp_allocator))} // (Features & Mods > Save Folders; "|": in no Windows path)
-	if spec.cross == nil {hd_cfg_line(b)} // (Features & Mods > HD Textures: this computer's folder)
-	if spec.cross == nil {mods_cfg_line(b)} // (Features & Mods > Hard Mode: the changed tables, this computer's -- mods.odin)
-	if spec.cross == nil {bb_cfg_line(b)} // (Features & Mods > Better Button Icons)
-	force_buttons_cfg_line(b) // (Features & Mods > Force Console Buttons: every build's, cross-compiled too)
+	if spec.cross == nil && !rl_own_on() { // (under RecompLauncher with the launcher's own setup found: its lines instead, cfg_text -- recomplauncher.odin)
+		hd_cfg_line(b) // (Features & Mods > HD Textures: this computer's folder)
+		dp_cfg_lines(b) // (the battle data chosen, when the launcher has its tab: datapack.odin)
+		mods_cfg_line(b) // (Features & Mods > Hard Mode: the changed tables, this computer's -- mods.odin)
+		bb_cfg_line(b) // (Features & Mods > Better Button Icons)
+	}
+	force_buttons_cfg_line(b, spec.cross) // (Features & Mods > Force Console Buttons: every build's, cross-compiled too)
 	if movie_files() == .Bink || (spec.cross != nil && spec.cross.windows) || (spec.cross == nil && home_arm64()) {fmt.sbprintf(b, "XRC_MOVIES=bink\n")} // (Cutscene Files: Bink2 -- the game's .wmp files through its translated bink2w32.dll)
 	if s.movie_colors_orig {fmt.sbprintf(b, "XRC_MOVIE_COLORS=original\n")} // (Features & Mods > Cutscene Colors: Original -- the retail limited-range look)
 	if s.vol_music != 100 {fmt.sbprintf(b, "XRC_VOL_MUSIC=%d\n", s.vol_music)} // (Options > Audio & Controls: the volumes, percent; hle_xaudio2.c)
@@ -524,6 +527,7 @@ cfg_game_lines :: proc(b: ^strings.Builder, spec: Build_Spec = {}) {
 	if s.hud_adjusted {fmt.sbprintf(b, "XRC_UW_HUD=1\n")} // (HUD Layout: Adjusted -- the ultrawide HUD at the edges)
 	if s.fullscreen {fmt.sbprintf(b, "XRC_FULLSCREEN=1\n")} // (Options > Display > Start Fullscreen)
 	if s.display == 5 {fmt.sbprintf(b, "XRC_DISPLAY=last\n")} else if s.display > 0 {fmt.sbprintf(b, "XRC_DISPLAY=%d\n", s.display)} // (Options > Display > Display)
+	if s.no_vsync {fmt.sbprintf(b, "XRC_VSYNC=0\n")} // (Options > Display > VSync: Off -- the FPS limit stays, on its own clock)
 	if s.mouse_confine {fmt.sbprintf(b, "XRC_MOUSE_CONFINE=1\n")}
 	if s.hdr {fmt.sbprintf(b, "XRC_HDR=1\nXRC_HDR_PEAK=%d\nXRC_HDR_PAPER=%d\n", s.hdr_peak, s.hdr_paper)} // (Options > Display > HDR: vk_hdr.h)
 	if s.gpu != "" {fmt.sbprintf(b, "XRC_VK_GPU=%s\n", s.gpu)} // (Options > GPU: that one, whatever the scores -- vk_d3d9.c vk_pick_gpu)
@@ -588,6 +592,7 @@ cfg_text :: proc() -> string {
 	}
 	cfg_game_lines(&b)
 	rl_cfg_fill(&b, settings) // (RecompLauncher: every key of its game page written -- recomplauncher.odin)
+	if rl_own_on() {return rl_own_merge(strings.to_string(b))} // (and the mods, HD textures, icons... set up in the launcher itself)
 	return strings.to_string(b)
 }
 // ---------------------------------------------------------------------------------------------- a clean data folder
@@ -604,7 +609,7 @@ cfg_text :: proc() -> string {
 // the game write there (clear_beside): never anything else of that folder (it is often Downloads, or the player's own).
 // (12-14: llvm-mingw is the compiler Install it for me put there -- deleting it left the compiler check green and every
 // file "could not be started"; translations: the player's imported packs; ios_sdk: the SDK the player put there)
-DATA_KEEP :: [?]string{"cdrive", "llvm-mingw", "translations", "ios_sdk", "android_key.bin", "android_cert.der", "button_icons", "mod_src", "hd"}
+DATA_KEEP :: [?]string{"cdrive", "datapacks", "llvm-mingw", "translations", "ios_sdk", "android_key.bin", "android_cert.der", "button_icons", "mod_src", "hd"}
 
 wipe_settings_ok: bool
 wipe_data_dir :: proc(t: ^Task) -> bool {
@@ -654,7 +659,10 @@ wipe_data_dir :: proc(t: ^Task) -> bool {
 
 // the files the launcher and the game write beside the launcher (game_out_dir: its own folder; macOS: the data
 // folder's game/, already gone): the game (and its AppImage, APK), its .cfg and .build-id, its logs, crash reports,
-// profiler captures, and the Vulkan pipeline caches. Each by its name only; the launcher itself never.
+// profiler captures, and the Vulkan pipeline cache (vk_pipelines.bin). Each by its name only; the launcher itself never.
+// (2026-12-21: the pipeline LIST, vk_pipelist.bin, is kept -- it names the game's own shaders by their bytecode and the
+// render states they were drawn with, nothing of a build or a GPU, so it holds for every version: the game made after an
+// update builds those pipelines ahead again at once. An entry another version cannot use is left out as it is read.)
 clear_beside :: proc(t: ^Task, failed: ^int) -> int {
 	gdir := game_out_dir()
 	if !dir_exists(gdir) {return 0}
@@ -667,7 +675,7 @@ clear_beside :: proc(t: ^Task, failed: ^int) -> int {
 		nm := e.name
 		ours := nm == GAME_NAME + EXE_SUFFIX || nm == GAME_NAME || nm == GAME_NAME + ".cfg" || nm == BUILD_ID_FILE ||
 			nm == GAME_NAME + ".log" || nm == GAME_NAME + ".prev.log" || nm == GAME_NAME + "-crash.txt" ||
-			nm == GAME_NAME + ".apk" || nm == "vk_pipelines.bin" || nm == "vk_pipelist.bin" ||
+			nm == GAME_NAME + ".apk" || nm == "vk_pipelines.bin" ||
 			(strings.has_prefix(nm, GAME_NAME + "-profile-") && strings.has_suffix(nm, ".txt")) ||
 			(strings.has_prefix(nm, GAME_NAME + "-") && (strings.has_suffix(nm, ".AppImage") || strings.has_suffix(nm, ".cfg"))) // (an AppImage's .cfg beside it)
 		if !ours || (self != "" && strings.equal_fold(nm, filepath.base(self))) {continue} // (gdir is the launcher's own folder: its name decides)

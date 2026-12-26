@@ -76,16 +76,16 @@ final class ShaderFiles {
     }
 
     /**
-     * A driver's version as far as the App can know it without loading it. Turnip is the file that came with the release's Bundle, so
-     * another release with the same file is the same driver; the device's own changes with Android.
+     * A driver's version as far as the App can know it without loading it, under the release that the game was Built from
+     * (ShaderPack.Version.under). Turnip is the file that came with the release's Bundle; the device's own changes with Android.
      */
     static ShaderPack.Version version(Context c, String driver) {
-        if (!driver.equals(ShaderPack.TURNIP)) {
-            return new ShaderPack.Version(android.os.Build.FINGERPRINT, "Android " + android.os.Build.VERSION.RELEASE + " (" + android.os.Build.DISPLAY + ")");
-        }
         String release = release(c);
+        if (!driver.equals(ShaderPack.TURNIP)) {
+            return new ShaderPack.Version(android.os.Build.FINGERPRINT, "Android " + android.os.Build.VERSION.RELEASE + " (" + android.os.Build.DISPLAY + ")").under(release);
+        }
         String file = turnip(c);
-        return new ShaderPack.Version(file != null ? file : release, "Turnip from release " + release);
+        return new ShaderPack.Version(file != null ? file : release, "Turnip from release " + release).under(release);
     }
 
     private static String release(Context c) {

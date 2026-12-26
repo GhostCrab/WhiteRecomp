@@ -61,8 +61,8 @@ class AppReleaseCommandTest {
         assertTrue(notes.startsWith("The first release.\n\n- It plays\n\n## This release\n"), notes);
         assertTrue(notes.contains("| Size | 5 bytes"), notes);
         assertTrue(notes.contains("`2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824`"), notes); // ("hello", by sha256sum)
-        assertTrue(notes.contains("v0.0.43"), notes);
-        assertTrue(notes.contains("`24ae59c4b4b66241d6d8d6e215bc3f5250f927b27e0d38275c8c790f092deb08`"), notes);
+        assertTrue(notes.contains("v0.0.44"), notes);
+        assertTrue(notes.contains("`0484cbbd72e15b9758cc599313624b7b8562d245232158c8b5bd7a28e6ebdc4f`"), notes);
         assertTrue(notes.contains("toolchain-kit-v0"), notes);
         assertTrue(notes.contains("`567ee4a149106abd7c698398d3a8f0aec64ad9c5fc814fa8b8598a39dcd9292a`"), notes);
     }

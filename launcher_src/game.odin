@@ -56,6 +56,16 @@ steam_libraries :: proc() -> [dynamic]string {
 	return libs
 }
 
+// The player's own copy of Lossless Scaling (Steam app 993090): its Lossless.dll, "" when it is not installed here. Read
+// only to go into the player's own APK (apk.odin, the Cross-Compile tab's Frame Generation); never part of a download.
+find_lossless :: proc() -> string {
+	for lib in steam_libraries() {
+		p := pjoin({lib, "steamapps", "common", "Lossless Scaling", "Lossless.dll"}, context.temp_allocator)
+		if file_exists(p) {return p}
+	}
+	return ""
+}
+
 find_game :: proc() -> string {
 	for lib in steam_libraries() {
 		d := pjoin({lib, "steamapps", "common", GAME_FOLDER}, context.temp_allocator)

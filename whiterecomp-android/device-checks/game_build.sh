@@ -101,9 +101,9 @@ flag_sets() {
 	link_flags="$link_flags -Wl,--wrap=xrc_android_player,--wrap=xrc_touch_pad,--wrap=xrc_input_release_all,--wrap=AKeyEvent_getKeyCode"
 	# (nor these: the boosters' states and their main switch, sent to hooks/options.c)
 	link_flags="$link_flags -Wl,--wrap=xrc_boost_on,--wrap=xrc_osd_show"
-	# (nor these: the ways into the Runtime's menu, its input, its window and its sound, sent to hooks/dock.c; xrc_android_frame for hooks/frames.c too)
+	# (nor these: the ways into the Runtime's menu, its input, its window, its sound and its end, sent to hooks/dock.c; xrc_android_frame for hooks/frames.c too)
 	link_flags="$link_flags -Wl,--wrap=xrc_menu_show,--wrap=xrc_menu_key,--wrap=AInputQueue_getEvent,--wrap=xrc_android_frame,--wrap=host_audio_queued_ms"
-	link_flags="$link_flags,--wrap=xrc_vk_window_lost,--wrap=xrc_vk_window_new,--wrap=xrc_bench_time,--wrap=xrc_bench_on,--wrap=AAudioStreamBuilder_setDataCallback"
+	link_flags="$link_flags,--wrap=xrc_vk_window_lost,--wrap=xrc_vk_window_new,--wrap=xrc_bench_time,--wrap=xrc_bench_on,--wrap=AAudioStreamBuilder_setDataCallback,--wrap=xrc_exit_now"
 	# (nor this: the originals that Upstream's overrides ask for, of which hooks/game_state.c takes two)
 	link_flags="$link_flags -Wl,--wrap=xrc_translation_of"
 	# (nor these: the graphics started, the way the Runtime looks Vulkan up and the Saves' sync at the start, sent to hooks/prepare.c)

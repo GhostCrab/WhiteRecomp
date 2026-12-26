@@ -9,7 +9,7 @@ import io.whiterecomp.android.core.upstream.UpstreamRelease;
 import org.junit.jupiter.api.Test;
 
 class ReleaseAssetTest {
-    static final String SHA = "24ae59c4b4b66241d6d8d6e215bc3f5250f927b27e0d38275c8c790f092deb08";
+    static final String SHA = "0484cbbd72e15b9758cc599313624b7b8562d245232158c8b5bd7a28e6ebdc4f";
 
     private static ReleaseAsset asset(String tag, String name, long size, String sha256) {
         return new ReleaseAsset("ps4star/WhiteRecomp", tag, name, size, sha256);
@@ -18,10 +18,10 @@ class ReleaseAssetTest {
     @Test
     void theBundleComesFromUpstreamsGitHubReleases() {
         assertEquals(
-                "https://github.com/ps4star/WhiteRecomp/releases/download/v0.0.43/WhiteRecomp-v0.0.43-linux-arm64.tar.gz",
+                "https://github.com/ps4star/WhiteRecomp/releases/download/v0.0.44/WhiteRecomp-v0.0.44-linux-arm64.tar.gz",
                 UpstreamRelease.PINNED.url());
         assertEquals(SHA, UpstreamRelease.PINNED.sha256());
-        assertEquals(56_654_107L, UpstreamRelease.PINNED.size());
+        assertEquals(57_356_170L, UpstreamRelease.PINNED.size());
     }
 
     /** The published release, as ticket 02 recorded it. */

@@ -11,7 +11,7 @@ The install is never changed. The Launcher prepares files in its data folder, an
 | `XRC_MOD_DIR` | Overlay for the game's archives: changed table and text entries are read as if appended to `white_img*.win32.bin`, with a swapped filelist (`mods.odin`; runtime `hle_kernel32_io.c`) |
 | `XRC_HD_DIR` | Reads HD Textures' rebuilt archive copies instead of the install's (`hd.odin`) |
 | `XRC_BUTTON_ICONS` | A folder with the button-prompt textures (`buttons.odin`; runtime `hle_d3d9.c`) |
-| `XRC_FORCE_BUTTONS` | Forces console button prompts; no files needed |
+| `XRC_FORCE_BUTTONS` | Which button prompts the game shows; no files needed. On Android, no line means the game's own pictures since v0.0.44 |
 
 For cross builds, which include Android, upstream writes only `XRC_FORCE_BUTTONS`. It leaves the other three out because their paths point into the PC's data folder (`build_game.odin` `cfg_game_lines`), not because the runtime lacks them. The Runtime's code for them has no exception for Android (read in v0.0.43's `hle_kernel32_io.c` and `hle_d3d9.c`), so an App that prepares the files on the device and writes device paths works. Seen on the Thor Max for `XRC_MOD_DIR` (ticket 61: a changed line of the title) and on the Nova for `XRC_BUTTON_ICONS` (ticket 59) and `XRC_HD_DIR`'s `hd_textures` (ticket 60).
 

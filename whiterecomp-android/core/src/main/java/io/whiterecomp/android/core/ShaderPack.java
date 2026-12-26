@@ -75,7 +75,21 @@ public final class ShaderPack {
      * @param id the same exactly as long as the driver is
      * @param label what the Player reads about it
      */
-    public record Version(String id, String label) {}
+    public record Version(String id, String label) {
+        /** The release whose packs carry no release in their id: they were made before a release was part of it. */
+        static final String UNNAMED = "v0.0.43";
+
+        /**
+         * This driver under a game Built from {@code release}. What is compiled is the driver's work on what the Runtime makes of the game's
+         * shaders, and a release can make something else of them with the same driver file (v0.0.44 did, on every Snapdragon): a pack made
+         * before would look whole and be of no use. So each release's Build has packs of its own.
+         *
+         * @param release the tag the game was Built from; "?" when that isn't known, which is taken as it was
+         */
+        public Version under(String release) {
+            return release.equals(UNNAMED) || release.equals("?") ? this : new Version(id + "@" + release, label);
+        }
+    }
 
     private final Path driverFolder;
     private final boolean disk; // (Turnip's: a folder of the driver's disk cache)

@@ -10,6 +10,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -46,7 +47,10 @@ public final class FolderTaken {
         for (String mod : on) {
             if (mod.equals("HD Textures") && hd != null) expected.add(mod + "\txrc: hd: " + hd.trim() + "/");
             if (mod.equals("HD Fonts and GUI") && hd != null) expected.add(mod + "\t hashes (" + hd.trim() + "/");
-            if (mod.equals("Better Button Icons") && icons != null) expected.add(mod + "\txrc: button icons: on (" + icons.trim() + ")");
+            if (mod.equals("Better Button Icons") && icons != null) {
+                // (v0.0.43's words, then those since v0.0.44: a Build from the one plays on in an App for the other)
+                expected.add(mod + "\txrc: button icons: on (" + icons.trim() + ")\txrc: button icons: imported ones found");
+            }
         }
         if (expected.isEmpty()) {
             Files.deleteIfExists(note);
@@ -67,7 +71,7 @@ public final class FolderTaken {
             for (String line; (line = lines.readLine()) != null; ) {
                 if (line.contains(DRAWING)) drawing = true;
                 String read = line;
-                unseen.removeIf(mod -> read.contains(mod.substring(mod.indexOf('\t') + 1)));
+                unseen.removeIf(mod -> Arrays.stream(mod.split("\t")).skip(1).anyMatch(read::contains));
                 if (line.contains("xrc: button icons: ") && line.endsWith(" not loaded")) failed.add("Better Button Icons");
             }
         }

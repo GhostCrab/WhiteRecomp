@@ -43,6 +43,8 @@
 typedef struct HostAudio HostAudio;
 void *xrc_android_window(void);
 void xrc_exit_now(int code);
+void __real_xrc_exit_now(int code);
+void __wrap_xrc_exit_now(int code);
 void __real_xrc_menu_show(int on);
 void __wrap_xrc_menu_show(int on);
 int __real_xrc_menu_key(int scancode, int down, int repeat);
@@ -386,6 +388,12 @@ static void JNICALL hold_game(JNIEnv *env, jobject self, jboolean on) {
 	fprintf(stderr, "whiterecomp: dock: the game %s\n", on ? "is held" : "goes on");
 	set_hold(on);
 }
+
+// A fatal error of the graphics ends the game through here since v0.0.44, with 3 and the Activity closed first. The App takes a closed
+// Activity for a game that was left, and 3 for a crash that came after that, so it would say nothing (the core's LastGame). A crash that
+// the Runtime catches ends with 3 by another way, with the Activity open. So this one says what it is: any other number is an error
+enum { CAUGHT_CRASH = 3, FATAL_ERROR = 4 };
+void __wrap_xrc_exit_now(int code) { __real_xrc_exit_now(code == CAUGHT_CRASH ? FATAL_ERROR : code); }
 
 static void *end_game(void *unused) {
 	(void)unused;

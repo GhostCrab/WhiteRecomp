@@ -5,6 +5,8 @@ import android.app.NativeActivity;
 import android.os.Bundle;
 import android.os.FileObserver;
 import android.os.Process;
+import android.system.ErrnoException;
+import android.system.Os;
 import android.util.Log;
 import io.whiterecomp.android.core.BattlePage;
 import io.whiterecomp.android.core.Companion;
@@ -72,8 +74,26 @@ public final class GameActivity extends NativeActivity implements Dock.Game, Pla
         marks.add(asked ? GameRun.started(Process.myPid(), System.currentTimeMillis()) : GameRun.BROUGHT_BACK);
         if (asked) saves = SaveSyncService.watch(this);
         ShaderFiles.givePack(this); // (before the library's startup, which reads the environment once)
+        withoutWhatIsNotOffered();
         super.onCreate(saved); // (runs the stub loader, and through it the game's own startup)
         if (asked) startCompanion();
+    }
+
+    /**
+     * What the Runtime does by itself since v0.0.44 and the App doesn't offer (ticket 93 asks whether to). In the environment and not in
+     * ff13.cfg, where the lines would stay as if the Player had chosen them.
+     * Quick Save is only in the Runtime's own menu, which the Dock stands in for: left on, it makes a file of 15 MB beside the Saves at the
+     * first start, and a Save's image as each battle loads, for nothing.
+     * The warm-up holds the game under "PREPARING GRAPHICS" in its first two minutes, whenever it finds no cache file of the Runtime's own.
+     * With Turnip there never is one, for the Shader pack is the driver's (ShaderPack), so it would come at every start.
+     */
+    private static void withoutWhatIsNotOffered() {
+        try {
+            Os.setenv("XRC_QSAVE", "0", true);
+            Os.setenv("XRC_VK_WARMUP", "0", true);
+        } catch (ErrnoException e) {
+            Log.w(LauncherActivity.TAG, "Quick Save and the warm-up can't be switched off", e);
+        }
     }
 
     // ---- the Companion on a second screen

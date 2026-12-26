@@ -65,7 +65,7 @@ class LogReportTest {
         gameLog.text = "all well\n";
         gameLog.writtenAt = Instant.parse("2026-12-23T04:00:00Z").toEpochMilli();
         assertEquals(String.join("\n",
-                "WhiteRecomp 0.1.0-dev, for Upstream's v0.0.43",
+                "WhiteRecomp 0.1.0-dev, for Upstream's v0.0.44",
                 "Retroid Pocket Nova, Android 13",
                 "Shared on 2026-12-22 20:10",
                 "",

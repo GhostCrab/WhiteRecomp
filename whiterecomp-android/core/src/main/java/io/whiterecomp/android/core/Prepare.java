@@ -54,11 +54,11 @@ public final class Prepare {
     /** The folder's place in the App's private folder. */
     public static final String FOLDER = "build";
 
-    // What v0.0.43's Build parts and toolchain-kit-v0 take on the device (du on the Thor Max; new pins: measure again)
-    private static final long BUNDLE_BYTES = 697_000_000L;
+    // What v0.0.44's Build parts (du on the Nova) and toolchain-kit-v0 (on the Thor Max) take on the device; new pins: measure again
+    private static final long BUNDLE_BYTES = 690_000_000L;
     private static final long KIT_BYTES = 151_000_000L;
     /** The launcher out of Upstream's archive, there only while the Bundle is unpacked from it. */
-    private static final long LAUNCHER_BYTES = 62_000_000L;
+    private static final long LAUNCHER_BYTES = 62_400_000L;
     /** With less than this free, a write that failed failed for that. */
     private static final long FULL_BYTES = 16_000_000L;
 

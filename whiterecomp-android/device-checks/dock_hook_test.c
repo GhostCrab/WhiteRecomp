@@ -29,7 +29,7 @@ extern struct Side { // (what the stand-ins give, and what reached them)
 	Event *events[8];         // the input queue, NULL after the last
 	int next_event, finished; // (finished: how many the hook kept for itself)
 	atomic_int frames, mixes, sounds, menus, windows_lost;
-	int exits;
+	int exits, exit_code;
 	int asked, by_touch, axes_held; // openDock's calls
 	int stepped;              // (stepMetrics' calls)
 	int no_dock;              // (an App without openDock)
@@ -65,6 +65,8 @@ aaudio_data_callback_result_t the_runtimes_callback(AAudioStream *stream, void *
 extern JNIEnv *const java;
 extern ANativeActivity app;
 
+void xrc_exit_now(int code);
+
 #ifdef STAND_IN
 struct Side side;
 // ---- the Runtime
@@ -97,7 +99,7 @@ void whiterecomp_pick_speed(int hundredths) { side.speed = hundredths; } // (but
 void whiterecomp_companion_start(JNIEnv *env, jclass activity) { (void)env; (void)activity; } // (companion.c's)
 void whiterecomp_state_start(JNIEnv *env, jclass activity) { (void)env; (void)activity; } // (game_state.c's)
 void xrc_menu_show(int on) { side.menus += on ? 1 : 100; }
-void xrc_exit_now(int code) { side.exits = code == 0 ? 1 : -1; }
+void xrc_exit_now(int code) { side.exits++; side.exit_code = code; }
 void xrc_android_frame(void) { side.frames++; }
 unsigned host_audio_queued_ms(HostAudio *out) {
 	(void)out;
@@ -587,7 +589,12 @@ int main(int argc, char **argv) {
 		// quitting: nothing waits any more, and the Runtime ends the game
 		((void (*)(JNIEnv *, jobject))native("quit"))(java, app.clazz);
 		EXPECT(frames_go_on() && sound_goes_on());
-		EXPECT(side.exits == 1);
+		EXPECT(side.exits == 1 && side.exit_code == 0);
+		// (the Runtime's own ends: an error stays one, and a fatal one isn't taken for a crash after quitting)
+		xrc_exit_now(1);
+		EXPECT(side.exit_code == 1);
+		xrc_exit_now(3);
+		EXPECT(side.exits == 3 && side.exit_code == 4);
 		stop = 1;
 		pthread_join(main_thread, NULL);
 		pthread_join(mixer, NULL);

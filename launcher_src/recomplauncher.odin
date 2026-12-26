@@ -6,6 +6,9 @@
 // RECOMPLAUNCHER_DATA everything it and the game write goes there (paths.odin init_paths): the built game in game/
 // (build_game.odin game_out_dir), the saves in cdrive/, the sources and objects. Without these arguments and
 // variables nothing changes. 2026-12-02 (AlbaRecomp), 2026-12-06 (here).
+// Mods, HD textures, button icons, translations have no place on RecompLauncher's page: they are set up in
+// this launcher's own window, opened from its folder. Play (and Set Up) takes them from there (rl_own_find, 2026-12-24,
+// issue #95: before, they applied only to a game started from this launcher).
 package launcher
 
 import "core:fmt"
@@ -130,6 +133,98 @@ rl_prepare :: proc() {
 RL_EXIT_NOT_BUILT :: 3
 RL_EXIT_NO_START :: 4
 
+// ---------------------------------------------------------------------------------------------- the launcher's own setup
+// What the player set up in this launcher's own window -- HD Textures, Better Button Icons, the mods (Randomizer, Body
+// Sculpting, HD Models+, a Translation) -- as the .cfg lines the launcher itself writes for them, made with
+// its own data folder (data_dir_own) and settings for the moment. The mods' files go into RecompLauncher's data folder
+// (mods/), so the two never write over each other's. Saves, options and everything on RecompLauncher's page stay apart.
+Rl_Own :: struct {
+	looked: bool,
+	dir:    string, // the data folder found ("": none, and nothing below changes anything)
+	keys:   [dynamic]string,
+	vals:   [dynamic]string,
+}
+@(private = "file")
+rl_own: Rl_Own
+
+rl_own_find :: proc() {
+	if rl_own.looked {return}
+	rl_own.looked = true
+	if recomplauncher_data() == "" {return}
+	own := data_dir_own()
+	if own == "" {return}
+	kept, kept_dir := settings, data_dir
+	mods_dir_rl = strings.clone(data_path("mods"))
+	settings = settings_default
+	data_dir = own
+	load_settings()
+	own_game := settings.game_dir
+	if kept.game_dir != "" {settings.game_dir = kept.game_dir}
+	if (settings.hd_on || hd_discarded()) && hd_dir() == "" && is_game_dir(own_game) {settings.game_dir = own_game} // (imported beside another copy of the game)
+	if kept.airship {settings.airship = true} // (the page's Airship switch: its own files are among the mods)
+	b := strings.builder_make(context.temp_allocator)
+	hd_cfg_line(&b)
+	dp_cfg_lines(&b)
+	mods_cfg_line(&b)
+	bb_cfg_line(&b)
+	if p, ok := tl_chosen(settings); ok {fmt.sbprintf(&b, "XRC_LANGUAGE=%s\n", p.base)}
+	settings, data_dir = kept, kept_dir
+	text := strings.to_string(b)
+	for line in strings.split_lines_iterator(&text) {
+		k, _, v := strings.partition(line, "=")
+		if k == "" {continue}
+		append(&rl_own.keys, strings.clone(k))
+		append(&rl_own.vals, strings.clone(v))
+	}
+	rl_own.dir = own
+}
+rl_own_on :: proc() -> bool {rl_own_find(); return rl_own.dir != ""}
+
+// a .cfg's text with those lines in it: a key of theirs replaced where it stands, or added at the end; one put there
+// before and no longer set up (XRC_RL_OWN names them) taken out. Every other line as it is
+rl_own_merge :: proc(text: string) -> string {
+	OWN :: "XRC_RL_OWN"
+	was := ""
+	for line in strings.split_lines(text, context.temp_allocator) {if k, _, v := strings.partition(line, "="); k == OWN {was = strings.trim_space(v)}}
+	if len(rl_own.keys) == 0 && was == "" {return text}
+	before := strings.split(was, ",", context.temp_allocator)
+	b := strings.builder_make(context.temp_allocator)
+	done := make([]bool, len(rl_own.keys), context.temp_allocator)
+	t := text
+	lines: for raw in strings.split_lines_iterator(&t) {
+		line := strings.trim_right(raw, "\r")
+		k, _, _ := strings.partition(line, "=")
+		if k == OWN {continue}
+		for q, i in rl_own.keys {
+			if k != q {continue}
+			if !done[i] {fmt.sbprintf(&b, "%s=%s\n", k, rl_own.vals[i])}
+			done[i] = true
+			continue lines
+		}
+		for q in before {
+			if q == "" || k != q {continue}
+			if k == "XRC_LANGUAGE" {fmt.sbprintf(&b, "%s=%s\n", k, subtitle_for_game(settings.subs))} // (the page's own choice again)
+			continue lines
+		}
+		fmt.sbprintf(&b, "%s\n", line)
+	}
+	for q, i in rl_own.keys {if !done[i] {fmt.sbprintf(&b, "%s=%s\n", q, rl_own.vals[i])}}
+	if len(rl_own.keys) > 0 {fmt.sbprintf(&b, "%s=%s\n", OWN, strings.join(rl_own.keys[:], ",", context.temp_allocator))}
+	return strings.to_string(b)
+}
+
+// before Play: the built game's .cfg brought up to what is set up now (its other lines, RecompLauncher's page's, as they are)
+rl_own_apply :: proc() {
+	if !rl_own_on() {return}
+	path := pjoin({game_out_dir(), GAME_NAME + ".cfg"}, context.temp_allocator)
+	d, err := os.read_entire_file(path, context.temp_allocator)
+	if err != nil {return}
+	text := rl_own_merge(string(d))
+	if len(rl_own.keys) > 0 {fmt.printfln("%s: from its own launcher's setup (%s): %s", GAME_NAME, rl_own.dir, strings.join(rl_own.keys[:], ", ", context.temp_allocator))}
+	if text == string(d) {return}
+	if os.write_entire_file(path, transmute([]u8)text) != nil {fmt.eprintfln("%s: cannot write %s", GAME_NAME, path)}
+}
+
 // --play: the built game started and waited for; its exit code is the launcher's
 rl_play :: proc() {
 	exe := built_game()
@@ -137,6 +232,7 @@ rl_play :: proc() {
 		fmt.eprintln("WhiteRecomp: the game is not built for this release yet (Set Up runs the build).")
 		os.exit(RL_EXIT_NOT_BUILT)
 	}
+	rl_own_apply()
 	code, ok := run_game_wait(exe, game_out_dir())
 	if !ok {
 		fmt.eprintfln("WhiteRecomp: could not start %s", exe)
@@ -193,6 +289,7 @@ rl_cfg_fill :: proc(b: ^strings.Builder, s: Settings) {
 	put(b, "XRC_GAME_BRIGHTNESS", "100")
 	put(b, "XRC_GAME_CONTRAST", "100")
 	put(b, "XRC_GAME_SATURATION", "100")
+	put(b, "XRC_VSYNC", "1")
 	put(b, "XRC_MOUSE_CONFINE", "0")
 	put(b, "XRC_SAVE_PER_ACCOUNT", "0")
 	put(b, "XRC_FORCE_BUTTONS", "auto")

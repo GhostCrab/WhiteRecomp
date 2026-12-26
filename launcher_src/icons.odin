@@ -95,6 +95,7 @@ tab_icon :: proc(t: Tab) -> string {
 	case .Game_Options: return "gamepad"
 	case .Build_Options: return "sliders"
 	case .Features: return "layers"
+	case .Data_Packs: return "package"
 	case .Input: return "keyboard"
 	}
 	return "layers"

@@ -233,7 +233,7 @@ runtime_option_flags :: proc(spec: Build_Spec = {}) -> []string {
 	// this computer's own build has)
 	if !settings.tools || (spec.cross != nil && (spec.cross.android || spec.cross.ios || spec.cross.windows)) {append(&f, "-DXRC_NO_TOOLS")}
 	if spec.cross != nil && spec.cross.windows {append(&f, "-DXRC_NO_MOVIES")} // (Windows on ARM: no FFmpeg -- the game's Bink2 movies, translated: XRC_MOVIES=bink in its .cfg)
-	if spec.cross != nil && spec.cross.ios {append(&f, "-DXRC_IOS", "-DXRC_NO_MOVIES")} // (src/runtime/xrc_ios.c; movies: the game's Bink2, translated)
+	if spec.cross != nil && spec.cross.ios {append(&f, "-DXRC_IOS")} // (src/runtime/xrc_ios.c; movies: the game's Bink2, translated, and the MP4s through AVFoundation, host_movie_ios.c)
 	if settings.experimental {append(&f, "-DXRC_EXPERIMENTAL")}
 	return f[:]
 }
@@ -284,7 +284,8 @@ ASPECT_16_10 :: 1
 ASPECT_ULTRAWIDE :: 2
 ASPECT_4_3 :: 3
 ASPECT_HANDHELD :: 4
-ASPECT_NAMES :: [5]string{"16:9", "16:10", "Ultrawide", "4:3", "Handheld"}
+ASPECT_AUTO :: 5 // (2026-12-21: not a group of RESOLUTIONS -- Settings.res_auto: XRC_RESOLUTION=auto, the window's inside measured as the game starts, vk_d3d9.c xrc_auto_resolution)
+ASPECT_NAMES :: [6]string{"16:9", "16:10", "Ultrawide", "4:3", "Handheld", "Auto"}
 res_aspect :: proc(i: int) -> int {return i >= RES_HANDHELD ? ASPECT_HANDHELD : i >= RES_4_3 ? ASPECT_4_3 : i >= RES_16_10 ? ASPECT_16_10 : i >= RES_ULTRAWIDE ? ASPECT_ULTRAWIDE : ASPECT_16_9}
 
 // an aspect ratio picked: the resolution of that group nearest in height to the current one (16:9 from another: the
@@ -406,6 +407,7 @@ cfg_import :: proc() {
 	if v, ok := kv["XRC_DISPLAY"]; ok {
 		if v == "last" {settings.display = 5} else if n, nok := strconv.parse_int(v); nok && n >= 0 && n <= 4 {settings.display = n}
 	}
+	if v, ok := kv["XRC_VSYNC"]; ok {settings.no_vsync = strings.trim_space(v) == "0"}
 	if v, ok := kv["XRC_MOUSE_CONFINE"]; ok {settings.mouse_confine = flag(v)}
 	if v, ok := kv["XRC_STRETCH"]; ok {settings.stretch = flag(v)}
 	if v, ok := kv["XRC_MINIMAP_CIRCLE"]; ok {settings.minimap_circle = strings.trim_space(v) == "1"}
@@ -417,10 +419,11 @@ cfg_import :: proc() {
 		s := strings.trim_space(v)
 		if s == "vsync" || s == "max" {settings.fps = FPS_VSYNC} else if n, nok := num(s); nok {for f in FPS_CHOICES {if n == f {settings.fps = n}}}
 	}
-	if v, ok := kv["XRC_RESOLUTION"]; ok { // (WxH, one of RESOLUTIONS: RecompLauncher's game page)
+	if v, ok := kv["XRC_RESOLUTION"]; ok { // (WxH, one of RESOLUTIONS, or "auto": RecompLauncher's game page)
 		ws, _, hs := strings.partition(strings.trim_space(v), "x")
 		w, wok := num(ws); h, hok := num(hs)
-		if wok && hok {rr := RESOLUTIONS; for r, i in rr {if r.w == w && r.h == h {settings.resolution = i}}}
+		if strings.trim_space(v) == "auto" {settings.res_auto = true}
+		if wok && hok {rr := RESOLUTIONS; for r, i in rr {if r.w == w && r.h == h {settings.resolution = i; settings.res_auto = false}}}
 	}
 	if v, ok := kv["XRC_INTERNAL_RES"]; ok {if n, nok := num(v); nok && n >= 0 && n <= 8640 {settings.internal_res = n}}
 	if v, ok := kv["XRC_VK_ANISO"]; ok {n, _ := num(v); settings.aniso = n >= 2}
@@ -447,7 +450,7 @@ cfg_import :: proc() {
 	if v, ok := kv["XRC_MENU_COMBO"]; ok {s := strings.trim_space(v); if s == "lbrb" {settings.menu_combo = 1} else if s == "startselect" {settings.menu_combo = 0}}
 	hot_menu_combo_changed() // (the Options Menu buttons are no hotkeys: XRC_BOOST_HOTKEYS above was read before it)
 	if v, ok := kv["XRC_FORCE_BUTTONS"]; ok {s := strings.trim_space(v); for id, i in FORCE_BUTTON_IDS {if s == id {settings.force_buttons = i}}}
-	if v, ok := kv["XRC_LANGUAGE"]; ok && recomplauncher() {
+	if v, ok := kv["XRC_LANGUAGE"]; ok && recomplauncher() && !strings.contains(kv["XRC_RL_OWN"], "XRC_LANGUAGE") { // (XRC_RL_OWN: not the page's, a translation pack's)
 		if _, tl := tl_chosen(settings); !tl {ids := SUBTITLE_IDS; s := strings.trim_space(v); for id, i in ids {if s == id && subtitle_for_game(i) == id {settings.subs = i}}} // (one this game offers; a translation pack's base language: not the menu's)
 	}
 	if v, ok := kv["XRC_HARD"]; ok { // ("2,1,2,1,0,1,0,0": each Hard Mode option's choice -- RecompLauncher's presets)

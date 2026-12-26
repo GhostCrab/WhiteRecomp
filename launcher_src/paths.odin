@@ -138,6 +138,7 @@ Settings :: struct {
 	pad_once:        bool, // Gamepad Scanning: Once (-DXRC_PAD_ONCE); else every 2 seconds
 	pipe_threads:    int, // Pipeline Build Threads: the renderer's pipeline builders (XRC_VK_PIPE_THREADS in the .cfg; 0: the best, options.odin)
 	resolution:      int, // Resolution: an index into RESOLUTIONS (options.odin) -- the game's -Width= / -Height=
+	res_auto:        bool, // Aspect Ratio "Auto" (2026-12-21): XRC_RESOLUTION=auto -- the window's inside, measured as the game starts (vk_d3d9.c xrc_auto_resolution); resolution then only the fallback in XRC_GAME_ARGS
 	graphics:        int, // Graphics: a preset of the three below (GRAPHICS_PRESETS), or GRAPHICS_CUSTOM -- them as set
 	shadow_res:      int, // Shadow Resolution: the game's -Shadow=N (512 .. 8192; 0: Off -- no shadows, XRC_NO_SHADOWS)
 	aa_fxaa:         bool, // Anti-alias Method: FXAA (a post-process at present: XRC_FXAA=quality in the .cfg, the game's -MSAA=0), else MSAA (the game's -MSAA=quality)
@@ -159,6 +160,7 @@ Settings :: struct {
 	hud_adjusted:    bool, // HUD Layout: Adjusted (XRC_UW_HUD=1 in the .cfg) -- at an ultrawide the battle HUD at the screen's edges, the minimap at its right edge; else Normal, the default: the HUD where it is at 16:9 (hle_d3d9.c xrc_uw_hud_on; issue #60)
 	fullscreen:      bool, // Options > Display > Start Fullscreen: On (XRC_FULLSCREEN=1 in the .cfg): the window fullscreen from the start (F11 still toggles; vk_d3d9.c)
 	display:         int, // Options > Display > Display: 0 the primary, 1..4 that display, 5 the last used (XRC_DISPLAY in the .cfg -- vk_d3d9.c disp_*)
+	no_vsync:        bool, // Options > Display > VSync: Off (XRC_VSYNC=0 in the .cfg -- vk_d3d9.c make_swapchain; default on)
 	mouse_confine:   bool, // Options > Display > Keep Mouse in Window (XRC_MOUSE_CONFINE=1 in the .cfg)
 	hdr:             bool, // Options > Display > HDR: On (XRC_HDR=1 in the .cfg): an HDR10 swap chain where the system offers one (vk_hdr.h)
 	hdr_peak:        int,  // its Peak Brightness, nits 400..4000 (XRC_HDR_PEAK)
@@ -175,6 +177,7 @@ Settings :: struct {
 	hd_on:           bool, // Features & Mods > HD Textures: On (XRC_HD_DIR in the .cfg: hd.odin), once a ZIP has been imported
 	button_icons:    bool, // Features & Mods > Better Button Icons: On (XRC_BUTTON_ICONS in the .cfg: buttons.odin), once the mod is imported
 	force_buttons:   int,  // Features & Mods > Force Console Buttons: 0 Auto (by the controllers), 1 Keyboard, 2 Generic Buttons (the game's own), 3 PS Buttons, 4 XB Buttons (XRC_FORCE_BUTTONS; hle_d3d9.c bbi_*)
+	mobile_buttons:  int, // the Cross-Compile tab's Android / iOS "Console Buttons": 0 Generic (default), 1 Auto, 2 PS, 3 XB (buttons.odin MOBILE_BUTTON_IDS)
 	movie_colors_orig: bool, // Features & Mods > Cutscene Colors: Original, the retail look (XRC_MOVIE_COLORS=original); else Corrected, the default (hle_d3d9.c movie_shader_colors)
 	movie_brightness: int, // Features & Mods > Cutscenes: the movies' picture, percent (100 = as is): XRC_MOVIE_BRIGHTNESS 50..150,
 	movie_contrast:   int, // XRC_MOVIE_CONTRAST 50..150,
@@ -215,7 +218,11 @@ Settings :: struct {
 	appimage:        bool, // Home tab's "As AppImage" (Linux launchers): the game as WhiteRecomp-<arch>.AppImage (appimage.odin)
 	cross_appimage:  bool, // the Cross-Compile tab's, for its Linux targets
 	mobile_game:     bool, // the Cross-Compile tab's Android / iOS "Game Data in App": the game folder's files go into the APKs / .app (pack.odin; default off since 2026-12-17 -- saved as mobile_game_data, so the old default-on "mobile_game 1" every earlier launcher saved is not read)
+	touch_opacity:   int, // the Cross-Compile tab's Android / iOS "Touch Opacity", percent 0..100 (shown 0.00x..1.00x): XRC_TOUCH_OPACITY in the app's .cfg (src/runtime/xrc_touch.c)
+	touch_classic:   bool, // the Cross-Compile tab's Android / iOS "Classic Touch Controls": XRC_TOUCH_LAYOUT=classic in the app's .cfg -- the touch buttons before 2026-12-10 (src/runtime/xrc_touch.c; default off: the new layout)
 	android_turnip:  bool, // the Cross-Compile tab's Android "Turnip Driver": Mesa's Turnip and its loader in the APK, for Adreno GPUs (apk.odin, src/runtime/xrc_android.c; default off)
+	android_lsfg:    bool, // the Cross-Compile tab's Android "Frame Generation": Lossless Scaling's LSFG, with the player's own Lossless.dll (apk.odin, src/runtime/vk_lsfg.h: XRC_LSFG=1; default off)
+	android_cores:   int, // the Cross-Compile tab's Android CPU Core Layout row: 0 Auto (the app decides per device), 1 Shared, 2 Spread, 3 Pair, 4 System -- XRC_CPU_LAYOUT in the APK's .cfg (src/runtime/xrc_android.c ca_decide; 2026-12-22)
 	mobile_movies:   bool, // its "Cutscenes in the App": Android the converted MP4s, iOS the .wmp movies whole (default on)
 	mobile_reduce:   bool, // its "Asset Reducer": textures over 512 (effects over 256) made smaller in the app only (reduce.odin; default off)
 }
@@ -238,6 +245,7 @@ settings := Settings {
 	vol_sfx          = 100,
 	vol_voice        = 100,
 	mouse_sens       = 100,
+	touch_opacity    = 100,
 	gui_scale        = 100,
 	fov              = 100, // (Display > Field of View: the game's own)
 	movie_contrast   = 100,
@@ -348,6 +356,8 @@ load_settings :: proc() {
 			settings.pad_once = v == "1"
 		case "pipe_threads":
 			if n_ok && n >= 0 && n <= 16 {settings.pipe_threads = n}
+		case "auto_resolution":
+			settings.res_auto = v == "1"
 		case "resolution": // ("WxH": one of RESOLUTIONS, else the default)
 			for r, i in RESOLUTIONS {if v == fmt.tprintf("%dx%d", r.w, r.h) {settings.resolution = i}}
 		case "shadow_res":
@@ -370,6 +380,10 @@ load_settings :: proc() {
 			settings.fullscreen = v == "1"
 		case "display":
 			if n_ok && n >= 0 && n <= 5 {settings.display = n}
+		case "no_vsync":
+			settings.no_vsync = v == "1"
+		case "touch_opacity":
+			if n_ok && n >= 0 && n <= 100 {settings.touch_opacity = n}
 		case "mouse_confine":
 			settings.mouse_confine = v == "1"
 		case "hdr":
@@ -415,6 +429,8 @@ load_settings :: proc() {
 			settings.button_icons = v == "1"
 		case "force_buttons":
 			for id, k in FORCE_BUTTON_IDS {if v == id {settings.force_buttons = k}}
+		case "mobile_buttons":
+			for id, k in MOBILE_BUTTON_IDS {if v == id {settings.mobile_buttons = k}}
 		case "saves_asked":
 			settings.saves_asked = v == "1"
 		case "saves_per_account":
@@ -429,8 +445,14 @@ load_settings :: proc() {
 			settings.appimage = v == "1"
 		case "mobile_game_data":
 			settings.mobile_game = v == "1"
+		case "touch_classic":
+			settings.touch_classic = v == "1"
 		case "android_turnip":
 			settings.android_turnip = v == "1"
+		case "android_lsfg":
+			settings.android_lsfg = v == "1"
+		case "android_cores":
+			if n_ok && n >= 0 && n < len(ANDROID_CORE_KEYS) {settings.android_cores = n}
 		case "mobile_movies":
 			settings.mobile_movies = v == "1"
 		case "mobile_reduce":
@@ -508,6 +530,7 @@ settings_text :: proc() -> string {
 		r := res[clamp(settings.resolution, 0, len(res) - 1)]
 		fmt.sbprintf(&b, "resolution %dx%d\n", r.w, r.h)
 	}
+	if settings.res_auto {fmt.sbprintf(&b, "auto_resolution 1\n")}
 	fmt.sbprintf(&b, "shadow_res %d\n", settings.shadow_res)
 	fmt.sbprintf(&b, "internal_res %d\n", settings.internal_res)
 	fmt.sbprintf(&b, "aa_method %s\n", settings.aa_dlss ? dlss_preset_method(settings.dlss_preset) : settings.aa_fsr4 ? "fsr4" : settings.aa_fsr ? "fsr" : settings.aa_taa ? "taa" : settings.aa_fxaa ? "fxaa" : "msaa")
@@ -523,6 +546,7 @@ settings_text :: proc() -> string {
 	fmt.sbprintf(&b, "hud_adjusted %d\n", settings.hud_adjusted ? 1 : 0)
 	fmt.sbprintf(&b, "fullscreen %d\n", settings.fullscreen ? 1 : 0)
 	fmt.sbprintf(&b, "display %d\n", settings.display)
+	fmt.sbprintf(&b, "no_vsync %d\ntouch_opacity %d\n", settings.no_vsync ? 1 : 0, settings.touch_opacity)
 	fmt.sbprintf(&b, "mouse_confine %d\n", settings.mouse_confine ? 1 : 0)
 	fmt.sbprintf(&b, "hdr %d\nhdr_peak %d\nhdr_paper %d\n", settings.hdr ? 1 : 0, settings.hdr_peak, settings.hdr_paper)
 	fmt.sbprintf(&b, "aniso %d\n", settings.aniso ? 1 : 0)
@@ -544,12 +568,15 @@ settings_text :: proc() -> string {
 	fmt.sbprintf(&b, "hd_models_hide %d\n", settings.hdm_hide ? 1 : 0)
 	fmt.sbprintf(&b, "button_icons %d\n", settings.button_icons ? 1 : 0)
 	fmt.sbprintf(&b, "force_buttons %s\n", FORCE_BUTTON_IDS[clamp(settings.force_buttons, 0, len(FORCE_BUTTON_IDS) - 1)])
+	fmt.sbprintf(&b, "mobile_buttons %s\n", MOBILE_BUTTON_IDS[clamp(settings.mobile_buttons, 0, len(MOBILE_BUTTON_IDS) - 1)])
 	fmt.sbprintf(&b, "cross_target %s\n", settings.cross_target)
 	fmt.sbprintf(&b, "cross_cpu %s\n", settings.cross_cpu)
 	fmt.sbprintf(&b, "appimage %d\n", settings.appimage ? 1 : 0)
 	fmt.sbprintf(&b, "cross_appimage %d\n", settings.cross_appimage ? 1 : 0)
 	fmt.sbprintf(&b, "mobile_game_data %d\n", settings.mobile_game ? 1 : 0)
-	fmt.sbprintf(&b, "android_turnip %d\n", settings.android_turnip ? 1 : 0)
+	fmt.sbprintf(&b, "android_turnip %d\nandroid_lsfg %d\n", settings.android_turnip ? 1 : 0, settings.android_lsfg ? 1 : 0)
+	fmt.sbprintf(&b, "android_cores %d\n", settings.android_cores)
+	fmt.sbprintf(&b, "touch_classic %d\n", settings.touch_classic ? 1 : 0)
 	fmt.sbprintf(&b, "mobile_movies %d\n", settings.mobile_movies ? 1 : 0)
 	fmt.sbprintf(&b, "mobile_reduce %d\n", settings.mobile_reduce ? 1 : 0)
 	return strings.to_string(b)
@@ -641,7 +668,7 @@ upscaler_chosen :: proc(s: Settings) -> bool {
 internal_res_height :: proc(s: Settings) -> int {
 	rr := RESOLUTIONS
 	out := rr[clamp(s.resolution, 0, len(rr) - 1)]
-	if !upscaler_chosen(s) || s.internal_res <= 0 || s.internal_res >= out.h {return 0}
+	if !upscaler_chosen(s) || s.res_auto || s.internal_res <= 0 || s.internal_res >= out.h {return 0} // (Auto: the output not known here)
 	return s.internal_res
 }
 internal_res_cfg :: proc(s: Settings) -> string {

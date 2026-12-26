@@ -75,6 +75,7 @@ Font_Source :: struct {
 	lib:               ^ren_assets.Library,
 	r:                 ^ren.Renderer,
 	regular, semibold: string,
+	mono:              string,
 }
 font_src: Font_Source
 
@@ -117,7 +118,7 @@ trf :: proc(f: string, args: ..any) -> string {return fmt.tprintf(tr(f), ..args)
 
 // the Gui's four fonts, with the CJK fallbacks in the chosen language's order (the old ones destroyed: call between frames)
 fonts_make :: proc(g: ^Gui) {
-	for f in ([]^ren.Font{g.font, g.small, g.bold, g.big}) {if f != nil {ren_ttf.destroy(f)}}
+	for f in ([]^ren.Font{g.font, g.small, g.bold, g.big, g.mono}) {if f != nil {ren_ttf.destroy(f)}}
 	mk :: proc(g: ^Gui, name: string, em: f32) -> ^ren.Font {
 		f := ren_assets.font_make(font_src.lib, font_src.r, name, em * g.s)
 		if f != nil {for k in LANGS[lang_cur].cjk {ren_ttf.add_fallback(f, CJK_FONTS[k])}}
@@ -127,6 +128,8 @@ fonts_make :: proc(g: ^Gui) {
 	g.small = mk(g, font_src.regular, 12)
 	g.bold = mk(g, font_src.semibold, 14)
 	g.big = mk(g, font_src.semibold, 20)
+	g.mono = mk(g, font_src.mono, 13) // (the Data Packs tab's editor)
+	if g.mono != nil {g.mono.kerning = nil}
 }
 
 // a language chosen in the drop-down: taken (and kept) before the next frame

@@ -4,7 +4,7 @@
 # ":build" process with the Toolchain kit from the App's private folder, where Android refuses to start a program file. Run
 # from the PC, with the App closed. It needs no game files.
 #   1. installs the debug APK and puts the App's own game library aside. What a Build needs, setup's Prepare step fetches first where it
-#      isn't there yet (111 MB from GitHub)
+#      isn't there yet (112 MB from GitHub)
 #   2. puts the App's own objects aside and works on a copy (184 MB) without those of the largest page and of one Runtime source, and has the
 #      App Build: those two compiled, the whole game linked. Where the device has no objects yet, and with --full, which copies none, every
 #      file is compiled: then it is the record of a Player's Build, its time and memory

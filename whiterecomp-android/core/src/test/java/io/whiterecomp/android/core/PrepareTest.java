@@ -338,6 +338,6 @@ class PrepareTest {
     @Test
     void theAppPreparesWhatItPins() {
         assertFalse(Prepare.pinned(folder).done());
-        assertEquals(111_478_619L, Prepare.pinned(folder).downloadBytes());
+        assertEquals(112_180_682L, Prepare.pinned(folder).downloadBytes());
     }
 }
