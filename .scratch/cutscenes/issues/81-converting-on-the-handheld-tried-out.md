@@ -46,7 +46,7 @@
 
 **Beyond this ticket, written down and not built:** since ticket 82 the App writes `z016_us.win32.wmp.heads` itself, so `cutscenes-check.sh` finds its place taken and stops ("is on the device already"). It ran here with the App's index moved aside and put back. The check needs that built in.
 
-**Open decisions (owner)**
+**Open decision (owner), settled below**
 
 - **The rule that a hook reads the game's memory only through the checked reader, and never writes it, has a second exception,** beside `prepare.c`'s: `smaller.c` gives the decoder blocks of its own from the Runtime's allocator, fills them and reads pictures and sound out of them directly, some 1.4 MB for each picture. It can't reach anything else that way (`ours()` answers for its own blocks alone), the decoder's own records go through the checked reader, and no game and no Save is there in this mode. `CODING_STANDARDS.md` and the check in `scripts/check.sh` name that one line. The rule is the owner's, so the exception is theirs to look at
 
@@ -55,3 +55,7 @@
 - The sound's first 43 ms go, and not the picture's place against it
 - The sound ends with a whole frame of AAC's, up to 21 ms after the picture
 - H.264 High with a picture that stands alone every 2 s; no B frames so far
+
+### 2026-12-28: open decisions settled
+
+- **The exception in the rule "the game's memory is the game's":** the owner agreed to it as it stands in 81c2676, passed on by the orchestrator: `ours()` alone, the hook's own blocks, in a mode where no game runs. It covers no wider access; anything beyond it is a new question for the owner.
