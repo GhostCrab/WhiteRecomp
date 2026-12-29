@@ -93,6 +93,8 @@ namespace ModSender
         const int Offer = 1, Plan = 2, Refuse = 3, FileStart = 4, Data = 5, FileOk = 6, ModDone = 7, Result = 8, Working = 9, Bye = 10, Needs = 11, Here = 12;
         public const int Mods = 1, Cutscenes = 2;
         const int Piece = 1 << 18;
+        /// The frames that may wait here for being asked for: the App has never more than one or two on their way.
+        const int MostWaiting = 8;
 
         public Action<string> Say = delegate { };
         public Action<long, long> At = delegate { };
@@ -267,14 +269,16 @@ namespace ModSender
                         if (type == Working) Waits(Encoding.UTF8.GetString(payload));
                         else lock (came)
                         {
+                            if (came.Count >= MostWaiting) throw new SendFailed(SomethingElse);
                             came.Enqueue(new KeyValuePair<int, byte[]>(type, payload));
                             Monitor.PulseAll(came);
                         }
                     }
                 }
-                catch (SendFailed e) // (a changed frame: nothing after it is believed)
+                catch (SendFailed e) // (a changed frame, or too many: nothing after it is believed)
                 {
                     lock (came) came.Enqueue(new KeyValuePair<int, byte[]>(Refuse, Encoding.UTF8.GetBytes(e.Message)));
+                    client.Close(); // (a piece may stand on its way out, and nobody reads it)
                 }
                 catch (Exception) { } // (closed, by whichever side: who waits for an answer is told so)
                 lock (came)

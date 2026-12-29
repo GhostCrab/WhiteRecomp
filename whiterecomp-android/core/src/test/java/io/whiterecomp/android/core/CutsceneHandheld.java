@@ -18,13 +18,13 @@ import java.util.List;
 final class CutsceneHandheld implements PcReceiver.Host, ModImport.Device, PcCutscenes.Device {
     static final CutsceneChoice FROM_PC = CutsceneChoice.NONE.sent();
 
-    final Path game;
+    volatile Path game;
     final DownloadDevice records;
     volatile boolean plays, stopped;
     volatile long free = -1;
     volatile String refuses;
     volatile int told, paused;
-    volatile Runnable onReceiving = () -> {}, onPause = () -> {};
+    volatile Runnable onReceiving = () -> {}, onPause = () -> {}, onBegin = () -> {};
     volatile long done, total;
     final List<String> ended = Collections.synchronizedList(new ArrayList<>());
     final List<Boolean> wrong = Collections.synchronizedList(new ArrayList<>());
@@ -76,6 +76,7 @@ final class CutsceneHandheld implements PcReceiver.Host, ModImport.Device, PcCut
 
     @Override
     public String beginCutscenes() {
+        onBegin.run();
         return refuses;
     }
 

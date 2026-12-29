@@ -282,6 +282,51 @@ class PcSenderCutscenesTest {
         assertFalse(handheld.has(SmallerCutscenes.of(THREE).get(0)));
     }
 
+    /** It knows the code, reads no piece, and goes on talking. */
+    @Test
+    void aHandheldThatSaysMoreThanWasAskedIsLeft() throws Exception {
+        String code = "1111111111";
+        byte[] whole = MadeUpMp4.of(CutsceneIndex.scenes(SHORT).get(0));
+        ByteBuffer large = ByteBuffer.allocate(whole.length + (32 << 20)).put(whole).putInt(32 << 20).put("free".getBytes(StandardCharsets.US_ASCII)); // (more than waits in a connection)
+        Files.write(movies.resolve("z020_us.win32.mp4"), large.array());
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            Process process = ModSender.start(program, Collections.emptyMap(), "--cutscenes", "--game", game.toString(), "--files", "z020_us", "--to", "127.0.0.1:" + server.getLocalPort(),
+                    "--code", code);
+            try (Socket pc = server.accept()) {
+                DataInputStream in = new DataInputStream(pc.getInputStream());
+                java.io.OutputStream out = pc.getOutputStream();
+                byte[] hello = new byte[38], answer = new byte[38];
+                in.readFully(hello);
+                System.arraycopy(new byte[] {'W', 'R', 'P', 'C', 1, 0}, 0, answer, 0, 6);
+                out.write(answer);
+                in.readFully(new byte[32]);
+                byte[] key = PcWire.key(code, Arrays.copyOfRange(hello, 6, 38), new byte[32]);
+                out.write(0);
+                out.write(PcWire.hmac(key, PcWire.ascii("wr server"), hello, answer));
+                PcWire.In from = new PcWire.In(in, PcWire.hmac(key, PcWire.ascii("wr keys c"), hello, answer));
+                PcWire.Out to = new PcWire.Out(out, PcWire.hmac(key, PcWire.ascii("wr keys s"), hello, answer));
+                to.write(PcWire.NEEDS, "quality any\nneed z020_us.win32.mp4 16 848\n".getBytes(StandardCharsets.US_ASCII));
+                while (from.read(1 << 20).type() != PcWire.FILE) {} // (its offer, and signs of life)
+                to.write(PcWire.HERE, new byte[8]);
+                long end = System.currentTimeMillis() + 15_000;
+                try {
+                    while (process.isAlive() && System.currentTimeMillis() < end) {
+                        to.write(PcWire.PLAN, new byte[1024]);
+                        Thread.sleep(20);
+                    }
+                } catch (IOException e) {
+                    // (it has hung up)
+                }
+                boolean over = process.waitFor(10, TimeUnit.SECONDS);
+                if (!over) process.destroyForcibly();
+                String said = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                assertTrue(over, "it goes on listening: " + said);
+                assertEquals(1, process.exitValue(), said);
+                assertTrue(said.contains("answered with something else"), said);
+            }
+        }
+    }
+
     @Test
     void anAppFromBeforeThatTakesNoneIsNamed() throws Exception {
         try (ServerSocket before = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {

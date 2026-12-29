@@ -45,7 +45,14 @@ final class PcClient implements AutoCloseable {
     final ByteArrayOutputStream wire = new ByteArrayOutputStream();
 
     PcClient(int port) throws IOException {
-        socket = new Socket(InetAddress.getLoopbackAddress(), port);
+        this(port, 0);
+    }
+
+    /** @param room how much the App may send before this side reads it, about; 0 for the usual */
+    PcClient(int port, int room) throws IOException {
+        socket = new Socket();
+        if (room > 0) socket.setReceiveBufferSize(room);
+        socket.connect(new java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), port));
         socket.setSoTimeout(20_000);
         in = new DataInputStream(socket.getInputStream());
         out = new DataOutputStream(socket.getOutputStream());
