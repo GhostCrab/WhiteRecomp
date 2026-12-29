@@ -425,12 +425,11 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
         return languages.stream().map(language -> language.label).collect(Collectors.joining(" and "));
     }
 
-    static String size(long bytes) {
+    private static String size(long bytes) {
         return bytes < 100_000_000L ? (bytes + 999_999) / 1_000_000 + " MB" : StorageChoice.sizeRoundedUp(bytes);
     }
 
-    /** Rounded down, as what is there already or comes free. */
-    static String freed(long bytes) {
+    private static String freed(long bytes) {
         return bytes < 100_000_000L ? bytes / 1_000_000 + " MB" : StorageChoice.size(bytes);
     }
 }

@@ -71,6 +71,7 @@ class PcCutscenesTest {
         PcReceiver.playsMs = 500;
         PcReceiver.beatMs = 5_000;
         PcReceiver.silentMs = 30_000;
+        PcReceiver.lastWordsMs = 3_000;
     }
 
     private PcClient client() throws Exception {
@@ -571,6 +572,88 @@ class PcCutscenesTest {
         assertFalse(Files.exists(part));
         assertEquals(State.SMALLER, w.state(THREE));
         assertFalse(session.wrong());
+    }
+
+    // ---- a PC that has the code and means no good (the security review)
+
+    /** The App's signs of life, which this PC doesn't read, until one of them stands in its write. */
+    private PcClient onePcThatReadsNothing() throws Exception {
+        PcReceiver.beatMs = 1;
+        world.plays = true; // (it says so each time, which fills the connection sooner)
+        PcClient pc = new PcClient(receiver.port(), 1024).connect(receiver.code(), 1, 2);
+        for (int stands = 0; stands < 20; Thread.sleep(20)) {
+            boolean writes = Thread.getAllStackTraces().entrySet().stream().anyMatch(t -> t.getKey().getName().equals("pc-beat")
+                    && Arrays.stream(t.getValue()).anyMatch(at -> at.getMethodName().equals("implWrite")));
+            stands = writes ? stands + 1 : 0;
+        }
+        return pc;
+    }
+
+    @Test
+    void aPcThatReadsNothingDoesntOutlastACancel() throws Exception {
+        try (PcClient pc = onePcThatReadsNothing()) {
+            PcReceiver.lastWordsMs = 200;
+            receiver.cancel();
+            until(() -> !world.ended.isEmpty() && !receiver.transferring());
+            assertTrue(world.ended.get(0).contains("Cancelled on the handheld"), world.ended.get(0));
+            assertFalse(pc.socket.isClosed());
+        }
+    }
+
+    @Test
+    void cancelledTwiceThePcIsStillToldSo() throws Exception {
+        try (PcClient pc = client()) {
+            pc.needs();
+            world.plays = true; // (so that it stands, and isn't in a read: Windows doesn't end one for that, as Android does)
+            pc.offerCutscenes(sent(SHORT));
+            until(() -> world.paused > 3);
+            receiver.cancel();
+            receiver.cancel(); // (the service asks again and again)
+            assertTrue(assertThrows(PcClient.Said.class, pc::verdict).getMessage().contains("Cancelled on the handheld"));
+        }
+    }
+
+    @Test
+    @SuppressWarnings({"deprecation", "removal"}) // (Thread.suspend: the moment between the two sessions is too short to be met otherwise)
+    void theEndOfOneConnectionLeavesTheNextAlone() throws Exception {
+        try (PcClient first = onePcThatReadsNothing(); PcClient second = client()) { // (it has proved itself, and waits its turn)
+            Thread standing = Thread.getAllStackTraces().keySet().stream().filter(t -> t.getName().equals("pc-beat")).findFirst().orElseThrow();
+            PcReceiver.beatMs = 5_000;
+            first.raw(new byte[64]); // (no frame: the first one's session ends, and its sign of life still stands)
+            standing.suspend();
+            try {
+                world.plays = false;
+                second.needs();
+            } finally {
+                standing.resume();
+            }
+            standing.join(10_000); // (its write failed, now that the second one is served)
+            assertFalse(standing.isAlive());
+            assertEquals(List.of(""), second.cutscenes(sent(SHORT)));
+        }
+        until(() -> world.ended.size() == 2);
+        assertTrue(world.ended.get(1).startsWith("1 cutscene has come"), world.ended.toString());
+    }
+
+    @Test
+    void aGameThatWasMovedJustBeforeGetsThemInItsNewPlace() throws Exception {
+        Path old = world.game;
+        Path moved = temp.resolve("card/FINAL FANTASY XIII");
+        world.onBegin = () -> {
+            try {
+                Files.createDirectories(moved.getParent());
+                Folders.move(old, moved);
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            world.game = moved;
+        };
+        try (PcClient pc = client()) {
+            pc.needs();
+            assertEquals(List.of(""), pc.cutscenes(sent(SHORT)));
+        }
+        assertEquals(State.SMALLER, world.state(SHORT));
+        assertFalse(Files.exists(old));
     }
 
     // ---- room

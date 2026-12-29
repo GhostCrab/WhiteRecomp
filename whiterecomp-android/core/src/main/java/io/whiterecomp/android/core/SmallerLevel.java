@@ -5,13 +5,13 @@ import java.util.Locale;
 
 /**
  * The qualities that a smaller cutscene can have, each with what the converter is told (the request's lines, game-hooks/smaller.c) and how large
- * it comes out. This table is the one place to change them: with a single line left, no page names a quality any more. The values are those of
- * ticket 81's clips, of which the owner picks the final ones. An average alone let fast scenes fall apart in the smaller sizes, so each has a
+ * it comes out. This table is the one place to change them: with a single line left, no page names a quality any more. The values are the
+ * owner's, from ticket 81's clips. An average alone let fast scenes fall apart in the smaller sizes, so each has a
  * bound on how coarse a picture may get as well. On a PC, Upstream's converter looks like Good with --crf 20 and like Smallest with --crf 25.
  */
 public enum SmallerLevel {
-    GOOD("Good", 640_000, 1_100_000, "rate=4500000\ncoarsest=26\nsound=384000\n"),
-    SMALLEST("Smallest", 370_000, 700_000, "rate=2000000\ncoarsest=30\nsound=384000\n");
+    GOOD("Good", 620_000, 1_100_000, "rate=4500000\ncoarsest=26\nsound=384000\n"),
+    SMALLEST("Smallest", 380_000, 700_000, "rate=2000000\ncoarsest=30\nsound=384000\n");
 
     /** Its name for the Player. */
     public final String label;
@@ -21,7 +21,7 @@ public enum SmallerLevel {
     private final long most;
 
     /**
-     * @param usual bytes for a second, as they came out, and {@code most} what has to be free for one
+     * @param usual bytes for a second, a twentieth more than came out of 16 cutscenes of 16 files (ticket 81: 593,000 and 360,000), and {@code most} what has to be free for one
      */
     SmallerLevel(String label, long usual, long most, String request) {
         this.label = label;

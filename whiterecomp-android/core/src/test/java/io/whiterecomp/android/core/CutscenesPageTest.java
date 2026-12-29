@@ -54,8 +54,8 @@ class CutscenesPageTest {
         CutscenesPage page = page(CutsceneChoice.NONE, Language.ENGLISH);
         assertEquals(List.of(
                 new Row("Original", "The game's own, in English. To download: 21 GB. Space: 21 GB.", false, change(ENGLISH)),
-                new Row("Smaller: Good", "Made anew on this device, one file after the other. To download: 21 GB. Space: about 8.6 GB.", false, change(SMALLER)),
-                new Row("Smaller: Smallest", "Made anew on this device, one file after the other. To download: 21 GB. Space: about 5.0 GB.", false,
+                new Row("Smaller: Good", "Made anew on this device, one file after the other. To download: 21 GB. Space: about 8.3 GB.", false, change(SMALLER)),
+                new Row("Smaller: Smallest", "Made anew on this device, one file after the other. To download: 21 GB. Space: about 5.1 GB.", false,
                         change(ENGLISH.made(SmallerLevel.SMALLEST))),
                 new Row(CutscenesPage.FROM_PC, "Made smaller by WhiteRecomp for Windows. Nothing to download. Space: about 10 GB.", false, change(FROM_PC)),
                 new Row("None", "The game goes on where a cutscene would be. Nothing to download, and no space taken.", true, null)), page.choices());
@@ -96,7 +96,7 @@ class CutscenesPageTest {
         MadeUpCutscenes.original(game.resolve("white_data/movie/z008_us.win32.wmp"));
         CutscenesPage page = CutscenesPage.of(Cutscenes.look(game), CutsceneChoice.NONE, Language.ENGLISH, BOTH);
         assertEquals("The game's own, in English. To download: 18 GB. Space: 21 GB.", page.choices().get(0).note());
-        assertEquals("Made anew on this device, one file after the other. To download: 18 GB. Space: about 8.6 GB.", page.choices().get(1).note());
+        assertEquals("Made anew on this device, one file after the other. To download: 18 GB. Space: about 8.3 GB.", page.choices().get(1).note());
         assertEquals(List.of(), page.makeSmaller()); // (one way to Smaller, not two)
         assertTrue(page.choices().get(4).picked());
         assertEquals("The game goes on where a cutscene would be. Gives 2.9 GB back.", page.choices().get(4).note());
@@ -168,10 +168,10 @@ class CutscenesPageTest {
         List<Row> rows = page.makeSmaller();
         assertEquals(SmallerLevel.values().length, rows.size());
         Row good = rows.get(0);
-        assertEquals(new Row("Make smaller: Good", "Made anew on this device: about 8.6 GB in place of 21 GB.", false, change(SMALLER)), good);
+        assertEquals(new Row("Make smaller: Good", "Made anew on this device: about 8.3 GB in place of 21 GB.", false, change(SMALLER)), good);
         assertTrue(page.makesSmaller(good.change()));
         assertFalse(page.makesSmaller(row(page, "None").change()));
-        assertEquals(new Question("Make the English cutscenes smaller?", "This gives about 12 GB back and takes about 2 hours. Each original is deleted once its smaller one is "
+        assertEquals(new Question("Make the English cutscenes smaller?", "This gives about 13 GB back and takes about 2 hours. Each original is deleted once its smaller one is "
                 + "made and checked. To have the originals again, they are downloaded again. You can play at any time: it waits then.", "Make smaller"),
                 page.question(good.change()).get());
         assertEquals(Optional.empty(), page.englishOnly());
@@ -219,7 +219,7 @@ class CutscenesPageTest {
         Change smaller = page.choices().get(1).change();
         assertTrue(page.makesSmaller(smaller));
         assertEquals(21_352_973_580L, page.toDownload(smaller));
-        assertEquals(new Question("Get the English cutscenes smaller?", "21 GB to download, one file after the other, and about 8.6 GB in the game's place in the end. Making them "
+        assertEquals(new Question("Get the English cutscenes smaller?", "21 GB to download, one file after the other, and about 8.3 GB in the game's place in the end. Making them "
                 + "smaller takes about 2 hours on top of the download. Each original is deleted once its smaller one is made and checked. You can play at any time: it waits then, "
                 + "and a cutscene that isn't there yet is skipped.", "Download"), page.question(smaller).get());
     }
@@ -229,7 +229,7 @@ class CutscenesPageTest {
     void theSpaceForTheDownloadIsLookedAtBefore() throws IOException {
         CutscenesPage page = page(CutsceneChoice.NONE, Language.ENGLISH);
         Change smaller = page.choices().get(1).change();
-        assertEquals("They need up to 18 GB free in the game's place while they are made, and there are 9.0 GB. About 8.6 GB stay taken in the end.",
+        assertEquals("They need up to 18 GB free in the game's place while they are made, and there are 9.0 GB. About 8.3 GB stay taken in the end.",
                 page.tooLittle(smaller, 9_000_000_000L).get());
         assertEquals(Optional.empty(), page.tooLittle(smaller, 18_000_000_000L));
         assertEquals(Optional.empty(), page.tooLittle(smaller, -1));
@@ -472,7 +472,7 @@ class CutscenesPageTest {
             assertEquals(List.of(picked), rows.stream().filter(Row::picked).map(row -> row.change() == null ? CutsceneChoice.NONE : row.change().choice())
                     .collect(java.util.stream.Collectors.toList()));
         }
-        assertEquals(new Row("Smaller: Good", "Made anew on this device, one file after the other. To download: 21 GB. Space: about 8.6 GB.", true, change(SMALLER)),
+        assertEquals(new Row("Smaller: Good", "Made anew on this device, one file after the other. To download: 21 GB. Space: about 8.3 GB.", true, change(SMALLER)),
                 CutscenesPage.inSetup(nothing, SMALLER, Language.ENGLISH).choices().get(1));
         CutscenesPage sent = CutscenesPage.inSetup(nothing, FROM_PC, Language.ENGLISH);
         assertEquals(List.of(CutscenesPage.FROM_PC), sent.choices().stream().filter(Row::picked).map(Row::label).collect(java.util.stream.Collectors.toList()));
@@ -496,7 +496,7 @@ class CutscenesPageTest {
         assertEquals("With the game's other files that makes 40 GB to download, and as much space.", page.withTheGame());
         assertEquals("With the game's other files that makes 19 GB to download, and as much space.",
                 CutscenesPage.inSetup(nothing, CutsceneChoice.NONE, Language.ENGLISH).withTheGame());
-        assertEquals("With the game's other files that makes 40 GB to download, and about 28 GB of space in the end. The cutscenes come last, once the game is Built and its shaders are "
+        assertEquals("With the game's other files that makes 40 GB to download, and about 27 GB of space in the end. The cutscenes come last, once the game is Built and its shaders are "
                 + "prepared: making them smaller takes about 2 hours on top of their download. You can play by then: it waits meanwhile, and a cutscene that isn't there yet is skipped.",
                 CutscenesPage.inSetup(nothing, SMALLER, Language.ENGLISH).withTheGame());
         assertEquals(change(ENGLISH), page.goingOn());
@@ -505,9 +505,9 @@ class CutscenesPageTest {
     /** Before anything is chosen. */
     @Test
     void setupBeginsWithTheSpaceAndTheTimeOfEach() {
-        assertEquals("About 19 GB for the game. Its cutscenes take about 8.6 GB more made smaller, or 21 GB as they are, in one language. The Build needs 1.2 GB of the device's own storage as well.",
+        assertEquals("About 19 GB for the game. Its cutscenes take about 8.3 GB more made smaller, or 21 GB as they are, in one language. The Build needs 1.2 GB of the device's own storage as well.",
                 CutscenesPage.spaceAtFirst());
-        assertEquals("About 19 GB for the game. Its cutscenes take about 8.6 GB more made smaller, or 21 GB as they are, in one language.", CutscenesPage.spaceOfTheGame());
+        assertEquals("About 19 GB for the game. Its cutscenes take about 8.3 GB more made smaller, or 21 GB as they are, in one language.", CutscenesPage.spaceOfTheGame());
         assertTrue(CutscenesPage.timeAtFirst().endsWith("Then you can play. Smaller cutscenes come after that: half an hour to download, and about 2 hours to make."), CutscenesPage.timeAtFirst());
     }
 

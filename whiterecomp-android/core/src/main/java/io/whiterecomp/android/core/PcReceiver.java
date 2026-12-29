@@ -86,6 +86,8 @@ public final class PcReceiver implements Closeable {
     static int playsMs = 500;
     /** How often a transfer tells the PC that the App is there; the tests take other times. */
     static int beatMs = 5_000;
+    /** What a cancelled transfer has to say its last words in: a PC that reads nothing any more must not hold it. */
+    static int lastWordsMs = 3_000;
 
     private final Host host;
     private final ServerSocket server;
@@ -166,11 +168,13 @@ public final class PcReceiver implements Closeable {
     public void cancel() {
         cancelled = true;
         Socket connection = open;
-        if (connection != null) {
+        if (connection != null && !connection.isInputShutdown()) { // (asked more than once, it still has its last words)
             try {
                 connection.shutdownInput(); // (a read that waits comes back)
-            } catch (IOException e) {
-                // (it is closed already)
+                // (a write that waits doesn't: only the end of the connection ends that one)
+                deadline.schedule(ending(connection), lastWordsMs);
+            } catch (IOException | IllegalStateException e) { // (it is closed already; or the listening has ended, and its deadlines with it)
+                end(connection);
             }
         }
     }
@@ -192,6 +196,15 @@ public final class PcReceiver implements Closeable {
         } catch (IOException e) {
             // (there is nothing left to do with it)
         }
+    }
+
+    private static TimerTask ending(Closeable connection) {
+        return new TimerTask() {
+            @Override
+            public void run() {
+                end(connection);
+            }
+        };
     }
 
     /** A connection that hasn't proved the code yet. */
@@ -252,16 +265,7 @@ public final class PcReceiver implements Closeable {
 
     private void serve(Caller caller) throws IOException {
         Socket connection = caller.connection;
-        TimerTask cut = new TimerTask() {
-            @Override
-            public void run() {
-                try {
-                    connection.close();
-                } catch (IOException e) {
-                    // (closed already)
-                }
-            }
-        };
+        TimerTask cut = ending(connection);
         deadline.schedule(cut, handshakeMs); // (all of the handshake, however slowly its bytes come)
         connection.setSoTimeout(handshakeMs);
         connection.setTcpNoDelay(true);
@@ -388,7 +392,7 @@ public final class PcReceiver implements Closeable {
                     try {
                         out.write(PcWire.WORKING, waits.getBytes(StandardCharsets.UTF_8));
                     } catch (IOException e) {
-                        cancel(); // (the connection is gone: the session finds that out by itself)
+                        this.cancel(); // (this task alone, and not the transfer: the connection is gone, and its session finds that out by itself)
                     }
                 }
             }, beatMs, beatMs);
@@ -724,6 +728,7 @@ public final class PcReceiver implements Closeable {
         void work() throws IOException {
             cutscenes = new PcCutscenes(device, this::stopIfAsked);
             begin(host::beginCutscenes);
+            cutscenes = new PcCutscenes(device, this::stopIfAsked); // (a move of the game may have ended before the turn was this one's: its folder now)
             cutscenes.settle();
             out.write(PcWire.NEEDS, cutscenes.needs().getBytes(StandardCharsets.UTF_8));
             while (true) {

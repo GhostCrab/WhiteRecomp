@@ -12,16 +12,16 @@
 
 **Goes with** ticket 89 (`.scratch/faster-setup/`): its progress bar at the top of the Launcher and its way of going on with setup while cutscenes are missing are there to be used here, so that Home has one line about cutscenes, not two.
 
-- [ ] Setup's Download step has the three choices. Smaller is chosen where it fits, else None. For Japanese voices it says what there is, and Original is chosen where it fits, else None (the owner, 2026-12-28) *(built, JVM: `setupPicksSmallerOnesWhereTheyFitElseNone`, `withJapaneseVoicesSetupPicksTheOriginalsWhereTheyFitElseNone`, `setupHasAllThreeChoicesWhateverIsPicked`, `setupSaysThatSmallerOnesAreThereForEnglishOnly`; unseen on a device)*
+- [x] Setup's Download step has the three choices. Smaller is chosen where it fits, else None. For Japanese voices it says what there is, and Original is chosen where it fits, else None (the owner, 2026-12-28) *(built, JVM: `setupPicksSmallerOnesWhereTheyFitElseNone`, `withJapaneseVoicesSetupPicksTheOriginalsWhereTheyFitElseNone`, `setupHasAllThreeChoicesWhateverIsPicked`, `setupSaysThatSmallerOnesAreThereForEnglishOnly`; Smaller picked by itself seen on both handhelds, Japanese voices by JVM tests alone)*
 - [x] Setup's words on space and time count the choice: what is downloaded, what stays, and about how long converting takes by ticket 81's figures *(JVM: `setupAsksTheSameAndNamesTheWholeDownload`, `setupBeginsWithTheSpaceAndTheTimeOfEach`; the sizes follow `SmallerLevel`, which 81 still sets)*
-- [ ] With Smaller, the game is downloaded with stand-ins and Built first. After the shaders, or a skip of them, the cutscenes begin by themselves *(the core by JVM tests: `withSmallerTheGameIsWholeAndPlayableBeforeTheFirstCutsceneComes`, `theCutscenesComeAfterTheShadersOrASkipOfThem`; that the App starts the work then is unseen)*
-- [ ] Setup is done then: Home says Play, and the game starts *(JVM for the step and Home; the start is the handheld's)*
-- [ ] Home has a line while cutscenes are missing: how many of 106 are ready, or why it waits, and leads to the Cutscenes page. With all there, or with None, there is no line *(built, JVM: `CutscenesLineTest`; unseen on a device)*
-- [ ] Notifications: the progress, and one at the end if the App isn't in front. One too when it needs the Player: space, sign-in, a failure *(built, JVM for what it says and when: `theEndIsToldWhereTheAppIsNotInFront`, `soIsWhatNeedsThePlayer`, `anEndThatIsNoneIsNotTold`; none was seen on a device)*
-- [ ] A cutscene that isn't ready is skipped cleanly, also one in the middle of a file of which others are ready *(tickets 80 and 82 saw the skip with an index; the second half is in the try below, unseen)*
+- [x] With Smaller, the game is downloaded with stand-ins and Built first. After the shaders, or a skip of them, the cutscenes begin by themselves *(the core by JVM tests: `withSmallerTheGameIsWholeAndPlayableBeforeTheFirstCutsceneComes`, `theCutscenesComeAfterTheShadersOrASkipOfThem`; on the Nova after a skip, with a made-up game from the download on, with the real one from the Build on. After shaders that ran to their end: unseen)*
+- [x] Setup is done then: Home says Play, and the game starts *(JVM; Home on the Nova while cutscenes come, and the real game started once the opening was made)*
+- [x] Home has a line while cutscenes are missing: how many of 106 are ready, or why it waits, and leads to the Cutscenes page. With all there, or with None, there is no line *(built, JVM: `CutscenesLineTest`; on the Nova while it waits, works and is paused, and gone at the end)*
+- [x] Notifications: the progress, and one at the end if the App isn't in front. One too when it needs the Player: space, sign-in, a failure *(built, JVM for what it says and when: `theEndIsToldWhereTheAppIsNotInFront`, `soIsWhatNeedsThePlayer`, `anEndThatIsNoneIsNotTold`; the one at the end seen on the Nova, those that need the Player by JVM tests alone)*
+- [x] A cutscene that isn't ready is skipped cleanly, also one in the middle of a file of which others are ready *(on the Nova: a new game's first one, the second of its file, with the file's first there: over after 0.1 s)*
 - [x] A Player who has the App already meets no new default and no line that asks for something *(JVM: `setupKeepsWhatWasChosenOnce`, `whoeverHasTheAppAlreadyGetsNoLine`)*
 - [x] JVM tests for setup's steps with each choice, the default by space, and Home's line in each state
-- [ ] On one handheld: the way from the Build to the first smaller cutscene in play. The owner gets screenshots of setup's step and of Home *(open: the script is ready, below)*
+- [x] On one handheld: the way from the Build to the first smaller cutscene in play. The owner gets screenshots of setup's step and of Home *(the Nova, below; the pictures are the run's `screenshots/85-*.png`)*
 
 ## Comments
 
@@ -105,3 +105,24 @@ Every ticked item is proved by JVM tests alone. **No page, line or notification 
 The test App as a new Player has it, over a made-up game and a Steam that is a folder. **Seen:** Welcome with its new words, Smaller: Good picked by itself with 138 GB free, None and the second language below it, the words on what is downloaded and what stays; the game with 36 stand-ins and their indexes and no original; then, without a press, both cutscenes downloaded and made (68 s), and setup's last page with "105 of 106 are ready".
 
 **Not seen there:** the shaders' step, since the made-up game lacked the files that shaders are read from and the App passed it over, so neither the wait nor the skip; Home, the notification. The script has the files now. The second walk hadn't begun when the usage limit came, and since then the owner plays on that handheld.
+
+### 2026-12-29: the Nova
+
+**`setup`, the test App** with a made-up game, a Steam that is a folder and the files that shaders are read from. The Nova has 12 GB free, so its test App was built from a copy of the tree that adds 60 GB to what Android says; that is in no commit. From Welcome to the notification without the script pressing anything for the cutscenes but Pause and "Go on":
+
+- Smaller: Good picked by itself; 36 stand-ins with their indexes and no original at the end of the download
+- **They wait for the shaders,** and Home says so: "104 of 106 are ready. Waits: shaders are being prepared." After the skip the first is downloaded at once, and setup's last page and Home say how many are ready
+- Pause on the page, and Home says that; out of sight it went on to the end, and the notification came: "The cutscenes are ready". With the App in front it was gone, and so was Home's line. Both MP4s have the size and SHA-256 that their lines in the record name
+
+**`play`, the real App and game:** the game library, the shaders and nothing else put aside. The Build by the App (its objects were there, so it took seconds), then the shaders; no converter ran beside either, and the original stayed. After the skip the opening was made by itself, its original became a stand-in, and the game played it from the MP4 made there (a peek). A new game's first cutscene wasn't there, while another of its file was: over after 0.1 s.
+
+**Mended after it**
+
+- **Home's look at the files held the screen's thread up,** some 60 ms every 2 s beside the work, against the rule in CODING_STANDARDS.md. It has a thread of its own now (`DeviceCutscenes.lookAside`). Seen on the Nova: no look of Home's is among the long ones any more
+- **The gate after the shaders looked at them a second time on that thread** (267 ms with it, 162 without), and took a look that something was in the way of for "nothing is missing". It goes by the last look now, and counts shaders as due until one has told (`ShaderFiles.due`). **This one is unseen on a device**
+
+**Afterwards:** the opening's original is the PC's by SHA-256, the movie folder, the records and `ff13.cfg` as before, the shader pack back in its place, the Saves "as it was". What stays on the Nova: this branch's App of 2026-12-29 0:51 with its own Build. The test App that was there without any files is so again.
+
+**The Thor Max, for the last round there:** since 2026-12-28 20:21 it has the App of `cutscenes` 0d4642c over the debug App from before, and a Build made by that App ("Build again", 1 s; the look at the shaders found nothing missing). The owner's options, Mods, originals, sign-in and records were listed before and after and are the same. The test App and its files are off it again. The Saves were compared before the first step, not after the last.
+
+**Open, for whoever has a handheld next:** `.tmp/try-85.sh roomy`, `setup`, `gone` once more over the mended gate, 4 minutes. Not tried: a metered connection, too little space, a sign-in that ended, shaders that ran to their end
