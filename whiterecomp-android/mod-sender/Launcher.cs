@@ -16,6 +16,7 @@ namespace ModSender
         public byte[] Content; // (null: the file at Path)
         public long Size;
         public byte[] Sum;
+        public long Place, Frames; // (of a cutscene: where it begins in the game's file, and how many pictures it has)
 
         public Stream Open()
         {
@@ -31,6 +32,7 @@ namespace ModSender
         public string Word, Label, Folder, About = "";
         public string Voices = ""; // (the language they were made for; empty where it doesn't matter)
         public List<ModFile> Files = new List<ModFile>();
+        public string Index, IndexName; // (of one of the game's files with cutscenes: Cutscenes.cs)
 
         public long Bytes
         {
@@ -96,7 +98,7 @@ namespace ModSender
             return Pointed(picked) ?? picked;
         }
 
-        static string GameFolder(string data)
+        public static string GameFolder(string data)
         {
             string settings = System.IO.Path.Combine(data, "settings.txt");
             if (!File.Exists(settings)) return "";

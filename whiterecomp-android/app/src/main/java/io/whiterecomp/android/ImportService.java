@@ -29,6 +29,9 @@ import java.util.function.Consumer;
  * (WorkService). A transfer from a PC (PcLink) is one of its runs too: the PC's thread does the work, and the service stands by it. While it runs, no game, Build, preparing of shaders, update, download or move starts: each of them asks {@link #running}
  * or {@link #toldToWait}. The Mods page reads how far it is from {@link #status}; with the App out of sight a notification says how an
  * import ended. Cut off, it leaves nothing that looks like the Mod, and the Player adds it again.
+ *
+ * <p>The smaller cutscenes that a PC sends are such a transfer too, with one difference: a game can be started at any time, and the transfer
+ * stands while it runs (PcReceiver).
  */
 public final class ImportService extends WorkService {
     private static final String CANCEL = "cancel";
@@ -53,6 +56,8 @@ public final class ImportService extends WorkService {
     private static volatile String name = ""; // (of the Mod being added; empty while one is removed)
     private static volatile boolean removes; // (this run takes a Mod away, and adds none)
     private static volatile boolean low; // (it waits: the battery is low, with no charger)
+    private static volatile boolean cutscenes; // (this run takes cutscenes from a PC, or the last one did)
+    private static volatile boolean gameRuns; // (it waits: the game is played)
     private static volatile boolean seen; // (the Player was shown how the last run ended)
     private long mostHeap; // (of this run, for the log: the RAR reader keeps its window on the Java heap)
     private long batteryLookedAt;
@@ -72,6 +77,16 @@ public final class ImportService extends WorkService {
     /** The Mod being added, as the Mods page has it, or a translation pack's own name; empty when none is. */
     static String adding() {
         return running() ? name : "";
+    }
+
+    /** Whether a PC sends the smaller cutscenes, and no Mod. */
+    static boolean takesCutscenes() {
+        return running() && cutscenes;
+    }
+
+    /** Whether a Mod is being added or removed. */
+    static boolean changesMods() {
+        return running() && !cutscenes;
     }
 
     /** Whether a Mod is being removed. */
@@ -109,13 +124,15 @@ public final class ImportService extends WorkService {
 
     /** Whether {@code work} has to wait for the Mod that is being added or removed (the core's ModTurn). */
     static boolean holds(ModTurn.Work work) {
+        if (work == ModTurn.Work.GAME && takesCutscenes()) return false;
         return ModTurn.waits(work, running() ? Collections.singleton(ModTurn.Work.IMPORT) : Collections.emptySet());
     }
 
     /** For a press that would start other work: says why it doesn't now, and gives true. */
     static boolean toldToWait(Activity activity, ModTurn.Work work) {
         if (!holds(work)) return false;
-        ConfirmDialog.tell(activity, "A mod is being added", "Wait for it to finish, then try again.");
+        if (takesCutscenes()) ConfirmDialog.tell(activity, "Cutscenes are coming from your PC", "Wait until they are here, or cancel that on the Cutscenes page. Then try again.");
+        else ConfirmDialog.tell(activity, "A mod is being added", "Wait for it to finish, then try again.");
         return true;
     }
 
@@ -145,13 +162,19 @@ public final class ImportService extends WorkService {
     private static synchronized String begin(Context c, String mod) {
         String why = DeviceMods.busy(c, running());
         if (why != null) return why;
+        start(mod, false);
+        return null;
+    }
+
+    private static void start(String mod, boolean ofCutscenes) {
         cancelled = false;
         name = mod;
         removes = false;
+        cutscenes = ofCutscenes;
         low = false;
+        gameRuns = false;
         seen = false;
         status = new Status(true, 0, 0, "", false);
-        return null;
     }
 
     static void cancel() {
@@ -172,7 +195,18 @@ public final class ImportService extends WorkService {
      */
     static String receive(Context c, String mod, CountDownLatch over) {
         String why = begin(c, mod);
+        return why != null ? why : follow(c, over);
+    }
+
+    /** The same for the smaller cutscenes. */
+    static synchronized String receiveCutscenes(Context c, CountDownLatch over) {
+        String why = ModTurn.whyNotReceive(DeviceMods.running(c, running()));
         if (why != null) return why;
+        start("cutscenes", true);
+        return follow(c, over);
+    }
+
+    private static String follow(Context c, CountDownLatch over) {
         receiving = over;
         try {
             c.startForegroundService(new Intent(c, ImportService.class).putExtra(RECEIVE, true));
@@ -197,6 +231,10 @@ public final class ImportService extends WorkService {
 
     static void batteryLow(boolean is) {
         low = is;
+    }
+
+    static void gameRuns(boolean is) {
+        gameRuns = is;
     }
 
     /** The Player is in the App again, and sees how it went. */
@@ -236,7 +274,10 @@ public final class ImportService extends WorkService {
 
     /** With the App out of sight, a notification says how an adding ended. */
     private void tellOver(Status ended) {
-        if (!GameProcess.appInFront(this)) {
+        if (GameProcess.appInFront(this)) return;
+        if (cutscenes) {
+            Notifications.tell(this, NOTICE, "mods-over", "A mod was added", ended.wrong() ? "Not all cutscenes came from your PC" : "Cutscenes came from your PC", ended.said(), LauncherPage.CUTSCENES);
+        } else {
             Notifications.tell(this, NOTICE, "mods-over", "A mod was added", ended.wrong() ? "The mod wasn't added" : "The mod was added",
                     ended.said(), LauncherPage.MODS);
         }
@@ -247,7 +288,10 @@ public final class ImportService extends WorkService {
         try {
             while (!over.await(500, TimeUnit.MILLISECONDS)) {
                 if (stop) PcLink.cancel(); // (Android ends the service: what arrived stays, and the PC is told)
-                else update(status.percent());
+                else {
+                    update(status.percent());
+                    keepAwake(!gameRuns); // (a game can be left lying for hours)
+                }
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -367,8 +411,13 @@ public final class ImportService extends WorkService {
     }
 
     @Override
+    String title() {
+        return cutscenes ? "Receiving cutscenes" : super.title();
+    }
+
+    @Override
     String text(int percent) {
-        return low ? "Paused: the battery is low" : super.text(percent);
+        return gameRuns ? "Waits: the game is running" : low ? "Paused: the battery is low" : super.text(percent);
     }
 
     @Override
