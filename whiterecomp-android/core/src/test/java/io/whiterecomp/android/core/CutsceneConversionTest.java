@@ -1,0 +1,734 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Seam 1: the English cutscenes made smaller (CutsceneConversion, SmallerCutscenes) over real files, with made-up originals of one and of several
+// cutscenes and a stand-in for the converter. ("an original is never gone before every cutscene of its file is there, checked and noted,
+// whatever is cut off when", "nothing half made is taken for whole", "nothing is deleted or converted while the game runs, and Play works at
+// once", "an update deletes nothing without a press", "Repair fetches no original of a good smaller cutscene")
+package io.whiterecomp.android.core;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.whiterecomp.android.core.CutsceneConversion.Stage;
+import io.whiterecomp.android.core.Cutscenes.Language;
+import io.whiterecomp.android.core.Cutscenes.Original;
+import io.whiterecomp.android.core.Cutscenes.State;
+import io.whiterecomp.android.core.SmallerCutscenes.Cutscene;
+import io.whiterecomp.android.core.fetch.StoppedException;
+import io.whiterecomp.android.core.files.Folders;
+import io.whiterecomp.android.core.files.Sha1;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+
+@Timeout(120)
+class CutsceneConversionTest {
+    private static final CutsceneChoice ENGLISH = CutsceneChoice.original(Language.ENGLISH), SMALLER = ENGLISH.made(SmallerLevel.GOOD);
+    /** One cutscene, three and five. */
+    private static final Original SHORT = english("020"), THREE = english("010"), FIVE = english("015");
+
+    @TempDir Path temp;
+    private int worlds;
+
+    private static Original english(String number) {
+        return Cutscenes.ALL.stream().filter(f -> f.language() == Language.ENGLISH && f.number().equals(number)).findFirst().orElseThrow();
+    }
+
+    @AfterEach
+    void unhook() {
+        Folders.before = () -> {};
+    }
+
+    /** What the converter does with a cutscene. */
+    private enum Does { MAKES, SAYS_WHY, ENDS_BY_ITSELF, MAKES_TOO_FEW, HANGS, CANT_START }
+
+    /** One device with a game of a few originals, stand-ins for the rest, and a converter. */
+    private final class World implements CutsceneConversion.Device, CutsceneConversion.Converter {
+        final Path game;
+        final DownloadDevice files; // (its folder and the download's record)
+        String record = "";
+        String busy;
+        boolean batteryLow;
+        boolean stopped;
+        long free = Long.MAX_VALUE;
+        long now;
+        String cant;
+        int told;
+        Runnable before = () -> {};
+        /** Run whenever it is looked how far a converter is: what happens meanwhile. */
+        Runnable whileMaking = () -> {};
+        Runnable whilePaused = () -> {};
+        /** What it does with the MP4 of that name, each time in turn; it makes it once nothing is listed. */
+        final java.util.Map<String, List<Does>> does = new java.util.HashMap<>();
+        final List<String> started = new ArrayList<>();
+        final List<CutsceneConversion.Progress> shown = new ArrayList<>();
+        boolean alive;
+
+        World(Original... originals) throws IOException {
+            Path top = Files.createDirectory(temp.resolve("" + worlds++));
+            game = Files.createDirectory(top.resolve("FINAL FANTASY XIII"));
+            files = new DownloadDevice(top);
+            MadeUpCutscenes.standIns(game, Language.values());
+            for (Original original : originals) MadeUpCutscenes.original(original.in(game));
+            Files.createDirectories(game.resolve(GameFiles.PROGRAM).getParent());
+            Files.write(game.resolve(GameFiles.PROGRAM), new byte[9]);
+            files.record = "cutscenes=yes\nstate=DONE\n";
+        }
+
+        World asked() throws IOException {
+            assertTrue(CutsceneConversion.begin(this, files, SMALLER));
+            return this;
+        }
+
+        void run() throws IOException {
+            new CutsceneConversion(this, this, shown::add).run();
+        }
+
+        World copy() throws IOException {
+            World w = new World();
+            Folders.delete(w.game);
+            for (Path p : Folders.walk(game)) {
+                Path to = w.game.resolve(game.relativize(p).toString());
+                if (Files.isDirectory(p)) Files.createDirectories(to);
+                else Files.copy(p, to);
+            }
+            w.record = record;
+            w.files.record = files.record;
+            return w;
+        }
+
+        State state(Original file) {
+            return Cutscenes.look(game).there().get(file);
+        }
+
+        // ---- the device
+
+        @Override
+        public Path game() {
+            return GameFiles.look(files.storage()).state() == GameFiles.State.THERE ? game : null;
+        }
+
+        @Override
+        public GameDownload.Records downloads() {
+            return files;
+        }
+
+        @Override
+        public String busy() {
+            return busy;
+        }
+
+        @Override
+        public boolean batteryLow() {
+            return batteryLow;
+        }
+
+        @Override
+        public long freeBytes(Path folder) {
+            return free;
+        }
+
+        @Override
+        public boolean unlessBusy(GameDownload.Change change) throws IOException {
+            if (busy != null) return false;
+            change.make();
+            return true;
+        }
+
+        @Override
+        public boolean stopped() {
+            return stopped;
+        }
+
+        @Override
+        public long now() {
+            return now;
+        }
+
+        @Override
+        public void pause(long millis) {
+            now += millis;
+            if (alive) whileMaking.run();
+            else whilePaused.run();
+        }
+
+        @Override
+        public void flush() {}
+
+        @Override
+        public void smallerAreThere() {
+            assertNull(busy, "the game's own process writes its options now");
+            before.run();
+            told++;
+        }
+
+        @Override
+        public String conversion() {
+            return record;
+        }
+
+        @Override
+        public void conversion(String text) {
+            before.run();
+            record = text;
+        }
+
+        // ---- the converter, which writes beside the place and renames, as game-hooks/smaller.c does
+
+        @Override
+        public String whyNot() {
+            return cant;
+        }
+
+        @Override
+        public CutsceneConversion.Session start(Path folder, Path original, long place, Path to, SmallerLevel level) throws IOException {
+            assertNull(busy, "begun beside something");
+            assertFalse(alive, "two at once");
+            assertTrue(Files.size(original) > 1 << 20, "made from what is no original");
+            String mp4 = to.getFileName().toString().replace(".new", "");
+            before.run();
+            List<Does> left = does.getOrDefault(mp4, List.of());
+            Does now = left.isEmpty() ? Does.MAKES : left.get(0);
+            if (!left.isEmpty()) does.put(mp4, left.subList(1, left.size()));
+            if (now == Does.CANT_START) return null;
+            started.add(mp4);
+            Cutscene cutscene = SmallerCutscenes.of(Cutscenes.ALL.stream().filter(f -> f.in(game).equals(original)).findFirst().orElseThrow()).stream()
+                    .filter(c -> c.scene().place() == place).findFirst().orElseThrow();
+            assertEquals(cutscene.name(), mp4);
+            int frames = cutscene.scene().frames();
+            byte[] whole = new MadeUpMp4(now == Does.MAKES_TOO_FEW ? frames - 1 : frames).bytes();
+            Path making = to.resolveSibling(to.getFileName() + ".making");
+            Files.write(making, Arrays.copyOf(whole, whole.length / 2));
+            alive = true;
+            return new CutsceneConversion.Session() {
+                private int looks;
+                private String why = "";
+
+                @Override
+                public SmallerStatus status() {
+                    return SmallerStatus.parse("state=making\nwhy=" + why + "\nframe=" + (now == Does.HANGS ? 7 : looks * 10) + "\nframes=" + frames + "\n");
+                }
+
+                @Override
+                public boolean alive() {
+                    if (!alive || ++looks < 3 || now == Does.HANGS) return alive;
+                    alive = false;
+                    try {
+                        if (now == Does.SAYS_WHY) why = "the encoder stopped";
+                        if (now == Does.SAYS_WHY) Files.delete(making);
+                        if (now == Does.MAKES || now == Does.MAKES_TOO_FEW) {
+                            Files.write(making, whole);
+                            before.run();
+                            Files.move(making, to);
+                        }
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                    return false;
+                }
+
+                @Override
+                public void kill() {
+                    alive = false;
+                }
+            };
+        }
+
+        // ---- what has to be true at any moment
+
+        /** Each cutscene plays: from a whole MP4 that is noted, or from its original; and no stand-in is without its index. */
+        void everyOnePlays(String when, Original... of) throws IOException {
+            Cutscenes now = Cutscenes.look(game);
+            for (Original file : of) {
+                long size = Files.size(file.in(game));
+                if (size > 1 << 20) continue;
+                assertEquals(4096, size, when + ": " + file.name());
+                assertEquals(State.SMALLER, now.there().get(file), when + ": the original of " + file.name() + " is gone too early");
+                assertTrue(Files.exists(game.resolve(file.name() + ".heads")), when + ": no index");
+                for (Cutscene cutscene : SmallerCutscenes.of(file)) {
+                    assertArrayEquals(MadeUpMp4.of(cutscene.scene()), Files.readAllBytes(cutscene.in(game)), when + ": " + cutscene.label());
+                }
+            }
+            try (Stream<Path> all = Files.list(game.resolve("white_data/movie"))) {
+                for (Path mp4 : all.filter(p -> p.toString().endsWith(".mp4")).collect(Collectors.toList())) Mp4.read(mp4); // (else it says so)
+            }
+        }
+
+        void nothingIsLeftOver() throws IOException {
+            assertEquals(Set.of(), names().stream().filter(n -> n.endsWith(".new") || n.endsWith(".making") || n.endsWith(".part")).collect(Collectors.toSet()));
+        }
+
+        Set<String> names() throws IOException {
+            try (Stream<Path> all = Files.list(game.resolve("white_data/movie"))) {
+                return all.map(p -> p.getFileName().toString()).collect(Collectors.toSet());
+            }
+        }
+    }
+
+    // ---- the order of a file
+
+    @Test
+    void eachFileIsMadeWholeAndGivesItsOriginalBack() throws IOException {
+        World w = new World(SHORT, THREE).asked();
+        w.run();
+        assertEquals(List.of("z010_us.win32.mp4", "z010_us.win32_118867312.mp4", "z010_us.win32_290475520.mp4", "z020_us.win32.mp4"), w.started);
+        assertEquals(State.SMALLER, w.state(THREE));
+        assertEquals(State.SMALLER, w.state(SHORT));
+        assertEquals(State.STAND_IN, w.state(FIVE)); // (nothing was there to make it from)
+        w.everyOnePlays("at the end", SHORT, THREE);
+        w.nothingIsLeftOver();
+        assertTrue(w.told > 0);
+        assertFalse(CutsceneConversion.goesOn(w, w.files));
+        assertEquals(List.of(), CutsceneConversion.givenUp(w));
+        // (what is noted is what the file is: its size, and its SHA-256 by the shell's own word for "abc" below)
+        byte[] mp4 = MadeUpMp4.of(CutsceneIndex.scenes(SHORT).get(0));
+        String line = Files.readAllLines(w.game.resolve(SmallerCutscenes.RECORD)).get(3);
+        assertTrue(line.startsWith("z020_us.win32.mp4 " + mp4.length + " "), line);
+        assertTrue(line.endsWith(" good"), line);
+        assertEquals(64, line.split(" ")[2].length());
+    }
+
+    @Test
+    void theOriginalPlaysUntilAllOfItsFileAreThere() throws IOException {
+        World w = new World(THREE).asked();
+        List<Integer> there = new ArrayList<>();
+        w.whileMaking = () -> {
+            assertEquals(State.ORIGINAL, w.state(THREE));
+            there.add(Cutscenes.look(w.game).count(Language.ENGLISH).smaller());
+        };
+        w.run();
+        assertEquals(Set.of(0, 1, 2), new HashSet<>(there));
+        assertEquals(new Cutscenes.Count(3, 0, 103), Cutscenes.look(w.game).count(Language.ENGLISH));
+    }
+
+    /** Whatever ends it: the process, between any two operations on the files and the records. */
+    @Test
+    void cutShortAnywhereItGoesOnAndNoCutsceneIsMadeTwice() throws IOException {
+        class Killed extends Error {
+            private static final long serialVersionUID = 1L;
+        }
+        World at0 = new World(SHORT, THREE);
+        int cuts = 0;
+        for (int at = 0; ; at++, cuts++) {
+            String when = "cut off at " + at;
+            World w = at0.copy();
+            int[] operations = {0};
+            int last = at;
+            Runnable before = () -> {
+                if (operations[0]++ >= last) throw new Killed();
+            };
+            Folders.before = before;
+            w.before = before;
+            w.files.before = before;
+            boolean cut = false;
+            try {
+                w.asked().run();
+            } catch (Killed e) {
+                cut = true;
+            }
+            Folders.before = () -> {};
+            w.before = () -> {};
+            w.files.before = () -> {};
+            w.alive = false;
+            if (!cut) break;
+            w.everyOnePlays(when, SHORT, THREE);
+            boolean asked = GameDownload.last(w.files).get().cutscenes().equals(SMALLER);
+            if (!asked) {
+                assertEquals(State.ORIGINAL, w.state(SHORT), when);
+                assertFalse(CutsceneConversion.goesOn(w, w.files), when);
+                continue;
+            }
+            List<String> noted = SmallerCutscenes.of(THREE).stream().filter(Cutscenes.look(w.game).smaller()::has).map(Cutscene::name).collect(Collectors.toList());
+            w.started.clear();
+            if (CutsceneConversion.goesOn(w, w.files)) w.run(); // (what the App does when it is opened)
+            for (String name : noted) assertFalse(w.started.contains(name), when + ": " + name + " was made again");
+            assertEquals(State.SMALLER, w.state(SHORT), when);
+            assertEquals(State.SMALLER, w.state(THREE), when);
+            w.everyOnePlays(when + ", and gone on with", SHORT, THREE);
+            w.nothingIsLeftOver();
+            assertEquals(List.of(), CutsceneConversion.givenUp(w), when);
+        }
+        assertTrue(cuts > 30, cuts + " cuts");
+    }
+
+    /** One that is whole and was never noted is checked, and costs no second making. */
+    @Test
+    void oneThatWasMadeAndNotNotedIsTaken() throws IOException {
+        World w = new World(SHORT).asked();
+        Files.write(w.game.resolve("white_data/movie/z020_us.win32.mp4.new"), MadeUpMp4.of(CutsceneIndex.scenes(SHORT).get(0)));
+        w.run();
+        assertEquals(List.of(), w.started);
+        assertEquals(State.SMALLER, w.state(SHORT));
+    }
+
+    /** Copied there from Upstream's launcher: taken when it is whole, and made anew when it isn't. */
+    @Test
+    void whatThePlayerPutThereIsCheckedToo() throws IOException {
+        World w = new World(SHORT, THREE).asked();
+        Files.write(SmallerCutscenes.of(SHORT).get(0).in(w.game), MadeUpMp4.of(CutsceneIndex.scenes(SHORT).get(0)));
+        Files.write(SmallerCutscenes.of(THREE).get(0).in(w.game), new MadeUpMp4(12).bytes());
+        w.run();
+        assertEquals(3, w.started.size());
+        assertFalse(w.started.contains("z020_us.win32.mp4"));
+        w.everyOnePlays("at the end", SHORT, THREE);
+    }
+
+    // ---- what is checked
+
+    @Test
+    void onlyWhatIsAsTheOriginalPasses() throws IOException {
+        Cutscene cutscene = SmallerCutscenes.of(SHORT).get(0); // (848 pictures)
+        assertEquals("ok", checked(cutscene, new MadeUpMp4(848)));
+        assertEquals("it has 847 pictures of 848", checked(cutscene, new MadeUpMp4(847)));
+        assertEquals("it has 849 pictures of 848", checked(cutscene, new MadeUpMp4(849)));
+        MadeUpMp4 padded = new MadeUpMp4(848);
+        padded.height = 736;
+        assertEquals("its pictures are 1280x736", checked(cutscene, padded));
+        MadeUpMp4 fast = new MadeUpMp4(848);
+        fast.step = 3000 * 29 / 30;
+        assertEquals("it plays at another speed", checked(cutscene, fast));
+        MadeUpMp4 silent = new MadeUpMp4(848);
+        silent.sound = false;
+        assertEquals("its sound has another length", checked(cutscene, silent));
+        MadeUpMp4 quiet = new MadeUpMp4(848);
+        quiet.soundPieces -= 10;
+        assertEquals("its sound has another length", checked(cutscene, quiet));
+    }
+
+    private String checked(Cutscene cutscene, MadeUpMp4 mp4) throws IOException {
+        Path file = Files.write(temp.resolve("checked.mp4"), mp4.bytes());
+        try {
+            SmallerCutscenes.Checked checked = SmallerCutscenes.check(cutscene, file, "good", n -> {});
+            assertEquals(Files.size(file), checked.bytes());
+            return "ok";
+        } catch (Mp4.Bad e) {
+            return e.getMessage();
+        }
+    }
+
+    @Test
+    void theSha256IsTheFiles() throws IOException, java.security.NoSuchAlgorithmException {
+        Path file = Files.write(temp.resolve("a.mp4"), new MadeUpMp4(848).bytes());
+        assertEquals(Sha1.hex(java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file))),
+                SmallerCutscenes.check(SmallerCutscenes.of(SHORT).get(0), file, "good", n -> {}).sha256());
+    }
+
+    /** Another size than noted is no cutscene that is there: cut off, or written over. */
+    @Test
+    void oneThatLostItsEndIsNotThere() throws IOException {
+        World w = new World(SHORT).asked();
+        w.run();
+        Path mp4 = SmallerCutscenes.of(SHORT).get(0).in(w.game);
+        Files.write(mp4, Arrays.copyOf(Files.readAllBytes(mp4), 100));
+        assertEquals(State.STAND_IN, w.state(SHORT));
+        assertEquals(new Cutscenes.Count(0, 0, 106), Cutscenes.look(w.game).count(Language.ENGLISH));
+    }
+
+    // ---- failures
+
+    @Test
+    void oneThatFailsOnceIsTriedAgain() throws IOException {
+        for (Does does : List.of(Does.SAYS_WHY, Does.ENDS_BY_ITSELF, Does.MAKES_TOO_FEW, Does.HANGS)) {
+            World w = new World(SHORT).asked();
+            w.does.put("z020_us.win32.mp4", List.of(does));
+            w.run();
+            assertEquals(2, w.started.size(), "" + does);
+            assertEquals(State.SMALLER, w.state(SHORT), "" + does);
+            w.nothingIsLeftOver();
+        }
+    }
+
+    @Test
+    void oneThatFailsTwiceIsNamedAndKeepsItsOriginal() throws IOException {
+        for (Does does : List.of(Does.SAYS_WHY, Does.ENDS_BY_ITSELF, Does.MAKES_TOO_FEW, Does.HANGS)) {
+            World w = new World(SHORT, THREE).asked();
+            w.does.put("z010_us.win32_118867312.mp4", List.of(does, does, does));
+            w.run();
+            assertEquals(List.of("z010_us.win32.mp4", "z010_us.win32_118867312.mp4", "z010_us.win32_118867312.mp4", "z020_us.win32.mp4"), w.started, "" + does);
+            assertEquals(List.of("z010_us.win32_118867312.mp4"), CutsceneConversion.givenUp(w));
+            assertEquals(State.ORIGINAL, w.state(THREE));
+            assertEquals(State.SMALLER, w.state(SHORT));
+            w.nothingIsLeftOver();
+            w.everyOnePlays("" + does, SHORT, THREE);
+            assertFalse(CutsceneConversion.goesOn(w, w.files)); // (not again and again)
+
+            CutsceneConversion.again(w);
+            w.does.clear();
+            w.started.clear();
+            assertTrue(CutsceneConversion.goesOn(w, w.files));
+            w.run();
+            assertEquals(List.of("z010_us.win32_118867312.mp4", "z010_us.win32_290475520.mp4"), w.started);
+            assertEquals(State.SMALLER, w.state(THREE));
+        }
+    }
+
+    /** The second try comes after the App was closed: it counts all the same. */
+    @Test
+    void aFailureIsRememberedAcrossTheAppsEnd() throws IOException {
+        World w = new World(SHORT).asked();
+        w.does.put("z020_us.win32.mp4", List.of(Does.ENDS_BY_ITSELF, Does.ENDS_BY_ITSELF));
+        w.whileMaking = () -> w.stopped = w.started.size() == 2;
+        assertThrows(StoppedException.class, w::run);
+        assertEquals(List.of(), CutsceneConversion.givenUp(w));
+        w.stopped = false;
+        w.whileMaking = () -> {};
+        w.does.put("z020_us.win32.mp4", List.of(Does.ENDS_BY_ITSELF));
+        w.run();
+        assertEquals(3, w.started.size()); // (the one that was stopped is no failure)
+        assertEquals(List.of("z020_us.win32.mp4"), CutsceneConversion.givenUp(w));
+    }
+
+    @Test
+    void whenAllFailItStopsAndSaysSo() throws IOException {
+        World w = new World(SHORT, THREE, FIVE, english("022"), english("024")).asked();
+        for (Original file : List.of(SHORT, THREE, FIVE, english("022"), english("024"))) {
+            for (Cutscene cutscene : SmallerCutscenes.of(file)) w.does.put(cutscene.name(), List.of(Does.SAYS_WHY, Does.SAYS_WHY));
+        }
+        String said = assertThrows(GameFilesException.class, w::run).getMessage();
+        assertTrue(said.contains("the encoder stopped"), said);
+        assertEquals(6, w.started.size());
+        assertEquals(5, Cutscenes.look(w.game).there().values().stream().filter(s -> s == State.ORIGINAL).count());
+    }
+
+    @Test
+    void anOriginalThatBeginsOtherwiseStays() throws IOException {
+        World w = new World(SHORT).asked();
+        byte[] bytes = Files.readAllBytes(SHORT.in(w.game));
+        bytes[17] ^= 1;
+        Files.write(SHORT.in(w.game), bytes);
+        w.run();
+        assertArrayEquals(bytes, Files.readAllBytes(SHORT.in(w.game)));
+        assertEquals(List.of("z020_us.win32.mp4"), CutsceneConversion.givenUp(w));
+    }
+
+    // ---- what it waits for
+
+    @Test
+    void aGameInTheMiddleEndsTheConverterAtOnceAndIsWaitedFor() throws IOException {
+        World w = new World(THREE).asked();
+        int[] waited = {0};
+        w.whileMaking = () -> {
+            if (w.started.size() == 2 && waited[0] == 0) w.busy = "the game is running";
+        };
+        List<Set<String>> names = new ArrayList<>();
+        w.whilePaused = () -> {
+            assertFalse(w.alive, "the converter runs beside the game");
+            try {
+                names.add(w.names());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            if (++waited[0] == 5) w.busy = null;
+        };
+        w.run();
+        assertEquals(5, waited[0]);
+        assertEquals(1, new HashSet<>(names).size(), "something changed under the game");
+        assertTrue(w.shown.stream().anyMatch(p -> p.line().equals("Waits: the game is running.")));
+        assertEquals(4, w.started.size()); // (the one in work once more, and it is no failure)
+        assertEquals(List.of(), CutsceneConversion.givenUp(w));
+        assertEquals("done\n", w.record);
+        assertEquals(State.SMALLER, w.state(THREE));
+    }
+
+    /** Play ends the converter itself, and the game is there before this looks. */
+    @Test
+    void aConverterThatPlayEndedIsNoFailure() throws IOException {
+        World w = new World(SHORT).asked();
+        w.does.put("z020_us.win32.mp4", List.of(Does.ENDS_BY_ITSELF));
+        w.whileMaking = () -> {
+            if (w.started.size() == 1) w.alive = false;
+            if (w.started.size() == 1) w.busy = "the game is running";
+        };
+        w.whilePaused = () -> w.busy = null;
+        w.run();
+        assertEquals("done\n", w.record);
+        assertEquals(State.SMALLER, w.state(SHORT));
+    }
+
+    /** Begun between the last look and the change itself: the original stays until it is over. */
+    @Test
+    void aGameThatStartsAtTheLastMomentKeepsTheOriginal() throws IOException {
+        World w = new World(SHORT).asked();
+        int[] changes = {0};
+        CutsceneConversion.Device late = new Late(w) {
+            @Override
+            public boolean unlessBusy(GameDownload.Change change) throws IOException {
+                if (++changes[0] % 2 == 1) w.busy = "the game is running";
+                return w.unlessBusy(change);
+            }
+        };
+        w.whilePaused = () -> {
+            assertEquals(State.ORIGINAL, w.state(SHORT));
+            w.busy = null;
+        };
+        new CutsceneConversion(late, w, w.shown::add).run();
+        assertEquals(State.SMALLER, w.state(SHORT));
+        assertEquals(1, w.started.size());
+    }
+
+    @Test
+    void aLowBatteryIsWaitedForBetweenTwoCutscenes() throws IOException {
+        World w = new World(THREE).asked();
+        w.whileMaking = () -> w.batteryLow = w.started.size() == 1;
+        int[] waited = {0};
+        w.whilePaused = () -> {
+            assertEquals(1, Cutscenes.look(w.game).count(Language.ENGLISH).smaller()); // (the one in work came to its end)
+            if (++waited[0] == 3) w.batteryLow = false;
+        };
+        w.run();
+        assertEquals(3, waited[0]);
+        assertEquals(3, w.started.size());
+        assertTrue(w.shown.stream().anyMatch(p -> p.stage() == Stage.BATTERY && p.line().contains("battery")));
+    }
+
+    @Test
+    void outOfSightItWaitsForTheApp() throws IOException {
+        World w = new World(SHORT).asked();
+        w.does.put("z020_us.win32.mp4", List.of(Does.CANT_START, Does.CANT_START));
+        w.run();
+        assertTrue(w.shown.stream().anyMatch(p -> p.line().equals("Waits: open WhiteRecomp to go on.")));
+        assertEquals("done\n", w.record);
+    }
+
+    @Test
+    void aPauseLeavesNothingHalfMadeAndHoldsUntilThePlayerGoesOn() throws IOException {
+        World w = new World(THREE).asked();
+        w.whileMaking = () -> w.stopped = w.started.size() == 2;
+        assertThrows(StoppedException.class, w::run);
+        CutsceneConversion.pause(w, true); // (as the service does)
+        w.nothingIsLeftOver();
+        assertTrue(CutsceneConversion.paused(w));
+        assertFalse(CutsceneConversion.goesOn(w, w.files));
+        CutsceneConversion.pause(w, false);
+        assertTrue(CutsceneConversion.goesOn(w, w.files));
+        w.stopped = false;
+        w.whileMaking = () -> {};
+        w.run();
+        assertEquals(State.SMALLER, w.state(THREE));
+        assertEquals(4, w.started.size());
+    }
+
+    // ---- the space
+
+    /** 848 pictures are 28.3 s, 740,000 bytes each at most, and 256 MB to spare. */
+    @Test
+    void withoutRoomNothingIsMade() throws IOException {
+        World w = new World(SHORT).asked();
+        w.free = 277_338_271 - 1_000_000;
+        String said = assertThrows(GameFilesException.class, w::run).getMessage();
+        assertTrue(said.contains("free in the game's place"), said);
+        assertEquals(List.of(), w.started);
+        assertEquals(State.ORIGINAL, w.state(SHORT));
+        assertTrue(CutsceneConversion.goesOn(w, w.files)); // (with room it goes on)
+        w.free = 278_000_000;
+        w.run();
+        assertEquals(State.SMALLER, w.state(SHORT));
+    }
+
+    /** z015 is the first in the story and takes 265 MB; z020 is small and gives the room for it. */
+    @Test
+    void aSmallFileMakesRoomForALargerOne() throws IOException {
+        World w = new World(FIVE, SHORT).asked();
+        w.free = 300_000_000;
+        w.whileMaking = () -> {
+            if (w.state(SHORT) == State.ORIGINAL) return;
+            throw new AssertionError("begun without room");
+        };
+        assertThrows(GameFilesException.class, w::run);
+        assertEquals(List.of("z020_us.win32.mp4"), w.started);
+        w.free = 600_000_000;
+        w.whileMaking = () -> {};
+        w.run();
+        assertEquals(State.SMALLER, w.state(FIVE));
+    }
+
+    /** Somebody else takes the room while it is being made: that is no fault of the cutscene's. */
+    @Test
+    void aFullStorageIsNoFailureOfTheCutscene() throws IOException {
+        World w = new World(SHORT).asked();
+        w.does.put("z020_us.win32.mp4", List.of(Does.SAYS_WHY));
+        w.whileMaking = () -> w.free = 1000;
+        assertThrows(GameFilesException.class, w::run);
+        assertEquals("", w.record);
+    }
+
+    // ---- the Build, and other choices
+
+    @Test
+    void aBuildFromBeforeThisSaysThatANewOneIsNeeded() throws IOException {
+        World w = new World(SHORT).asked();
+        w.cant = "A new Build is needed.";
+        assertEquals("A new Build is needed.", assertThrows(GameFilesException.class, w::run).getMessage());
+        assertEquals(State.ORIGINAL, w.state(SHORT));
+    }
+
+    @Test
+    void withoutAPressNothingGoesOn() throws IOException {
+        World w = new World(SHORT);
+        for (String before : List.of("", "cutscenes=yes\nstate=DONE\n", "cutscenes=english\nstate=DONE\n", "cutscenes=no\nstate=DONE\n")) {
+            w.files.record = before;
+            assertFalse(CutsceneConversion.goesOn(w, w.files), before);
+            w.run();
+        }
+        assertEquals(List.of(), w.started);
+        assertEquals(State.ORIGINAL, w.state(SHORT));
+    }
+
+    @Test
+    void itIsNotBegunOverADownloadThatIsNotOver() throws IOException {
+        World w = new World(SHORT);
+        w.files.record = "cutscenes=english\nstate=PAUSED\n";
+        assertFalse(CutsceneConversion.begin(w, w.files, SMALLER));
+        assertEquals("cutscenes=english\nstate=PAUSED\n", w.files.record);
+    }
+
+    @Test
+    void theJapaneseOnesStayAsTheyAre() throws IOException {
+        Original japanese = Cutscenes.ALL.stream().filter(f -> f.language() == Language.JAPANESE && f.number().equals("020")).findFirst().orElseThrow();
+        World w = new World(SHORT, japanese);
+        assertTrue(CutsceneConversion.begin(w, w.files, CutsceneChoice.BOTH.made(SmallerLevel.GOOD)));
+        w.run();
+        assertEquals(State.SMALLER, w.state(SHORT));
+        assertEquals(State.ORIGINAL, w.state(japanese));
+        assertEquals("cutscenes=japanese smaller:good\nstate=DONE\n", w.files.record);
+        assertEquals("English: 1 smaller, 0 original, 105 missing. Japanese: 0 smaller, 1 original, 105 missing.", Cutscenes.look(w.game).sentence());
+    }
+
+    /** Any other thread than the game's: everything is the world's but what a test changes. */
+    private static class Late implements CutsceneConversion.Device {
+        private final World w;
+
+        Late(World w) {
+            this.w = w;
+        }
+
+        @Override public Path game() { return w.game(); }
+        @Override public GameDownload.Records downloads() { return w.downloads(); }
+        @Override public String busy() { return w.busy(); }
+        @Override public boolean batteryLow() { return w.batteryLow(); }
+        @Override public long freeBytes(Path folder) { return w.freeBytes(folder); }
+        @Override public boolean unlessBusy(GameDownload.Change change) throws IOException { return w.unlessBusy(change); }
+        @Override public boolean stopped() { return w.stopped(); }
+        @Override public long now() { return w.now(); }
+        @Override public void pause(long millis) { w.pause(millis); }
+        @Override public void flush() { w.flush(); }
+        @Override public void smallerAreThere() { w.smallerAreThere(); }
+        @Override public String conversion() { return w.conversion(); }
+        @Override public void conversion(String text) { w.conversion(text); }
+    }
+}

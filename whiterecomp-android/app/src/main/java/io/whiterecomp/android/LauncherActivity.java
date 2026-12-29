@@ -48,8 +48,8 @@ import java.util.function.Consumer;
  * The Launcher: the App's icon opens this, in the main process. It shows one page at a time: Home (HomePage), Settings
  * and Builds (TabbedPage), or the guided setup (SetupPage). Which page that is, Home's state and setup's step are the core's
  * decisions (LauncherPage.java, Home.java, SetupFlow.java), looked up again whenever the Launcher comes forward. Files that
- * are being moved to another place, or downloaded, and a Build, go on then too, if something had cut that short (MoveService, DownloadService,
- * BuildService). Setup's Prepare step starts its work when the page shows it, and the Build after it (PrepareService, BuildService). A download that
+ * are being moved to another place, or downloaded, cutscenes that are made smaller, and a Build, go on then too, if something had cut that short
+ * (MoveService, DownloadService, ConversionService, BuildService). Setup's Prepare step starts its work when the page shows it, and the Build after it (PrepareService, BuildService). A download that
  * comes upon a metered connection has its question asked here, whatever the page (Metered). Now and then it asks the fork's releases for a
  * newer App (Updates).
  *
@@ -204,6 +204,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         if (!ShaderService.running()) ShaderFiles.restoreLog(this); // (of a preparing that the App didn't see the end of)
         boolean moving = MoveService.continueUnfinished(this);
         DownloadService.continueUnfinished(this);
+        ConversionService.continueUnfinished(this);
         DeviceCutscenes.completeIndexes(getApplicationContext());
         Updates.checkNowAndThen(this, this::newerAppFound);
         boolean building = BuildService.continueUnfinished(this);
@@ -319,6 +320,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private void lookAnew() {
         if (inFront) {
             DownloadService.continueUnfinished(this); // (signed in again, or the move is over)
+            ConversionService.continueUnfinished(this);
             BuildService.continueUnfinished(this); // (what it needs is there now)
         }
         home = lookAtDevice();
@@ -568,6 +570,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 return;
             }
             GameProcess.starts();
+            CutsceneConverter.end(this); // (what it was making is made again after the game: ConversionService)
             if (GameFiles.look(storage).state() != GameFiles.State.THERE) { // (a repair put the game aside since Play was pressed: DownloadService)
                 GameProcess.startsNot();
                 goHome();

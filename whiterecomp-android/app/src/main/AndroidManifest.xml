@@ -135,6 +135,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- (there too: the cutscenes made smaller, one after the other, each in the process below) -->
+        <service
+            android:name=".ConversionService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- (the game's library in the mode that makes cutscenes smaller: SmallerService says more) -->
         <service
             android:name=".SmallerService"

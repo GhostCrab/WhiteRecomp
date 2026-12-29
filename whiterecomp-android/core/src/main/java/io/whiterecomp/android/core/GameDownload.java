@@ -99,8 +99,12 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         /** Whatever was written so far is on the storage itself. */
         void flush() throws IOException;
 
-        /** Whole cutscenes are there: the game is told to play them (OptionsTable.playWholeCutscenes). */
-        void cutscenesAreThere() throws IOException;
+        /**
+         * Cutscenes are there: the game is told to play them (OptionsTable.playCutscenes).
+         *
+         * @param smaller some of them smaller ones
+         */
+        void cutscenesAreThere(boolean smaller) throws IOException;
     }
 
     /** Told how far it is, by many threads: bytes read while CHECKING, bytes of the game that are there while DOWNLOADING. */
@@ -144,6 +148,18 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
     public static void change(Records records, CutsceneChoice cutscenes, Set<Language> delete, Language thenAsk) throws IOException {
         boolean alone = !unfinished(records).isPresent() || !extra(records, ALONE).isEmpty();
         begin(records, cutscenes, delete, (alone ? ALONE + "\n" : "") + (thenAsk == null ? "" : ASK + CutsceneChoice.names(EnumSet.of(thenAsk)) + "\n"));
+    }
+
+    /**
+     * Another choice over a game that is there, for which nothing is downloaded or deleted here: the cutscenes are made smaller
+     * (CutsceneConversion). From then on a repair goes by it.
+     *
+     * @return false, with nothing changed, while a download isn't over
+     */
+    static boolean choose(Records records, CutsceneChoice cutscenes) throws IOException {
+        if (unfinished(records).isPresent()) return false;
+        new GameDownload(cutscenes, State.DONE).keep(records, "");
+        return true;
     }
 
     private static void begin(Records records, CutsceneChoice cutscenes, Set<Language> delete, String more) throws IOException {
@@ -310,14 +326,15 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         Path folder = folder(device);
         // (stand-ins that were there already may be of an App that wrote no index)
         while (!device.unlessGameRuns(() -> CutsceneIndex.completeAll(folder))) waitForTheGamesEnd(device, progress);
-        if (!Cutscenes.look(folder).present().isEmpty()) tellTheGame(device, progress);
+        Cutscenes there = Cutscenes.look(folder);
+        if (!there.present().isEmpty() || there.anySmaller()) tellTheGame(device, progress, there.anySmaller());
         device.clearChecked(); // (the next repair reads everything)
         new GameDownload(wish.cutscenes(), State.DONE).keep(device, extra(device, ASK));
     }
 
-    /** That it plays whole cutscenes. (the game's own process writes its options while it runs) */
-    private static void tellTheGame(Device device, Progress progress) throws IOException {
-        while (!device.unlessGameRuns(device::cutscenesAreThere)) waitForTheGamesEnd(device, progress);
+    /** That it plays the cutscenes that are there. (the game's own process writes its options while it runs) */
+    private static void tellTheGame(Device device, Progress progress, boolean smaller) throws IOException {
+        while (!device.unlessGameRuns(() -> device.cutscenesAreThere(smaller))) waitForTheGamesEnd(device, progress);
     }
 
     /**
@@ -332,10 +349,11 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         Path folder = folder(device);
         if (!delete.isEmpty()) {
             changesBegin(device);
-            Set<Language> stay = Cutscenes.look(folder).present();
+            Cutscenes there = Cutscenes.look(folder);
+            Set<Language> stay = there.present();
             stay.removeAll(delete);
             // (first: beside a stand-in the game plays whole ones only when told, and this may be cut short)
-            if (!stay.isEmpty()) tellTheGame(device, progress);
+            if (!stay.isEmpty()) tellTheGame(device, progress, there.anySmaller());
             List<Cutscenes.Original> all = Cutscenes.ALL.stream().filter(file -> delete.contains(file.language())).collect(Collectors.toList());
             boolean[] gone = {true};
             for (int i = 0; i < all.size(); i++) {

@@ -151,7 +151,8 @@ public final class CutsceneIndex {
     public static int completeAll(Path game) throws IOException {
         int missing = 0;
         for (Map.Entry<Original, Cutscenes.State> file : Cutscenes.look(game).there().entrySet()) {
-            if (file.getValue() != Cutscenes.State.STAND_IN || complete(path(file.getKey().in(game)), file.getKey())) continue;
+            boolean standIn = file.getValue() == Cutscenes.State.STAND_IN || file.getValue() == Cutscenes.State.SMALLER;
+            if (!standIn || complete(path(file.getKey().in(game)), file.getKey())) continue;
             put(game, file.getKey());
             missing++;
         }

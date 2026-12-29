@@ -30,6 +30,7 @@ final class DownloadDevice implements GameDownload.Device {
     /** What happens whenever it is looked whether a game runs. */
     volatile Runnable whenAsked = () -> {};
     int cutscenesTold;
+    boolean toldOfSmaller;
     final AtomicInteger pauses = new AtomicInteger();
 
     DownloadDevice(Path appFolder) {
@@ -110,10 +111,11 @@ final class DownloadDevice implements GameDownload.Device {
     public void flush() {}
 
     @Override
-    public void cutscenesAreThere() {
+    public void cutscenesAreThere(boolean smaller) {
         assertFalse(gameRuns, "the game's own process writes its options now");
         before.run();
         cutscenesTold++;
+        toldOfSmaller = smaller;
     }
 
     @Override

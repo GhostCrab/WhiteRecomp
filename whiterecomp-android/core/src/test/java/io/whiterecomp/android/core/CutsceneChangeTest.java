@@ -515,6 +515,73 @@ class CutsceneChangeTest {
         assertEquals("0 chunks", w.fetched(Language.JAPANESE));
     }
 
+    /** The one of English is made, and its original is gone. */
+    private World smaller() throws IOException {
+        World w = new World().with(CutsceneChoice.NONE);
+        Cutscenes.Original file = Cutscenes.ALL.get(0);
+        assertEquals(FakeDepot.MOVIE, file.name());
+        SmallerCutscenes.Cutscene cutscene = SmallerCutscenes.of(file).get(0);
+        Path mp4 = Files.write(cutscene.made(w.game), MadeUpMp4.of(cutscene.scene()));
+        SmallerCutscenes.put(w.game, cutscene, mp4, SmallerCutscenes.check(cutscene, mp4, "good", n -> {}));
+        w.device.record = "cutscenes=smaller:good\nstate=DONE\n";
+        assertEquals(Cutscenes.State.SMALLER, Cutscenes.look(w.game).there().get(file));
+        return w;
+    }
+
+    /** The whole repair, with the choice that the Steam page gives it. */
+    @Test
+    void aRepairLeavesSmallerCutscenesAloneAndFetchesNoOriginal() throws IOException {
+        World w = smaller();
+        byte[] mp4 = Files.readAllBytes(w.game.resolve("white_data/movie/z000_us.win32.mp4"));
+        CutsceneChoice wanted = CutscenesPage.wantedBy(GameDownload.last(w.device), Cutscenes.look(w.game));
+        GameDownload.begin(w.device, wanted);
+        w.run();
+        assertEquals(List.of(), w.depot.fetched);
+        assertArrayEquals(mp4, Files.readAllBytes(w.game.resolve("white_data/movie/z000_us.win32.mp4")));
+        assertEquals(new GameDownload(wanted, State.DONE), GameDownload.last(w.device).get());
+        assertEquals(Cutscenes.State.SMALLER, Cutscenes.look(w.game).there().get(Cutscenes.ALL.get(0)));
+        assertTrue(w.device.toldOfSmaller);
+        assertTrue(w.standIn(Language.JAPANESE));
+    }
+
+    /** Halfway through: the original that isn't made yet stays, and what is damaged elsewhere is mended. */
+    @Test
+    void aRepairHalfwayLeavesTheOriginalsThatAreStillToBeMade() throws IOException {
+        World w = new World().with(ENGLISH);
+        w.device.record = "cutscenes=smaller:good\nstate=DONE\n";
+        byte[] zone = Files.readAllBytes(w.game.resolve(FakeDepot.ZONE));
+        zone[5] ^= 1;
+        Files.write(w.game.resolve(FakeDepot.ZONE), zone);
+        GameDownload.begin(w.device, ENGLISH.made(SmallerLevel.GOOD));
+        w.run();
+        assertTrue(w.whole(Language.ENGLISH));
+        assertEquals(1, w.depot.fetched.size());
+        assertFalse(w.device.toldOfSmaller);
+    }
+
+    /** The other voices' originals beside them. */
+    @Test
+    void theOtherLanguageComesAndGoesBesideSmallerOnes() throws IOException {
+        World w = smaller();
+        GameDownload.change(w.device, JAPANESE.made(SmallerLevel.GOOD), Set.of(), null);
+        w.run();
+        assertTrue(w.whole(Language.JAPANESE));
+        assertEquals("0 chunks", w.fetched(Language.ENGLISH));
+        assertTrue(w.device.toldOfSmaller);
+        GameDownload.change(w.device, CutsceneChoice.NONE.made(SmallerLevel.GOOD), Set.of(Language.JAPANESE), null);
+        w.run();
+        assertTrue(w.standIn(Language.JAPANESE));
+        assertEquals(Cutscenes.State.SMALLER, Cutscenes.look(w.game).there().get(Cutscenes.ALL.get(0)));
+    }
+
+    /** Found on a card by an App that has no record: what is there is what is wanted, and nothing goes on by itself. */
+    @Test
+    void smallerOnesWithoutARecordCountAsWanted() throws IOException {
+        World w = smaller();
+        w.device.record = "";
+        assertEquals(CutsceneChoice.NONE.made(SmallerLevel.GOOD), CutscenesPage.wantedBy(GameDownload.last(w.device), Cutscenes.look(w.game)));
+    }
+
     // ---- records of the App before this
 
     @Test

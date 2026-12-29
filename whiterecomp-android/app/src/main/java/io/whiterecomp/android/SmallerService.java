@@ -2,26 +2,33 @@
 package io.whiterecomp.android;
 
 import android.app.ActivityManager;
+import android.app.Notification;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
 import io.whiterecomp.android.core.GameLibrary;
+import io.whiterecomp.android.core.SmallerStatus;
 import java.io.File;
+import java.io.IOException;
 import java.util.List;
 
 /**
  * The game's library in the mode that makes cutscenes smaller (game-hooks/smaller.c), in a process of its own, ":cutscenes": a service with a
  * notification and no Activity, so that nothing is seen, and it goes on with the App out of sight and the screen off. It does what the
  * request {@link #request} says and ends with its process; how far it is stands in the request's status file. Never a game: a library
- * without the hook starts nothing.
+ * without the hook starts nothing. ConversionService starts it for each cutscene (CutsceneConverter), and both have one notification.
  */
 public final class SmallerService extends WorkService {
     private static final long LOOK_MILLIS = 1000;
+    private static final String SAYS = "says"; // (in the intent, and so is the next)
+    private static final String PERCENT = "percent";
+
+    private volatile String says; // (what ConversionService has the notification say, which it then keeps up to date; null without it)
 
     public SmallerService() {
-        super("cutscenes", "Making cutscenes smaller", 15, "Making cutscenes smaller");
+        super(ConversionService.CHANNEL, ConversionService.TITLE, ConversionService.NOTIFICATION, ConversionService.TITLE);
     }
 
     private static File folder(Context c) {
@@ -50,7 +57,12 @@ public final class SmallerService extends WorkService {
 
     /** Begins with the request that waits. Android allows it only while the App is in front, or runs another such service. */
     static void run(Context c) {
-        c.startForegroundService(new Intent(c, SmallerService.class));
+        run(c, null, 0);
+    }
+
+    /** @param says what the notification says, with its bar at {@code percent}; null for how far the cutscene is */
+    static void run(Context c, String says, int percent) {
+        c.startForegroundService(new Intent(c, SmallerService.class).putExtra(SAYS, says).putExtra(PERCENT, percent));
     }
 
     /** Ends it where it is: that costs the cutscene in work, and nothing half made has a whole one's name. */
@@ -61,7 +73,8 @@ public final class SmallerService extends WorkService {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        show(0);
+        says = intent == null ? null : intent.getStringExtra(SAYS);
+        show(intent == null ? 0 : intent.getIntExtra(PERCENT, 0));
         perform(startId, this::make);
         return START_NOT_STICKY; // (the library ends the process, and Android isn't to begin again by itself)
     }
@@ -71,24 +84,34 @@ public final class SmallerService extends WorkService {
         String why = library == null ? "no Build" : start(library, request(this).getPath());
         if (why != null) {
             Log.w(LauncherActivity.TAG, "cutscenes: nothing is made: " + why);
-            return;
+            try {
+                DeviceStorage.write(status(this), "state=failed\nwhy=" + why + "\n");
+            } catch (IOException e) {
+                Log.w(LauncherActivity.TAG, "cutscenes: that can't be said", e);
+            }
+            Process.killProcess(Process.myPid()); // (whoever waits for it sees it end)
         }
         while (!stop) { // (until the library ends the process)
             SystemClock.sleep(LOOK_MILLIS);
-            update(percentOf(DeviceStorage.text(status(this))));
+            if (says == null) update(percentOf(DeviceStorage.text(status(this))));
         }
         Process.killProcess(Process.myPid()); // (Android's 6 hours are over)
     }
 
     /** Of the cutscene in work. */
     private static int percentOf(String status) {
-        long frame = 0;
-        long frames = 0;
-        for (String line : status.split("\n")) {
-            if (line.startsWith("frame=")) frame = Long.parseLong(line.substring(6));
-            if (line.startsWith("frames=")) frames = Long.parseLong(line.substring(7));
-        }
-        return percent(frame, frames);
+        SmallerStatus now = SmallerStatus.parse(status);
+        return percent(now.frame(), now.frames());
+    }
+
+    @Override
+    String text(int percent) {
+        return says == null ? super.text(percent) : says;
+    }
+
+    @Override
+    Notification.Action action() {
+        return ConversionService.pauseAction(this);
     }
 
     static {
