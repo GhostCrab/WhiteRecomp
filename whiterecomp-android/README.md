@@ -297,6 +297,8 @@ Each script's header is its manual: what it checks, its options and environment 
 | `runtime-copy.sh` | Nothing by itself: the game with one changed file of the **Runtime**, for a measurement, without a Build | seconds |
 | `shaders-walk.sh` | What pops in on a graphics driver that has compiled nothing yet: by how much the device's list of combinations grows, what came late, and a film | 1 minute; with the walk 1 and a half |
 | `saves-state.sh` | The owner's Saves, Backups and options are the same after work on a device as before; it only reads | seconds |
+| `cutscenes-check.sh` | Cutscenes play from their MP4s in the real game: names, index, which player comes first, every frame and the sound of a short one, pause, skip and the picture's options | a minute to a minute and a half for each of four parts |
+| `cutscene.sh` | Nothing by itself: it puts cutscenes on the device or cuts originals down to stand-ins, and `back` leaves the game's movie folder as it was | as long as the push takes |
 
 `scripts/check.sh` runs what needs no device: the manifest, the flags, the hooks' compile, and two of the scripts end to end against a fake device (`device-checks/test/`), which catches a script's own bugs in seconds.
 

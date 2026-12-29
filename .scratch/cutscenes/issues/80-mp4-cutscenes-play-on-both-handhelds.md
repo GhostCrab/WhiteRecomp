@@ -10,13 +10,53 @@
 
 **Status:** ready-for-agent
 
-- [ ] The opening cutscene and one from the middle of a file that holds several, both made on the owner's PC with Upstream's converter. The PC's game folder is as before afterwards
-- [ ] Both play on both handhelds, from the MP4 by the Runtime's log: the frames counted, none "skipped", sound to the end
-- [ ] The one from the middle is tried with the index beside its stand-in and without. The log says whether it is needed, and the spec and the ledger say what was seen in place of what the code says
-- [ ] Colors: a dark and a bright picture of the opening beside the same frames of the original, on one handheld. A difference that is seen is explained
-- [ ] Which player comes first: with an MP4 beside a stand-in the MP4 plays, with a whole original and no MP4 the original plays, with neither it is skipped cleanly. The setting for that is named in the ledger
-- [ ] Pause and skip work, and the picture's options (brightness, contrast, saturation, colors) count for the MP4 too
-- [ ] The cutscene of the middle is reached without a long way through the game, or by giving its MP4 the name of one that is reached early. How is in Comments
-- [ ] Both handhelds are as before afterwards: files, settings, Saves
-- [ ] The way to put a cutscene on a handheld is a step that tickets 81, 83 and 87 can use again
-- [ ] The ledger's row on cutscene playback says what an MP4 has to be, the names, the index and the choice of player
+- [x] The opening cutscene and one from the middle of a file that holds several, both made on the owner's PC with Upstream's converter. The PC's game folder is as before afterwards *(the opening, and `z016_us` at 183886044; names, sizes and times of the PC's folder compared)*
+- [ ] Both play on both handhelds, from the MP4 by the Runtime's log: the frames counted, none "skipped", sound to the end *(Nova: yes, see "The Nova" below. The Thor Max is open: the owner's beta is on it)*
+- [x] The one from the middle is tried with the index beside its stand-in and without. The log says whether it is needed, and the spec and the ledger say what was seen in place of what the code says *(Nova: needed, and for a clean skip too)*
+- [x] Colors: a dark and a bright picture of the opening beside the same frames of the original, on one handheld. A difference that is seen is explained *(Nova: no difference; figures below)*
+- [x] Which player comes first: with an MP4 beside a stand-in the MP4 plays, with a whole original and no MP4 the original plays, with neither it is skipped cleanly. The setting for that is named in the ledger *(Nova: `XRC_MOVIES`; skipped cleanly only with the index)*
+- [x] Pause and skip work, and the picture's options (brightness, contrast, saturation, colors) count for the MP4 too *(Nova: `cutscenes-check.sh --options`)*
+- [x] The cutscene of the middle is reached without a long way through the game, or by giving its MP4 the name of one that is reached early. How is in Comments *(it is the first of a new game)*
+- [ ] Both handhelds are as before afterwards: files, settings, Saves *(the Nova is; the Thor Max wasn't touched)*
+- [x] The way to put a cutscene on a handheld is a step that tickets 81, 83 and 87 can use again *(`device-checks/cutscene.sh`)*
+- [x] The ledger's row on cutscene playback says what an MP4 has to be, the names, the index and the choice of player *("Cutscenes from MP4s" and "Which cutscene a scene opens")*
+
+## Comments
+
+### 2026-12-28: what needs no device
+
+- **The way to put a cutscene on a handheld:** `device-checks/cutscene.sh` (`index`, `put`, `cut`, `back`). Seam 2's own script, with `test/cutscene-test.sh` against the fake device: on and off again to the byte and the minute, a cut or a push that ended halfway, a name that is taken, a folder that somebody else changed, a running game.
+- **The way to a middle cutscene is short:** by the game's own table a new game begins in `z016`, with `FMV` at 16, `OPN` at 183886044 and `em_hang_100` at 535752572. So no cutscene needs another's name.
+- **The MP4s** by a copy of Upstream's converter from a copy of `z016_us` cut after its third cutscene: 3,782, 6,480 and 1,859 frames, as the originals have. The opening movie's (5,160 frames) was there already and was copied. The PC's game folder has the same names, sizes and times as before.
+- **The index is needed by the code,** and the owner's own log of 2026-12-24 shows the case without it: `z008_us` at 2336102408 "has no stream", skipped.
+
+### 2026-12-28: the Nova
+
+The App that was there (0.1.0-dev, a Build of v0.0.44), the owner's options but for the lines named, no Save loaded or written. All of it is `device-checks/cutscenes-check.sh`, four starts of the game; every check passed, the part `--short` after three changes to the check itself. Pictures: the run's `screenshots/80-*.png`.
+
+**What stood in for what** (the owner, 2026-12-28: no long cutscene is played through). The opening movie was looked at for 20 s and skipped, four times. It was played whole once before that word came, from its original. For a whole playback `z020_us` (28 s, 848 frames, Upstream's converter) lay under the middle cutscene's name, `z016_us.win32_183886044.mp4`, with an index that gives it 848 frames. The middle cutscene's own MP4 was played for 12 s and more, paused, resumed and skipped.
+
+- **From the MP4:** the opening 811 frames decoded, none black, none skipped, sound in 5.1; the short one 848 of 848, none black, none skipped, its sound unbroken over the last 19 s, as far back as Android's record goes, and to its end.
+- **The index:** without it the log says "has no stream at 183886044" and "skipped (no stream there", although the MP4 is there. With it the MP4 plays.
+- **A skip isn't clean without the index.** The game stood on black with the scene's subtitles for 140 s, until pause and skip by hand (the scene has 216 s). With the index and no MP4 it was over after 0.1 s. The Runtime then knows the last frame and jumps to it.
+- **Colors, against the same frame of the MP4 decoded by FFmpeg on the PC,** 0 to 255, the mean difference of a pixel: dark (frame 183, mean 47) MP4 0.4, original 1.8; bright (frame 731, mean 186) MP4 0.4, original 1.4. The averages of red, green and blue are within 0.5 of the PC's for all four. No difference to explain.
+- **Which player:** `XRC_MOVIES=mp4`: the opening's MP4 beside its whole original plays, the original with no MP4 plays ("not from its MP4 (no MP4"), and with neither it is skipped. With `bink` and a stand-in the MP4 plays.
+- **Options:** brightness 70, contrast 80, saturation 0 and colors "original" together: the bright frame's average is 125.1, where the four by the Runtime's own formula give 125.
+- **Subtitles** stand over the MP4's picture. That they fit the words is the owner's to hear.
+- **Afterwards:** `saves-state.sh compare` "as it was", the movie folder's names, sizes and times, `ff13.cfg`, the media volume (3) and the last game's log as before. The Runtime's own list `vk_pipelist.bin` grew from 284 to 556 bytes, as after any game.
+
+**Beyond this ticket, written down and not built**
+
+- **Today's App has the black wait.** It writes stand-ins without an index (`DepotPlan`), so without cutscenes a new game begins with up to 3.6 minutes of black, unless the Player pauses and skips. The words on black of ticket 76 are probably that. Its own line is `XRC_MOVIES=bink`, tried here only with `mp4`; the skip is the same code, and the owner's log of 2026-12-24 has it with `bink`. Tickets 82, 85 and 89 say "skipped cleanly" and need the index for every stand-in; it can't be made from the 4 KB, but the headers of the later cutscenes stand at known places in the original.
+- **A clip shorter than its scene** leaves the rest of the scene black: for checks, skip the rest by hand; for a real one, the frames have to be the original's.
+- The Nova's controller gives another name to the kernel since a restart ("Retroid Pocket Controller"), so every script that presses it refused. `adb.sh` takes both names now.
+
+**Decided without asking**
+
+- The middle cutscene is `z016_us`'s second and not one of a smaller file: a new game opens it, so nothing has to stand under another's name
+- `cutscene.sh` renames an original and never deletes one
+- `cutscenes-check.sh` raises the media volume to 8 for its minutes and puts it back
+
+**Release notes:** nothing reaches Players; the App is unchanged.
+
+**Open:** the Thor Max, and with it "on both handhelds" and "both as before".
