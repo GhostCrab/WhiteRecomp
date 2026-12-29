@@ -8,19 +8,19 @@
 
 **Blocks:** 85 (Smaller in setup and on Home)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The Cutscenes page has Smaller beside Original and None, with both sizes: what is downloaded and what stays *(built and tested, unseen on a device)*
+- [x] The Cutscenes page has Smaller beside Original and None, with both sizes: what is downloaded and what stays *(seen on the Nova)*
 - [x] One original at a time is on the device beside the smaller ones. The next is downloaded when there is room for it, so that the converter needn't wait where there is space for two *(JVM: `theNextIsDownloadedMeanwhileWhereThereIsRoomForTwo`)*
 - [x] The space needed is that of the result, the largest original with its smaller ones, and a margin. It is said before, and looked at again before each file *(JVM: `theSpaceForTheDownloadIsLookedAtBefore`, `theRoomThatIsAskedForIsEnoughForAll`)*
 - [x] On a metered connection it asks once, with the whole amount to come. A yes counts to the end *(JVM; the question itself is the one of the game's download)*
 - [x] A lost connection is waited for as in the game's download, and what is there is converted meanwhile *(JVM; Wi-Fi off belongs to the last item)*
 - [x] While the game runs, neither downloading nor converting goes on *(JVM: `nothingChangesWhileTheGameRuns`)*
-- [ ] Not signed in to Steam any more: it says so, and goes on after the sign-in *(the core by a JVM test; that the App goes on by itself after a sign-in is unseen)*
+- [x] Not signed in to Steam any more: it says so, and goes on after the sign-in *(JVM, and seen on the Nova in the test App, whose sign-in was taken away and put back: no real one was ended)*
 - [x] Cut short in a download, between download and converting, or in converting, it goes on from there *(JVM: `cutShortAnywhereItGoesOnWhereItWas`)*
 - [x] Originals that are there already are used, and only the rest is downloaded *(JVM)*
 - [x] JVM tests with a Steam of the test's own: each of the above, and that never more originals are there than allowed
-- [ ] On one handheld: two short files from Steam to playing, with Wi-Fi off once *(open: the script is ready, below)*
+- [x] On one handheld: two short files from Steam to playing, with Wi-Fi off once *(the Nova, from the real Steam, below. The press itself was tried in the test App: it is for all 18 files)*
 
 ## Comments
 
@@ -92,3 +92,43 @@ Every ticked item is proved by JVM tests alone. **No page, question or notificat
   - **How it ends after the second file:** the page's press is for all 18, so it isn't used. The record is written as the press leaves it, with the other 16 files given up; after the two the App says that it is done. Then the script takes the record away and puts the choice back, without which nothing is downloaded
   - **The hard stop:** a watcher on the handheld, which needs no adb, adds up twice a second what came over Wi-Fi. Above 230 MB, at a part of any other file, or after 10 minutes it does the same at once. The script shows first that it counts. Between two looks some megabytes more can come
 - **A metered connection** is in neither: only the JVM tests have it
+
+### 2026-12-29: the Nova
+
+All by `.tmp/try-84.sh`, whose header has the steps. `saves-state.sh compare` said "as it was" before and after.
+
+**The test App, with a folder as its Steam** (`standin`, `limit`, `metered`; `z020_us` and `z022_us` from the PC's copy, the other 16 files made up as done)
+
+- The page with both sizes, the question, and too little room: with nothing there Good asks for 18 GB, and the Nova has 12
+- Steam out of reach at the press: the page says so, and it went on by itself within 30 s
+- `z022` came while `z020` was being made. The App ended in the middle of it, with 25 MB there: opened again, it went on from those
+- Without the sign-in the page says so, with "Go to Steam", and the part stayed; with it again, the opened App did the rest by itself
+- **A metered connection** (the Nova's Wi-Fi marked as one, over adb, and unmarked afterwards): the question names 196 MB, which is both files. "Not now" took the choice back to None with nothing downloaded; a yes was kept, and the download began
+
+**The real Steam** (`real`, once): the two files that the owner agreed to, and no others
+
+| | |
+|---|---|
+| From the App's opening to `z020_us` there | 10 s, the connection and Steam's list 7 of them |
+| Wi-Fi off for 40 s, with 3 MB of `z022_us` there | nothing of it changed, and `z020_us` was made meanwhile |
+| Wi-Fi again | it went on by itself; all was there 122 s after the beginning |
+| What came over Wi-Fi, for 195 MB of files | 209 MB, 3 of them the script's own |
+| The MP4s | 14,788,123 and 70,324,140 bytes, each with the SHA-256 that was noted, and as large as those made from the PC's copy |
+| In the game | `z022_us`'s played under the name of the cutscene that a new game opens (a peek) |
+
+- The hard stop wasn't needed. Before, it was tried with a limit of 2 MB: it ended the App and put the records back
+- Afterwards the cutscenes, the records and `ff13.cfg` are as they were
+
+**Mended after the pictures:** the download's line had two units ("25 MB of 0.2 GB"), and says "25 of 150 MB" now (`theDownloadIsSaidInOneUnit`).
+
+**What went wrong on the way**
+
+- The script's list of the 16 other files had Windows' line ends, so that the App knew none of the names. With the real Steam it would have begun with `z002_us`, until the hard stop. Found in the test App; the record is checked by its form now, and was tried there first
+- My first run of `metered` was cut short and left the Nova's Wi-Fi marked as metered for some hours, until the next look. It is as it was
+- `gone` uninstalled the test App, which had been on the Nova before this ticket, with whatever was in its folders. It is installed again, and empty
+
+**For ticket 81's table:** Good made 522 and 767 KB a second of film of these two, where the table says 640.
+
+**Not seen on a device:** a game, a low battery or a move during a download, too little room in the middle, a sign-in that Steam itself ended.
+
+**Open decisions (owner):** the new words, from the pictures `84-*.png`: the page, the question, too little space, waiting for Steam, at work, signed out, the metered question.
