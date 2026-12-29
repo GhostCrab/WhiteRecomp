@@ -338,12 +338,16 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         lastGame = LastGame.look(traces(), looksLeft > 0);
         goOnFromTheBuild();
         Home found = Home.look(storage, folder, folder.lastBuild(), BuildService.now(this), building, lastGame).with(SaveSync.of(this).need())
-                .withCutscenes(DeviceCutscenes.line(this));
+                .withCutscenes(DeviceCutscenes.line());
+        DeviceCutscenes.lookAside(this, () -> handler.post(() -> {
+            if (inFront) lookAgain();
+        }));
         if (ShaderService.running()) return found.shadersBeingPrepared();
         // (Play's look is begun here, so that it has seldom anything left to do when Play is pressed)
         boolean waits = ShaderFiles.waiting();
         ShaderFiles.lookAside(this, verdict -> handler.post(() -> {
             if (inFront && ShaderFiles.waiting() != waits) lookAgain();
+            if (inFront) ConversionService.continueUnfinished(this); // (it may have waited for this look)
         }));
         return found.next() == Home.Action.PLAY && waits ? found.shadersWait() : found;
     }
@@ -480,7 +484,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     // ---- setup
 
     private SetupPage setupPage(boolean wide) {
-        SetupFlow.Results now = setupResults(this);
+        SetupFlow.Results now = setupResults(this, ShaderFiles.look(this) == ShaderTurn.Verdict.PREPARE);
         // (nobody has to know about it: it begins by itself. Only from the screen, which Android lets start such work)
         if (SetupFlow.buildsByItself(now) && inFront) BuildService.beginInSetup(this);
         SetupFlow.Step step = SetupFlow.now(now);
@@ -490,10 +494,10 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 then -> DeviceFacts.look(this, storage, then), this, this::lookAnew);
     }
 
-    static SetupFlow.Results setupResults(Context c) {
+    static SetupFlow.Results setupResults(Context c, boolean shadersDue) {
         boolean library = GameLibrary.find(new AppFolder(c.getFilesDir())).isPresent();
         return new SetupFlow.Results(welcomedMark(c).exists(), GameFiles.look(new DeviceStorage(c)), Steam.account(c).signedIn(), PrepareService.step(c).done(), library,
-                library && ShaderFiles.look(c) == ShaderTurn.Verdict.PREPARE);
+                library && shadersDue);
     }
 
     private static File welcomedMark(Context c) {

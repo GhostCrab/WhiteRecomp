@@ -20,6 +20,8 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * The core's CutscenesPage over this device: the game's folder, the download's record and the voices in ff13.cfg. And the questions
@@ -71,8 +73,32 @@ final class DeviceCutscenes {
                 + folder.lastBuild().map(b -> b.upstreamTag()).orElse("")).orElse("");
     }
 
-    /** Home's line about the cutscenes; empty for none. The files are only looked at while something that the Player began isn't over. */
-    static Optional<CutscenesLine> line(Context c) {
+    private static final ExecutorService LOOKS = Executors.newSingleThreadExecutor();
+    private static volatile Optional<CutscenesLine> line = Optional.empty();
+
+    /** Home's line about the cutscenes, as the last look had it; empty for none. */
+    static Optional<CutscenesLine> line() {
+        return line;
+    }
+
+    /**
+     * Looks again, on a thread of its own: beside the work on them, the 142 files took the screen's thread some 60 ms on the Nova (ticket 85),
+     * and Home asks every 2 s. One look after another.
+     *
+     * @param changed told on that thread when the line is another one now
+     */
+    static void lookAside(Context context, Runnable changed) {
+        Context app = context.getApplicationContext();
+        LOOKS.execute(() -> {
+            Optional<CutscenesLine> now = look(app);
+            if (now.equals(line)) return;
+            line = now;
+            changed.run();
+        });
+    }
+
+    /** The files are only looked at while something that the Player began isn't over. */
+    private static Optional<CutscenesLine> look(Context c) {
         GameDownload.Records downloads = DownloadService.records(c);
         Optional<GameDownload> last = GameDownload.last(downloads);
         if (!last.isPresent() || last.get().cutscenes().none() || !last.get().cutscenes().wantsSmaller() && last.get().state() == GameDownload.State.DONE) return Optional.empty();

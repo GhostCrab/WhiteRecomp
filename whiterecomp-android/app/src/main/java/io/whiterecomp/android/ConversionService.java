@@ -157,7 +157,7 @@ public final class ConversionService extends WorkService {
         boolean mended = status.problem().equals(CutscenesPage.NEEDS_BUILD) && !DeviceCutscenes.needsBuild(c) || status.signedOut() && Steam.account(c).signedIn();
         boolean toldOfProblem = !status.problem().isEmpty() && !mended;
         if (status.running() || toldOfProblem || !CutsceneConversion.goesOn(records(c), DownloadService.records(c))) return;
-        if (CutsceneConversion.afterShaders(records(c)) && !SetupFlow.cutscenesBegin(LauncherActivity.setupResults(c), ShaderService.running())) return;
+        if (CutsceneConversion.afterShaders(records(c)) && !SetupFlow.cutscenesBegin(LauncherActivity.setupResults(c, ShaderFiles.due()), ShaderService.running())) return;
         if (GameFiles.look(new DeviceStorage(c)).state() == GameFiles.State.THERE) run(c);
     }
 
