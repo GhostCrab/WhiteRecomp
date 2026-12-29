@@ -14,6 +14,7 @@ import io.whiterecomp.android.core.GameDownload;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.GameMove;
+import io.whiterecomp.android.core.PcCutscenes;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -74,7 +75,7 @@ final class DeviceCutscenes {
     static Optional<CutscenesLine> line(Context c) {
         GameDownload.Records downloads = DownloadService.records(c);
         Optional<GameDownload> last = GameDownload.last(downloads);
-        if (!last.isPresent() || last.get().cutscenes().none() || last.get().cutscenes().smaller() == null && last.get().state() == GameDownload.State.DONE) return Optional.empty();
+        if (!last.isPresent() || last.get().cutscenes().none() || !last.get().cutscenes().wantsSmaller() && last.get().state() == GameDownload.State.DONE) return Optional.empty();
         GameFiles game = GameFiles.look(new DeviceStorage(c));
         if (game.state() != GameFiles.State.THERE) return Optional.empty();
         Path folder = Paths.get(game.folder());
@@ -130,6 +131,9 @@ final class DeviceCutscenes {
                     int missing = CutsceneIndex.completeAll(Paths.get(game.folder()));
                     if (missing > 0) Log.i(LauncherActivity.TAG, "cutscenes: " + missing + " stand-ins had no index, and have one now");
                 });
+                // (a game or the end of the App can have come between the last cutscene from a PC and its original)
+                int gone = ImportService.running() || DownloadService.status().running() ? 0 : PcCutscenes.giveBack(new PcLink.CutscenesOf(context));
+                if (gone > 0) Log.i(LauncherActivity.TAG, "cutscenes: " + gone + " originals whose smaller ones had all come from a PC are gone now");
             } catch (IOException e) {
                 Log.w(LauncherActivity.TAG, "cutscenes: the stand-ins' indexes can't be written", e);
             }
@@ -166,7 +170,7 @@ final class DeviceCutscenes {
         }
         CutscenesPage.Question q = question.get();
         // (one that deletes has its focus on leaving everything: a second press of A must not say yes)
-        if (change.delete().isEmpty() && !page.makesSmaller(change)) ConfirmDialog.show(activity, q.title(), q.text(), q.yes(), go);
+        if (change.delete().isEmpty() && !page.makesSmaller(change) && !page.awaits(change)) ConfirmDialog.show(activity, q.title(), q.text(), q.yes(), go);
         else ConfirmDialog.showUnasked(activity, q.title(), q.text(), q.yes(), "Cancel", go);
     }
 }

@@ -77,6 +77,20 @@ namespace ModSender
             return new Label { Text = text, Font = Body, ForeColor = Ink, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, Px(12), 0) };
         }
 
+        /// One of the two pages' names: the one that is shown is lit.
+        public Button Tab(string text)
+        {
+            Button tab = Button(text, false);
+            tab.Margin = new Padding(0, 0, Px(8), 0);
+            return tab;
+        }
+
+        public void Lit(Button tab, bool on)
+        {
+            tab.BackColor = on ? Accent : Surface;
+            tab.ForeColor = on ? OnAccent : Ink;
+        }
+
         public Button Button(string text, bool main)
         {
             Button button = new Button
@@ -147,7 +161,7 @@ namespace ModSender
         }
     }
 
-    /// A Mod to tick: its name, and below it its size and what is in it. A check box to the keyboard and to a screen reader.
+    /// A Mod to tick, or one of the game's files with cutscenes: its name, and below it its size and what is in it. A check box to the keyboard and to a screen reader.
     sealed class ModRow : CheckBox
     {
         public readonly Mod Mod;
@@ -159,7 +173,7 @@ namespace ModSender
             this.look = look;
             Mod = mod;
             about = Launcher.Size(mod.Bytes) + (mod.Voices.Length == 0 ? "" : ", for " + mod.Voices + " voices")
-                + (mod.About.Length == 0 ? "" : mod.Id == 1 ? ", " + mod.About : ", for " + mod.About);
+                + (mod.About.Length == 0 ? "" : mod.Id == 1 || mod.Index != null ? ", " + mod.About : ", for " + mod.About);
             Text = mod.Label + ", " + about;
             Checked = true;
             AutoSize = false;

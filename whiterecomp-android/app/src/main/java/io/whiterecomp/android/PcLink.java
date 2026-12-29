@@ -6,8 +6,13 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
+import io.whiterecomp.android.core.CutsceneChoice;
+import io.whiterecomp.android.core.GameDownload;
+import io.whiterecomp.android.core.GameMove;
 import io.whiterecomp.android.core.ModFolders;
 import io.whiterecomp.android.core.ModImport;
+import io.whiterecomp.android.core.OptionsTable;
+import io.whiterecomp.android.core.PcCutscenes;
 import io.whiterecomp.android.core.PcReceiver;
 import java.io.IOException;
 import java.net.Inet4Address;
@@ -20,9 +25,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 /**
- * The App around the core's PcReceiver, "Receive from a PC": the page (ReceiveSection) opens and leaves it on the screen's thread; a
+ * The App around the core's PcReceiver, "Receive from a PC", for Mods and for cutscenes: the page (ReceiveSection) opens and leaves it on the screen's thread; a
  * transfer is one of ImportService's runs, so that it goes on with the screen off, shows how far it is, pauses for the battery, can be
  * cancelled, and nothing else starts beside it.
  */
@@ -105,6 +111,26 @@ final class PcLink {
 
         @Override
         public String begin(List<String> mods) {
+            return onTheScreensThread(run -> ImportService.receive(c, mods.get(0), run));
+        }
+
+        @Override
+        public PcCutscenes.Device cutscenes() {
+            return new CutscenesOf(c);
+        }
+
+        @Override
+        public String beginCutscenes() {
+            try {
+                // (one that isn't over has counted the files)
+                if (GameMove.unfinished(new MoveRecord(c)).isPresent()) return "The game\u2019s files are being moved. The cutscenes can come after that.";
+            } catch (IOException e) {
+                return "This device\u2019s own storage can\u2019t be read now. Try again.";
+            }
+            return onTheScreensThread(run -> ImportService.receiveCutscenes(c, run));
+        }
+
+        private String onTheScreensThread(Function<CountDownLatch, String> begins) {
             // (on the screen's thread, where all other work starts too: ImportService.begin)
             CountDownLatch done = new CountDownLatch(1);
             String[] why = {"WhiteRecomp didn't answer. Try again."};
@@ -112,7 +138,7 @@ final class PcLink {
             over = run;
             Handler screen = new Handler(Looper.getMainLooper());
             Runnable ask = () -> {
-                why[0] = ImportService.receive(c, mods.get(0), run);
+                why[0] = begins.apply(run);
                 done.countDown();
             };
             screen.post(ask);
@@ -184,6 +210,52 @@ final class PcLink {
         public void pause() {
             batteryLookedAt = 0;
             SystemClock.sleep(1000);
+        }
+    }
+
+    /** The game's folder for the cutscenes that a PC sends, and what is asked about it. */
+    static final class CutscenesOf implements PcCutscenes.Device {
+        private final Context c;
+
+        CutscenesOf(Context c) {
+            this.c = c;
+        }
+
+        @Override
+        public Path game() {
+            return DeviceMods.game(c);
+        }
+
+        @Override
+        public CutsceneChoice choice() {
+            return DeviceCutscenes.wanted(c, new DeviceStorage(c));
+        }
+
+        @Override
+        public boolean gameRuns() {
+            boolean runs = GameProcess.runsOrStarts(c);
+            ImportService.gameRuns(runs);
+            return runs;
+        }
+
+        @Override
+        public boolean unlessGameRuns(GameDownload.Change change) throws IOException {
+            return GameProcess.unlessRuns(c, change);
+        }
+
+        @Override
+        public long freeBytes(Path folder) {
+            return new DeviceStorage(c).freeBytes(folder.toString());
+        }
+
+        @Override
+        public void flush() throws IOException {
+            DeviceStorage.flush();
+        }
+
+        @Override
+        public void smallerAreThere() throws IOException {
+            OptionsTable.playCutscenes(new RuntimeConfigFile(c.getExternalFilesDir(null), () -> false), true);
         }
     }
 }

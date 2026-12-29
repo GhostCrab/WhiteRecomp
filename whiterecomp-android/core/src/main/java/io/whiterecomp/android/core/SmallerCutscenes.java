@@ -134,13 +134,23 @@ public final class SmallerCutscenes {
      * @throws Mp4.Bad when it isn't what it should be
      */
     static Checked check(Cutscene cutscene, Path mp4, String level, Sha1.Read read) throws IOException {
+        compare(cutscene, mp4); // (first: that is over in a moment)
+        return new Checked(cutscene.name(), Files.size(mp4), sha256(mp4, read), level);
+    }
+
+    /** The same for one whose SHA-256 was taken as it was written. */
+    static Checked check(Cutscene cutscene, Path mp4, String level, String sha256) throws IOException {
+        compare(cutscene, mp4);
+        return new Checked(cutscene.name(), Files.size(mp4), sha256, level);
+    }
+
+    private static void compare(Cutscene cutscene, Path mp4) throws IOException {
         Mp4 is = Mp4.read(mp4);
         double seconds = SmallerLevel.seconds(cutscene.scene().frames());
         if (is.frames() != cutscene.scene().frames()) throw new Mp4.Bad("it has " + is.frames() + " pictures of " + cutscene.scene().frames());
         if (is.width() != 1280 || is.height() != 720) throw new Mp4.Bad("its pictures are " + is.width() + "x" + is.height());
         if (Math.abs(is.seconds() - seconds) > SECONDS_OFF) throw new Mp4.Bad("it plays at another speed");
         if (Math.abs(is.soundSeconds() - seconds) > SECONDS_OFF) throw new Mp4.Bad("its sound has another length");
-        return new Checked(cutscene.name(), Files.size(mp4), sha256(mp4, read), level);
     }
 
     private static String sha256(Path file, Sha1.Read read) throws IOException {
