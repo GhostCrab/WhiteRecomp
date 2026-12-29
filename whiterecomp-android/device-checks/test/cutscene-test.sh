@@ -107,6 +107,12 @@ out=$(run back)
 expect "$out" "NOT AS BEFORE (< before, > now):"; expect "$out" "(exit 1)"
 [[ -e "$KEEP" ]] || { echo "FAIL  the record is gone"; failed=1; }
 expect "$(rm -rf "$KEEP"; run back)" "no cutscene was put on this device from here ($KEEP)"
+fresh
+run away z000_us.win32.wmp > /dev/null; run put "$work/z016_us.win32.mp4" > /dev/null
+echo "the check's" > "$work/z000_us.win32.wmp"; run put "$work/z000_us.win32.wmp" > /dev/null
+echo more >> "$movies/z000_1.win32.wmp"
+expect "$(run back)" "NOT AS BEFORE (< before, > now):"; expect "$(run back)" "NOT AS BEFORE (< before, > now):"
+[[ "$(sha1sum < "$movies/z000_us.win32.wmp")" == "$sum" ]] || { echo "FAIL  putting back a second time took the original that had come back"; failed=1; }
 
 echo "== 6. a game runs"
 fresh
