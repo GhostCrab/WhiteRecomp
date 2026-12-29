@@ -29,6 +29,7 @@ public record CutscenesLine(String text) {
         Optional<GameDownload> last = GameDownload.last(downloads);
         if (!last.isPresent()) return Optional.empty();
         CutsceneChoice wanted = last.get().cutscenes();
+        if (wanted.fromPc()) return CutscenesPage.awaited(there, wanted).map(CutscenesLine::new);
         if (wanted.smaller() != null) return line(there, SmallerCutscenes.LANGUAGE, whyNotYet(records, conversion));
         if (wanted.originals().isEmpty() || last.get().state() == GameDownload.State.DONE) return Optional.empty();
         String why = !download.problem().isEmpty() ? download.problem() : last.get().state() == GameDownload.State.PAUSED ? "The download of the others is paused." : GOES_ON;

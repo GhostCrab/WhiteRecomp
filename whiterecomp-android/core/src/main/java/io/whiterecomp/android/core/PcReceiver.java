@@ -27,13 +27,15 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 
 /**
  * "Receive from a PC": the App waits and the PC calls (PcWire.java says what they say). It listens from its {@link #open} until the
  * page is left and no transfer runs, and stops for good after a few wrong codes. A few callers may be in the handshake side by side, so
  * that silent strangers don't keep the Player's PC out; one that has proved the code is served at a time, and the next waits its turn.
  * Without the code nothing is taken and nothing told. What has arrived is kept (PcInbox.java), and a Mod that is whole is added by the same ModImport as a folder
- * that the Player picked.
+ * that the Player picked. The smaller cutscenes come over the same connection, and each is taken as soon as it is whole (PcCutscenes.java).
  *
  * <p>What the App does around it is its {@link Host}: whether anything is in the way, the service that keeps a transfer going with the
  * screen off, the switch of the Mod afterwards.
@@ -62,18 +64,26 @@ public final class PcReceiver implements Closeable {
          */
         String begin(List<String> mods);
 
-        /** How much of all that is to come is here, and which Mod is coming. */
+        /** The game's folder and what is asked about it, for the smaller cutscenes. */
+        PcCutscenes.Device cutscenes();
+
+        /** The same as {@link #begin} for the smaller cutscenes, beside which a game can be started at once: the transfer stands then. */
+        String beginCutscenes();
+
+        /** How much of all that is to come is here, and which Mod is coming; for the smaller cutscenes, how much of what was offered. */
         void receiving(String mod, long done, long total);
 
         /** A Mod was added: it is switched on and the game's file written. What more there is to say of it; empty for nothing. */
         String added(ModImport.Found found) throws IOException;
 
-        /** The transfer is over, after a {@link #begin} that said null. */
+        /** The transfer is over, after a {@link #begin} or {@link #beginCutscenes} that said null. */
         void ended(String said, boolean wrong);
     }
 
     /** The limits of a connection, in milliseconds; the tests take less. */
     static int handshakeMs = 15_000, silentMs = 30_000;
+    /** How long it may take until a game that was started is seen between two pieces. */
+    static int playsMs = 500;
     /** How often a transfer tells the PC that the App is there; the tests take other times. */
     static int beatMs = 5_000;
 
@@ -263,7 +273,7 @@ public final class PcReceiver implements Closeable {
         caller.saidHello = true;
         for (int i = 0; i < PcWire.MAGIC.length; i++) if (hello[i] != PcWire.MAGIC[i]) return;
         int version = hello[4] & 0xff, kind = hello[5] & 0xff;
-        if (version != PcWire.VERSION || kind != PcWire.MODS) {
+        if (version != PcWire.VERSION || kind != PcWire.MODS && kind != PcWire.CUTSCENES) {
             out.write(PcWire.MAGIC);
             out.writeByte(PcWire.VERSION);
             out.writeByte(version != PcWire.VERSION ? 1 : 2);
@@ -311,9 +321,9 @@ public final class PcReceiver implements Closeable {
             try {
                 connection.setSoTimeout(silentMs);
                 cancelled = false;
-                new Session(connection, in,
-                        new PcWire.In(in, PcWire.hmac(key, PcWire.ascii("wr keys c"), hello, answer)),
-                        new PcWire.Out(out, PcWire.hmac(key, PcWire.ascii("wr keys s"), hello, answer))).run();
+                PcWire.In from = new PcWire.In(in, PcWire.hmac(key, PcWire.ascii("wr keys c"), hello, answer));
+                PcWire.Out to = new PcWire.Out(out, PcWire.hmac(key, PcWire.ascii("wr keys s"), hello, answer));
+                (kind == PcWire.MODS ? new ModSession(connection, in, from, to) : new CutsceneSession(connection, in, from, to)).run();
             } finally {
                 open = null;
             }
@@ -334,7 +344,7 @@ public final class PcReceiver implements Closeable {
     }
 
     /** Why the transfer ends, to be told to both sides. */
-    private static final class Refused extends IOException {
+    static final class Refused extends IOException {
         private static final long serialVersionUID = 1L;
 
         Refused(String why) {
@@ -354,17 +364,17 @@ public final class PcReceiver implements Closeable {
         }
     }
 
-    /** What a PC that has proved itself asks for, from its offer to its goodbye. */
-    private final class Session {
+    /** What a PC that has proved itself asks for, from its first frame to its goodbye. */
+    private abstract class Session {
         private final Socket connection;
         private final InputStream raw;
-        private final PcWire.In in;
-        private final PcWire.Out out;
-        private final List<String> said = new ArrayList<>(); // (what each Mod that was added has to say)
-        private boolean wrongly;
-        private long done, total;
-        private String mod = "";
+        final PcWire.In in;
+        final PcWire.Out out;
+        final List<String> said = new ArrayList<>(); // (what the Player is told at its end)
+        boolean wrongly;
+        volatile String waits = ""; // (what it stands for)
         private Timer beating; // (null: no transfer runs)
+        private boolean begun;
 
         /**
          * Tells the PC every few seconds that the App is there, whatever the transfer's thread is at: it may stand for a long while, such
@@ -376,7 +386,7 @@ public final class PcReceiver implements Closeable {
                 @Override
                 public void run() {
                     try {
-                        out.write(PcWire.WORKING, new byte[0]);
+                        out.write(PcWire.WORKING, waits.getBytes(StandardCharsets.UTF_8));
                     } catch (IOException e) {
                         cancel(); // (the connection is gone: the session finds that out by itself)
                     }
@@ -391,25 +401,30 @@ public final class PcReceiver implements Closeable {
             this.out = out;
         }
 
-        void run() throws IOException {
-            boolean begun = false;
+        /** All of it. Whatever it throws is told to both sides. */
+        abstract void work() throws IOException;
+
+        /** What there is to say of what came, whatever ended it. */
+        void ending() {}
+
+        /** From here on a transfer runs, unless the App says why not. */
+        final void begin(Supplier<String> asked) throws IOException {
+            // (the page can't end the listening under it from here on; and the App is asked outside the lock, since it asks the
+            // screen's thread, which may be waiting for the lock)
+            synchronized (PcReceiver.this) {
+                if (closed) throw new Refused("The handheld stopped listening.");
+                transferring = true;
+            }
+            String why = asked.get();
+            if (why != null) throw new Refused(why);
+            begun = true;
+            beat();
+        }
+
+        final void run() throws IOException {
             String ending = null;
             try {
-                List<Coming> mods = offered(in.read(PcWire.MOST_OFFER));
-                long[] plan = prepare(mods);
-                List<String> names = new ArrayList<>();
-                for (Coming coming : mods) names.add(coming.mod.label);
-                // (the page can't end the listening under it from here on; and the App is asked outside the lock, since it asks the
-                // screen's thread, which may be waiting for the lock)
-                synchronized (PcReceiver.this) {
-                    if (closed) throw new Refused("The handheld stopped listening.");
-                    transferring = true;
-                }
-                String why = host.begin(names);
-                if (why != null) throw new Refused(why);
-                begun = true;
-                beat();
-                send(mods, plan);
+                work();
             } catch (Refused e) {
                 ending = e.getMessage();
                 tell(ending);
@@ -429,6 +444,7 @@ public final class PcReceiver implements Closeable {
             } finally {
                 if (beating != null) beating.cancel();
                 if (begun) {
+                    ending();
                     if (ending != null) said.add(ending);
                     host.ended(String.join(" ", said), ending != null || wrongly);
                 }
@@ -446,6 +462,57 @@ public final class PcReceiver implements Closeable {
             } catch (IOException e) {
                 // (the connection is gone: the Player reads it on the handheld)
             }
+        }
+
+        /** Whether something is in the way of going on, in words that go on "The handheld waits: "; empty when nothing is. */
+        String inTheWay() {
+            return host.device().batteryLow() ? "its battery is low, and no charger is plugged in" : "";
+        }
+
+        final void stopIfAsked() throws IOException {
+            ModImport.Device device = host.device();
+            while (true) {
+                if (cancelled || device.stopped()) throw new ModImport.Stopped();
+                waits = inTheWay();
+                if (waits.isEmpty()) return;
+                device.pause();
+            }
+        }
+
+        /** The pieces of a file that is coming, to its end. */
+        final void pieces(PcInbox.Arriving arriving, IntConsumer came) throws IOException {
+            while (arriving.left() > 0) {
+                stopIfAsked();
+                PcWire.Frame frame = in.read((int) Math.min(PcWire.MOST_DATA, arriving.left()));
+                if (frame.type() != PcWire.DATA || frame.payload().length == 0) throw new IOException("no data");
+                stopIfAsked(); // (it may have waited long for that one: nothing is written under a game that was started meanwhile)
+                try {
+                    arriving.write(frame.payload());
+                } catch (IOException e) {
+                    throw new Refused("The handheld can't write it. Is its storage full? What arrived is kept.");
+                }
+                came.accept(frame.payload().length);
+            }
+        }
+    }
+
+    /** Mods: offered all at once, each added once all of it is here. */
+    private final class ModSession extends Session {
+        private long done, total;
+        private String mod = "";
+
+        ModSession(Socket connection, InputStream raw, PcWire.In in, PcWire.Out out) {
+            super(connection, raw, in, out);
+        }
+
+        @Override
+        void work() throws IOException {
+            List<Coming> mods = offered(in.read(PcWire.MOST_OFFER));
+            long[] plan = prepare(mods);
+            List<String> names = new ArrayList<>();
+            for (Coming coming : mods) names.add(coming.mod.label);
+            begin(() -> host.begin(names));
+            send(mods, plan);
         }
 
         private List<Coming> offered(PcWire.Frame frame) throws IOException {
@@ -576,18 +643,10 @@ public final class PcReceiver implements Closeable {
             mod = coming.mod.label;
             try (PcInbox.Arriving arriving = coming.inbox.arriving(file, at)) {
                 host.receiving(mod, done, total);
-                while (arriving.left() > 0) {
-                    stopIfAsked();
-                    PcWire.Frame frame = in.read((int) Math.min(PcWire.MOST_DATA, arriving.left()));
-                    if (frame.type() != PcWire.DATA || frame.payload().length == 0) throw new IOException("no data");
-                    try {
-                        arriving.write(frame.payload());
-                    } catch (IOException e) {
-                        throw new Refused("The handheld can't write it. Is its storage full? What arrived is kept.");
-                    }
-                    done += frame.payload().length;
+                pieces(arriving, bytes -> {
+                    done += bytes;
                     host.receiving(mod, done, total);
-                }
+                });
                 boolean right = arriving.finish();
                 if (right) {
                     coming.have[index] = file.size();
@@ -636,14 +695,83 @@ public final class PcReceiver implements Closeable {
             byte[] text = words.getBytes(StandardCharsets.UTF_8);
             out.write(PcWire.RESULT, ByteBuffer.allocate(1 + text.length).put((byte) (right ? 1 : 0)).put(text).array());
         }
+    }
 
-        private void stopIfAsked() throws IOException {
-            ModImport.Device device = host.device();
-            if (cancelled || device.stopped()) throw new ModImport.Stopped();
-            while (device.batteryLow()) {
-                device.pause();
-                if (cancelled || device.stopped()) throw new ModImport.Stopped();
+    /** The smaller cutscenes: the App says what it needs, and takes each as soon as it is whole. While a game runs, all of it stands. */
+    private final class CutsceneSession extends Session {
+        static final String NAME = "cutscenes";
+        private final PcCutscenes.Device device = host.cutscenes();
+        private PcCutscenes cutscenes;
+        private long asked = -1;
+        private boolean plays;
+
+        CutsceneSession(Socket connection, InputStream raw, PcWire.In in, PcWire.Out out) {
+            super(connection, raw, in, out);
+        }
+
+        @Override
+        String inTheWay() {
+            // (asked between every two pieces, and Android's answer costs more than that)
+            long now = System.nanoTime() / 1_000_000;
+            if (asked < 0 || now - asked >= playsMs || plays) {
+                asked = now;
+                plays = device.gameRuns();
             }
+            return plays ? "the game is running. It goes on by itself after it" : super.inTheWay();
+        }
+
+        @Override
+        void work() throws IOException {
+            cutscenes = new PcCutscenes(device, this::stopIfAsked);
+            begin(host::beginCutscenes);
+            cutscenes.settle();
+            out.write(PcWire.NEEDS, cutscenes.needs().getBytes(StandardCharsets.UTF_8));
+            while (true) {
+                stopIfAsked();
+                PcWire.Frame frame = in.read(PcWire.MOST_CUTSCENES);
+                stopIfAsked();
+                ByteBuffer said = ByteBuffer.wrap(frame.payload());
+                if (frame.type() == PcWire.BYE) break;
+                if (frame.type() == PcWire.OFFER) {
+                    cutscenes.offer(said);
+                    host.receiving(NAME, 0, cutscenes.total());
+                } else if (frame.type() == PcWire.FILE) {
+                    int index = said.getInt();
+                    byte[] sum = new byte[PcWire.PROOF];
+                    said.get(sum);
+                    one(cutscenes.begin(index, sum));
+                } else if (frame.type() != PcWire.WORKING) {
+                    throw new IOException("a frame of type " + frame.type());
+                }
+            }
+            cutscenes.over();
+        }
+
+        private void one(PcCutscenes.One one) throws IOException {
+            out.write(PcWire.HERE, ByteBuffer.allocate(8).putLong(one.have).array());
+            if (!one.whole()) {
+                try (PcInbox.Arriving arriving = one.arriving()) {
+                    pieces(arriving, bytes -> {
+                        cutscenes.came(bytes);
+                        host.receiving(NAME, cutscenes.done(), cutscenes.total());
+                    });
+                    if (!arriving.finish()) {
+                        one.again();
+                        out.write(PcWire.FILEOK, new byte[] {0});
+                        return;
+                    }
+                }
+            }
+            String why = one.take();
+            host.receiving(NAME, cutscenes.done(), cutscenes.total());
+            byte[] words = why == null ? new byte[0] : why.getBytes(StandardCharsets.UTF_8);
+            out.write(PcWire.FILEOK, ByteBuffer.allocate(1 + words.length).put((byte) (why == null ? 1 : 2)).put(words).array());
+        }
+
+        @Override
+        void ending() {
+            said.add(cutscenes.said());
+            wrongly = cutscenes.wrong();
         }
     }
 }
