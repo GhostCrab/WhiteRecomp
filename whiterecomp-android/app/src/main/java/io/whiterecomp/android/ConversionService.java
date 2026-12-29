@@ -11,6 +11,8 @@ import android.util.Log;
 import io.whiterecomp.android.core.CutsceneConversion;
 import io.whiterecomp.android.core.CutsceneConversion.Progress;
 import io.whiterecomp.android.core.CutsceneConversion.Stage;
+import io.whiterecomp.android.core.Cutscenes;
+import io.whiterecomp.android.core.CutscenesNotice;
 import io.whiterecomp.android.core.CutscenesPage;
 import io.whiterecomp.android.core.GameDownload;
 import io.whiterecomp.android.core.GameFiles;
@@ -18,6 +20,7 @@ import io.whiterecomp.android.core.GameFilesException;
 import io.whiterecomp.android.core.GameMove;
 import io.whiterecomp.android.core.MeteredQuestion;
 import io.whiterecomp.android.core.OptionsTable;
+import io.whiterecomp.android.core.SetupFlow;
 import io.whiterecomp.android.core.fetch.StoppedException;
 import io.whiterecomp.android.core.mods.ModTurn;
 import io.whiterecomp.android.core.steam.SteamException;
@@ -32,6 +35,9 @@ import java.nio.file.Paths;
  * Whatever ends it, the Launcher goes on with it the next time it is in front, unless the Player paused it or was told of a problem. While a
  * game, a Build, a preparing of shaders, a download or a move of the files runs, it waits, and its converter is ended.
  *
+ * <p>What a new Player chose in setup begins by itself once setup has come through the shaders (SetupFlow.cutscenesBegin). With the App out of
+ * sight, a notification says how it ended, or what it needs the Player for (the core's CutscenesNotice).
+ *
  * <p>The originals that aren't there it downloads from Steam, one at a time, where the Player said yes to that; it asks before a metered connection
  * as the game's download does (Metered).
  *
@@ -43,6 +49,9 @@ public final class ConversionService extends WorkService {
     static final String TITLE = "Making cutscenes smaller";
     private static final String PAUSE = "pause";
     private static final int PAUSED_BY_ANDROID = 16;
+    /** The notification that it is over, and its kind (Notifications.tell). */
+    private static final int NOTICE = 17;
+    private static final String NOTICE_CHANNEL = "cutscenes-over";
 
     /**
      * @param progress null until there is something to say
@@ -126,8 +135,14 @@ public final class ConversionService extends WorkService {
         }
     }
 
+    /** The Player is in the App again, and sees how it went. */
+    static void takeNoticeAway(Context c) {
+        c.getSystemService(NotificationManager.class).cancel(NOTICE);
+    }
+
     private static void run(Context c) {
         status = new Status(true, null, "", false);
+        takeNoticeAway(c); // (the last one's)
         c.getSystemService(NotificationManager.class).cancel(PAUSED_BY_ANDROID);
         c.startForegroundService(new Intent(c, ConversionService.class));
     }
@@ -142,6 +157,7 @@ public final class ConversionService extends WorkService {
         boolean mended = status.problem().equals(CutscenesPage.NEEDS_BUILD) && !DeviceCutscenes.needsBuild(c) || status.signedOut() && Steam.account(c).signedIn();
         boolean toldOfProblem = !status.problem().isEmpty() && !mended;
         if (status.running() || toldOfProblem || !CutsceneConversion.goesOn(records(c), DownloadService.records(c))) return;
+        if (CutsceneConversion.afterShaders(records(c)) && !SetupFlow.cutscenesBegin(LauncherActivity.setupResults(c), ShaderService.running())) return;
         if (GameFiles.look(new DeviceStorage(c)).state() == GameFiles.State.THERE) run(c);
     }
 
@@ -200,8 +216,16 @@ public final class ConversionService extends WorkService {
             Status ended = make();
             Log.i(LauncherActivity.TAG, "cutscenes: making them smaller ended: " + (ended.problem().isEmpty() ? "nothing is wrong" : ended.problem()));
             status = ended;
+            tell(ended);
         });
         return START_NOT_STICKY;
+    }
+
+    private void tell(Status ended) {
+        GameFiles game = GameFiles.look(new DeviceStorage(this));
+        Cutscenes there = Cutscenes.look(game.state() == GameFiles.State.THERE ? Paths.get(game.folder()) : null);
+        CutscenesNotice.of(records(this), there, ended.problem(), ended.signedOut(), GameProcess.appInFront(this)).ifPresent(
+                notice -> Notifications.tell(this, NOTICE, NOTICE_CHANNEL, "Making cutscenes is over", notice.title(), notice.text(), notice.page()));
     }
 
     private Status make() {

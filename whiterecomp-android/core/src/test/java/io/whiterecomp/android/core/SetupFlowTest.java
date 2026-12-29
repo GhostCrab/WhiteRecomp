@@ -74,6 +74,27 @@ class SetupFlowTest {
         assertEquals(Step.DONE, now());
     }
 
+    private boolean cutscenesBegin(boolean shadersRun) {
+        return SetupFlow.cutscenesBegin(new SetupFlow.Results(welcomed, GameFiles.look(storage), signedIn, prepared, library, shadersDue), shadersRun);
+    }
+
+    /** They are no step: setup is done when they begin. */
+    @Test
+    void theCutscenesComeAfterTheShadersOrASkipOfThem() {
+        storage.folders.add(GAME_FOLDER);
+        assertFalse(cutscenesBegin(false)); // (the game is still being downloaded)
+        storage.gameIn(GAME_FOLDER);
+        shadersDue = true;
+        assertFalse(cutscenesBegin(false)); // (the Build comes first)
+        library = true;
+        assertEquals(Step.SHADERS, now());
+        assertFalse(cutscenesBegin(false));
+        assertTrue(cutscenesBegin(true)); // (they wait for these to be over)
+        shadersDue = false;
+        assertEquals(Step.DONE, now());
+        assertTrue(cutscenesBegin(false));
+    }
+
     @Test
     void homeSaysPlayWhileSetupIsAtTheShaders() {
         GameLibraryTest.FakeFolder folder = new GameLibraryTest.FakeFolder();

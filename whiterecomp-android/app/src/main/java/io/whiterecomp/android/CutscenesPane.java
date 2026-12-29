@@ -104,6 +104,8 @@ final class CutscenesPane implements TabbedPage.Content {
             Ui.below(pane, Ui.control(activity, 0, "Go to Steam", Ui.Kind.PRIMARY, () -> open.accept(LauncherPage.STEAM)), 10); // (it goes on by itself after the sign-in)
         } else if (!problem.isEmpty()) {
             goOn(pane, "Try again", () -> ConversionService.goOn(activity));
+        } else if (CutsceneConversion.afterShaders(records)) {
+            Ui.below(pane, Ui.body(activity, "They come by themselves once the shaders are prepared or skipped."), 10);
         } else if (page.leftToMake() && (paused || !givenUp.isPresent())) {
             Ui.below(pane, Ui.body(activity, paused ? "Making the rest smaller is paused." : "The rest can be made smaller too."), 10);
             // (without a pause it is a game with smaller ones that this App has no record of: it begins with what is there)
@@ -113,7 +115,7 @@ final class CutscenesPane implements TabbedPage.Content {
             goOn(pane, "Try again", () -> ConversionService.again(activity));
         }
         if (!page.makeSmaller().isEmpty()) Ui.below(pane, Ui.section(activity, "Smaller cutscenes"), 18);
-        if (problem.isEmpty() && DeviceCutscenes.needsBuild(activity)) page.needsBuild().ifPresent(note -> Ui.below(pane, Ui.warning(activity, note), 8));
+        if (problem.isEmpty() && !CutsceneConversion.afterShaders(records) && DeviceCutscenes.needsBuild(activity)) page.needsBuild().ifPresent(note -> Ui.below(pane, Ui.warning(activity, note), 8));
         for (CutscenesPage.Row row : page.makeSmaller()) {
             Ui.below(pane, Ui.row(activity, row.label(), row.note(), "", () -> press(page, row.change())), 10);
         }

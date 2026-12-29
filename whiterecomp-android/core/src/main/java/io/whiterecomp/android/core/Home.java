@@ -17,8 +17,9 @@ import java.util.Optional;
  * @param line what is there or missing, or how the last game ended, in a sentence for the Player
  * @param log lines about a bad ending to read, oldest first; empty when there are none
  * @param saves what the saves' sync needs the Player for, in a line of its own
+ * @param cutscenes how many of the cutscenes are ready, while some are missing, in a line of its own; empty for none (CutscenesLine)
  */
-public record Home(Action next, String line, List<String> log, SyncNeed saves) {
+public record Home(Action next, String line, List<String> log, SyncNeed saves, String cutscenes) {
     /** The button's four states, in the order a new Player meets them. */
     public enum Action {
         SET_UP("Set up"),
@@ -39,12 +40,17 @@ public record Home(Action next, String line, List<String> log, SyncNeed saves) {
     }
 
     Home(Action next, String line, List<String> log) {
-        this(next, line, log, SyncNeed.NOTHING);
+        this(next, line, log, SyncNeed.NOTHING, "");
     }
 
     /** The same with that line about the saves. */
     public Home with(SyncNeed saves) {
-        return new Home(next, line, log, saves);
+        return new Home(next, line, log, saves, cutscenes);
+    }
+
+    /** The same with that line about the cutscenes, once the game can be played: before that the way there is what counts. */
+    public Home withCutscenes(Optional<CutscenesLine> line) {
+        return next == Action.PLAY && line.isPresent() ? new Home(next, this.line, log, saves, line.get().text()) : this;
     }
 
     /** The same, saying that the Player skipped shaders that are still to be prepared (ShaderTurn), and where to do it. */
@@ -57,7 +63,7 @@ public record Home(Action next, String line, List<String> log, SyncNeed saves) {
     }
 
     private Home saying(String more) {
-        return next == Action.PLAY ? new Home(next, line + " " + more, log, saves) : this;
+        return next == Action.PLAY ? new Home(next, line + " " + more, log, saves, cutscenes) : this;
     }
 
     /**

@@ -29,6 +29,9 @@ final class DownloadDevice implements GameDownload.Device {
     volatile Runnable whileWaiting = () -> {};
     /** What happens whenever it is looked whether a game runs. */
     volatile Runnable whenAsked = () -> {};
+    /** The smaller cutscenes that come after it, as DownloadService knows them; null for none. */
+    CutsceneConversion.Records conversion;
+    private long after;
     int cutscenesTold;
     boolean toldOfSmaller;
     final AtomicInteger pauses = new AtomicInteger();
@@ -39,7 +42,8 @@ final class DownloadDevice implements GameDownload.Device {
 
     /** One run of the download that was begun, as DownloadService does it. */
     void run(SteamPort steam, SteamAccount account, GameDownload.Progress progress) throws IOException {
-        question = new MeteredQuestion(() -> metered, GameDownload.meteredYes(this));
+        after = conversion == null ? 0 : CutsceneConversion.toCome(conversion, this, appFolder.resolve(GameFiles.FOLDER));
+        question = new MeteredQuestion(() -> metered, conversion == null ? GameDownload.meteredYes(this) : CutsceneConversion.meteredYes(conversion, this));
         GameDownload.run(this, steam, account, progress);
     }
 
@@ -98,7 +102,7 @@ final class DownloadDevice implements GameDownload.Device {
 
     @Override
     public boolean mayDownload(long left) {
-        return question.mayDownload(left);
+        return question.mayDownload(left + after);
     }
 
     @Override

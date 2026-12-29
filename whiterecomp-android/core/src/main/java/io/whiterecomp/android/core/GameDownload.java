@@ -176,7 +176,8 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         all.removeAll(cutscenes.originals());
         String kept;
         if (now.isPresent()) {
-            boolean moreThanBefore = !now.get().cutscenes().originals().containsAll(cutscenes.originals()); // (the yes was to less)
+            CutsceneChoice before = now.get().cutscenes();
+            boolean moreThanBefore = !before.originals().containsAll(cutscenes.originals()) || cutscenes.smaller() != null && before.smaller() == null; // (the yes was to less)
             kept = extra(records, NOTHING_CHANGED) + (moreThanBefore ? "" : extra(records, METERED_YES));
         } else {
             records.clearChecked();
