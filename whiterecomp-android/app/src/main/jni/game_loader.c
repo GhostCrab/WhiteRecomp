@@ -21,6 +21,7 @@
 typedef void (*Native_Activity_Entry)(ANativeActivity *activity, void *saved_state, size_t saved_state_size);
 typedef void (*Dock_Start)(ANativeActivity *activity);
 typedef void (*Prepare_Start)(const char *files);
+typedef const char *(*Smaller_Start)(const char *request);
 
 // The game library's path from GameActivity.gameLibraryPath() (the core's GameLibrary decides it), malloc'd; NULL
 // when there is none. activity->clazz is the GameActivity object itself (the NDK's name for it is historical).
@@ -69,6 +70,24 @@ static void library_failed(ANativeActivity *activity, const char *path, const ch
 		(*env)->ExceptionDescribe(env);
 		(*env)->ExceptionClear(env);
 	}
+}
+
+// SmallerService's: the game library in the mode that makes cutscenes smaller (game-hooks/smaller.c), with no Activity at all. NULL when it
+// has begun, on a thread of its own; else why it hasn't.
+JNIEXPORT jstring JNICALL Java_io_whiterecomp_android_SmallerService_start(JNIEnv *env, jclass cls, jstring library, jstring request) {
+	(void)cls;
+	const char *path = (*env)->GetStringUTFChars(env, library, NULL), *file = (*env)->GetStringUTFChars(env, request, NULL);
+	const char *why = "no memory";
+	if (path != NULL && file != NULL) {
+		void *game = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+		Smaller_Start start = game == NULL ? NULL : (Smaller_Start)dlsym(game, "whiterecomp_smaller_start");
+		if (game == NULL) why = dlerror();
+		else if (start == NULL) why = "this Build can't make cutscenes smaller";
+		else why = start(file);
+	}
+	if (path != NULL) (*env)->ReleaseStringUTFChars(env, library, path);
+	if (file != NULL) (*env)->ReleaseStringUTFChars(env, request, file);
+	return why == NULL || (*env)->ExceptionCheck(env) ? NULL : (*env)->NewStringUTF(env, why);
 }
 
 // NativeActivity's startup call. Every failure is logged and closes the game Activity, never crashes: the

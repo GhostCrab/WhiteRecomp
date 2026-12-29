@@ -20,6 +20,11 @@
             android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+        <!-- (making cutscenes smaller, begun over adb: SmallerStart.java. The permission is one that adb's shell has and no other app can get) -->
+        <receiver
+            android:name=".SmallerStart"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
         <!-- (what holds up the screen's thread, in the log: SlowWork.java) -->
         <provider
             android:name=".SlowWork"

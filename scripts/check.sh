@@ -39,7 +39,7 @@
 #      VIBRATE, no storage permission but All files access, one copy of the game), and the fork's C files the Build links into the game, with
 #      the tests of the Turnip hook, the buttons' hook, the Dock's and the Companion's reading of the game, compiled by the NDK (device-checks/turnip-hook-check.sh,
 #      device-checks/buttons-check.sh, device-checks/dock-check.sh, device-checks/game-state-check.sh and
-#      device-checks/prepare-check.sh, --compile-only)
+#      device-checks/prepare-check.sh and device-checks/smaller-check.sh, --compile-only)
 #   8. a release of the App could be made of this (scripts/check-release-apk.sh: its size, nothing of the debug APK or the Bundle in
 #      it), and that check refuses what it should (scripts/check-release-apk-test.sh). Not in the commit hook: it takes over a minute
 #
@@ -270,9 +270,10 @@ fi
 
 step "hooks reach the game's memory by its checked reader"
 # (a wrong address read directly ends the game, and a write could spoil a Save. Allowed: the reader itself, take(), and clearing a
-# block of our own from xrc_alloc: the names scratch and iterator; and prepare.c alone filling one with a shader, own_block)
+# block of our own from xrc_alloc: the names scratch and iterator; prepare.c alone filling one with a shader, own_block; and in smaller.c, in
+# whose mode no game runs either, ours(), which answers for the hook's own blocks alone)
 direct=$(grep -nE '\bxrc_mem\b' whiterecomp-android/game-hooks/*.c | grep -vE '^[^:]*:[0-9]+:[[:space:]]*//' |
-	grep -vE ':extern unsigned char \*xrc_mem;|^whiterecomp-android/game-hooks/prepare\.c:[0-9]+:.*memcpy\(xrc_mem \+ own_block, code, size\);|ssize_t in = write\(pipe_end\[1\], xrc_mem \+ addr, n\);|memset\(xrc_mem \+ (scratch|iterator), 0, 32\);' || true)
+	grep -vE ':extern unsigned char \*xrc_mem;|^whiterecomp-android/game-hooks/prepare\.c:[0-9]+:.*memcpy\(xrc_mem \+ own_block, code, size\);|^whiterecomp-android/game-hooks/smaller\.c:[0-9]+:[[:space:]]*return xrc_mem \+ own_block;|ssize_t in = write\(pipe_end\[1\], xrc_mem \+ addr, n\);|memset\(xrc_mem \+ (scratch|iterator), 0, 32\);' || true)
 if [[ -n "$direct" ]]; then
 	echo "the game's memory used directly (use game_state.c's take, word or follow; CODING_STANDARDS.md):"; printf '%s\n' "$direct"; flunk
 else
@@ -391,6 +392,7 @@ else
 			bash whiterecomp-android/device-checks/dock-check.sh --compile-only || flunk
 			bash whiterecomp-android/device-checks/game-state-check.sh --compile-only || flunk
 			bash whiterecomp-android/device-checks/prepare-check.sh --compile-only || flunk
+			bash whiterecomp-android/device-checks/smaller-check.sh --compile-only || flunk
 			[[ $fail != "$failed_before" ]] || echo "$app_key" > "$app_passed"
 		else
 			flunk

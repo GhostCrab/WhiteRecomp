@@ -135,6 +135,13 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- (the game's library in the mode that makes cutscenes smaller: SmallerService says more) -->
+        <service
+            android:name=".SmallerService"
+            android:process=":cutscenes"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- (the game's library in the mode that only compiles shaders, in a process and a task of its own: ShaderGameActivity says more. The
              service beside it is bound while it runs) -->
         <activity
