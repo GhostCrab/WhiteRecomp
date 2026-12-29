@@ -61,6 +61,7 @@ namespace ModSender
             }
             foreach (string root in roots)
             {
+                if (!Launcher.OnThisPc(root)) continue;
                 all.Add(root);
                 try
                 {
@@ -69,7 +70,7 @@ namespace ModSender
                     foreach (Match path in Regex.Matches(File.ReadAllText(list), "^\\s*\"path\"\\s+\"([^\"]+)\"", RegexOptions.Multiline))
                     {
                         string library = path.Groups[1].Value.Replace("\\\\", "\\");
-                        if (library.IndexOfAny(Path.GetInvalidPathChars()) < 0) all.Add(library);
+                        if (Launcher.OnThisPc(library)) all.Add(library);
                     }
                 }
                 catch (IOException) { }

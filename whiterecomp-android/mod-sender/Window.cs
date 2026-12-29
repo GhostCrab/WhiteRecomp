@@ -156,7 +156,7 @@ namespace ModSender
             Activated += delegate
             {
                 if (transfer != null) return;
-                if (cutscenes && (tools == null || !tools.Ready)) TryTools();
+                if (cutscenes && (tools == null || !tools.Ready)) LookForTools();
                 else if ((cutscenes || this.folder != null) && Rows().Count == 0) Show(this.folder);
             };
             FormClosing += delegate
@@ -224,7 +224,7 @@ namespace ModSender
             quality.Visible = cutscenes;
             Levels();
             Show(folder);
-            if (cutscenes && (tools == null || !tools.Ready)) TryTools();
+            if (cutscenes && (tools == null || !tools.Ready)) LookForTools();
         }
 
         // ---- the cutscenes that are made here
@@ -239,13 +239,21 @@ namespace ModSender
             look.Lit(qualities[0], picked == null);
             look.Lit(qualities[1], picked == Quality.Good);
             look.Lit(qualities[2], picked == Quality.Smallest);
-            wants.Text = "The quality of those that are made here. " + (handhelds != null ? "The handheld wants " + handhelds.Label + ". " : "")
+            wants.Text = Where() + "The quality of those that are made here. " + (handhelds != null ? "The handheld wants " + handhelds.Label + ". " : "")
                 + (transfer != null ? "Another choice counts from the next one on." : "All together take about 7 GB in Good and 4 GB in Smallest."
                     + (handhelds == null ? " Where none is chosen on the handheld, it is Good." : ""));
         }
 
-        /// Looks for the converter and FFmpeg and tries them, on a thread of its own.
-        void TryTools()
+        /// The folder of the programs that Start will start, for the Player to see before.
+        string Where()
+        {
+            if (tools == null || !tools.Ready || transfer != null) return "";
+            string one = System.IO.Path.GetDirectoryName(tools.Converter), other = System.IO.Path.GetDirectoryName(tools.Ffmpeg);
+            return "Start runs the converter in " + Short(one) + (one == other ? ", and FFmpeg there. " : ", and FFmpeg in " + Short(other) + ". ");
+        }
+
+        /// Looks for the converter and FFmpeg, on a thread of its own. It starts neither: that takes a press of Start.
+        void LookForTools()
         {
             string from = Game();
             if (trying || from == null) return;
@@ -255,7 +263,7 @@ namespace ModSender
             {
                 Tools now = null;
                 string why = "";
-                try { now = Tools.Find(data, from, byHand, ffmpegByHand); }
+                try { now = Tools.Look(data, from, byHand, ffmpegByHand); }
                 catch (Exception e) { why = e.Message; }
                 Later(delegate
                 {
@@ -265,6 +273,7 @@ namespace ModSender
                     tools = now;
                     folder = data;
                     if (!same && cutscenes && transfer == null) Show(folder);
+                    Levels();
                 });
             }) { IsBackground = true }.Start();
         }
@@ -274,7 +283,7 @@ namespace ModSender
             ContextMenuStrip menu = new ContextMenuStrip();
             menu.Items.Add("Choose the converter (bink2mp4.exe)...", null, delegate { PickTool("bink2mp4.exe", ref converter); });
             menu.Items.Add("Choose FFmpeg (ffmpeg.exe)...", null, delegate { PickTool("ffmpeg.exe", ref ffmpeg); });
-            menu.Items.Add("Look for both", null, delegate { converter = ffmpeg = null; tools = null; Show(folder); TryTools(); });
+            menu.Items.Add("Look for both", null, delegate { converter = ffmpeg = null; tools = null; Show(folder); LookForTools(); });
             menu.Show(byTools, new Point(0, byTools.Height));
         }
 
@@ -287,7 +296,7 @@ namespace ModSender
             }
             tools = null;
             Show(folder);
-            TryTools();
+            LookForTools();
         }
 
         const string Steps = "This PC can make the cutscenes smaller with two programs that WhiteRecomp for Windows brings along, its converter and FFmpeg. They don\u2019t come with this one.\n\n"
@@ -394,7 +403,7 @@ namespace ModSender
                     game = dialog.SelectedPath;
                     tools = null;
                     Show(folder);
-                    TryTools();
+                    LookForTools();
                 }
                 else Tell("That isn't the game's folder.", look.Bad, "It has the folder white_data in it.");
             }
@@ -490,7 +499,9 @@ namespace ModSender
             try { files = Cutscenes.All(Game()); }
             catch (Exception e) { Tell("The game\u2019s folder can\u2019t be read.", look.Bad, e.Message); return; }
             foreach (Mod file in files) if (!ticked.Exists(one => one.Word == file.Word)) file.Files.Clear();
-            Making making = new Making(tools, files);
+            string of = Game();
+            Tools chosen = Tools.Look(folder, of, converter, ffmpeg);
+            Making making = new Making(chosen, files);
             transfer = making.Stop;
             Busy(true);
             send.Text = "Stop";
@@ -507,7 +518,13 @@ namespace ModSender
                 shown = now;
                 Later(delegate { if (transfer != null) progress.Set(done, total); });
             };
-            Work((out bool all) => making.Run(to, with, out all));
+            Work((out bool all) =>
+            {
+                making.Say("Trying the converter and FFmpeg...", "");
+                chosen.Try();
+                if (!chosen.Ready) throw new SendFailed(chosen.Why + " \"Tools\" lets you choose others.");
+                return making.Run(to, with, out all);
+            });
         }
 
         delegate List<string> Sending(out bool all);

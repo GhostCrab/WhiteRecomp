@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // For PcMakesCutscenesTest: stands in for Upstream's converter (bink2mp4.exe) and, under the name ffmpeg.exe, for FFmpeg. What it says and
 // which files it writes when are those of the converter that came with v0.0.44, and of FFmpeg 8.1.2, seen on 2026-12-29. The folder that
-// STAND_IN names says what it does: "mp4s" has what it "makes", "log.txt" gets how it was called, and while "hold" is there it goes on working.
+// STAND_IN names says what it does: "started.txt" gets a line whenever it is started, "mp4s" has what it "makes", "log.txt" gets how it was called, and while "hold" is there it goes on working.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -14,6 +14,7 @@ static class StandIn
 
     static int Main(string[] args)
     {
+        File.AppendAllText(Path.Combine(Told, "started.txt"), Process.GetCurrentProcess().MainModule.FileName + "\n");
         return Path.GetFileName(Process.GetCurrentProcess().MainModule.FileName) == "ffmpeg.exe" ? Ffmpeg(args) : Converter(args);
     }
 

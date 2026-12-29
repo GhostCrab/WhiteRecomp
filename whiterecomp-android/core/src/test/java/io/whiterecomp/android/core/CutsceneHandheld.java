@@ -24,7 +24,7 @@ final class CutsceneHandheld implements PcReceiver.Host, ModImport.Device, PcCut
     volatile long free = -1;
     volatile String refuses;
     volatile int told, paused;
-    volatile Runnable onReceiving = () -> {}, onPause = () -> {}, onBegin = () -> {};
+    volatile Runnable onReceiving = () -> {}, onPause = () -> {}, onBegin = () -> {}, onEnded = () -> {};
     volatile long done, total;
     final List<String> ended = Collections.synchronizedList(new ArrayList<>());
     final List<Boolean> wrong = Collections.synchronizedList(new ArrayList<>());
@@ -96,6 +96,7 @@ final class CutsceneHandheld implements PcReceiver.Host, ModImport.Device, PcCut
     public void ended(String said, boolean isWrong) {
         wrong.add(isWrong);
         ended.add(said);
+        onEnded.run();
     }
 
     @Override

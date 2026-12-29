@@ -107,6 +107,7 @@ public final class PcReceiver implements Closeable {
     private volatile boolean closed, locked, transferring, cancelled;
     private boolean pageOpen = true;
     private Held held; // (a transfer that broke off and may go on; null: none. Guarded by this)
+    private int begun; // (how many times a PC began; guarded by this)
     private int wrong;
 
     private PcReceiver(Host host, ServerSocket server, SecureRandom random) {
@@ -179,25 +180,35 @@ public final class PcReceiver implements Closeable {
     /** A transfer without its connection. The Host hears of its end once, however often it broke off. */
     private final class Held extends TimerTask {
         private final String said;
+        private final int came; // (cutscenes so far, over all of its connections)
 
-        Held(String said) {
+        Held(String said, int came) {
             this.said = said;
+            this.came = came;
         }
 
         @Override
         public void run() {
-            giveUp(said);
+            giveUp(said, false);
         }
 
-        /** No PC takes it up any more. Nothing when one just did. */
-        void giveUp(String why) {
+        /**
+         * No PC takes it up any more. Nothing when one just did.
+         *
+         * @param forGood nor does one begin another with this code: the PC, which can't be told, goes on calling
+         */
+        void giveUp(String why, boolean forGood) {
+            int before;
             synchronized (PcReceiver.this) {
                 if (held != this) return;
                 held = null;
                 cancel();
+                before = begun;
+                if (forGood || !pageOpen) shut();
             }
             host.ended(why, true);
             synchronized (PcReceiver.this) {
+                if (begun != before) return; // (with the page open a PC may have begun anew by now: that one runs)
                 transferring = false;
                 if (!pageOpen) shut();
             }
@@ -212,7 +223,7 @@ public final class PcReceiver implements Closeable {
     public void cancel() {
         cancelled = true;
         Held waiting = held();
-        if (waiting != null) waiting.giveUp("Cancelled on the handheld. What arrived is kept: send again, and it goes on from there.");
+        if (waiting != null) waiting.giveUp("Cancelled on the handheld. What arrived is kept: send again, and it goes on from there.", true);
         Socket connection = open;
         if (connection != null && !connection.isInputShutdown()) { // (asked more than once, it still has its last words)
             try {
@@ -228,7 +239,7 @@ public final class PcReceiver implements Closeable {
     @Override
     public void close() {
         Held waiting = held();
-        if (waiting != null) waiting.giveUp(waiting.said);
+        if (waiting != null) waiting.giveUp(waiting.said, true);
         shut();
     }
 
@@ -362,6 +373,8 @@ public final class PcReceiver implements Closeable {
             out.writeByte(verdict);
             out.flush();
             drain(connection, in);
+            Held waiting = verdict == 2 ? held() : null;
+            if (waiting != null) waiting.giveUp("The connection to the PC broke off, and then a wrong code was typed five times, so WhiteRecomp stopped listening. What arrived is kept.", true);
             return;
         }
         synchronized (calling) {
@@ -468,21 +481,31 @@ public final class PcReceiver implements Closeable {
             return false;
         }
 
+        /** What came over this one and those that it goes on from. */
+        int came() {
+            return 0;
+        }
+
+        /** It goes on from connections over which so many came. */
+        void goesOnFrom(int came) {}
+
         /** From here on a transfer runs, unless the App says why not; or the one that broke off goes on, of which the App knows. */
         final void begin(Supplier<String> asked) throws IOException {
-            boolean goesOn;
+            Held goesOn;
             // (the page can't end the listening under it from here on; and the App is asked outside the lock, since it asks the
             // screen's thread, which may be waiting for the lock)
             synchronized (PcReceiver.this) {
                 if (closed) throw new Refused("The handheld stopped listening.");
-                goesOn = held != null;
-                if (goesOn && !canBeHeld()) throw new Refused("The handheld waits for cutscenes from a PC. Cancel that there first.");
-                if (goesOn) held.cancel();
+                goesOn = held;
+                if (goesOn != null && !canBeHeld()) throw new Refused("The handheld waits for cutscenes from a PC. Cancel that there first.");
+                if (goesOn != null) goesOn.cancel();
                 held = null;
                 transferring = true;
+                PcReceiver.this.begun++;
             }
-            String why = goesOn ? null : asked.get();
+            String why = goesOn != null ? null : asked.get();
             if (why != null) throw new Refused(why);
+            if (goesOn != null) goesOnFrom(goesOn.came);
             begun = true;
             beat();
         }
@@ -529,7 +552,7 @@ public final class PcReceiver implements Closeable {
         private boolean hold(String said) {
             synchronized (PcReceiver.this) {
                 if (!canBeHeld() || pageOpen || closed || cancelled) return false;
-                held = new Held(said);
+                held = new Held(said, came());
                 deadline.schedule(held, returnMs);
                 return true;
             }
@@ -783,6 +806,7 @@ public final class PcReceiver implements Closeable {
         static final String NAME = "cutscenes";
         private final PcCutscenes.Device device = host.cutscenes();
         private PcCutscenes cutscenes;
+        private int before; // (that came before a break)
         private long asked = -1;
         private boolean plays;
 
@@ -804,6 +828,16 @@ public final class PcReceiver implements Closeable {
         @Override
         boolean canBeHeld() {
             return true;
+        }
+
+        @Override
+        int came() {
+            return before + cutscenes.taken();
+        }
+
+        @Override
+        void goesOnFrom(int came) {
+            before = came;
         }
 
         /** With how many are here: what a PC makes meanwhile comes one by one, so that their bytes say little about the whole. */
@@ -866,7 +900,7 @@ public final class PcReceiver implements Closeable {
 
         @Override
         void ending() {
-            said.add(cutscenes.said());
+            said.add(cutscenes.said(before));
             wrongly = cutscenes.wrong();
         }
     }
