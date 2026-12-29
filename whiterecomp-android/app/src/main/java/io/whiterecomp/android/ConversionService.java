@@ -6,6 +6,8 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import io.whiterecomp.android.core.CutsceneConversion;
@@ -41,6 +43,8 @@ import java.nio.file.Paths;
  * <p>The originals that aren't there it downloads from Steam, one at a time, where the Player said yes to that; it asks before a metered connection
  * as the game's download does (Metered).
  *
+ * <p>Another choice of cutscenes while it runs ends it first, and begins then ({@link #instead}).
+ *
  * <p>Its notification is SmallerService's too, under one number, so that the Player sees one.
  */
 public final class ConversionService extends WorkService {
@@ -48,6 +52,7 @@ public final class ConversionService extends WorkService {
     static final int NOTIFICATION = 15;
     static final String TITLE = "Making cutscenes smaller";
     private static final String PAUSE = "pause";
+    private static final String END = "end";
     private static final int PAUSED_BY_ANDROID = 16;
     /** The notification that it is over, and its kind (Notifications.tell). */
     private static final int NOTICE = 17;
@@ -67,6 +72,7 @@ public final class ConversionService extends WorkService {
     private static final Status IDLE = Status.ended("");
     private static volatile Status status = IDLE;
     private static volatile boolean moveBegins;
+    private static Runnable after; // (what comes once this has ended: on the screen's thread alone)
 
     static Status status() {
         return status;
@@ -144,7 +150,31 @@ public final class ConversionService extends WorkService {
         status = new Status(true, null, "", false);
         takeNoticeAway(c); // (the last one's)
         c.getSystemService(NotificationManager.class).cancel(PAUSED_BY_ANDROID);
-        c.startForegroundService(new Intent(c, ConversionService.class));
+        try {
+            c.startForegroundService(new Intent(c, ConversionService.class));
+        } catch (IllegalStateException e) { // (the Player left the App in this very moment: Android starts nothing then)
+            Log.w(LauncherActivity.TAG, "cutscenes: making them smaller begins when the App is in front again", e);
+            status = IDLE;
+        }
+    }
+
+    /**
+     * Another choice of cutscenes, which {@code begin} begins: at once, or once the work that is under way has ended. Of that nothing half made
+     * stays, and what is made and checked does.
+     */
+    static void instead(Context c, Runnable begin) {
+        if (!status.running()) {
+            begin.run();
+            return;
+        }
+        after = begin;
+        c.startService(new Intent(c, ConversionService.class).setAction(END));
+    }
+
+    private static void beginWhatComesAfter() {
+        Runnable begin = after;
+        after = null;
+        if (begin != null) begin.run();
     }
 
     static void pause(Context c) {
@@ -153,6 +183,7 @@ public final class ConversionService extends WorkService {
 
     /** Goes on with what was cut short. Not with what the Player paused, or was told of a problem with. */
     static void continueUnfinished(Context c) {
+        if (after != null) return; // (it has ended for another choice, which is about to begin)
         // (a Build made meanwhile is what it needed, and so is a new sign-in)
         boolean mended = status.problem().equals(CutscenesPage.NEEDS_BUILD) && !DeviceCutscenes.needsBuild(c) || status.signedOut() && Steam.account(c).signedIn();
         boolean toldOfProblem = !status.problem().isEmpty() && !mended;
@@ -207,6 +238,11 @@ public final class ConversionService extends WorkService {
             paused = true;
             stop = true;
             perform(startId, () -> {}); // (the run before it in the queue ends first)
+            return START_NOT_STICKY;
+        }
+        if (intent != null && END.equals(intent.getAction())) {
+            stop = true;
+            perform(startId, () -> new Handler(Looper.getMainLooper()).post(ConversionService::beginWhatComesAfter)); // (the run before it in the queue has ended by then)
             return START_NOT_STICKY;
         }
         paused = false; // (gone on with right after a pause, before this service was gone)

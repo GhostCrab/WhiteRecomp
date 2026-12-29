@@ -250,7 +250,7 @@ class CutsceneConversionTest {
             assertNull(busy, "begun beside something");
             assertFalse(alive, "two at once");
             assertTrue(Files.size(original) > 1 << 20, "made from what is no original");
-            String mp4 = to.getFileName().toString().replace(".new", "");
+            String mp4 = to.getFileName().toString().replace("." + level.word() + ".new", "");
             before.run();
             List<Does> left = does.getOrDefault(mp4, List.of());
             Does now = left.isEmpty() ? Does.MAKES : left.get(0);
@@ -261,7 +261,7 @@ class CutsceneConversionTest {
                     .filter(c -> c.scene().place() == place).findFirst().orElseThrow();
             assertEquals(cutscene.name(), mp4);
             int frames = cutscene.scene().frames();
-            byte[] whole = new MadeUpMp4(now == Does.MAKES_TOO_FEW ? frames - 1 : frames).bytes();
+            byte[] whole = mp4(now == Does.MAKES_TOO_FEW ? frames - 1 : frames, level);
             Path making = to.resolveSibling(to.getFileName() + ".making");
             Files.write(making, Arrays.copyOf(whole, whole.length / 2));
             alive = true;
@@ -297,6 +297,15 @@ class CutsceneConversionTest {
                     alive = false;
                 }
             };
+        }
+
+        /** One in another quality has another size, by an empty box at its end. */
+        static byte[] mp4(int frames, SmallerLevel level) {
+            byte[] whole = new MadeUpMp4(frames).bytes();
+            if (level == SmallerLevel.GOOD) return whole;
+            byte[] other = Arrays.copyOf(whole, whole.length + 8);
+            System.arraycopy(new byte[] {0, 0, 0, 8, 'f', 'r', 'e', 'e'}, 0, other, whole.length, 8);
+            return other;
         }
 
         // ---- what has to be true at any moment
@@ -420,7 +429,7 @@ class CutsceneConversionTest {
     @Test
     void oneThatWasMadeAndNotNotedIsTaken() throws IOException {
         World w = world(SHORT).asked();
-        Files.write(w.game.resolve("white_data/movie/z020_us.win32.mp4.new"), MadeUpMp4.of(CutsceneIndex.scenes(SHORT).get(0)));
+        Files.write(w.game.resolve("white_data/movie/z020_us.win32.mp4.good.new"), MadeUpMp4.of(CutsceneIndex.scenes(SHORT).get(0)));
         w.run();
         assertEquals(List.of(), w.started);
         assertEquals(State.SMALLER, w.state(SHORT));

@@ -8,6 +8,7 @@ package io.whiterecomp.android.core;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -526,6 +527,41 @@ class PcCutscenesTest {
         assertEquals(1, PcCutscenes.giveBack(w));
         assertEquals(State.SMALLER, w.state(SHORT));
         assertEquals(0, PcCutscenes.giveBack(w));
+    }
+
+    /** Smaller with one quality is chosen here, and the other was picked on the PC: what comes is there to stay. */
+    @Test
+    void oneInTheQualityThatWasPickedOnThePcIsNotMadeAnew() throws Exception {
+        for (SmallerLevel here : SmallerLevel.values()) {
+            CutsceneHandheld w = world("picked " + here.word(), SHORT);
+            w.wants(CutsceneChoice.NONE.made(here));
+            PcCutscenes session = new PcCutscenes(w, () -> {});
+            byte[] content = sent(SHORT).cutscenes.values().iterator().next();
+            session.offer(ByteBuffer.wrap(PcClient.offerOf("good", sent(SHORT))));
+            PcCutscenes.One one = session.begin(0, PcClient.sha(content));
+            try (PcInbox.Arriving arriving = one.arriving()) {
+                arriving.write(content);
+                arriving.finish();
+            }
+            assertNull(one.take());
+            assertEquals(State.SMALLER, w.state(SHORT));
+            assertTrue(Cutscenes.look(w.game).smaller().has(SmallerCutscenes.of(SHORT).get(0), here), here + ": it would be made anew");
+        }
+    }
+
+    /** The other quality was chosen on the handheld, and its original has just come from Steam for that: a transfer that begins now doesn't take it away. */
+    @Test
+    void anOriginalThatIsToBeMadeInTheOtherQualityStays() throws Exception {
+        CutsceneHandheld w = world("quality", SHORT);
+        Cutscene cutscene = SmallerCutscenes.of(SHORT).get(0);
+        Path made = Files.write(cutscene.made(w.game, SmallerLevel.GOOD), MadeUpMp4.of(cutscene.scene()));
+        SmallerCutscenes.put(w.game, cutscene, made, SmallerCutscenes.check(cutscene, made, "good", n -> {}));
+        w.wants(CutsceneChoice.NONE.made(SmallerLevel.SMALLEST));
+        new PcCutscenes(w, () -> {}).settle();
+        assertEquals(State.ORIGINAL, w.state(SHORT));
+        w.wants(CutsceneChoice.NONE.made(SmallerLevel.GOOD));
+        new PcCutscenes(w, () -> {}).settle();
+        assertEquals(State.SMALLER, w.state(SHORT));
     }
 
     /** The App was ended between its last byte and its place, and the PC doesn't send that one again. */

@@ -51,8 +51,10 @@ public record CutsceneChoice(Set<Language> originals, SmallerLevel smaller, bool
         return language == SmallerCutscenes.LANGUAGE ? new CutsceneChoice(more) : new CutsceneChoice(more, smaller, fromPc);
     }
 
+    /** None of that language any more, smaller ones neither. */
     public CutsceneChoice without(Language language) {
-        return new CutsceneChoice(originals.stream().filter(l -> l != language).collect(Collectors.toSet()), smaller, fromPc);
+        Set<Language> others = originals.stream().filter(l -> l != language).collect(Collectors.toSet());
+        return language == SmallerCutscenes.LANGUAGE ? new CutsceneChoice(others) : new CutsceneChoice(others, smaller, fromPc);
     }
 
     /** The English ones smaller, in that quality. */

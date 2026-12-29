@@ -80,7 +80,7 @@ class StorageChoiceTest {
         assertEquals(Room.WITHOUT_CUTSCENES, place(Kind.CARD).room());
         device.free.put("/storage/emulated/0", 21 * GB);
         assertEquals(Room.WITHOUT_CUTSCENES, place(Kind.APP).room());
-        device.free.put("/storage/emulated/0", 32 * GB);
+        device.free.put("/storage/emulated/0", 29 * GB);
         assertEquals(Room.WITHOUT_CUTSCENES, place(Kind.APP).room());
         device.free.put("/storage/emulated/0", 42 * GB); // (smaller ones, with the largest original beside them while they are made)
         assertEquals(Room.WITH_SMALLER, place(Kind.APP).room());
@@ -141,7 +141,7 @@ class StorageChoiceTest {
         assertEquals("113 GB free", place(Kind.APP).free());
         device.allFilesAccess = true;
         assertEquals("Stays when WhiteRecomp is uninstalled.", place(Kind.CARD).note());
-        device.free.put(FakeStorage.CARD, 30 * GB);
+        device.free.put(FakeStorage.CARD, 28 * GB);
         assertEquals("Stays when WhiteRecomp is uninstalled. Room for the game, but not for its cutscenes.", place(Kind.CARD).note());
         device.free.put(FakeStorage.CARD, 40 * GB);
         assertEquals("Stays when WhiteRecomp is uninstalled. Room for the game with smaller cutscenes, but not with the original ones.", place(Kind.CARD).note());

@@ -161,7 +161,9 @@ public final class PcCutscenes {
         if (said.hasRemaining()) throw new IOException("more than an offer");
         room(coming);
         offered = coming;
-        level = known(quality) ? quality : SmallerCutscenes.FOUND;
+        // (in another quality than the one chosen here the Player wanted it so on the PC: with that quality's name it would be made anew from Steam)
+        SmallerLevel chosen = device.choice().smaller();
+        level = known(quality) && (chosen == null || chosen.word().equals(quality)) ? quality : SmallerCutscenes.FOUND;
         total = coming.stream().mapToLong(Coming::size).sum();
     }
 
@@ -344,6 +346,8 @@ public final class PcCutscenes {
     /** @return false when the original can't be replaced */
     private static boolean standIn(Device device, Path game, Original file) throws IOException {
         if (!device.choice().wantsSmaller() || !replaceable(game, file)) return true;
+        SmallerLevel made = device.choice().smaller();
+        if (made != null && !SmallerCutscenes.look(game).hasAll(file, made)) return true; // (it is there to be made in the other quality: CutsceneConversion)
         device.smallerAreThere();
         return Cutscenes.putStandIn(game, file);
     }

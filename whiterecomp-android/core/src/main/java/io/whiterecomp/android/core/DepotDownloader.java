@@ -53,6 +53,9 @@ final class DepotDownloader {
         /** Whether the connection there is now may be used for the {@code left} bytes still to come (MeteredQuestion). */
         boolean mayDownload(long left);
 
+        /** The file has its name now, whole. Under the same lock as that. */
+        default void placed(DepotFile file) throws IOException {}
+
         /** The game's folder is about to be changed. */
         void changesBegin() throws IOException;
 
@@ -205,7 +208,10 @@ final class DepotDownloader {
             throw new GameFilesException("A file isn't as Steam has it, though every part of it was: " + file.name() + ". The storage may be failing. Try again.");
         }
         if (isProgram(item)) device.flush(); // (it says that all the others are there)
-        change(() -> Folders.move(part, there));
+        change(() -> {
+            Folders.move(part, there);
+            device.placed(file);
+        });
         checked.add(file, there);
     }
 

@@ -58,6 +58,12 @@ final class FakeDepot implements SteamPort.Depot {
         return this;
     }
 
+    /** Those originals alone, beside z000's English one. */
+    FakeDepot with(Cutscenes.Original... originals) {
+        for (Cutscenes.Original original : originals) add(original.name(), MadeUpCutscenes.file(9 + files.size(), CHUNK + 1000));
+        return this;
+    }
+
     private void add(String name, int size, int seed) {
         byte[] bytes = new byte[size];
         new Random(seed).nextBytes(bytes);

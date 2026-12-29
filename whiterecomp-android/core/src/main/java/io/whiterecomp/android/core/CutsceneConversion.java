@@ -4,6 +4,7 @@ package io.whiterecomp.android.core;
 import io.whiterecomp.android.core.Cutscenes.Original;
 import io.whiterecomp.android.core.SmallerCutscenes.Cutscene;
 import io.whiterecomp.android.core.fetch.StoppedException;
+import io.whiterecomp.android.core.files.Folders;
 import io.whiterecomp.android.core.steam.SteamAccount;
 import io.whiterecomp.android.core.steam.SteamException;
 import io.whiterecomp.android.core.steam.SteamPort;
@@ -21,6 +22,10 @@ import java.util.Map;
  * Makes the English cutscenes smaller that are there as originals, file by file: each cutscene of a file is made by the converter (the game's own
  * library, in a process of its own), checked and noted (SmallerCutscenes), and only when all of them are does the file's stand-in take the
  * original's place. Until then what isn't made plays from the original, so the game can be played at any time.
+ *
+ * <p>Another quality is the same work over again: whatever isn't there in the quality that is wanted counts as still to be made, and the one that
+ * is there plays until the new one takes its place, in one step. One that a repair found
+ * damaged and took away is made again as well ({@link #repair}).
  *
  * <p>Where the Player wants those too that aren't there, their originals come from Steam, one at a time (CutsceneDownload): the next one while
  * the last is being made, if there is room for both, so that there are never more than two. Those that were there before are used first. What
@@ -134,12 +139,13 @@ public final class CutsceneConversion {
      * How far it is.
      *
      * @param waitsFor while WAITING
-     * @param ready how many cutscenes are smaller of {@code all} that are or will be
+     * @param ready how many cutscenes are smaller of {@code all} that are or will be, in the quality that is wanted
      * @param frames of all of those together that are made, of {@code allFrames}
      * @param download the one that is under way; null for none
      * @param problem why nothing more can be downloaded, while what is there is still being made; null when nothing is wrong
+     * @param fromAnother some are there in another quality, and are replaced
      */
-    public record Progress(Stage stage, String waitsFor, int ready, int all, long frames, long allFrames, Download download, String problem) {
+    public record Progress(Stage stage, String waitsFor, int ready, int all, long frames, long allFrames, Download download, String problem, boolean fromAnother) {
         public int percent() {
             return allFrames <= 0 ? 0 : (int) (frames * 100 / allFrames);
         }
@@ -149,7 +155,7 @@ public final class CutsceneConversion {
             switch (stage) {
                 case WAITING: return "Waits: " + waitsFor + ".";
                 case BATTERY: return "Paused: the battery is low. It goes on once a charger is plugged in.";
-                default: return ready + " of " + all + " cutscenes are smaller";
+                default: return ready + " of " + all + (fromAnother ? " cutscenes are in the new quality" : " cutscenes are smaller");
             }
         }
 
@@ -191,6 +197,8 @@ public final class CutsceneConversion {
     private static final String AFTER_SHADERS = "after the shaders";
     /** Begun, and nothing changed yet: the choice there was before, which a no to a metered connection goes back to. */
     private static final String NOTHING_CHANGED = "nothing changed since=";
+    /** With that, each line of the record that there was before. */
+    private static final String WAS = "was ";
 
     /**
      * The Player wants the cutscenes smaller, by the choice given, and {@link #run} then does it.
@@ -200,7 +208,9 @@ public final class CutsceneConversion {
      */
     public static boolean begin(Records records, GameDownload.Records downloads, CutsceneChoice choice, boolean fromSteam) throws IOException {
         if (GameDownload.unfinished(downloads).isPresent()) return false;
-        records.conversion(fromSteam ? FROM_STEAM + "\n" + NOTHING_CHANGED + GameDownload.chosen(downloads) + "\n" : ""); // (first: without the choice it says nothing)
+        String before = "";
+        for (String line : records.conversion().split("\n")) if (!line.isEmpty() && !line.startsWith(WAS) && !line.startsWith(NOTHING_CHANGED)) before += WAS + line + "\n";
+        records.conversion(fromSteam ? FROM_STEAM + "\n" + NOTHING_CHANGED + GameDownload.chosen(downloads) + "\n" + before : ""); // (first: without the choice it says nothing)
         return GameDownload.choose(downloads, choice);
     }
 
@@ -244,7 +254,7 @@ public final class CutsceneConversion {
      */
     public static long toCome(Records records, GameDownload.Records downloads, Path game) {
         if (wants(downloads) == null || !downloads(records) || done(records)) return 0;
-        return Cutscenes.look(game).toDownload().stream().mapToLong(file -> bytesLeft(game, file)).sum();
+        return Cutscenes.look(game).toDownload(wants(downloads)).stream().mapToLong(file -> bytesLeft(game, file)).sum();
     }
 
     /** The yes to that question: for the game's download, and for these. */
@@ -287,14 +297,16 @@ public final class CutsceneConversion {
     }
 
     /**
-     * The Player said no to a metered connection, and {@link #run} has ended: with nothing changed yet, the choice is what it was before.
-     * Otherwise it is paused.
+     * The Player said no to a metered connection, and {@link #run} has ended: with nothing changed yet, the choice is what it was before, and
+     * what was made of that one goes on where it was. Otherwise it is paused.
      */
     public static void decline(Records records, GameDownload.Records downloads) throws IOException {
         for (String line : records.conversion().split("\n")) {
             if (!line.startsWith(NOTHING_CHANGED) || GameDownload.unfinished(downloads).isPresent()) continue;
+            StringBuilder before = new StringBuilder();
+            for (String was : records.conversion().split("\n")) if (was.startsWith(WAS)) before.append(was.substring(WAS.length())).append('\n');
             GameDownload.chooseAgain(downloads, line.substring(NOTHING_CHANGED.length()));
-            records.conversion("");
+            records.conversion(before.toString());
             return;
         }
         pause(records, true);
@@ -322,6 +334,17 @@ public final class CutsceneConversion {
     /** The Player wants those tried again that failed. */
     public static synchronized void again(Records records) throws IOException {
         keep(records, "", new LinkedHashMap<>());
+    }
+
+    /**
+     * A repair of the game found one that was made and isn't whole any more (GameDownload): it is made again, by itself, with its original from
+     * Steam. Called before that one is taken away. What was paused stays paused; without a wish for smaller ones made here nothing is.
+     */
+    public static synchronized void repair(Records records, GameDownload.Records downloads) throws IOException {
+        if (wants(downloads) == null || downloads(records) && !done(records)) return;
+        StringBuilder text = new StringBuilder(FROM_STEAM + "\n");
+        for (String line : records.conversion().split("\n")) if (!line.isEmpty() && !line.equals(DONE) && !line.equals(FROM_STEAM)) text.append(line).append('\n');
+        records.conversion(text.toString());
     }
 
     /** The names of the cutscenes that were given up (SmallerCutscenes.Cutscene.name). */
@@ -376,19 +399,28 @@ public final class CutsceneConversion {
 
     /** How large the smaller ones of the file that aren't there yet can come out. */
     private static long most(Cutscenes there, Original file, SmallerLevel level) {
-        return level.mostBytes(missing(there, file).stream().mapToLong(cutscene -> cutscene.scene().frames()).sum());
+        return level.mostBytes(missing(there, file, level).stream().mapToLong(cutscene -> cutscene.scene().frames()).sum());
     }
 
     /**
-     * How much has to be free before it is begun, for all to be made with those from Steam too: the result, the largest original beside it, and a
-     * margin, less what the originals that are there give back first.
+     * How much has to be free before it is begun, for all to be made with those from Steam too: the result as large as it usually comes out, beside
+     * it for a moment an original with its own smaller ones as large as they can, of the file that takes most then, and a margin; less what the originals that are
+     * there give back first. One in another quality gives its room back when the new one takes its place.
+     *
+     * <p>Should all come out larger than usual, the look before each file ({@link #needed}) finds that, and the work stops there.
      */
     static long neededWithDownload(Cutscenes there, SmallerLevel level) {
-        List<Original> toDownload = there.toDownload();
-        long back = originals(there).stream().mapToLong(file -> file.bytes() - most(there, file, level)).sum();
-        long result = toDownload.stream().mapToLong(file -> most(there, file, level)).sum();
-        long largest = toDownload.stream().mapToLong(Original::bytes).max().orElse(0);
-        return Math.max(needed(there, level), result + largest + StorageChoice.MARGIN_BYTES - Math.max(0, back));
+        List<Original> toDownload = there.toDownload(level);
+        long back = originals(there).stream().mapToLong(file -> file.bytes() - more(there, file, level)).sum();
+        long result = toDownload.stream().mapToLong(file -> more(there, file, level)).sum();
+        long beside = toDownload.stream().mapToLong(file -> file.bytes() + most(there, file, level) - more(there, file, level)).max().orElse(0);
+        return Math.max(needed(there, level), result + beside + StorageChoice.MARGIN_BYTES - Math.max(0, back));
+    }
+
+    /** How much more the file's smaller ones usually take in the end than now. */
+    private static long more(Cutscenes there, Original file, SmallerLevel level) {
+        List<Cutscene> missing = missing(there, file, level);
+        return Math.max(0, missing.stream().mapToLong(cutscene -> level.usualBytes(cutscene.scene().frames()) - there.smaller().bytes(cutscene)).sum());
     }
 
     /** What is still to come of an original: a part of it can be there. */
@@ -408,9 +440,9 @@ public final class CutsceneConversion {
         return files;
     }
 
-    private static List<Cutscene> missing(Cutscenes there, Original file) {
+    private static List<Cutscene> missing(Cutscenes there, Original file, SmallerLevel level) {
         List<Cutscene> missing = SmallerCutscenes.of(file);
-        missing.removeIf(there.smaller()::has);
+        missing.removeIf(cutscene -> there.smaller().has(cutscene, level));
         return missing;
     }
 
@@ -423,7 +455,7 @@ public final class CutsceneConversion {
     private final Shown shown;
     private Path game;
     private Cutscenes there;
-    private Progress far = new Progress(Stage.MAKING, null, 0, 0, 0, 0, null, null); // (what is there, by the last look)
+    private Progress far = new Progress(Stage.MAKING, null, 0, 0, 0, 0, null, null, false); // (what is there, by the last look)
     private CutsceneDownload download; // (null while there is none)
     private IOException problem; // (why nothing more is downloaded in this run)
     private int lost; // (given up since the last one that was made in this run)
@@ -453,6 +485,7 @@ public final class CutsceneConversion {
     }
 
     private void work() throws IOException {
+        boolean tidy = false;
         while (true) {
             if (device.stopped()) throw new StoppedException();
             SmallerLevel level = wants(device.downloads());
@@ -464,10 +497,11 @@ public final class CutsceneConversion {
             if (game == null) throw new GameFilesException("The game's files can't be reached now. Look at Storage in Settings.");
             if (afterShaders(device)) keep(device, "", failures(device)); // (it has begun: from here on it goes on whatever the shaders do)
             there = Cutscenes.look(game);
+            if (!tidy) tidy = tidy(level);
             boolean fromSteam = downloads(device);
-            far = far(there, fromSteam);
+            far = far(there, fromSteam, level);
             List<Original> left = originals(there);
-            List<Original> toCome = fromSteam ? there.toDownload() : new ArrayList<>();
+            List<Original> toCome = fromSteam ? there.toDownload(level) : new ArrayList<>();
             List<String> givenUp = givenUp(device);
             for (List<Original> files : Arrays.asList(left, toCome)) {
                 files.removeIf(file -> SmallerCutscenes.of(file).stream().anyMatch(cutscene -> givenUp.contains(cutscene.name())));
@@ -485,10 +519,29 @@ public final class CutsceneConversion {
                 continue;
             }
             Original file = thatFits(left, level);
-            List<Cutscene> missing = missing(there, file);
-            if (missing.isEmpty()) replace(file);
+            List<Cutscene> missing = missing(there, file, level);
+            if (missing.isEmpty()) replace(file, level);
             else make(missing.get(0), level);
         }
+    }
+
+    /**
+     * What another choice left halfway of cutscenes that are there already: the part of an original that is of no use now, or one that was made in
+     * another quality and not noted. First, since it can take gigabytes.
+     *
+     * @return whether that is done; it waits for whatever is in the way
+     */
+    private boolean tidy(SmallerLevel level) throws IOException {
+        for (Map.Entry<Original, Cutscenes.State> file : there.there().entrySet()) {
+            if (!there.smaller().hasAll(file.getKey(), level)) continue;
+            boolean done = device.unlessBusy(() -> {
+                for (Cutscene cutscene : SmallerCutscenes.of(file.getKey())) SmallerCutscenes.deleteHalfMade(game, cutscene);
+                Path part = DepotPlan.part(file.getKey().in(game));
+                if (file.getValue() == Cutscenes.State.SMALLER && Files.exists(part)) Folders.deleteFile(part);
+            });
+            if (!done) return false;
+        }
+        return true;
     }
 
     // ---- the originals from Steam
@@ -553,9 +606,10 @@ public final class CutsceneConversion {
         changesBegin(device);
         show(Stage.MAKING, null, 0);
         // (one that was made and not noted before the end; or one that the Player put there, from Upstream's launcher)
-        if (keep(cutscene, cutscene.made(game), level.word()) == null || keep(cutscene, cutscene.in(game), SmallerCutscenes.FOUND) == null) return;
+        if (keep(cutscene, cutscene.made(game, level), level.word()) == null) return;
+        if (!there.smaller().has(cutscene) && keep(cutscene, cutscene.in(game), SmallerCutscenes.FOUND) == null) return; // (else it is there in another quality)
         if (!deleteHalfMade(cutscene)) return;
-        Session session = converter.start(game, cutscene.file().in(game), cutscene.scene().place(), cutscene.made(game), level);
+        Session session = converter.start(game, cutscene.file().in(game), cutscene.scene().place(), cutscene.made(game, level), level);
         if (session == null) {
             show(Stage.WAITING, "open WhiteRecomp to go on", 0);
             device.pause(WAIT_MILLIS);
@@ -583,7 +637,12 @@ public final class CutsceneConversion {
             session.kill();
         }
         if (ended) {
-            why = keep(cutscene, cutscene.made(game), level.word());
+            try {
+                why = keep(cutscene, cutscene.made(game, level), level.word());
+            } catch (StoppedException e) {
+                deleteHalfMade(cutscene); // (as below, though it may be whole: another choice may come now)
+                throw e;
+            }
             if (why == null) return;
             if (why.isEmpty()) {
                 String said = session.status().why();
@@ -644,11 +703,12 @@ public final class CutsceneConversion {
     }
 
     /** All of its cutscenes are there and noted: its original goes. */
-    private void replace(Original file) throws IOException {
+    private void replace(Original file, SmallerLevel level) throws IOException {
         device.flush(); // (a power cut mustn't take back one of them once the original is gone)
         boolean[] gone = {true};
         device.unlessBusy(() -> {
-            if (!Cutscenes.look(game).smaller().hasAll(file)) return; // (one was taken away meanwhile: it is made again)
+            // (one was taken away meanwhile: it is made again; or the Player wants something else by now)
+            if (!Cutscenes.look(game).smaller().hasAll(file, level) || wants(device.downloads()) != level) return;
             device.smallerAreThere();
             gone[0] = Cutscenes.putStandIn(game, file);
         });
@@ -657,18 +717,20 @@ public final class CutsceneConversion {
 
     private void show(Stage stage, String waitsFor, long framesOfThis) {
         shown.at(new Progress(stage, waitsFor, far.ready(), far.all(), far.frames() + framesOfThis, far.allFrames(),
-                download == null ? null : download.far(), problem == null ? null : GameDownload.problem(problem)));
+                download == null ? null : download.far(), problem == null ? null : GameDownload.problem(problem), far.fromAnother()));
     }
 
-    private static Progress far(Cutscenes there, boolean fromSteam) {
+    private static Progress far(Cutscenes there, boolean fromSteam, SmallerLevel level) {
         int ready = 0;
         int all = 0;
         long frames = 0;
         long allFrames = 0;
+        boolean fromAnother = false;
         for (Map.Entry<Original, Cutscenes.State> file : there.there().entrySet()) {
             if (file.getKey().language() != SmallerCutscenes.LANGUAGE) continue;
             for (Cutscene cutscene : SmallerCutscenes.of(file.getKey())) {
-                boolean has = there.smaller().has(cutscene);
+                boolean has = there.smaller().has(cutscene, level);
+                fromAnother |= !has && there.smaller().has(cutscene);
                 if (!has && file.getValue() != Cutscenes.State.ORIGINAL && !fromSteam) continue; // (nothing is there to make it from)
                 all++;
                 allFrames += cutscene.scene().frames();
@@ -676,6 +738,6 @@ public final class CutsceneConversion {
                 if (has) frames += cutscene.scene().frames();
             }
         }
-        return new Progress(Stage.MAKING, null, ready, all, frames, allFrames, null, null);
+        return new Progress(Stage.MAKING, null, ready, all, frames, allFrames, null, null, fromAnother);
     }
 }

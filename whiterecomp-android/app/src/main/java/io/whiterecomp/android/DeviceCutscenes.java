@@ -196,7 +196,7 @@ final class DeviceCutscenes {
         }
         CutscenesPage.Question q = question.get();
         // (one that deletes has its focus on leaving everything: a second press of A must not say yes)
-        if (change.delete().isEmpty() && !page.makesSmaller(change) && !page.awaits(change)) ConfirmDialog.show(activity, q.title(), q.text(), q.yes(), go);
+        if (!page.takesAway(change)) ConfirmDialog.show(activity, q.title(), q.text(), q.yes(), go);
         else ConfirmDialog.showUnasked(activity, q.title(), q.text(), q.yes(), "Cancel", go);
     }
 }
