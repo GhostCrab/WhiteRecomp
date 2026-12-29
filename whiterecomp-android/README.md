@@ -66,6 +66,7 @@ Cutscenes have a tab of their own in Settings (`CutscenesPane`), and setup's Dow
 - **Make smaller** has the English originals made anew on the device (the core's `CutsceneConversion`, over `SmallerCutscenes`), which takes about a third of the space. `ConversionService` runs it in the Launcher's process, and starts `SmallerService` for each cutscene: the game library in a process of its own, `:cutscenes`, in the mode of `game-hooks/smaller.c`. `SmallerLevel` is the table of the qualities.
   - **An original goes only when all cutscenes of its file are there, checked and noted.** An MP4 is `NAME.mp4.new` until its pictures, size, speed and sound's length are the original's (`Mp4`). `white_data/movie/smaller-cutscenes.txt` notes each one's size, SHA-256 and quality, and moves along with the game. Cut off at any moment, it costs the cutscene in work.
   - **It waits** for a game, a Build, shaders, a download, an import and a move of the files, and ends the converter for them at once. For a low battery it waits before the next cutscene. `files/cutscene-conversion.txt` says whether the Player paused it, whether it is over, and which cutscenes failed: one that fails twice keeps its file's original.
+- **I'll send them from my PC** has nothing downloaded or made: a PC sends the smaller ones (the core's `PcCutscenes`, over `PcReceiver`), and "Receive from a PC" opens in the tab. The App tells the PC which it needs and takes those alone, each by its name in the App's own table, checked as one that was made here. What is on its way lies in `white_data/movie/received/cutscenes`. An original goes with the last cutscene of its file. A game can be started at any time: the transfer stands while it runs. Without that choice (`from-pc` in `files/game-download.txt`) or Make smaller, nothing is taken.
   - The choice in `files/game-download.txt` is then `smaller:good`, by which a repair fetches no English original. `XRC_MOVIES` becomes `mp4`: smaller ones first, and an original where there is none.
 - **Smaller, without the originals there,** is the same work with a download beside it (the core's `CutsceneDownload`, on a thread of its own). One original is on the device at a time, and the next comes while the converter works, if there is room for both and what is made of them. Originals that are there already are used first, and a part of one is gone on with.
   - The press says what is downloaded and what stays, and looks at the space for the whole way: the result, the largest original, and a margin. It is looked at again before each file.
@@ -256,13 +257,13 @@ The same build without a key, for a look at it (Android doesn't install an unsig
 
 ## The Mod Sender (the PC's program)
 
-`mod-sender/` is a small program for Windows that finds the Mods which Upstream's launcher finished (HD Textures, HD Models+, Body Sculpting) and sends them to the App's "Receive from a PC" (Settings, Mods). One command builds it, with the C# compiler that comes with Windows (nothing to install), into `mod-sender/build/`:
+`mod-sender/` is a small program for Windows that finds the Mods which Upstream's launcher finished (HD Textures, HD Models+, Body Sculpting), and the English cutscenes that its Convert Movies made smaller, and sends them to the App's "Receive from a PC" (Settings, Mods or Cutscenes). One command builds it, with the C# compiler that comes with Windows (nothing to install), into `mod-sender/build/`:
 
 ```bat
 mod-sender\build.cmd
 ```
 
-The exe runs on Windows 10 and 11 without an install or administrator rights. It is unsigned, so a downloaded copy makes SmartScreen say "Windows protected your PC": "More info", then "Run anyway". Its window is dark or light as Windows is (`Look.cs`). It only reads on the PC, and it only calls (it never listens), so Windows asks for no firewall exception. Publishing it is the owner's decision. Without its window it is driven by arguments (`mod-sender/Program.cs`), and `core`'s `PcSenderTest` builds it and sends to the App's side over the loopback; what the two say to each other is told in `PcWire.java`.
+The exe runs on Windows 10 and 11 without an install or administrator rights. It is unsigned, so a downloaded copy makes SmartScreen say "Windows protected your PC": "More info", then "Run anyway". Its window is dark or light as Windows is (`Look.cs`). It only reads on the PC, and it only calls (it never listens), so Windows asks for no firewall exception. Publishing it is the owner's decision. Without its window it is driven by arguments (`mod-sender/Program.cs`), and `core`'s `PcSenderTest` and `PcSenderCutscenesTest` build it and send to the App's side over the loopback; what the two say to each other is told in `PcWire.java`.
 
 ## PC commands
 

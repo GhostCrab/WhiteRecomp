@@ -247,6 +247,104 @@ final class PcClient implements AutoCloseable {
         if (expect(6)[0] != 1) throw new Said("the sum didn't fit");
     }
 
+    // ---- the smaller cutscenes (kind 2)
+
+    /** What the App says it needs: its lines. */
+    List<String> needs() throws Exception {
+        return Arrays.asList(new String(expect(11), StandardCharsets.UTF_8).split("\n"));
+    }
+
+    /** One of the game's files in an offer: its index's name, the index, and the cutscenes. */
+    static final class Sent {
+        final String index, text;
+        final Map<String, byte[]> cutscenes = new LinkedHashMap<>();
+        final Map<String, Long> size = new LinkedHashMap<>();
+
+        Sent(String index, String text) {
+            this.index = index;
+            this.text = text;
+        }
+
+        Sent add(String name, byte[] content) {
+            cutscenes.put(name, content);
+            return this;
+        }
+    }
+
+    static byte[] offerOf(String quality, Sent... files) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+        out.writeByte(quality.length());
+        out.writeBytes(quality);
+        out.writeByte(files.length);
+        for (Sent file : files) {
+            text(out, file.index);
+            text(out, file.text);
+            out.writeByte(file.cutscenes.size());
+            for (Map.Entry<String, byte[]> cutscene : file.cutscenes.entrySet()) {
+                text(out, cutscene.getKey());
+                out.writeLong(file.size.getOrDefault(cutscene.getKey(), (long) cutscene.getValue().length));
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    private static void text(DataOutputStream out, String text) throws IOException {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        out.writeShort(bytes.length);
+        out.write(bytes);
+    }
+
+    void offerCutscenes(Sent... files) throws Exception {
+        send(1, offerOf("found", files));
+    }
+
+    /** Begins with one: how much of it the App has. */
+    long file(int index, byte[] sum) throws Exception {
+        send(4, ByteBuffer.allocate(36).putInt(index).put(sum).array());
+        return ByteBuffer.wrap(expect(12)).getLong();
+    }
+
+    /** Sends one, as far as {@link #cutAfter} lets it. @return the App's answer: "" for taken */
+    String cutscene(int index, byte[] content) throws Exception {
+        long have = file(index, sha(content));
+        for (int at = (int) have; at < content.length; ) {
+            int n = Math.min(piece, content.length - at);
+            if (cutAfter > 0 && dataSent + n > cutAfter) {
+                n = (int) (cutAfter - dataSent);
+                if (n > 0) send(5, Arrays.copyOfRange(content, at, at + n));
+                socket.close();
+                throw new Cut();
+            }
+            send(5, Arrays.copyOfRange(content, at, at + n));
+            dataSent += n;
+            at += n;
+        }
+        return verdict();
+    }
+
+    String verdict() throws Exception {
+        byte[] said = expect(6);
+        return said[0] == 1 ? "" : said[0] == 0 ? "the sum didn't fit" : new String(said, 1, said.length - 1, StandardCharsets.UTF_8);
+    }
+
+    /** All of it, to the goodbye. */
+    List<String> cutscenes(Sent... files) throws Exception {
+        offerCutscenes(files);
+        List<String> said = new ArrayList<>();
+        int index = 0;
+        for (Sent file : files) for (byte[] content : file.cutscenes.values()) said.add(cutscene(index++, content));
+        send(10, new byte[0]);
+        return said;
+    }
+
+    /** What the App says while it stands; the next frame's type has to be 9. */
+    String waits() throws Exception {
+        byte[] frame = read();
+        if (frame[0] != 9) throw new IOException("type " + frame[0]);
+        return new String(frame, 1, frame.length - 1, StandardCharsets.UTF_8);
+    }
+
     @Override
     public void close() throws IOException {
         socket.close();

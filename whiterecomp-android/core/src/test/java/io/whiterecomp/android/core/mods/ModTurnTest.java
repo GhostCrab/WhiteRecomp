@@ -24,6 +24,13 @@ class ModTurnTest {
     }
 
     @Test
+    void cutscenesFromAPcAreNotTakenBesideAnything() {
+        assertNull(ModTurn.whyNotReceive(EnumSet.noneOf(ModTurn.Work.class)));
+        for (ModTurn.Work other : ModTurn.Work.values()) assertNotNull(ModTurn.whyNotReceive(EnumSet.of(other)), "beside " + other);
+        assertEquals("The handheld can\u2019t take cutscenes now: a Build is running. Try again after that.", ModTurn.whyNotReceive(EnumSet.of(ModTurn.Work.BUILD)));
+    }
+
+    @Test
     void anImportAndEachOtherWorkShutEachOtherOut() {
         assertFalse(ModTurn.waits(ModTurn.Work.IMPORT, EnumSet.noneOf(ModTurn.Work.class)));
         assertNull(ModTurn.whyNotImport(EnumSet.noneOf(ModTurn.Work.class)));

@@ -67,6 +67,16 @@ class PcReceiverTest {
         }
 
         @Override
+        public PcCutscenes.Device cutscenes() {
+            throw new AssertionError("no cutscenes here");
+        }
+
+        @Override
+        public String beginCutscenes() {
+            throw new AssertionError("no cutscenes here");
+        }
+
+        @Override
         public void receiving(String mod, long done, long total) {
             this.done = done;
             this.total = total;
@@ -346,7 +356,7 @@ class PcReceiverTest {
             assertEquals("another version", said.getMessage());
         }
         try (PcClient pc = new PcClient(receiver.port())) {
-            PcClient.Said said = assertThrows(PcClient.Said.class, () -> pc.connect(receiver.code(), 1, 2));
+            PcClient.Said said = assertThrows(PcClient.Said.class, () -> pc.connect(receiver.code(), 1, 3));
             assertEquals("another kind", said.getMessage());
         }
     }
