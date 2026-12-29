@@ -8,7 +8,7 @@
 
 **Blocks:** 86 (Changing the choice, and repairing it)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Goes with** ticket 89 (`.scratch/faster-setup/`): its progress bar at the top of the Launcher and its way of going on with setup while cutscenes are missing are there to be used here, so that Home has one line about cutscenes, not two.
 
@@ -119,10 +119,16 @@ The test App as a new Player has it, over a made-up game and a Steam that is a f
 **Mended after it**
 
 - **Home's look at the files held the screen's thread up,** some 60 ms every 2 s beside the work, against the rule in CODING_STANDARDS.md. It has a thread of its own now (`DeviceCutscenes.lookAside`). Seen on the Nova: no look of Home's is among the long ones any more
-- **The gate after the shaders looked at them a second time on that thread** (267 ms with it, 162 without), and took a look that something was in the way of for "nothing is missing". It goes by the last look now, and counts shaders as due until one has told (`ShaderFiles.due`). **This one is unseen on a device**
+- **The gate after the shaders looked at them a second time on that thread** (267 ms with it, 162 without), and took a look that something was in the way of for "nothing is missing". It goes by the last look now, and counts shaders as due until one has told (`ShaderFiles.due`)
 
-**Afterwards:** the opening's original is the PC's by SHA-256, the movie folder, the records and `ff13.cfg` as before, the shader pack back in its place, the Saves "as it was". What stays on the Nova: this branch's App of 2026-12-29 0:51 with its own Build. The test App that was there without any files is so again.
+**The same walk over the mended App,** with ticket 81's sizes in setup's words: every check passed, the cutscenes waited for the shaders and began after the skip, and the longest hold of the screen's thread was 145 ms, most of it from before this ticket
+
+**Afterwards:** the opening's original is the PC's by SHA-256, the movie folder, the records and `ff13.cfg` as before, the shader pack back in its place, the Saves "as it was". This ticket left its App of 2026-12-29 0:51 on the Nova, with a Build made by it. The test App that was there without any files is so again.
 
 **The Thor Max, for the last round there:** since 2026-12-28 20:21 it has the App of `cutscenes` 0d4642c over the debug App from before, and a Build made by that App ("Build again", 1 s; the look at the shaders found nothing missing). The owner's options, Mods, originals, sign-in and records were listed before and after and are the same. The test App and its files are off it again. The Saves were compared before the first step, not after the last.
 
-**Open, for whoever has a handheld next:** `.tmp/try-85.sh roomy`, `setup`, `gone` once more over the mended gate, 4 minutes. Not tried: a metered connection, too little space, a sign-in that ended, shaders that ran to their end
+**For the last round, on the Thor Max:** Home, setup's shaders step and the notification on its wide screen, and the Saves compared.
+
+**Not tried on a device:** a metered connection, too little space, a sign-in that ended, shaders that ran to their end before the cutscenes, Japanese voices in setup. The way from Steam's own download to the Build in one go is only seen in its two halves.
+
+**Open (owner):** the new words, from the pictures. The first set of them had 8.6 GB for Good, the present one has ticket 81's 8.3
