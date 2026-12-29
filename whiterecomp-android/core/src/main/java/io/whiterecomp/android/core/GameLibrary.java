@@ -32,7 +32,15 @@ public final class GameLibrary {
      */
     private static final byte[] PREPARES = "shaders: not the pinned release".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
 
+    /** Words that the hook which makes cutscenes smaller (game-hooks/smaller.c) has in it. A library Built before it can't. */
+    private static final byte[] MAKES_SMALLER = "not the pinned release's decoder".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+
     private GameLibrary() {}
+
+    /** Whether the library can make cutscenes smaller. As {@link #prepares}. */
+    public static boolean makesSmaller(java.nio.file.Path library, String builtFrom) throws java.io.IOException {
+        return UpstreamRelease.PINNED.tag().equals(builtFrom) && has(library, MAKES_SMALLER);
+    }
 
     /**
      * Whether the library can compile shaders without the game being played: it has the hook for that, and was Built from the release of the
@@ -42,14 +50,17 @@ public final class GameLibrary {
      * @param builtFrom the release it was Built from, empty when that isn't known
      */
     public static boolean prepares(java.nio.file.Path library, String builtFrom) throws java.io.IOException {
-        if (!UpstreamRelease.PINNED.tag().equals(builtFrom)) return false;
+        return UpstreamRelease.PINNED.tag().equals(builtFrom) && has(library, PREPARES);
+    }
+
+    private static boolean has(java.nio.file.Path library, byte[] words) throws java.io.IOException {
         try (java.io.InputStream in = java.nio.file.Files.newInputStream(library)) {
             byte[] part = new byte[65536];
             int matched = 0;
             for (int n; (n = in.read(part)) >= 0;) {
                 for (int i = 0; i < n; i++) {
-                    if (part[i] != PREPARES[matched]) matched = 0; // (the words stand by themselves in the library, so no start of them is looked for inside a part of them)
-                    if (part[i] == PREPARES[matched] && ++matched == PREPARES.length) return true;
+                    if (part[i] != words[matched]) matched = 0; // (the words stand by themselves in the library, so no start of them is looked for inside a part of them)
+                    if (part[i] == words[matched] && ++matched == words.length) return true;
                 }
             }
         }

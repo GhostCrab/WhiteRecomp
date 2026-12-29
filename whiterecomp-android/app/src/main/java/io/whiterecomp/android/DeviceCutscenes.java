@@ -11,7 +11,9 @@ import io.whiterecomp.android.core.Cutscenes.Language;
 import io.whiterecomp.android.core.CutscenesPage;
 import io.whiterecomp.android.core.GameDownload;
 import io.whiterecomp.android.core.GameFiles;
+import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.GameMove;
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -34,6 +36,39 @@ final class DeviceCutscenes {
         return CutscenesPage.wantedBy(GameDownload.last(DownloadService.records(context)), Cutscenes.look(Paths.get(GameFiles.look(storage).folder())));
     }
 
+    private static volatile String looked = ""; // (the game library that was last looked at, and whether it can)
+    private static volatile boolean lookedCan;
+
+    /** Whether the Built game library can make cutscenes smaller; false with none. Reads all of it, once for each library: not on the screen's thread. */
+    static synchronized boolean libraryMakesSmaller(Context c) {
+        String library = library(c);
+        if (library.isEmpty() || library.equals(looked)) return !library.isEmpty() && lookedCan;
+        try {
+            AppFolder folder = new AppFolder(c.getFilesDir());
+            lookedCan = GameLibrary.makesSmaller(Paths.get(GameLibrary.find(folder).get()), folder.lastBuild().map(b -> b.upstreamTag()).orElse(""));
+            looked = library;
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "the game library can't be read", e);
+            return false;
+        }
+        return lookedCan;
+    }
+
+    /** That it can't, by the last look at it; false too when it wasn't looked at yet. */
+    static boolean needsBuild(Context c) {
+        String library = library(c);
+        if (library.isEmpty()) return true;
+        String known = looked;
+        return library.equals(known) && !lookedCan;
+    }
+
+    /** What changes with another game library; empty without one. */
+    private static String library(Context c) {
+        AppFolder folder = new AppFolder(c.getFilesDir());
+        return GameLibrary.find(folder).map(File::new).map(file -> file + " " + file.length() + " " + file.lastModified() + " "
+                + folder.lastBuild().map(b -> b.upstreamTag()).orElse("")).orElse("");
+    }
+
     /** Empty while the game isn't there, or can't be reached. */
     static Optional<CutscenesPage> page(Context context) {
         DeviceStorage storage = new DeviceStorage(context);
@@ -49,6 +84,17 @@ final class DeviceCutscenes {
         }
     }
 
+    /** For the shared log, which a fault here mustn't keep from being shared. */
+    static String sentence(Context c) {
+        try {
+            GameFiles game = GameFiles.look(new DeviceStorage(c));
+            return game.state() == GameFiles.State.THERE ? Cutscenes.look(Paths.get(game.folder())).sentence() : "The game isn't there.";
+        } catch (RuntimeException e) {
+            Log.w(LauncherActivity.TAG, "cutscenes: they can't be counted", e);
+            return "They can't be counted.";
+        }
+    }
+
     /**
      * On a thread of its own, whenever the Launcher comes forward: stand-ins that an App before this made get their index, without which the
      * game stands on black in place of most cutscenes that aren't there. The Player's cutscenes stay as they are. A game that is started
@@ -56,6 +102,7 @@ final class DeviceCutscenes {
      */
     static void completeIndexes(Context context) {
         new Thread(() -> {
+            libraryMakesSmaller(context); // (for the page, which can't wait for it)
             GameFiles game = GameFiles.look(new DeviceStorage(context));
             try {
                 if (game.state() != GameFiles.State.THERE || GameMove.unfinished(new MoveRecord(context)).isPresent()) return;
@@ -72,16 +119,18 @@ final class DeviceCutscenes {
     /**
      * Before a change over a game that is there: whether there is room, a sign-in where something has to be downloaded, and the Player's yes.
      *
-     * @param signIn leads to where that is done
+     * @param signIn leads to where that is done, and {@code toBuilds} to where the game is Built
      */
-    static void ask(Activity activity, CutscenesPage page, CutscenesPage.Change change, Runnable signIn, Runnable go) {
+    static void ask(Activity activity, CutscenesPage page, CutscenesPage.Change change, Runnable signIn, Runnable toBuilds, Runnable go) {
         DeviceStorage storage = new DeviceStorage(activity);
         // (one that isn't over has parts of files there, which only the download itself counts, before it goes on)
         Optional<String> tooLittle = GameDownload.unfinished(DownloadService.records(activity)).isPresent() ? Optional.empty()
                 : page.tooLittle(change, storage.freeBytes(GameFiles.look(storage).folder()));
         if (tooLittle.isPresent()) {
             ConfirmDialog.tell(activity, "Not enough space", tooLittle.get());
-        } else if (page.missing(change.choice()) > 0 && !Steam.account(activity).signedIn()) {
+        } else if (page.makesSmaller(change) && needsBuild(activity)) {
+            ConfirmDialog.show(activity, "A new Build is needed", CutscenesPage.NEEDS_BUILD, "Go to Builds", toBuilds);
+        } else if (!page.makesSmaller(change) && page.missing(change.choice()) > 0 && !Steam.account(activity).signedIn()) {
             ConfirmDialog.show(activity, "Sign in to Steam first", "The cutscenes come from your own copy of the game on Steam.", "Go to Steam", signIn);
         } else {
             askQuestion(activity, page, change, go);
@@ -97,7 +146,7 @@ final class DeviceCutscenes {
         }
         CutscenesPage.Question q = question.get();
         // (one that deletes has its focus on leaving everything: a second press of A must not say yes)
-        if (change.delete().isEmpty()) ConfirmDialog.show(activity, q.title(), q.text(), q.yes(), go);
+        if (change.delete().isEmpty() && !page.makesSmaller(change)) ConfirmDialog.show(activity, q.title(), q.text(), q.yes(), go);
         else ConfirmDialog.showUnasked(activity, q.title(), q.text(), q.yes(), "Cancel", go);
     }
 }

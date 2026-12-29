@@ -297,8 +297,8 @@ public final class DownloadService extends WorkService {
         }
 
         @Override
-        public void cutscenesAreThere() throws IOException {
-            OptionsTable.playWholeCutscenes(new RuntimeConfigFile(getExternalFilesDir(null), () -> false));
+        public void cutscenesAreThere(boolean smaller) throws IOException {
+            OptionsTable.playCutscenes(new RuntimeConfigFile(getExternalFilesDir(null), () -> false), smaller);
         }
     }
 }

@@ -486,13 +486,14 @@ public final class OptionsTable {
     }
 
     /**
-     * Whole cutscenes are on the device: the game plays them itself (docs/upstream-touchpoints.md, "Cutscene playback"). Without
-     * this line the Runtime goes by what else is in their folder.
+     * Cutscenes are on the device: with originals alone the game plays them itself (docs/upstream-touchpoints.md, "Cutscene playback"), and
+     * with smaller ones it takes those first, and an original where there is none ("Cutscenes from MP4s"). Without this line the Runtime goes
+     * by what else is in their folder.
      */
-    public static void playWholeCutscenes(ConfigFile file) throws IOException {
+    public static void playCutscenes(ConfigFile file, boolean smaller) throws IOException {
         RuntimeConfig config = new RuntimeConfig(file.read());
         String before = config.text();
-        config.set("XRC_MOVIES", "bink");
+        config.set("XRC_MOVIES", smaller ? "mp4" : "bink");
         writeIfChanged(file, before, config);
     }
 

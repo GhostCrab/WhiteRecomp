@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -28,11 +29,12 @@ import java.util.stream.Collectors;
  *
  * <p>A file holds one cutscene or several, one after the other. One that isn't there whole has a stand-in in its place, its first
  * 4 KB, which the Runtime passes over (docs/upstream-touchpoints.md, "Cutscene playback"), and beside it the file's index (CutsceneIndex), without
- * which it passes over the file's first cutscene alone.
+ * which it passes over the file's first cutscene alone. The smaller cutscenes lie beside them, one for each (SmallerCutscenes).
  *
  * @param there every file of {@link #ALL}, with what stands in its place
+ * @param smaller those that are there, also of a file whose original still is
  */
-public record Cutscenes(Map<Original, State> there) {
+public record Cutscenes(Map<Original, State> there, SmallerCutscenes smaller) {
     /** The languages that the game has cutscenes for: those of its voices. */
     public enum Language {
         ENGLISH("English", "_us"),
@@ -78,6 +80,10 @@ public record Cutscenes(Map<Original, State> there) {
             return FOLDER + "z" + number + language.mark + ENDING;
         }
 
+        String fileName() {
+            return name().substring(FOLDER.length());
+        }
+
         public Path in(Path game) {
             return game.resolve(name());
         }
@@ -86,6 +92,8 @@ public record Cutscenes(Map<Original, State> there) {
     /** What stands in the place of an original. */
     public enum State {
         ORIGINAL,
+        /** A stand-in, and each of its cutscenes smaller beside it. */
+        SMALLER,
         STAND_IN,
         MISSING
     }
@@ -117,10 +125,15 @@ public record Cutscenes(Map<Original, State> there) {
     /** What is there in the game's folder; null while there is no such folder. */
     public static Cutscenes look(Path game) {
         Map<Original, State> there = new LinkedHashMap<>();
-        for (Original file : ALL) there.put(file, game == null ? State.MISSING : state(file.in(game)));
-        return new Cutscenes(Collections.unmodifiableMap(there));
+        SmallerCutscenes smaller = SmallerCutscenes.look(game);
+        for (Original file : ALL) {
+            State state = game == null ? State.MISSING : state(file.in(game));
+            there.put(file, state == State.STAND_IN && smaller.hasAll(file) ? State.SMALLER : state);
+        }
+        return new Cutscenes(Collections.unmodifiableMap(there), smaller);
     }
 
+    /** By the file alone. */
     private static State state(Path file) {
         long size = file.toFile().length(); // (0 too when there is none)
         return size > CUT_DOWN_BYTES ? State.ORIGINAL : size == STAND_IN_BYTES ? State.STAND_IN : State.MISSING;
@@ -136,6 +149,57 @@ public record Cutscenes(Map<Original, State> there) {
     /** All of its originals. */
     public boolean complete(Language language) {
         return of(language, false).isEmpty();
+    }
+
+    /** Whether every cutscene of it plays, from its original or smaller. */
+    public boolean plays(Language language) {
+        return of(language, false).stream().allMatch(file -> there.get(file) == State.SMALLER);
+    }
+
+    /** Whether there is any smaller one. */
+    public boolean anySmaller() {
+        return count(SmallerCutscenes.LANGUAGE).smaller() > 0;
+    }
+
+    /**
+     * The cutscenes of a language, of which a file has one or several.
+     *
+     * @param smaller there, also beside an original that is still there
+     * @param original only in their original
+     * @param missing neither: the game goes on without them
+     */
+    public record Count(int smaller, int original, int missing) {
+        public int all() {
+            return smaller + original + missing;
+        }
+    }
+
+    public Count count(Language language) {
+        int made = 0;
+        int original = 0;
+        int missing = 0;
+        for (Map.Entry<Original, State> file : there.entrySet()) {
+            if (file.getKey().language() != language) continue;
+            for (SmallerCutscenes.Cutscene cutscene : SmallerCutscenes.of(file.getKey())) {
+                if (language == SmallerCutscenes.LANGUAGE && smaller.has(cutscene)) made++;
+                else if (file.getValue() == State.ORIGINAL) original++;
+                else missing++;
+            }
+        }
+        return new Count(made, original, missing);
+    }
+
+    /** For the shared log: how many there are of each kind, and no more. */
+    public String sentence() {
+        return Arrays.stream(Language.values()).map(language -> {
+            Count n = count(language);
+            return language.label + ": " + n.smaller() + " smaller, " + n.original() + " original, " + n.missing() + " missing.";
+        }).collect(Collectors.joining(" "));
+    }
+
+    /** How large its smaller ones are that are there. */
+    public long bytesSmaller() {
+        return there.keySet().stream().filter(file -> file.language() == SmallerCutscenes.LANGUAGE).mapToLong(smaller::bytes).sum();
     }
 
     /** The languages of which there is at least one original. */
@@ -171,7 +235,7 @@ public record Cutscenes(Map<Original, State> there) {
     CutsceneChoice asChoice() {
         Set<Language> whole = present();
         whole.removeIf(language -> there.entrySet().stream().anyMatch(e -> e.getKey().language() == language && e.getValue() == State.STAND_IN));
-        return new CutsceneChoice(whole);
+        return new CutsceneChoice(whole, anySmaller() ? smaller.level() : null);
     }
 
     // ---- Steam's files

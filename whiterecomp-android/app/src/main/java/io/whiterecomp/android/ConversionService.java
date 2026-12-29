@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android;
+
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.os.SystemClock;
+import android.util.Log;
+import io.whiterecomp.android.core.CutsceneChoice;
+import io.whiterecomp.android.core.CutsceneConversion;
+import io.whiterecomp.android.core.CutsceneConversion.Progress;
+import io.whiterecomp.android.core.CutsceneConversion.Stage;
+import io.whiterecomp.android.core.CutscenesPage;
+import io.whiterecomp.android.core.GameDownload;
+import io.whiterecomp.android.core.GameFiles;
+import io.whiterecomp.android.core.GameFilesException;
+import io.whiterecomp.android.core.GameMove;
+import io.whiterecomp.android.core.OptionsTable;
+import io.whiterecomp.android.core.fetch.StoppedException;
+import io.whiterecomp.android.core.mods.ModTurn;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+
+/**
+ * Makes the game's cutscenes smaller (the core's CutsceneConversion) with the App out of sight and the screen off (WorkService), one after the
+ * other in a process of the converter's own (CutsceneConverter). The Cutscenes page begins it and reads how far it is from {@link #status}.
+ * Whatever ends it, the Launcher goes on with it the next time it is in front, unless the Player paused it or was told of a problem. While a
+ * game, a Build, a preparing of shaders, a download or a move of the files runs, it waits, and its converter is ended.
+ *
+ * <p>Its notification is SmallerService's too, under one number, so that the Player sees one.
+ */
+public final class ConversionService extends WorkService {
+    static final String CHANNEL = "cutscenes";
+    static final int NOTIFICATION = 15;
+    static final String TITLE = "Making cutscenes smaller";
+    private static final String PAUSE = "pause";
+    private static final int PAUSED_BY_ANDROID = 16;
+
+    /**
+     * @param progress null until there is something to say
+     * @param problem why the last run ended too early; empty when nothing is wrong
+     */
+    record Status(boolean running, Progress progress, String problem) {}
+
+    private static final Status IDLE = new Status(false, null, "");
+    private static volatile Status status = IDLE;
+    private static volatile boolean moveBegins;
+
+    static Status status() {
+        return status;
+    }
+
+    /** {@code files/cutscene-conversion.txt}. */
+    static CutsceneConversion.Records records(Context c) {
+        File record = new File(c.getFilesDir(), "cutscene-conversion.txt");
+        return new CutsceneConversion.Records() {
+            @Override
+            public String conversion() {
+                return DeviceStorage.text(record);
+            }
+
+            @Override
+            public void conversion(String text) throws IOException {
+                DeviceStorage.write(record, text);
+            }
+        };
+    }
+
+    private interface Change {
+        /** Whether there is something to do now. */
+        boolean make() throws IOException;
+    }
+
+    /** The Player has said yes to it (DeviceCutscenes.ask). */
+    static void begin(Context c, CutsceneChoice choice) {
+        act(c, () -> CutsceneConversion.begin(records(c), DownloadService.records(c), choice));
+    }
+
+    /** The Player goes on after a pause or a problem. */
+    static void goOn(Context c) {
+        act(c, () -> {
+            CutsceneConversion.pause(records(c), false);
+            return true;
+        });
+    }
+
+    /** The Player wants those tried again that failed. */
+    static void again(Context c) {
+        act(c, () -> {
+            CutsceneConversion.again(records(c));
+            return true;
+        });
+    }
+
+    private static void act(Context c, Change change) {
+        if (status.running()) return;
+        try {
+            if (change.make()) run(c);
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "cutscenes: making them smaller can't be begun", e);
+            status = new Status(false, null, "It can't be begun: this device's own storage may be full.");
+        }
+    }
+
+    private static void run(Context c) {
+        status = new Status(true, null, "");
+        c.getSystemService(NotificationManager.class).cancel(PAUSED_BY_ANDROID);
+        c.startForegroundService(new Intent(c, ConversionService.class));
+    }
+
+    static void pause(Context c) {
+        if (status.running()) c.startService(new Intent(c, ConversionService.class).setAction(PAUSE));
+    }
+
+    /** Goes on with what was cut short. Not with what the Player paused, or was told of a problem with. */
+    static void continueUnfinished(Context c) {
+        // (a Build made meanwhile is what it needed)
+        boolean toldOfProblem = !status.problem().isEmpty() && !(status.problem().equals(CutscenesPage.NEEDS_BUILD) && !DeviceCutscenes.needsBuild(c));
+        if (status.running() || toldOfProblem || !CutsceneConversion.goesOn(records(c), DownloadService.records(c))) return;
+        if (GameFiles.look(new DeviceStorage(c)).state() == GameFiles.State.THERE) run(c);
+    }
+
+    /**
+     * A move of the game's files is begun by {@code begin}, which counts them and notes that it is under way: from then on this waits for it
+     * ({@link #busy}). Meanwhile the converter is ended, and nothing beside the files is added, replaced or taken away.
+     */
+    static void beside(Context c, GameDownload.Change begin) throws IOException {
+        moveBegins = true;
+        try {
+            synchronized (GameProcess.class) { // (GameProcess.unlessRuns, by which every change here is made)
+                CutsceneConverter.endAndWait(c);
+                begin.make();
+            }
+        } finally {
+            moveBegins = false;
+        }
+    }
+
+    /** What it waits for, in words that go on "Waits: "; null when nothing is in the way. */
+    private static String busy(Context c) {
+        if (moveBegins || moves(c)) return "the game's files are being moved";
+        return ModTurn.whyNot(new ModTurn.Busy(GameProcess.runsOrStarts(c), BuildService.running(c) || PrepareService.status().running(), ShaderService.running(), false,
+                DownloadService.status().running(), ImportService.running()));
+    }
+
+    /** Also one that isn't over and stands still: it counts the files when it goes on. */
+    private static boolean moves(Context c) {
+        try {
+            return MoveService.status().running() || GameMove.unfinished(new MoveRecord(c)).isPresent();
+        } catch (IOException e) {
+            return true;
+        }
+    }
+
+    // ---- the service
+
+    private volatile boolean paused;
+
+    public ConversionService() {
+        super(CHANNEL, TITLE, NOTIFICATION, TITLE);
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && PAUSE.equals(intent.getAction())) {
+            paused = true;
+            stop = true;
+            perform(startId, () -> {}); // (the run before it in the queue ends first)
+            return START_NOT_STICKY;
+        }
+        paused = false; // (gone on with right after a pause, before this service was gone)
+        stop = false;
+        show(0);
+        perform(startId, () -> {
+            Status ended = make();
+            Log.i(LauncherActivity.TAG, "cutscenes: making them smaller ended: " + (ended.problem().isEmpty() ? "nothing is wrong" : ended.problem()));
+            status = ended;
+        });
+        return START_NOT_STICKY;
+    }
+
+    private Status make() {
+        long began = SystemClock.elapsedRealtime();
+        Device device = new Device();
+        try {
+            if (paused) throw new StoppedException(); // (before it had even begun)
+            new CutsceneConversion(device, new CutsceneConverter(this), this::at).run();
+            Log.i(LauncherActivity.TAG, "cutscenes: all are made that can be, after " + (SystemClock.elapsedRealtime() - began) / 1000 + " s");
+            return IDLE;
+        } catch (StoppedException e) {
+            if (!paused) return IDLE; // (Android's doing: it goes on by itself)
+            try {
+                CutsceneConversion.pause(device, true);
+            } catch (IOException wrong) {
+                Log.w(LauncherActivity.TAG, "cutscenes: the pause can't be kept", wrong);
+            }
+            return IDLE;
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "cutscenes: making them smaller ended", e);
+            return new Status(false, null, e instanceof GameFilesException ? e.getMessage() : "A file in the game's folder couldn't be read or written: " + e.getMessage());
+        } catch (RuntimeException e) { // (a defect must not leave the page saying that it runs)
+            Log.e(LauncherActivity.TAG, "cutscenes: making them smaller failed", e);
+            return new Status(false, null, "Something went wrong. Try again.");
+        } finally {
+            CutsceneConverter.end(this);
+        }
+    }
+
+    private void at(Progress progress) {
+        Progress before = status.progress();
+        boolean another = before == null || before.stage() != progress.stage() || before.ready() != progress.ready();
+        if (another) Log.i(LauncherActivity.TAG, "cutscenes: " + progress.stage() + ", " + progress.line());
+        status = new Status(true, progress, "");
+        if (another) keepAwake(progress.stage() == Stage.MAKING); // (a game can be left lying for hours)
+        if (!stop) update(progress.percent());
+    }
+
+    /** What the notification says now. */
+    static String line() {
+        Progress progress = status.progress();
+        if (progress == null) return "Getting ready\u2026";
+        return progress.stage() == Stage.MAKING ? progress.percent() + " %, " + progress.line() : progress.line();
+    }
+
+    static int percent() {
+        Progress progress = status.progress();
+        return progress == null ? 0 : progress.percent();
+    }
+
+    @Override
+    String text(int percent) {
+        return line();
+    }
+
+    @Override
+    Notification.Action action() {
+        return pauseAction(this);
+    }
+
+    /** For both services' notification. */
+    static Notification.Action pauseAction(Context c) {
+        PendingIntent pause = PendingIntent.getService(c, 0, new Intent(c, ConversionService.class).setAction(PAUSE), PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Action.Builder(null, "Pause", pause).build();
+    }
+
+    /** Android 15 and newer: told as of a download (DownloadService.timedOut). */
+    @Override
+    void timedOut() {
+        getSystemService(NotificationManager.class).notify(PAUSED_BY_ANDROID, plain()
+                .setContentTitle(TITLE + ": paused by Android")
+                .setContentText("Open WhiteRecomp to continue.")
+                .setAutoCancel(true)
+                .build());
+    }
+
+    private final class Device implements CutsceneConversion.Device {
+        private final DeviceStorage storage = new DeviceStorage(ConversionService.this);
+        private final CutsceneConversion.Records record = records(ConversionService.this);
+        private final GameDownload.Records downloads = DownloadService.records(ConversionService.this);
+
+        @Override
+        public Path game() {
+            GameFiles game = GameFiles.look(storage);
+            return game.state() == GameFiles.State.THERE ? Paths.get(game.folder()) : null;
+        }
+
+        @Override
+        public GameDownload.Records downloads() {
+            return downloads;
+        }
+
+        @Override
+        public String busy() {
+            return ConversionService.busy(ConversionService.this);
+        }
+
+        @Override
+        public boolean batteryLow() {
+            return BuildService.batteryLow(ConversionService.this);
+        }
+
+        @Override
+        public long freeBytes(Path folder) {
+            return storage.freeBytes(folder.toString());
+        }
+
+        @Override
+        public boolean unlessBusy(GameDownload.Change change) throws IOException {
+            boolean[] made = {false};
+            GameProcess.unlessRuns(ConversionService.this, () -> {
+                if (busy() != null) return;
+                change.make();
+                made[0] = true;
+            });
+            return made[0];
+        }
+
+        @Override
+        public boolean stopped() {
+            return stop;
+        }
+
+        @Override
+        public long now() {
+            return SystemClock.elapsedRealtime();
+        }
+
+        @Override
+        public void pause(long millis) {
+            SystemClock.sleep(millis);
+        }
+
+        @Override
+        public void flush() throws IOException {
+            DeviceStorage.flush();
+        }
+
+        @Override
+        public void smallerAreThere() throws IOException {
+            OptionsTable.playCutscenes(new RuntimeConfigFile(getExternalFilesDir(null), () -> false), true);
+        }
+
+        @Override
+        public String conversion() {
+            return record.conversion();
+        }
+
+        @Override
+        public void conversion(String text) throws IOException {
+            record.conversion(text);
+        }
+    }
+}

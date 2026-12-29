@@ -92,6 +92,99 @@ class CutscenesPageTest {
         assertEquals(change(CutsceneChoice.NONE, Language.values()), page.choices().get(1).change());
     }
 
+    // ---- smaller ones
+
+    private static final CutsceneChoice SMALLER = ENGLISH.made(SmallerLevel.GOOD);
+
+    /** 3.7 hours of them, by the index. */
+    @Test
+    void theOriginalsThatAreThereCanBeMadeSmaller() throws IOException {
+        CutscenesPage page = page(ENGLISH, Language.ENGLISH, Language.ENGLISH);
+        List<Row> rows = page.makeSmaller();
+        assertEquals(SmallerLevel.values().length, rows.size());
+        Row good = rows.get(0);
+        assertEquals(new Row("Make smaller: Good", "Made anew on this device: about 7.1 GB in place of 21 GB.", false, change(SMALLER)), good);
+        assertTrue(page.makesSmaller(good.change()));
+        assertFalse(page.makesSmaller(page.choices().get(1).change()));
+        assertEquals(new Question("Make the English cutscenes smaller?", "This gives about 14 GB back and takes about 2 hours. Each original is deleted once its smaller one is "
+                + "made and checked. To have the originals again, they are downloaded again. You can play at any time: it waits then.", "Make smaller"),
+                page.question(good.change()).get());
+        assertEquals(Optional.empty(), page.englishOnly());
+        assertTrue(page.needsBuild().isPresent());
+        assertEquals(List.of(), page(CutsceneChoice.NONE, Language.ENGLISH).makeSmaller());
+        assertEquals(Optional.empty(), page(CutsceneChoice.NONE, Language.ENGLISH).needsBuild());
+    }
+
+    @Test
+    void forJapaneseItSaysThatThereAreNone() throws IOException {
+        CutscenesPage japanese = page(JAPANESE, Language.JAPANESE, Language.JAPANESE);
+        assertEquals(List.of(), japanese.makeSmaller());
+        assertEquals("Smaller cutscenes are there for the English voices only.", japanese.englishOnly().get());
+        CutscenesPage both = page(CutsceneChoice.BOTH, Language.ENGLISH, Language.values());
+        assertTrue(both.englishOnly().isPresent());
+        assertEquals(JAPANESE.made(SmallerLevel.GOOD), both.makeSmaller().get(0).change().choice()); // (the Japanese originals stay)
+    }
+
+    @Test
+    void onceAskedForItSaysHowManyThereAre() throws IOException {
+        CutscenesPage page = page(SMALLER, Language.ENGLISH, Language.ENGLISH);
+        assertEquals(List.of(new Row("Smaller: Good", "0 of 106 are smaller. 106 play from their originals. Space: 21 GB.", true, null)), page.choices());
+        assertEquals(List.of(), page.makeSmaller());
+        assertTrue(page.leftToMake());
+        assertFalse(page(SMALLER, Language.ENGLISH).leftToMake());
+        assertEquals(Optional.empty(), page.notInTheVoices());
+        assertEquals(change(CutsceneChoice.BOTH.made(SmallerLevel.GOOD)), page.second().get().change());
+        assertEquals("Cutscenes: smaller, in English.", CutscenesPage.line(SMALLER));
+        assertEquals("Cutscenes: smaller, in English; original, in Japanese.", CutscenesPage.line(JAPANESE.made(SmallerLevel.GOOD)));
+    }
+
+    /** The voices were switched since: the Japanese originals can be had, and the English ones stay smaller. */
+    @Test
+    void withSmallerOnesTheOtherVoicesGetTheirOriginals() throws IOException {
+        CutscenesPage page = page(SMALLER, Language.JAPANESE);
+        assertTrue(page.notInTheVoices().isPresent());
+        assertEquals(change(JAPANESE.made(SmallerLevel.GOOD)), page.gettingThem());
+        assertEquals("Download the Japanese cutscenes?", page.question(page.gettingThem()).get().title());
+        assertNull(page(SMALLER, Language.JAPANESE, Language.ENGLISH).gettingThem().thenAsk()); // (originals that are still to be made)
+        assertEquals(Optional.empty(), page.second());
+    }
+
+    /** A setup over originals that are still to be made smaller. */
+    @Test
+    void goingOnDeletesNoOriginalThatIsStillNeeded() throws IOException {
+        assertEquals(change(SMALLER), CutscenesPage.inSetup(there(Language.ENGLISH), SMALLER, Language.ENGLISH).goingOn());
+    }
+
+    @Test
+    void tooLittleSpaceForTheSmallestFileIsSaid() throws IOException {
+        CutscenesPage page = page(ENGLISH, Language.ENGLISH, Language.ENGLISH);
+        Change smaller = page.makeSmaller().get(0).change();
+        assertEquals("Making the next cutscenes smaller needs 0.3 GB free in the game's place, and there are 0.1 GB.", page.tooLittle(smaller, 100_000_000L).get());
+        assertEquals(Optional.empty(), page.tooLittle(smaller, 300_000_000L));
+        assertEquals(Optional.empty(), page.tooLittle(smaller, -1));
+    }
+
+    @Test
+    void thoseThatFailedAreNamed() {
+        assertEquals(Optional.empty(), CutscenesPage.givenUp(List.of()));
+        assertEquals("Couldn't be made smaller: z020_us. Its original file stays and plays.", CutscenesPage.givenUp(List.of("z020_us.win32.mp4")).get());
+        assertEquals("Couldn't be made smaller: z016_us, cutscene 2 of 8; z020_us. Their original files stay and play.",
+                CutscenesPage.givenUp(List.of("z020_us.win32.mp4", "z016_us.win32_183886044.mp4")).get());
+    }
+
+    @Test
+    void theRecordKeepsTheQuality() {
+        for (SmallerLevel level : SmallerLevel.values()) {
+            for (CutsceneChoice choice : List.of(ENGLISH.made(level), CutsceneChoice.BOTH.made(level), CutsceneChoice.NONE.made(level))) {
+                assertEquals(choice, CutsceneChoice.parse(choice.text()));
+            }
+        }
+        assertEquals("smaller:good", SMALLER.text());
+        assertEquals("japanese smaller:good", CutsceneChoice.BOTH.made(SmallerLevel.GOOD).text());
+        assertEquals(ENGLISH, SMALLER.with(Language.ENGLISH));
+        assertFalse(SMALLER.none());
+    }
+
     // ---- a game of which the App has no record
 
     @Test

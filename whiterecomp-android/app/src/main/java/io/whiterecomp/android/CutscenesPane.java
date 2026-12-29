@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.util.Log;
 import android.widget.LinearLayout;
+import io.whiterecomp.android.core.CutsceneConversion;
 import io.whiterecomp.android.core.CutscenesPage;
 import io.whiterecomp.android.core.CutscenesPage.Change;
 import io.whiterecomp.android.core.GameDownload;
@@ -17,7 +18,8 @@ import java.util.function.Consumer;
 /**
  * Settings' Cutscenes tab: which of the game's cutscenes are on this device, and another choice of them. What it says is the core's
  * CutscenesPage; the download's service carries a change out (DownloadService), and while it does, its progress stands here (DownloadPane).
- * After cutscenes were fetched for other voices, it asks whether those of the voices before can go.
+ * After cutscenes were fetched for other voices, it asks whether those of the voices before can go. That the originals are made smaller begins here
+ * too, and shows here how far it is and what came of it (ConversionService).
  */
 final class CutscenesPane implements TabbedPage.Content {
     private final Activity activity;
@@ -53,6 +55,11 @@ final class CutscenesPane implements TabbedPage.Content {
             return;
         }
         CutscenesPage page = found.get();
+        ConversionService.Status making = ConversionService.status();
+        if (!underWay && making.running()) {
+            showMaking(pane);
+            return;
+        }
         if (!underWay) {
             Ui.below(pane, Ui.body(activity, "The game's films take more space than all the rest of it."), 6);
             String problem = DownloadService.status().problem();
@@ -60,16 +67,67 @@ final class CutscenesPane implements TabbedPage.Content {
         }
         page.notInTheVoices().ifPresent(note -> {
             Ui.below(pane, Ui.warning(activity, note), 8);
-            Ui.below(pane, Ui.control(activity, R.drawable.ic_download, page.getThem(), underWay ? Ui.Kind.TONAL : Ui.Kind.PRIMARY, () -> press(page, page.choices().get(0).change())), 12);
+            Ui.below(pane, Ui.control(activity, R.drawable.ic_download, page.getThem(), underWay ? Ui.Kind.TONAL : Ui.Kind.PRIMARY, () -> press(page, page.gettingThem())), 12);
         });
         CutsceneRows.show(pane, page, change -> press(page, change));
+        if (!underWay) showSmaller(pane, page, making.problem());
         if (!underWay) pane.post(() -> { // (once the page is on the screen)
             if (pane.isAttachedToWindow()) askAfterwards(page);
         });
     }
 
+    /** How far it is, in place of the choices: they come back once it is over or paused. */
+    private void showMaking(LinearLayout pane) {
+        Ui.below(pane, Ui.body(activity, "The originals are made smaller, one after the other. Each goes once its smaller one is checked."), 6);
+        ProgressMeter meter = new ProgressMeter(pane, 14);
+        Ui.keepUpToDate(meter.line, () -> {
+            ConversionService.Status now = ConversionService.status();
+            if (!now.running()) return null;
+            CutsceneConversion.Progress p = now.progress();
+            meter.show((p == null ? 0 : p.percent()) + " %", "", p == null ? 0 : p.frames(), p == null ? 0 : p.allFrames());
+            return p == null ? "Getting ready\u2026" : p.line();
+        }, changed);
+        Ui.below(pane, Ui.body(activity, "You can play at any time: it waits then, and goes on by itself. You can use other apps too, and the screen can go off."), 12);
+        Ui.below(pane, Ui.control(activity, 0, "Pause", Ui.Kind.TONAL, () -> ConversionService.pause(activity)), 14);
+    }
+
+    /** What can be made smaller, or what became of it. */
+    private void showSmaller(LinearLayout pane, CutscenesPage page, String problem) {
+        CutsceneConversion.Records records = ConversionService.records(activity);
+        Optional<String> givenUp = page.chosen().smaller() == null ? Optional.empty() : CutscenesPage.givenUp(CutsceneConversion.givenUp(records));
+        boolean paused = CutsceneConversion.paused(records);
+        if (!problem.isEmpty()) Ui.below(pane, Ui.warning(activity, problem), 10);
+        givenUp.ifPresent(names -> Ui.below(pane, Ui.warning(activity, names), 10));
+        if (!problem.isEmpty()) {
+            goOn(pane, "Try again", () -> ConversionService.goOn(activity));
+        } else if (page.leftToMake() && (paused || !givenUp.isPresent())) {
+            Ui.below(pane, Ui.body(activity, paused ? "Making the rest smaller is paused." : "The rest can be made smaller too."), 10);
+            // (without a pause it is a game with smaller ones that this App has no record of: it begins with what is there)
+            goOn(pane, "Go on", paused ? () -> ConversionService.goOn(activity) : () -> ConversionService.begin(activity, page.chosen()));
+        } else if (givenUp.isPresent()) {
+            goOn(pane, "Try again", () -> ConversionService.again(activity));
+        }
+        for (CutscenesPage.Row row : page.makeSmaller()) {
+            Ui.below(pane, Ui.row(activity, row.label(), row.note(), "", () -> press(page, row.change())), 10);
+        }
+        if (problem.isEmpty() && DeviceCutscenes.needsBuild(activity)) page.needsBuild().ifPresent(note -> Ui.below(pane, Ui.body(activity, note), 8));
+        page.englishOnly().ifPresent(note -> Ui.below(pane, Ui.body(activity, note), 8));
+    }
+
+    private void goOn(LinearLayout pane, String label, Runnable what) {
+        Ui.below(pane, Ui.control(activity, 0, label, Ui.Kind.PRIMARY, () -> act(what)), 10);
+    }
+
+    private void act(Runnable what) {
+        what.run();
+        changed.run();
+    }
+
     private void press(CutscenesPage page, Change change) {
-        DeviceCutscenes.ask(activity, page, change, () -> open.accept(LauncherPage.STEAM), () -> begin(change));
+        DeviceCutscenes.ask(activity, page, change, () -> open.accept(LauncherPage.STEAM), () -> open.accept(LauncherPage.BUILD_NOW), () -> {
+            if (page.makesSmaller(change)) act(() -> ConversionService.begin(activity, change.choice()));
+            else begin(change);
+        });
     }
 
     private void begin(Change change) {
