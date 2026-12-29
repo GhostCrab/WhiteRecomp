@@ -734,8 +734,7 @@ class PcCutscenesTest {
         }
 
         until(() -> !receiver.listening());
-        assertEquals(1, world.ended.size(), world.ended.toString());
-        assertFalse(world.ended.get(0).contains("broke off"), world.ended.toString());
+        assertEquals(List.of("4 cutscenes have come and are checked. 4 of 106 are here."), world.ended); // (one before the break)
         assertEquals(State.SMALLER, world.state(THREE));
     }
 
@@ -765,6 +764,62 @@ class PcCutscenesTest {
         assertFalse(receiver.listening() || receiver.transferring());
         assertEquals(1, world.ended.size());
         assertTrue(world.ended.get(0).contains("Cancelled on the handheld"), world.ended.toString());
+    }
+
+    /** The PC can't be told, and calls again every few seconds: what the Player stopped must not go on by itself, now that the page is seen. */
+    @Test
+    void cancelledWhileItIsHeldThePcDoesNotComeBack() throws Exception {
+        brokeOffOutOfSight();
+        receiver.pageBack();
+
+        receiver.cancel();
+
+        assertFalse(receiver.listening() || receiver.transferring());
+        assertThrows(IOException.class, () -> client().needs());
+        assertEquals(State.ORIGINAL, world.state(THREE));
+        assertEquals(1, world.ended.size(), world.ended.toString());
+    }
+
+    @Test
+    void fiveWrongCodesEndOneThatIsHeld() throws Exception {
+        brokeOffOutOfSight();
+        for (int i = 0; i < 5; i++) {
+            assertTrue(receiver.waitsForReturn());
+            try (PcClient stranger = new PcClient(receiver.port())) {
+                assertThrows(Exception.class, () -> stranger.connect("0000000000", 1, 2));
+            }
+        }
+        until(() -> !receiver.transferring());
+        assertTrue(receiver.locked() && !receiver.waitsForReturn() && !receiver.listening());
+        assertEquals(1, world.ended.size(), world.ended.toString());
+        assertTrue(world.ended.get(0).contains("a wrong code was typed five times"), world.ended.toString());
+    }
+
+    /** It is over by the time, and just then the PC is there again: that is a transfer of its own, and runs. */
+    @Test
+    void aPcThatComesBackAsItIsGivenUpBeginsAnew() throws Exception {
+        PcReceiver.returnMs = 300;
+        PcClient[] back = {null};
+        world.onEnded = () -> {
+            world.onEnded = () -> {};
+            try {
+                back[0] = client();
+                back[0].needs();
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+        };
+        brokeOffOutOfSight();
+        receiver.pageBack();
+        until(() -> back[0] != null && world.ended.size() == 1);
+        try (PcClient pc = back[0]) {
+            Thread.sleep(300);
+            assertTrue(receiver.transferring());
+            receiver.pageLeft();
+            pc.cutscenes(sent(THREE));
+        }
+        until(() -> !receiver.listening());
+        assertEquals(State.SMALLER, world.state(THREE));
     }
 
     @Test

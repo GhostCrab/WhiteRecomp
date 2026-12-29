@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What makes a cutscene smaller on this PC: two programs that the Player has, neither of which comes with this one. Upstream's converter
 // (bink2mp4.exe), which decodes with the DLL of the Player's own game, and FFmpeg. WhiteRecomp for Windows unpacks both into its data folder
-// at its first Convert Movies. Here they are found and tried (Tools), given a folder of this program's own to write in (Workshop), and run so
+// at its first Convert Movies. Here they are found, and
+// tried once the Player has pressed Start (Tools), given a folder of this program's own to write in (Workshop), and run so
 // that the PC stays usable and nothing of them outlives this program (Job).
 using System;
 using System.Collections.Generic;
@@ -55,52 +56,58 @@ namespace ModSender
             get { return String.Join(" ", new List<string> { NoConverter, NoFfmpeg, NoDll }.FindAll(why => why.Length > 0).ToArray()); }
         }
 
-        /// Looks for both and tries them, which takes a moment. The converter lies in the launcher's data folder (its movies.odin). FFmpeg is
-        /// the launcher's own there too, else one that Windows finds, or where the launcher looks for others (its deps.odin); the first that
-        /// has what is needed is taken.
+        List<string> ffmpegs; // (all that may do, the first one first)
+
+        /// Looks where both are, and starts neither. The converter lies in the launcher's data folder (its movies.odin). FFmpeg is the
+        /// launcher's own there too, else one that Windows finds, or where the launcher looks for others (its deps.odin).
         ///
         /// data: the launcher's data folder, or null. converter, ffmpeg: what was picked by hand, or null
-        public static Tools Find(string data, string game, string converter, string ffmpeg)
+        public static Tools Look(string data, string game, string converter, string ffmpeg)
         {
             Tools tools = new Tools();
             string dll = Path.Combine(game, "white_data", "prog", "win", "bin", "bink2w32.dll");
             if (!File.Exists(dll)) tools.NoDll = "The game's folder has no bink2w32.dll, which reads its cutscenes. Have Steam verify the game's files.";
             else if (!Readable(dll)) tools.NoDll = "The converter can't read the letters in the name of the game's folder.";
             else tools.Dll = dll;
-
-            List<string> all = ffmpeg != null ? new List<string> { ffmpeg } : Ffmpegs(data);
-            tools.NoFfmpeg = "FFmpeg wasn't found.";
-            for (int i = 0; i < all.Count && tools.Ffmpeg == null; i++)
-            {
-                string why = TryFfmpeg(all[i]);
-                if (why == null) tools.Ffmpeg = all[i];
-                else if (i == 0) tools.NoFfmpeg = why; // (of the one that comes first: the launcher's own, or the picked one)
-            }
-            if (tools.Ffmpeg != null) tools.NoFfmpeg = "";
-
             string found = converter ?? (data == null ? null : Path.Combine(data, "tools", Program));
-            if (found == null || !File.Exists(found)) tools.NoConverter = "The converter of WhiteRecomp for Windows wasn't found.";
-            else
-            {
-                tools.NoConverter = TryConverter(found, tools.Dll ?? dll, tools.Ffmpeg ?? "ffmpeg.exe") ?? "";
-                if (tools.NoConverter.Length == 0) tools.Converter = found;
-            }
+            if (found != null && File.Exists(found)) tools.Converter = found;
+            else tools.NoConverter = "The converter of WhiteRecomp for Windows wasn't found.";
+            tools.ffmpegs = ffmpeg == null ? Ffmpegs(data) : File.Exists(ffmpeg) ? new List<string> { ffmpeg } : new List<string>();
+            if (tools.ffmpegs.Count > 0) tools.Ffmpeg = tools.ffmpegs[0];
+            else tools.NoFfmpeg = "FFmpeg wasn't found.";
             return tools;
+        }
+
+        /// Starts what was found, which takes a moment and is only done once the Player has pressed Start: the first FFmpeg that has what is
+        /// needed is taken, and the converter has to know what it will be told.
+        public void Try()
+        {
+            Ffmpeg = null;
+            for (int i = 0; i < ffmpegs.Count && Ffmpeg == null; i++)
+            {
+                string why = TryFfmpeg(ffmpegs[i]);
+                if (why == null) Ffmpeg = ffmpegs[i];
+                else if (i == 0) NoFfmpeg = why; // (of the one that comes first: the launcher's own, or the picked one)
+            }
+            if (Ffmpeg != null) NoFfmpeg = "";
+            if (Converter == null || Dll == null) return;
+            NoConverter = TryConverter(Converter, Dll, Ffmpeg ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(Converter)), "ffmpeg.exe")) ?? "";
+            if (NoConverter.Length > 0) Converter = null;
         }
 
         static List<string> Ffmpegs(string data)
         {
             List<string> all = new List<string>();
+            if (data != null && File.Exists(Path.Combine(data, "tools", "ffmpeg.exe"))) all.Add(Path.Combine(data, "tools", "ffmpeg.exe"));
             Action<string, string> add = (folder, name) =>
             {
                 try
                 {
                     string path = Path.Combine(folder.Trim().Trim('"'), name);
-                    if (Path.IsPathRooted(path) && File.Exists(path) && !all.Contains(path)) all.Add(path);
+                    if (Path.IsPathRooted(path) && Launcher.OnThisPc(path) && File.Exists(path) && !all.Contains(path)) all.Add(path);
                 }
                 catch (ArgumentException) { } // (an entry of PATH that is no path)
             };
-            if (data != null) add(Path.Combine(data, "tools"), "ffmpeg.exe");
             foreach (string folder in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';')) add(folder, "ffmpeg.exe");
             string winget = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet");
             add(Path.Combine(winget, "Links"), "ffmpeg.exe");
@@ -282,6 +289,11 @@ namespace ModSender
         public Workshop()
         {
             Folder = Place;
+            // (what lies in it is deleted, and must not be another folder's)
+            if (Directory.Exists(Folder) && (File.GetAttributes(Folder) & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new SendFailed(Folder + " is a link to another folder. Delete that link, then start again.");
+            }
             try
             {
                 Directory.CreateDirectory(Folder);

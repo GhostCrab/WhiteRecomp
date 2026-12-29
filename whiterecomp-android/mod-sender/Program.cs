@@ -15,7 +15,8 @@
 //   --quality good|smallest   in this quality (else in the one that the handheld wants, or Good where it leaves that open)
 //   --anew             also those that are finished beside the game
 //   --converter FILE, --ffmpeg FILE   the two programs for it (else they are looked for: Tools.cs)
-//   --tools            with --cutscenes: whether both are there and will do, or what is wrong
+//   --tools            with --cutscenes: where both are, or which is missing, as the window's page says it. It starts neither
+//   --try              the same, and starts them to see whether they will do
 //   --free BYTES       takes this for the space that this PC has (the tests)
 //   --silence SECONDS  gives a handheld up that was silent this long (60 without it)
 //
@@ -38,7 +39,7 @@ namespace ModSender
             string data = null, to = null, code = null, words = null, among = null, game = null, files = null, quality = null, converter = null, ffmpeg = null;
             int silence = 0;
             long free = -1;
-            bool list = false, find = false, cutscenes = false, make = false, anew = false, tools = false;
+            bool list = false, find = false, cutscenes = false, make = false, anew = false, tools = false, tries = false;
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--list") list = true;
@@ -51,6 +52,7 @@ namespace ModSender
                 else if (args[i] == "--make") make = true;
                 else if (args[i] == "--anew") anew = true;
                 else if (args[i] == "--tools") tools = true;
+                else if (args[i] == "--try") tools = tries = true;
                 else if (args[i] == "--quality" && i + 1 < args.Length && Quality.Of(args[i + 1]) != null) quality = args[++i];
                 else if (args[i] == "--converter" && i + 1 < args.Length) converter = args[++i];
                 else if (args[i] == "--ffmpeg" && i + 1 < args.Length) ffmpeg = args[++i];
@@ -99,7 +101,8 @@ namespace ModSender
             }
             if (tools)
             {
-                Tools found = Tools.Find(folder, game, converter, ffmpeg);
+                Tools found = Tools.Look(folder, game, converter, ffmpeg);
+                if (tries) found.Try();
                 Console.WriteLine(found.Ready ? "Converter: " + found.Converter + "\nFFmpeg: " + found.Ffmpeg : found.Why);
                 return found.Ready ? 0 : 1;
             }
@@ -118,7 +121,7 @@ namespace ModSender
                 Console.WriteLine("Nothing to send there.");
                 return 1;
             }
-            if (make) return Make(Tools.Find(folder, game, converter, ffmpeg), mods, anew, Quality.Of(quality ?? ""), to, code, silence, free);
+            if (make) return Make(Tools.Look(folder, game, converter, ffmpeg), mods, anew, Quality.Of(quality ?? ""), to, code, silence, free);
             Transfer transfer = new Transfer { Say = Console.WriteLine };
             if (silence > 0) transfer.SilenceSeconds = silence;
             try
@@ -137,6 +140,7 @@ namespace ModSender
 
         static int Make(Tools tools, List<Mod> files, bool anew, Quality quality, string to, string code, int silence, long free)
         {
+            tools.Try();
             if (!tools.Ready)
             {
                 Console.WriteLine(tools.Why);

@@ -393,8 +393,13 @@ public final class PcCutscenes {
         return !refused.isEmpty();
     }
 
-    /** What came of it, for the Player. */
-    String said() {
+    int taken() {
+        return taken;
+    }
+
+    /** What came of it, for the Player. @param before how many came before the connection broke off */
+    String said(int before) {
+        int taken = before + this.taken;
         Cutscenes.Count n = Cutscenes.look(game).count(SmallerCutscenes.LANGUAGE);
         List<String> said = new ArrayList<>();
         if (taken > 0) said.add(taken == 1 ? "1 cutscene has come and is checked." : taken + " cutscenes have come and are checked.");

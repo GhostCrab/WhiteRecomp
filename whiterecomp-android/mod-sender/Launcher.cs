@@ -53,12 +53,30 @@ namespace ModSender
         const string DataName = "WhiteRecomp_data", PointerName = "WhiteRecomp_data_folder.txt", OldName = "ff13-launcher";
         const string HdMarker = "whiterecomp_hd.txt", GuiMarker = "whiterecomp_hd_gui.txt";
 
+        /// Whether that lies on a drive of this PC, by its name alone: nothing is asked of a network for it. For every folder that the Player
+        /// didn't pick: a text file beside this program can name one (Pointed), and programs in it are started (Tools.cs). What another
+        /// computer holds, others may have written.
+        public static bool OnThisPc(string path)
+        {
+            try
+            {
+                string full = System.IO.Path.GetFullPath(path); // (//server/share becomes \\server\share; \\?\ is refused by it or below)
+                if (full.Length < 3 || full[1] != ':') return false;
+                DriveType kind = new DriveInfo(full.Substring(0, 1)).DriveType; // (a letter can stand for a network's folder)
+                return kind == DriveType.Fixed || kind == DriveType.Removable || kind == DriveType.Ram;
+            }
+            catch (ArgumentException) { return false; }
+            catch (NotSupportedException) { return false; }
+            catch (IOException) { return false; }
+            catch (System.Security.SecurityException) { return false; }
+        }
+
         /// The data folder by the launcher's own order (its datadir.odin), with this program's folder taken for the launcher's: null when
-        /// none is found. The last two places aren't the launcher's rule: that is where a downloaded launcher usually lies.
+        /// none is found, or none on this PC. The last two places aren't the launcher's rule: that is where a downloaded launcher usually lies.
         public static string Find()
         {
             string recomp = Environment.GetEnvironmentVariable("RECOMPLAUNCHER_DATA");
-            if (!String.IsNullOrEmpty(recomp) && Directory.Exists(recomp)) return recomp;
+            if (!String.IsNullOrEmpty(recomp) && OnThisPc(recomp) && Directory.Exists(recomp)) return recomp;
             string home = AppDomain.CurrentDomain.BaseDirectory;
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             foreach (string beside in new string[] { home, local })
@@ -67,13 +85,13 @@ namespace ModSender
                 if (pointed != null) return pointed;
             }
             string old = System.IO.Path.Combine(local, OldName);
-            if (File.Exists(System.IO.Path.Combine(old, "settings.txt"))) return old;
+            if (OnThisPc(old) && File.Exists(System.IO.Path.Combine(old, "settings.txt"))) return old;
             string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             foreach (string at in new string[] {
                 home, System.IO.Path.Combine(profile, "Downloads"), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) })
             {
                 string data = System.IO.Path.Combine(at, DataName);
-                if (Directory.Exists(data)) return data;
+                if (OnThisPc(data) && Directory.Exists(data)) return data;
             }
             return null;
         }
@@ -84,12 +102,13 @@ namespace ModSender
             try
             {
                 string pointer = System.IO.Path.Combine(folder, PointerName);
-                if (!File.Exists(pointer)) return null;
+                if (!OnThisPc(pointer) || !File.Exists(pointer)) return null;
                 string named = File.ReadAllText(pointer).Trim();
-                return named.Length > 0 && System.IO.Path.IsPathRooted(named) && Directory.Exists(named) ? named : null;
+                return named.Length > 0 && System.IO.Path.IsPathRooted(named) && OnThisPc(named) && Directory.Exists(named) ? named : null;
             }
             catch (IOException) { return null; }
             catch (UnauthorizedAccessException) { return null; }
+            catch (ArgumentException) { return null; } // (no path)
         }
 
         /// What the Player picked: the data folder itself, or the folder the launcher is in.
@@ -101,13 +120,16 @@ namespace ModSender
             return Pointed(picked) ?? picked;
         }
 
+        /// The one that the launcher's settings name, when it is on this PC; else empty.
         public static string GameFolder(string data)
         {
             string settings = System.IO.Path.Combine(data, "settings.txt");
             if (!File.Exists(settings)) return "";
             foreach (string line in File.ReadAllLines(settings))
             {
-                if (line.StartsWith("game_dir ", StringComparison.Ordinal)) return line.Substring(9).Trim();
+                if (!line.StartsWith("game_dir ", StringComparison.Ordinal)) continue;
+                string named = line.Substring(9).Trim();
+                return named.Length > 0 && OnThisPc(named) ? named : "";
             }
             return "";
         }

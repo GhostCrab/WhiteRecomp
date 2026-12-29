@@ -93,3 +93,20 @@ The App of 0aa3c5f, the program with copies of the real tools on the PC, over Wi
 - **Pictures** in the run's `screenshots`: `88-app-making.png`, `88-app-held.png`, `88-app-after.png` (the end), `88-app-stopped.png`, `88-app-home.png`, `88-app-done.png`, `88-playing.png`
 
 **Seen, not mended:** after a break the page counts what came since: "3 cutscenes have come and are checked. 4 of 106 are here", though all four came from this PC in one go. "Receive from a PC" lay below the Nova's edge; ticket 87 moves it up.
+
+### 2026-12-29: after the security review's second look
+
+Findings 8 to 12 are mended, each with a test that fails without its mend (tried on copies).
+
+- **8 (must): a text file beside the program could have it run somebody else's program.** Both halves. A folder that nobody picked is taken only from a drive of this PC (`Launcher.OnThisPc`): the pointer file, `RECOMPLAUNCHER_DATA`, the launcher's setting for the game, Steam's folders, PATH and the other places for FFmpeg; `//`, `\\?\UNC\` and `\\.\` are refused too, before anything is asked of a network. And no tool is started before Start is pressed: until then the page goes by the files that are there and names the folder that Start will run them from. A pointer to a folder on this PC stays good. *(`whatLiesOnANetworkIsNotTakenByItself`, `theWindowStartsNoToolBeforeStartIsPressed`, which drives the real window)*
+- **9 (should): Cancel of a held transfer** ends the listening, also with the page open; the page then has a new code, and the program ends and says so *(`cancelledWhileItIsHeldThePcDoesNotComeBack`)*
+- **10: five wrong codes** end a held transfer at once, with words of their own *(`fiveWrongCodesEndOneThatIsHeld`)*
+- **11: where the program's folder is a link,** it writes and deletes nothing and says so *(`whereItsFolderIsALinkNothingIsWrittenOrDeleted`)*
+- **12: a PC that is back as it is given up** begins a transfer of its own, which runs *(`aPcThatComesBackAsItIsGivenUpBeginsAnew`)*
+- After a break the page counts all that came: "4 cutscenes have come and are checked. 4 of 106 are here." *(`aTransferThatBrokeOffOutOfSightIsHeldForThePcToComeBack`)*
+
+**What changes for a Player:** whether a tool will do is said after Start and no longer before. A game or a launcher on a network drive isn't found by itself any more, for Mods too, and is picked by hand; HD Textures that lie beside a game on a network drive aren't listed then.
+
+**Unchecked:** a drive letter that stands for a network's folder is refused by Windows' own word for the drive (`DriveInfo.DriveType`); no such letter was made on the owner's PC to try it. A symbolic link on this PC that leads to a network isn't looked through: making one takes a program that already runs here.
+
+**Said for completeness:** a first version of the test for 8, with the share refused, found the launcher in the owner's own Downloads and started its converter and FFmpeg for a moment, to ask what they can do. They made nothing, and no file there has another time. The test only looks now.
