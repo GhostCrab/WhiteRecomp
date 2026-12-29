@@ -9,6 +9,8 @@ import android.content.Intent;
 import android.os.SystemClock;
 import android.util.Log;
 import io.whiterecomp.android.core.mods.ModTurn;
+import io.whiterecomp.android.core.CutsceneChoice;
+import io.whiterecomp.android.core.CutscenesPage;
 import io.whiterecomp.android.core.GameDownload;
 import io.whiterecomp.android.core.GameDownload.Stage;
 import io.whiterecomp.android.core.GameFiles;
@@ -25,7 +27,7 @@ import java.nio.file.StandardOpenOption;
 import java.io.File;
 
 /**
- * Downloads the game from Steam, or repairs it (the core's GameDownload), with the App out of sight and the screen off
+ * Downloads the game from Steam, repairs it, or goes over to another choice of cutscenes (the core's GameDownload), with the App out of sight and the screen off
  * (WorkService). The pages read how far it is from {@link #status}. Whatever ends it, the download's record stays, and the
  * Launcher goes on with it the next time it is in front, unless the Player paused it or was told of a problem. While a game runs, it
  * waits with everything that would change files under it (GameProcess), and before a metered connection it waits for the Player (Metered).
@@ -57,9 +59,14 @@ public final class DownloadService extends WorkService {
         return new Records(context.getFilesDir());
     }
 
-    /** The Player wants the game with or without its cutscenes, or wants it repaired. */
-    static void begin(Context context, boolean cutscenes) {
+    /** The Player wants the game with those cutscenes, or wants it repaired. */
+    static void begin(Context context, CutsceneChoice cutscenes) {
         act(context, () -> GameDownload.begin(records(context), cutscenes));
+    }
+
+    /** The Player wants other cutscenes, and has said yes to what that deletes and downloads (DeviceCutscenes.ask). */
+    static void change(Context context, CutscenesPage.Change change) {
+        act(context, () -> GameDownload.change(records(context), change.choice(), change.delete(), change.thenAsk()));
     }
 
     /** The Player goes on with it, or tries again. */
@@ -103,7 +110,9 @@ public final class DownloadService extends WorkService {
 
     /** Goes on with a download that was cut short. Not with one that the Player paused, or was told of a problem with. */
     static void continueUnfinished(Context context) {
-        if (status.running() || ImportService.holds(ModTurn.Work.GAME_FILES) || !Steam.account(context).signedIn()) return;
+        if (status.running() || ImportService.holds(ModTurn.Work.GAME_FILES)) return;
+        // (what the Player had deleted goes without Steam too. Not again and again, where that has said already that it needs a sign-in)
+        if (!Steam.account(context).signedIn() && (GameDownload.deleting(records(context)).isEmpty() || !status.problem().isEmpty())) return;
         if (!status.problem().isEmpty() && !status.signedOut()) return; // (whoever is signed in again wants it to go on)
         try {
             if (GameMove.unfinished(new MoveRecord(context)).isPresent()) return;
@@ -199,7 +208,7 @@ public final class DownloadService extends WorkService {
 
     @Override
     String text(int percent) {
-        return status.stage() == Stage.GAME_RUNS ? "Waits until the game has ended" : super.text(percent);
+        return status.stage() == Stage.GAME_RUNS ? "Waits until the game has ended" : status.stage() == Stage.DELETING ? "Deleting cutscenes" : super.text(percent);
     }
 
     /** {@code files/game-download.txt} and, while one isn't over, the list of files found whole. */

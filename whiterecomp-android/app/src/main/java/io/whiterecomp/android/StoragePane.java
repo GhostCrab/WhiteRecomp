@@ -91,7 +91,7 @@ final class StoragePane implements TabbedPage.Content {
             case PLACE_GONE: return "The game's place can't be reached now: " + game.folder() + ". Put its card back in, or choose another place.";
             case MISSING: return "The game goes here: " + game.folder();
             case THERE: return "The game is here: " + game.folder();
-            default: return "It takes about 19 GB, and 43 GB more with its cutscenes.";
+            default: return "It takes about 19 GB, and 21 GB more with its cutscenes in one language.";
         }
     }
 

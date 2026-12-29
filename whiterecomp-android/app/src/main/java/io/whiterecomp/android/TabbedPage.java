@@ -42,8 +42,8 @@ final class TabbedPage implements Page {
     /** From this width on, Settings has its tabs in a sidebar (the spec's Launcher UI). */
     static final int SIDEBAR_FROM_DP = 600;
 
-    /** Low enough for Settings' eight tabs to stand on the handhelds' screens, which are 470 and 480 dp high, without scrolling. */
-    private static final int SIDEBAR_TAB_DP = 40;
+    /** Low enough for Settings' nine tabs to stand on the handhelds' screens, which are 470 and 480 dp high, without scrolling. */
+    private static final int SIDEBAR_TAB_DP = 36;
 
     private final View view;
     private final List<Tab> tabs;
