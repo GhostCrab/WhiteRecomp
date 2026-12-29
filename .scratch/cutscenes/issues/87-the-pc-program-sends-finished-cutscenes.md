@@ -8,20 +8,20 @@
 
 **Blocks:** 88 (The PC program converts them)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [x] The program finds the game on the PC and lists the finished English cutscenes there with their size, and says that their quality is Upstream's *(`PcSenderCutscenesTest`; the owner's own folder: `z000_us`, 131.8 MB; the sentence is in `87-pc-program-cutscenes.png`)*
+- [x] The program finds the game on the PC and lists the finished English cutscenes there with their size, and says that their quality is Upstream's *(`PcSenderCutscenesTest`; the owner's own folder: `z000_us`, 131.8 MB; the sentence is in `87-pc-program.png`)*
 - [x] What a conversion that was cut short left behind isn't offered, nor an MP4 that is not whole *(`itListsWhatIsFinishedAndNothingThatAConversionLeft`; the owner's folder has such leftovers of `z002`, and they aren't listed)*
-- [x] It sends them with ticket 67's connection: the same code, checks, going on after a break, progress on both sides *(JVM and the program on this PC; the App's page and its notification are unseen)*
+- [x] It sends them with ticket 67's connection: the same code, checks, going on after a break, progress on both sides *(on the Nova over Wi-Fi, both sides pictured; the notification is unseen)*
 - [x] It makes the index from the originals and sends it along. An original that Upstream's launcher discarded has its index beside it already *(`fromADiscardedOriginalItSendsTheIndexThatIsBesideIt`. The App compares it with its own and keeps its own: Comments)*
 - [x] The App says which cutscenes it still needs, and only those are sent *(`theAppSaysWhatItNeedsAndOnlyThat`, `itSendsWhatIsNeededAndChangesNothingOnThePc`)*
 - [x] The App takes only the names of the game's own English cutscenes and their index, only into their own place, whatever path is sent, never more than was announced. Each is checked as one of its own before it is used *(`PcCutscenesTest`; "For the security review" below)*
-- [x] "I'll send them from my PC" stands beside Smaller, on the page and in setup. Nothing is downloaded then, and Home says that the cutscenes are awaited. The choice can be taken back, and what has arrived stays *(the choice, the page's words and what it changes by JVM tests; `CutscenesLineTest.thoseThatAPcSendsAreAwaited` for Home, in the row that ticket 85 built. The page, setup's step and Home are unseen on a device)*
+- [x] "I'll send them from my PC" stands beside Smaller, on the page and in setup. Nothing is downloaded then, and Home says that the cutscenes are awaited. The choice can be taken back, and what has arrived stays *(the choice, the page's words and what it changes by JVM tests; `CutscenesLineTest.thoseThatAPcSendsAreAwaited` for Home, in the row that ticket 85 built. The page and Home seen on the Nova; setup's step is unseen)*
 - [x] Cutscenes sent over originals that are there: the original goes once everything of its file has arrived and is checked *(JVM: `whatIsSentIsInItsPlaceAndItsOriginalGoesWithTheLast`, `endedAnywhereNoOriginalIsGoneTooEarlyAndNothingHalfIsTaken`)*
 - [x] The game's folder on the PC is only read *(names, sizes and times before and after, made-up and the owner's)*
 - [x] A security review of what the App newly accepts, by itself, before it is merged *(2026-12-29, by another agent beside the merge into `cutscenes`: nothing that had to be mended first; "After the security review" below)*
 - [x] JVM tests for the App's side: a wrong name, a path that leads elsewhere, a missing or wrong index, too few frames, a break. A test of the program against the App's side on the PC *(`PcCutscenesTest`, `PcSenderCutscenesTest`)*
-- [ ] On one handheld: one file with several cutscenes from the PC to playing, with a break. The owner gets pictures of the program's page and of the App's
+- [x] On one handheld: one file with several cutscenes from the PC to playing, with a break. The owner gets pictures of the program's page and of the App's *(the Nova, below; the pictures are the run's `screenshots/87-*.png`)*
 
 ## Comments
 
@@ -114,7 +114,7 @@ What it tells such a peer: the wanted quality and the names of the missing cutsc
 
 **The try on the Nova,** one script in this ticket's worktree (`.tmp/try-87.sh`, not in git, never run; its header says more): `push` (`z010_us`'s original from the PC's copy, 605 MB, so that it is seen to go), `send` (this App; the page, the question, the code; the program closed in the middle, sent again, Play in the middle of that; about 4 minutes), `play` (a cutscene from the middle of a file, a peek), `back`.
 
-**Left:** that try with its pictures, and then `Status`.
+**Left:** that try with its pictures (done on 2026-12-29, below).
 
 ### 2026-12-29: after the security review
 
@@ -127,3 +127,20 @@ It found nothing that had to be mended before the merge, two "should" and five "
 5. **Mended: a move of the game that ended just before the transfer had its turn** left the old folder's path. The folder is looked up again after the turn, and the cutscenes go into the new one: `aGameThatWasMovedJustBeforeGetsThemInItsNewPlace`. Mods don't share this: they lie in the App's own folder and are used where they are
 6. **Meant, and said now in `ModTurn.whyNotReceive`:** the Mods' set may be made while cutscenes come, since a game needs it before it starts. It can't hurt a cutscene that arrives: it reads the game's data and writes into the App's own folder. They share the room alone, which is looked at before each cutscene, and a full storage refuses that one with what is there kept
 7. **Doesn't hold: the end of one session can't cancel the next one.** The `cancel()` in the beat is `TimerTask`'s own and ends that beat, not the receiver's. It says `this.cancel()` now, so that nobody reads it otherwise, and `theEndOfOneConnectionLeavesTheNextAlone` fails if it is made the receiver's
+
+### 2026-12-29: the Nova
+
+The real App and game, `.tmp/try-87.sh` in all its steps, with the program's own window. Sent over Wi-Fi: `z010_us` whole (3 cutscenes, over its original), 3 of `z016_us` and `z020_us`, 593 MB.
+
+- **From the choice to playing:** the page, the question, "Wait for my PC", nothing deleted by it; the code; seven MP4s, each with the SHA-256 that was noted and the PC's; `z010_us`'s original gone with its last cutscene, the stand-ins with their index, `XRC_MOVIES=mp4`, nothing left in `received`
+- **A break:** the program closed after 46 MB, with one cutscene there. The page said so and kept its code; sent again, that one was "on the handheld already"
+- **A game in the middle:** Play pressed while the third came. The game took input after 4 s, nothing in the movie folder changed while it ran, and the program said "The handheld waits: the game is running". After the game it went on by itself and ended well
+- **In play:** a new game's first cutscene (`z016_us`'s second) played from the MP4 that had come, 6,480 frames by the Runtime's log (a peek of 8 s)
+- **Speed:** about 30 MB/s
+- **Afterwards:** `saves-state.sh compare` "as it was", the cutscenes, the records and `ff13.cfg` as before, the PC's game folder too. The App on the Nova is this ticket's
+
+**Mended after the pictures:** "Receive from a PC" lay below the choices, off the Nova's screen, and stands above them now; Home said "Cutscenes" twice, and says "7 of 106 have come from your PC."
+
+**Not seen on a device:** the notification, the screen off and a low battery during such a transfer (Mods' were seen, ticket 67, by the same service), too little room, Cancel with a PC that reads nothing, setup's step.
+
+**For the owner:** the words, from the pictures: `87-page`, `87-question`, `87-chosen`, `87-receive`, `87-receiving`, `87-broken-off`, `87-home-awaited`, `87-home-after`, and of the program `87-pc-program`, `-sending`, `-waits`, `-done`.

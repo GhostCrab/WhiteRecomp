@@ -95,8 +95,9 @@ final class CutscenesPane implements TabbedPage.Content {
             Ui.below(pane, Ui.warning(activity, note), 8);
             Ui.below(pane, Ui.control(activity, R.drawable.ic_download, page.getThem(), underWay ? Ui.Kind.TONAL : Ui.Kind.PRIMARY, () -> press(page, page.gettingThem())), 12);
         });
-        CutsceneRows.show(pane, page, change -> press(page, change));
+        // (before the choices, which fill the Nova's screen: it is what a Player who picked that comes for)
         if (!underWay && page.chosen().fromPc()) Ui.below(pane, Ui.control(activity, 0, ReceiveSection.NAME, Ui.Kind.PRIMARY, this::receive), 12);
+        CutsceneRows.show(pane, page, change -> press(page, change));
         if (!underWay) showSmaller(pane, page, making.problem());
         if (!underWay) pane.post(() -> { // (once the page is on the screen)
             if (pane.isAttachedToWindow()) askAfterwards(page);

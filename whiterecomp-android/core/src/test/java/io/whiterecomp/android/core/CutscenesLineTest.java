@@ -75,13 +75,13 @@ class CutscenesLineTest {
     @Test
     void thoseThatAPcSendsAreAwaited() throws IOException {
         w.files.record = "cutscenes=from-pc\nstate=DONE\n";
-        assertEquals("Cutscenes from your PC: 0 of 106 are here.", line(NOTHING));
+        assertEquals("0 of 106 have come from your PC.", line(NOTHING));
         for (Cutscenes.Original file : Cutscenes.ALL) {
             if (file.language() != Language.ENGLISH) continue;
             for (SmallerCutscenes.Cutscene cutscene : SmallerCutscenes.of(file)) {
                 Path mp4 = java.nio.file.Files.write(cutscene.made(w.game), new byte[] {1}); // (its look is the record's: PcCutscenesTest has whole ones)
                 SmallerCutscenes.put(w.game, cutscene, mp4, new SmallerCutscenes.Checked(cutscene.name(), 1, "0".repeat(64), SmallerCutscenes.FOUND));
-                if (file.number().equals("016") && cutscene.number() == 2) assertEquals("Cutscenes from your PC: " + Cutscenes.look(w.game).count(Language.ENGLISH).smaller() + " of 106 are here.", line(NOTHING));
+                if (file.number().equals("016") && cutscene.number() == 2) assertEquals(Cutscenes.look(w.game).count(Language.ENGLISH).smaller() + " of 106 have come from your PC.", line(NOTHING));
             }
         }
         assertEquals("", line(NOTHING));
