@@ -97,24 +97,29 @@ away() { # away NAME...
 	done
 }
 time_back() { # time_back NAME: that of a renamed file, as it was before. The Thor Max's shared storage gave an original of 1.7 GB, whose
-	# content was the PC's to the byte, the time of its renaming; only for one of the size it had
+	# content was the PC's to the byte, the time of its renaming; only for one of the size it had. Android lets nobody but its owner set the
+	# time of a file the App wrote (its index, on the Nova): one that has its time isn't touched, and the listing says when one hasn't
 	local size time
 	read -r size time < <(sed -n "s/^$1 //p" "$KEEP/listing") || return 0
-	adb shell "cd '$MOVIES' && if [ \"\$(stat -c %s '$1' 2> /dev/null)\" = $size ]; then touch -m -d @$time '$1'; fi" < /dev/null
+	adb shell "cd '$MOVIES' && if [ \"\$(stat -c %s '$1' 2> /dev/null)\" = $size ] && [ \"\$(stat -c %Y '$1')\" != $time ]; then touch -m -d @$time '$1' || true; fi" < /dev/null
 }
 back() {
 	local what name now
 	[[ -f "$KEEP/listing" ]] || { echo "no cutscene was put on this device from here ($KEEP)"; return 1; }
 	MOVIES=$(cat "$KEEP/folder")
 	if [[ -f "$KEEP/done" ]]; then
-		while read -r what name; do
+		# (the last step first: a file put where another was put away goes before that one comes back. Each step undone is struck off at once:
+		# undone again, "put" would delete what had come back, as it did to an index of the App's)
+		while [[ -s "$KEEP/done" ]]; do
+			read -r what name < <(tail -1 "$KEEP/done")
 			case $what in
 				put) adb shell "rm -f '$MOVIES/$name'" < /dev/null ;;
 				cut | away) adb shell "cd '$MOVIES' && { test ! -e '$name.aside' || mv '$name.aside' '$name'; } && rm -f '$name.cut'" < /dev/null ;;
 			esac
 			if [[ "$what" == cut ]] && ! grep -q "^$name.heads " "$KEEP/listing"; then adb shell "rm -f '$MOVIES/$name.heads'" < /dev/null; fi
 			[[ "$what" == put ]] || time_back "$name"
-		done < <(tac "$KEEP/done") # (the last first: a file put where another was put away goes before that one comes back)
+			sed -i '$d' "$KEEP/done"
+		done
 	fi
 	now=$(listing) || return 1
 	if [[ "$now" != "$(cat "$KEEP/listing")" ]]; then
