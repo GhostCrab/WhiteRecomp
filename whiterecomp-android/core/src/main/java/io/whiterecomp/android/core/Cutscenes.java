@@ -84,6 +84,11 @@ public record Cutscenes(Map<Original, State> there, SmallerCutscenes smaller) {
             return name().substring(FOLDER.length());
         }
 
+        /** For the Player, who may look for it, and for a log. */
+        String label() {
+            return fileName().substring(0, fileName().indexOf('.'));
+        }
+
         public Path in(Path game) {
             return game.resolve(name());
         }
@@ -200,6 +205,12 @@ public record Cutscenes(Map<Original, State> there, SmallerCutscenes smaller) {
     /** How large its smaller ones are that are there. */
     public long bytesSmaller() {
         return there.keySet().stream().filter(file -> file.language() == SmallerCutscenes.LANGUAGE).mapToLong(smaller::bytes).sum();
+    }
+
+    /** The English files of which there is neither the original nor every smaller one: their originals have to come from Steam. */
+    List<Original> toDownload() {
+        return there.entrySet().stream().filter(e -> e.getKey().language() == SmallerCutscenes.LANGUAGE && (e.getValue() == State.STAND_IN || e.getValue() == State.MISSING))
+                .map(Map.Entry::getKey).collect(Collectors.toList());
     }
 
     /** The languages of which there is at least one original. */

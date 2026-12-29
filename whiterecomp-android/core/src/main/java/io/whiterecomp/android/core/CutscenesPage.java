@@ -13,14 +13,16 @@ import java.util.stream.Collectors;
 /**
  * What the Launcher says about the game's cutscenes and offers to do: Settings' Cutscenes page, setup's Download step, and the option for
  * the voices. Every row is a {@link Row}, and a press of one a {@link Change}, which the game's download carries out (GameDownload.change), but
- * for the one that has the originals made smaller ({@link #makesSmaller}): that is CutsceneConversion's.
+ * for those that have cutscenes made smaller ({@link #makesSmaller}): that is CutsceneConversion's, with a download of the originals that aren't
+ * there ({@link #toDownload}).
  *
  * @param there what is in the game's folder
  * @param chosen the languages that are wanted, or that are there whole all the same
  * @param spoken the language of the game's voices
  * @param offered the languages that this edition of the game has
+ * @param smallerToo whether smaller ones can be chosen where there are no originals: setup doesn't offer that yet
  */
-public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spoken, Set<Language> offered) {
+public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spoken, Set<Language> offered, boolean smallerToo) {
     /**
      * @param picked the choice there is now
      * @param change what a press asks for; null when it would change nothing
@@ -45,7 +47,7 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
         for (Language language : offered) {
             if (wanted.originals().contains(language) || there.complete(language)) chosen.add(language);
         }
-        return new CutscenesPage(there, new CutsceneChoice(chosen, smaller), offered.contains(spoken) ? spoken : spoken.other(), offered);
+        return new CutscenesPage(there, new CutsceneChoice(chosen, smaller), offered.contains(spoken) ? spoken : spoken.other(), offered, true);
     }
 
     /**
@@ -54,7 +56,7 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
      * @param picked what they have picked so far
      */
     public static CutscenesPage inSetup(Cutscenes there, CutsceneChoice picked, Language spoken) {
-        return new CutscenesPage(there, picked, spoken, EnumSet.allOf(Language.class));
+        return new CutscenesPage(there, picked, spoken, EnumSet.allOf(Language.class), false);
     }
 
     /** What setup has picked before the Player does: the originals where they fit. */
@@ -84,7 +86,10 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
 
     // ---- the rows
 
-    /** Original and None; or that they are smaller, once they were asked for. */
+    /**
+     * Original, Smaller in each quality, and None; or that they are smaller, once they were asked for. Where all English originals are there,
+     * {@link #makeSmaller} is the way to Smaller.
+     */
     public List<Row> choices() {
         List<Row> rows = new ArrayList<>();
         if (chosen.smaller() != null) {
@@ -94,6 +99,12 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
         CutsceneChoice originals = chosen.with(spoken);
         boolean asIs = originals.equals(chosen) && missing(originals) == 0;
         rows.add(new Row("Original", "The game's own, in " + names(originals.originals()) + ". " + amounts(originals), !chosen.none(), asIs ? null : getting(originals)));
+        if (smallerToo && spoken == SmallerCutscenes.LANGUAGE && !there.complete(SmallerCutscenes.LANGUAGE)) {
+            for (SmallerLevel level : SmallerLevel.values()) {
+                rows.add(new Row(named("Smaller", level), "Made anew on this device, one file after the other. To download: " + orNothing(bytesToDownload())
+                        + ". Space: about " + size(result(level)) + ".", false, new Change(chosen.made(level), EnumSet.noneOf(Language.class), null)));
+            }
+        }
         long gone = bytesThere(offered);
         rows.add(new Row("None", "The game goes on where a cutscene would be. " + (gone > 0 ? "Gives " + freed(gone) + " back." : "Nothing to download, and no space taken."),
                 chosen.none(), chosen.none() && gone == 0 ? null : new Change(CutsceneChoice.NONE, offered, null)));
@@ -120,7 +131,11 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
     private String amounts(CutsceneChoice originals) {
         long missing = missing(originals);
         long there = bytesThere(originals.originals());
-        return "To download: " + (missing == 0 ? "nothing" : size(missing)) + ". Space: " + size(missing + there) + ".";
+        return "To download: " + orNothing(missing) + ". Space: " + size(missing + there) + ".";
+    }
+
+    private static String orNothing(long bytes) {
+        return bytes == 0 ? "nothing" : size(bytes);
     }
 
     // ---- smaller ones
@@ -128,20 +143,40 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
     /** About how many seconds of a cutscene are made in one: 28.3 s took 11.8 on the Nova (ticket 81). */
     private static final double SPEED = 2.4;
 
-    /** To have the originals that are there made smaller, a row for each quality; none without English originals, or once it was asked for. */
+    /** How large the originals are that have to be downloaded to have all smaller. A part of one that is there already isn't counted off. */
+    private long bytesToDownload() {
+        return there.toDownload().stream().mapToLong(Cutscenes.Original::bytes).sum();
+    }
+
+    /** About how large the English ones are once all are made. */
+    private long result(SmallerLevel level) {
+        return there.bytesSmaller() + level.usualBytes(framesToMake());
+    }
+
+    /** To have the originals made smaller where all of them are there, a row for each quality; none once it was asked for. */
     public List<Row> makeSmaller() {
         List<Row> rows = new ArrayList<>();
-        if (chosen.smaller() != null || !there.present().contains(SmallerCutscenes.LANGUAGE) || !offered.contains(SmallerCutscenes.LANGUAGE)) return rows;
+        if (chosen.smaller() != null || !there.complete(SmallerCutscenes.LANGUAGE) || !offered.contains(SmallerCutscenes.LANGUAGE)) return rows;
         for (SmallerLevel level : SmallerLevel.values()) {
-            rows.add(new Row(named("Make smaller", level), "Made anew on this device: about " + size(level.usualBytes(framesOfOriginals())) + " in place of "
+            rows.add(new Row(named("Make smaller", level), "Made anew on this device: about " + size(result(level)) + " in place of "
                     + size(there.bytesThere(SmallerCutscenes.LANGUAGE)) + ".", false, new Change(chosen.made(level), EnumSet.noneOf(Language.class), null)));
         }
         return rows;
     }
 
-    /** Whether the change is that one: the originals go one by one, once each is made. */
+    /** The rest of what was chosen, for a game with smaller ones of which this App has no record. */
+    public Change theRest() {
+        return new Change(chosen, EnumSet.noneOf(Language.class), null);
+    }
+
+    /** Whether the change is one of those: the originals go one by one, once each is made. */
     public boolean makesSmaller(Change change) {
-        return chosen.smaller() == null && change.choice().smaller() != null;
+        return change.choice().smaller() != null && (chosen.smaller() == null || leftToMake() && change.equals(theRest()));
+    }
+
+    /** How much a change that is said yes to downloads. */
+    public long toDownload(Change change) {
+        return missing(change.choice()) + (makesSmaller(change) ? bytesToDownload() : 0);
     }
 
     /** That there are none for the Japanese voices; empty for whom that is nothing new. */
@@ -156,9 +191,9 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
         return makeSmaller().isEmpty() && !leftToMake() ? Optional.empty() : Optional.of(NEEDS_BUILD);
     }
 
-    /** Whether smaller ones are wanted and there are originals that they can still be made from. */
+    /** Whether smaller ones are wanted that aren't there yet: made from originals that are, or that have to be downloaded. */
     public boolean leftToMake() {
-        return chosen.smaller() != null && there.present().contains(SmallerCutscenes.LANGUAGE);
+        return chosen.smaller() != null && (there.present().contains(SmallerCutscenes.LANGUAGE) || !there.toDownload().isEmpty());
     }
 
     public static final String NEEDS_BUILD = "The game has to be Built again before its cutscenes can be made smaller. The Builds page does that.";
@@ -190,17 +225,24 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
                 + " Space: " + size(there.bytesSmaller() + there.bytesThere(SmallerCutscenes.LANGUAGE)) + ".";
     }
 
-    private long framesOfOriginals() {
-        return there.there().entrySet().stream().filter(file -> file.getKey().language() == SmallerCutscenes.LANGUAGE && file.getValue() == Cutscenes.State.ORIGINAL)
-                .flatMap(file -> CutsceneIndex.scenes(file.getKey()).stream()).mapToLong(CutsceneIndex.Scene::frames).sum();
+    /** Of the cutscenes that aren't smaller yet. */
+    private long framesToMake() {
+        return there.there().keySet().stream().filter(file -> file.language() == SmallerCutscenes.LANGUAGE).flatMap(file -> SmallerCutscenes.of(file).stream())
+                .filter(cutscene -> !there.smaller().has(cutscene)).mapToLong(cutscene -> cutscene.scene().frames()).sum();
     }
 
     private Question smallerQuestion(SmallerLevel level) {
-        long frames = framesOfOriginals();
+        long frames = framesToMake();
         long gone = there.bytesThere(SmallerCutscenes.LANGUAGE) - level.usualBytes(frames);
         long minutes = (long) (SmallerLevel.seconds(frames) / SPEED / 60) + 1;
-        return new Question("Make the English cutscenes smaller?", "This gives about " + freed(gone) + " back and takes about "
-                + (minutes < 60 ? minutes + " min" : (minutes + 59) / 60 + " hours") + ". Each original is deleted once its smaller one is made and checked. "
+        String time = minutes < 60 ? minutes + " min" : (minutes + 59) / 60 + " hours";
+        long download = bytesToDownload();
+        if (download > 0) {
+            return new Question("Get the English cutscenes smaller?", size(download) + " to download, one file after the other, and about " + size(result(level))
+                    + " in the game's place in the end. Making them smaller takes about " + time + " on top of the download. Each original is deleted once its smaller one is made and "
+                    + "checked. You can play at any time: it waits then, and a cutscene that isn't there yet is skipped.", "Download");
+        }
+        return new Question("Make the English cutscenes smaller?", "This gives about " + freed(gone) + " back and takes about " + time + ". Each original is deleted once its smaller one is made and checked. "
                 + "To have the originals again, they are downloaded again. You can play at any time: it waits then.", "Make smaller");
     }
 
@@ -254,6 +296,12 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
      */
     public Optional<String> tooLittle(Change change, long free) {
         if (makesSmaller(change)) {
+            if (bytesToDownload() > 0) {
+                long most = CutsceneConversion.neededWithDownload(there, change.choice().smaller());
+                return free < 0 || free >= most ? Optional.empty() : Optional.of("They need up to " + StorageChoice.sizeRoundedUp(most)
+                        + " free in the game's place while they are made, and there are " + StorageChoice.size(free) + ". About " + size(result(change.choice().smaller()))
+                        + " stay taken in the end.");
+            }
             long least = CutsceneConversion.needed(there, change.choice().smaller());
             return free < 0 || free >= least ? Optional.empty() : Optional.of(CutsceneConversion.noSpace(least, free));
         }
@@ -287,11 +335,12 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
         return languages.stream().map(language -> language.label).collect(Collectors.joining(" and "));
     }
 
-    private static String size(long bytes) {
+    static String size(long bytes) {
         return bytes < 100_000_000L ? (bytes + 999_999) / 1_000_000 + " MB" : StorageChoice.sizeRoundedUp(bytes);
     }
 
-    private static String freed(long bytes) {
+    /** Rounded down, as what is there already or comes free. */
+    static String freed(long bytes) {
         return bytes < 100_000_000L ? bytes / 1_000_000 + " MB" : StorageChoice.size(bytes);
     }
 }

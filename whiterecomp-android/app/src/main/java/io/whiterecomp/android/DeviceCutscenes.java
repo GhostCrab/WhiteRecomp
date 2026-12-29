@@ -130,7 +130,7 @@ final class DeviceCutscenes {
             ConfirmDialog.tell(activity, "Not enough space", tooLittle.get());
         } else if (page.makesSmaller(change) && needsBuild(activity)) {
             ConfirmDialog.show(activity, "A new Build is needed", CutscenesPage.NEEDS_BUILD, "Go to Builds", toBuilds);
-        } else if (!page.makesSmaller(change) && page.missing(change.choice()) > 0 && !Steam.account(activity).signedIn()) {
+        } else if (page.toDownload(change) > 0 && !Steam.account(activity).signedIn()) {
             ConfirmDialog.show(activity, "Sign in to Steam first", "The cutscenes come from your own copy of the game on Steam.", "Go to Steam", signIn);
         } else {
             askQuestion(activity, page, change, go);

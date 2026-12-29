@@ -10,14 +10,85 @@
 
 **Status:** ready-for-agent
 
-- [ ] The Cutscenes page has Smaller beside Original and None, with both sizes: what is downloaded and what stays
-- [ ] One original at a time is on the device beside the smaller ones. The next is downloaded when there is room for it, so that the converter needn't wait where there is space for two
-- [ ] The space needed is that of the result, the largest original with its smaller ones, and a margin. It is said before, and looked at again before each file
-- [ ] On a metered connection it asks once, with the whole amount to come. A yes counts to the end
-- [ ] A lost connection is waited for as in the game's download, and what is there is converted meanwhile
-- [ ] While the game runs, neither downloading nor converting goes on
-- [ ] Not signed in to Steam any more: it says so, and goes on after the sign-in
-- [ ] Cut short in a download, between download and converting, or in converting, it goes on from there
-- [ ] Originals that are there already are used, and only the rest is downloaded
-- [ ] JVM tests with a Steam of the test's own: each of the above, and that never more originals are there than allowed
-- [ ] On one handheld: two short files from Steam to playing, with Wi-Fi off once
+- [ ] The Cutscenes page has Smaller beside Original and None, with both sizes: what is downloaded and what stays *(built and tested, unseen on a device)*
+- [x] One original at a time is on the device beside the smaller ones. The next is downloaded when there is room for it, so that the converter needn't wait where there is space for two *(JVM: `theNextIsDownloadedMeanwhileWhereThereIsRoomForTwo`)*
+- [x] The space needed is that of the result, the largest original with its smaller ones, and a margin. It is said before, and looked at again before each file *(JVM: `theSpaceForTheDownloadIsLookedAtBefore`, `theRoomThatIsAskedForIsEnoughForAll`)*
+- [x] On a metered connection it asks once, with the whole amount to come. A yes counts to the end *(JVM; the question itself is the one of the game's download)*
+- [x] A lost connection is waited for as in the game's download, and what is there is converted meanwhile *(JVM; Wi-Fi off belongs to the last item)*
+- [x] While the game runs, neither downloading nor converting goes on *(JVM: `nothingChangesWhileTheGameRuns`)*
+- [ ] Not signed in to Steam any more: it says so, and goes on after the sign-in *(the core by a JVM test; that the App goes on by itself after a sign-in is unseen)*
+- [x] Cut short in a download, between download and converting, or in converting, it goes on from there *(JVM: `cutShortAnywhereItGoesOnWhereItWas`)*
+- [x] Originals that are there already are used, and only the rest is downloaded *(JVM)*
+- [x] JVM tests with a Steam of the test's own: each of the above, and that never more originals are there than allowed
+- [ ] On one handheld: two short files from Steam to playing, with Wi-Fi off once *(open: the script is ready, below)*
+
+## Comments
+
+### 2026-12-28: the code, before any handheld
+
+Every ticked item is proved by JVM tests alone. **No page, question or notification of this ticket was seen on a device, nothing was downloaded from Steam, and neither script below was ever run.**
+
+**What was built**
+
+- **`CutsceneDownload`** (core): one original from Steam, on a thread of its own beside the converter. It is planned, checked and waited for by the parts of the game's download: `DepotPlan.original`, `DepotDownloader`, and `DepotRounds`, which was the loop inside `GameDownload.run`
+- **`CutsceneConversion`** (core): the originals that aren't there come one at a time, if the Player said yes to that (`from steam` in `files/cutscene-conversion.txt`). There are never more than two originals beside those that the Player had, or that failed and stay
+- **`CutscenesPage`** (core): Smaller in each quality among the choices, its question, and the space for the whole way
+- **`DepotDownloader`** writes each piece through its device: beside the conversion that is under the lock of all its changes, since a move of the game's files counts them. The game's download writes as before
+- **The App:** `ConversionService` asks before a metered connection (`Metered.What.CUTSCENES`), and the page has a second line for the download, and "Go to Steam" when Steam ended the sign-in
+- **The test App's own Steam** reads large files in pieces, and can be out of reach (`files/steam-stand-in-offline`)
+
+**Tests,** all at seam 1 with real files and a Steam of the tests' own, the download on its own thread as on the device: `SmallerFromSteamTest`, and new ones in `CutscenesPageTest`.
+
+**Claims, each with the test that tries to break it**
+
+- An original is never gone before every cutscene of its file is there, checked and noted, and nothing half downloaded is taken for whole: `cutShortAnywhereItGoesOnWhereItWas` (the process ended before each operation on a file or record and at each piece, on both threads; more than 50 cuts)
+- Never more originals than allowed, and the space is looked at before each: `theRoomThatIsAskedForIsEnoughForAll` (all 106 cutscenes, with the real sizes, on just the room that the page asks for), `theNextIsDownloadedMeanwhileWhereThereIsRoomForTwo`, `withoutRoomForOneNothingIsDownloaded`, `whatFitsIsDoneBeforeItSaysThatTheRestDoesNot`, `anOriginalThatStaysIsCountedInTheRoom`, `originalsThatAreThereAreUsedAndOnlyTheRestIsDownloaded`
+- Nothing is downloaded or converted while the game runs: `nothingChangesWhileTheGameRuns` (Play at each piece in turn, with others on their way: none is written). That Play works at once is unchecked, as in 83: it can wait for one piece of 1 MB to be written
+- An update downloads nothing without a press, and "Make smaller" fetches nothing: `withoutThatPressNothingIsDownloaded`
+- Repair fetches no original for them, and leaves the part of one that is to come: `aRepairLeavesThePartOfOneThatIsToCome`, and 83's
+- A move in the middle: `aMoveInTheMiddleGoesOnInTheNewPlace`
+
+**For tickets 85 to 87: helpers to use**
+
+- `CutsceneConversion.begin(records, downloads, choice, fromSteam)`; `beginAfterDownload(records, fromSteam)` where the game's download isn't over and takes the choice itself: that is setup's case (85). Without `fromSteam` only what is there is made: "I'll send them from my PC" (87) is that
+- `ConversionService.begin(context, change, fromSteam)` does either. The service can be started at once: it waits while a download runs, and ends quietly while the game isn't whole
+- `CutscenesPage.inSetup` leaves Smaller out by its last component, `smallerToo`: 85 turns it on. `toDownload(change)`, `tooLittle`, `question` and `makesSmaller` count the originals to come
+- `CutsceneConversion.neededWithDownload(there, level)`: the room for the whole way. `Cutscenes.toDownload()`: the files whose originals have to come
+- `Progress.downloading()`: the download in a line, or why there is none any more. `Progress.stage() == DOWNLOADING` when nothing is there to make one from
+- `DepotRounds.run`, `DepotPlan.original`: a single original for whatever else needs one (86, a damaged one)
+- Tests: `CutsceneConversionTest.World` is a class of its own now, with a Steam, an account and a metered connection; `SmallerFromSteamTest.World(files that are left to do)` has the others made already, and a storage of a given size; `FakeDepot.withEnglish()`
+
+**For 85:** in setup the question about a metered connection comes with the game's download, and counts only that. For "once, with the whole amount" it has to count the cutscenes too, and its yes be handed on (`CutsceneConversion.meteredYes(records).keepYes()`). The same is true here over a repair that isn't over.
+
+**For 86:** a smaller one that is damaged after all are done is not looked for: the record says "done" until something begins it anew.
+
+**To try "Make smaller" over a few originals only,** as 83's script did: the page now offers it when all English originals are there, else Smaller with the download of the rest. Without the download: `cutscenes=smaller:good` and `state=DONE` in `files/game-download.txt`, and no `files/cutscene-conversion.txt`; the App then goes on by itself.
+
+**Release notes**
+
+- No new permission, and the same Steam servers as the game's download. New lines in `files/cutscene-conversion.txt`
+- New failures end closed: without room, a sign-in or a connection the originals that are there are made smaller first, then it says why it stopped, and the parts stay
+- An update of WhiteRecomp can't be installed meanwhile, as with a download
+
+**Decided without asking**
+
+- With all English originals there, "Make smaller" stays the one way to Smaller; with a part of them or none, Smaller stands among the choices. Never both
+- With Japanese voices Smaller isn't among the choices, and the sentence that it is there for English only stands there, as before
+- A part that is there already comes first, then the story's order, as far as there is room
+- A low battery keeps the next download from beginning; one under way comes to its end
+- Without a Build that can make them, nothing is downloaded
+- A no to a metered connection takes the choice back while nothing has changed yet. Later it pauses everything, the making too. Unanswered, what is there is made meanwhile
+- After 40 tries in a row without a connection, about 20 minutes and more, it stops and says so, as the game's download does
+- An original whose cutscene failed twice stays and takes its room; the others go on around it
+
+**Open decisions (owner)**
+
+- **The new words,** once there are pictures: Smaller's two rows, the question "Get the English cutscenes smaller?", too little space, and the line about the download. The sentences that the owner has seen are as they were
+
+**The tries on a handheld,** one script in this ticket's worktree (`.tmp/try-84.sh`, not in git, never run; its header says more):
+
+- **`build`, `standin`, `gone`:** about 5 minutes on either handheld that has a Build with ticket 81's hook, without the real Steam and without a game. The test App gets a Steam that is a folder with `z020_us` and `z022_us` from the PC's copy, the real App's game library, and the two files of the game that the converter reads; the other 16 files count as made. The page, the question, no connection, the download beside the making, the sign-in gone and back, the App ended in the middle, both MP4s
+- **`real`, `back`:** the last item, from the real Steam. It downloads `z020_us` (45,844,572 bytes) and `z022_us` (149,432,204), 195 MB in all, and Steam's list of the game's files. On the Nova, which by the notes is signed in to the owner's account since 2026-12-23; the script looks first and doesn't sign in. The owner agreed to that on 2026-12-28, by the orchestrator's word. No Saves tab, and it refuses with the Sync on
+  - **How it ends after the second file:** the page's press is for all 18, so it isn't used. The record is written as the press leaves it, with the other 16 files given up; after the two the App says that it is done. Then the script takes the record away and puts the choice back, without which nothing is downloaded
+  - **The hard stop:** a watcher on the handheld, which needs no adb, adds up twice a second what came over Wi-Fi. Above 230 MB, at a part of any other file, or after 10 minutes it does the same at once. The script shows first that it counts. Between two looks some megabytes more can come
+- **A metered connection** is in neither: only the JVM tests have it

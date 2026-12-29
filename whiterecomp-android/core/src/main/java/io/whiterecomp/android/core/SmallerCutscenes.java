@@ -49,8 +49,7 @@ public final class SmallerCutscenes {
 
         /** For the Player, who may look for it, and for a log. */
         public String label() {
-            String file = file().fileName();
-            return file.substring(0, file.indexOf('.')) + (of == 1 ? "" : ", cutscene " + number + " of " + of);
+            return file.label() + (of == 1 ? "" : ", cutscene " + number + " of " + of);
         }
 
         Path in(Path game) {

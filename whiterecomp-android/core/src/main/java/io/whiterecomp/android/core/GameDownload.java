@@ -112,10 +112,6 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         void at(Stage stage, long done, long total);
     }
 
-    private static final long RETRY_MILLIS = 30_000;
-    /** How often in a row it is tried again without a single new byte. */
-    static final int ROUNDS = 40;
-
     /** The download as it was last left; empty when none was ever begun. */
     public static Optional<GameDownload> last(Records records) {
         String text = records.download();
@@ -162,8 +158,18 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         return true;
     }
 
+    /** The choice in the record, for {@link #chooseAgain}. */
+    static String chosen(Records records) {
+        return last(records).map(d -> d.cutscenes().text()).orElse(NO_RECORD);
+    }
+
+    /** Back to what was chosen before, with nothing left to do: also to no record at all. */
+    static void chooseAgain(Records records, String choice) throws IOException {
+        if (choice.equals(NO_RECORD)) records.download("");
+        else new GameDownload(CutsceneChoice.parse(choice.equals("with") ? "yes" : choice), State.DONE).keep(records, ""); // ("with" and "without": an older App's words)
+    }
+
     private static void begin(Records records, CutsceneChoice cutscenes, Set<Language> delete, String more) throws IOException {
-        Optional<GameDownload> before = last(records);
         Optional<GameDownload> now = unfinished(records);
         Set<Language> all = deleting(records); // (what an earlier change hasn't come to goes too, unless it is wanted again)
         all.addAll(delete);
@@ -174,7 +180,7 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
             kept = extra(records, NOTHING_CHANGED) + (moreThanBefore ? "" : extra(records, METERED_YES));
         } else {
             records.clearChecked();
-            kept = NOTHING_CHANGED + before.map(d -> d.cutscenes().text()).orElse(NO_RECORD) + "\n";
+            kept = NOTHING_CHANGED + chosen(records) + "\n";
         }
         new GameDownload(cutscenes, State.RUNNING).keep(records, kept + (all.isEmpty() ? "" : DELETE + CutsceneChoice.names(all) + "\n") + more);
     }
@@ -218,9 +224,7 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
             return;
         }
         records.clearChecked();
-        String choice = value(before, NOTHING_CHANGED);
-        if (choice.equals(NO_RECORD)) records.download("");
-        else new GameDownload(CutsceneChoice.parse(choice.equals("with") ? "yes" : choice), State.DONE).keep(records, ""); // ("with" and "without": an older App's words)
+        chooseAgain(records, value(before, NOTHING_CHANGED));
     }
 
     /** The Player's yes to a metered connection, for the download that isn't over. */
@@ -293,36 +297,7 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
     public static void run(Device device, SteamPort steam, SteamAccount account, Progress progress) throws IOException {
         GameDownload wish = unfinished(device).orElseThrow(StoppedException::new);
         boolean more = wish.delete(device, progress);
-        long[] most = {-1};
-        for (int round = 1; more; round++) {
-            long before = most[0];
-            try {
-                wish.once(device, steam, account, (stage, done, total) -> {
-                    if (stage == Stage.DOWNLOADING) {
-                        synchronized (most) {
-                            most[0] = Math.max(most[0], done);
-                        }
-                    }
-                    progress.at(stage, done, total);
-                });
-                break;
-            } catch (DepotDownloader.GameRunsException e) {
-                waitForTheGamesEnd(device, progress); // (with no connection open: a game can take hours)
-                round = 0;
-            } catch (DepotDownloader.MeteredException e) { // (it asks with no connection open, like the wait for a game's end)
-                while (!device.mayDownload(e.left)) {
-                    progress.at(Stage.METERED, 0, e.left);
-                    DepotDownloader.waitFor(files(device), 1000);
-                }
-                round = 0;
-            } catch (SteamException e) {
-                if (e.kind() != SteamException.Kind.NO_CONNECTION) throw e;
-                if (most[0] > before && before >= 0) round = 1;
-                if (round == ROUNDS) throw e;
-                progress.at(Stage.WAITING, 0, 0);
-                DepotDownloader.waitFor(files(device), RETRY_MILLIS);
-            }
-        }
+        if (more) DepotRounds.run(files(device), progress, shown -> wish.once(device, steam, account, shown));
         Path folder = folder(device);
         // (stand-ins that were there already may be of an App that wrote no index)
         while (!device.unlessGameRuns(() -> CutsceneIndex.completeAll(folder))) waitForTheGamesEnd(device, progress);
@@ -380,9 +355,8 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         return Paths.get(game.folder());
     }
 
-    private static void waitForTheGamesEnd(Device device, Progress progress) throws StoppedException {
-        progress.at(Stage.GAME_RUNS, 0, 0);
-        while (device.gameRuns()) DepotDownloader.waitFor(files(device), 1000);
+    private static void waitForTheGamesEnd(Device device, Progress progress) throws IOException {
+        DepotRounds.waitForTheGamesEnd(files(device), progress);
     }
 
     private void once(Device device, SteamPort steam, SteamAccount account, Progress progress) throws IOException {
@@ -421,6 +395,11 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
             @Override
             public boolean unlessGameRuns(Change change) throws IOException {
                 return device.unlessGameRuns(change);
+            }
+
+            @Override
+            public void write(Change change) throws IOException {
+                change.make(); // (a game that starts meanwhile waits for none of them, and nothing else touches these files: DownloadService)
             }
 
             @Override

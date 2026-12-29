@@ -26,6 +26,8 @@ public final class MeteredQuestion {
         void keepYes() throws IOException;
     }
 
+    /** What a page says of a download that asks. */
+    public static final String WAITS = "This connection is metered. The download goes on with your yes, or by itself over another one.";
     private static final long NOT_ASKED = -1;
 
     private final Connection connection;

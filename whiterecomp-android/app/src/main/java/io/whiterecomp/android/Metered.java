@@ -22,6 +22,7 @@ import java.util.OptionalLong;
 final class Metered {
     enum What {
         GAME("Download the game over this connection?"),
+        CUTSCENES("Download the cutscenes over this connection?"),
         PREPARE("Download what the Build needs over this connection?"),
         UPDATE("Download the new WhiteRecomp over this connection?");
 
@@ -33,7 +34,7 @@ final class Metered {
     }
 
     /** What a page says of a download that asks. */
-    static final String WAITS = "This connection is metered. The download goes on with your yes, or by itself over another one.";
+    static final String WAITS = MeteredQuestion.WAITS;
     private static final long LOOKED_AT_MILLIS = 250;
     private static final Map<What, MeteredQuestion> UNDER_WAY = new EnumMap<>(What.class);
     private static long lookedAt = -LOOKED_AT_MILLIS;

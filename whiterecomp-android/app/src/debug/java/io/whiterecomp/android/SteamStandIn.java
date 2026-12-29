@@ -10,12 +10,12 @@ import io.whiterecomp.android.core.steam.SteamException.Kind;
 import io.whiterecomp.android.core.steam.SteamPort;
 import io.whiterecomp.android.core.steam.SteamToken;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +24,7 @@ import java.util.function.Consumer;
 /**
  * A Steam that is a folder on the device, in the debug APK alone (SteamWay): its files are the ones on Steam Cloud, and their times
  * the dates that Steam has for them. A folder {@code depot} in it is the game to download, as small as one likes. It takes any account that
- * the App says it is signed in to, and has nothing else.
+ * the App says it is signed in to, and has nothing else. While there is a file {@code steam-stand-in-offline} beside the folder, it can't be reached.
  */
 final class SteamStandIn implements SteamPort {
     /** For each connection, so that what the App shows meanwhile can be seen. */
@@ -47,8 +47,13 @@ final class SteamStandIn implements SteamPort {
         return new SteamException(Kind.OTHER, "the stand-in for Steam: " + e);
     }
 
+    private void checkReached() throws SteamException {
+        if (Files.exists(folder.resolveSibling(folder.getFileName() + "-offline"))) throw new SteamException(Kind.NO_CONNECTION, "the stand-in for Steam is offline");
+    }
+
     @Override
-    public Connection connect() {
+    public Connection connect() throws SteamException {
+        checkReached();
         return new Connection() {
             @Override
             public SteamToken signInByQr(Consumer<String> codes) throws SteamException {
@@ -99,23 +104,32 @@ final class SteamStandIn implements SteamPort {
         }
     }
 
-    /** The files of a folder, in pieces as Steam has them. Each is read once for its list, so it is for small ones. */
-    private static final class Game implements Depot {
+    /** The files of a folder, in pieces as Steam has them. Each is read once for its list, which takes a moment for large ones. */
+    private final class Game implements Depot {
         private final List<DepotFile> files = new ArrayList<>();
         private final Map<String, Path> from = new HashMap<>(); // (where each piece is, by its SHA-1)
 
         Game(Path game) throws IOException {
             for (Path p : Folders.walk(game)) {
                 if (!Files.isRegularFile(p)) continue;
-                byte[] whole = Files.readAllBytes(p);
                 List<DepotFile.Chunk> chunks = new ArrayList<>();
-                for (int at = 0; at < whole.length; at += CHUNK_BYTES) {
-                    byte[] part = Arrays.copyOfRange(whole, at, Math.min(whole.length, at + CHUNK_BYTES));
-                    chunks.add(new DepotFile.Chunk(Sha1.of(part), at, part.length));
-                    from.put(Sha1.of(part), p);
+                long size = Files.size(p);
+                for (long at = 0; at < size; at += CHUNK_BYTES) {
+                    String sha1 = Sha1.of(read(p, at, (int) Math.min(size - at, CHUNK_BYTES)));
+                    chunks.add(new DepotFile.Chunk(sha1, at, (int) Math.min(size - at, CHUNK_BYTES)));
+                    from.put(sha1, p);
                 }
-                files.add(new DepotFile(game.relativize(p).toString(), whole.length, Sha1.of(whole), chunks));
+                files.add(new DepotFile(game.relativize(p).toString(), size, size == 0 ? "" : Sha1.of(p, n -> {}), chunks));
             }
+        }
+
+        private byte[] read(Path file, long at, int size) throws IOException {
+            byte[] piece = new byte[size];
+            try (RandomAccessFile in = new RandomAccessFile(file.toFile(), "r")) {
+                in.seek(at);
+                in.readFully(piece);
+            }
+            return piece;
         }
 
         @Override
@@ -126,9 +140,9 @@ final class SteamStandIn implements SteamPort {
         @Override
         public byte[] chunk(DepotFile.Chunk chunk) throws SteamException {
             sleep(CHUNK_MILLIS);
+            checkReached();
             try {
-                byte[] whole = Files.readAllBytes(from.get(chunk.sha1()));
-                return Arrays.copyOfRange(whole, (int) chunk.offset(), (int) chunk.offset() + chunk.size());
+                return read(from.get(chunk.sha1()), chunk.offset(), chunk.size());
             } catch (IOException e) {
                 throw failed(e);
             }

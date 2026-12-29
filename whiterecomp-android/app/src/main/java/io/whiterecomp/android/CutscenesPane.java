@@ -78,14 +78,16 @@ final class CutscenesPane implements TabbedPage.Content {
 
     /** How far it is, in place of the choices: they come back once it is over or paused. */
     private void showMaking(LinearLayout pane) {
-        Ui.below(pane, Ui.body(activity, "The originals are made smaller, one after the other. Each goes once its smaller one is checked."), 6);
+        Ui.below(pane, Ui.body(activity, CutsceneConversion.downloads(ConversionService.records(activity))
+                ? "The originals are downloaded and made smaller, one after the other. Each goes once its smaller one is checked."
+                : "The originals are made smaller, one after the other. Each goes once its smaller one is checked."), 6);
         ProgressMeter meter = new ProgressMeter(pane, 14);
         Ui.keepUpToDate(meter.line, () -> {
             ConversionService.Status now = ConversionService.status();
             if (!now.running()) return null;
             CutsceneConversion.Progress p = now.progress();
             meter.show((p == null ? 0 : p.percent()) + " %", "", p == null ? 0 : p.frames(), p == null ? 0 : p.allFrames());
-            return p == null ? "Getting ready\u2026" : p.line();
+            return p == null ? "Getting ready\u2026" : p.downloading().isEmpty() ? p.line() : p.line() + "\n" + p.downloading();
         }, changed);
         Ui.below(pane, Ui.body(activity, "You can play at any time: it waits then, and goes on by itself. You can use other apps too, and the screen can go off."), 12);
         Ui.below(pane, Ui.control(activity, 0, "Pause", Ui.Kind.TONAL, () -> ConversionService.pause(activity)), 14);
@@ -98,12 +100,15 @@ final class CutscenesPane implements TabbedPage.Content {
         boolean paused = CutsceneConversion.paused(records);
         if (!problem.isEmpty()) Ui.below(pane, Ui.warning(activity, problem), 10);
         givenUp.ifPresent(names -> Ui.below(pane, Ui.warning(activity, names), 10));
-        if (!problem.isEmpty()) {
+        if (ConversionService.status().signedOut() && !Steam.account(activity).signedIn()) {
+            Ui.below(pane, Ui.control(activity, 0, "Go to Steam", Ui.Kind.PRIMARY, () -> open.accept(LauncherPage.STEAM)), 10); // (it goes on by itself after the sign-in)
+        } else if (!problem.isEmpty()) {
             goOn(pane, "Try again", () -> ConversionService.goOn(activity));
         } else if (page.leftToMake() && (paused || !givenUp.isPresent())) {
             Ui.below(pane, Ui.body(activity, paused ? "Making the rest smaller is paused." : "The rest can be made smaller too."), 10);
             // (without a pause it is a game with smaller ones that this App has no record of: it begins with what is there)
-            goOn(pane, "Go on", paused ? () -> ConversionService.goOn(activity) : () -> ConversionService.begin(activity, page.chosen()));
+            if (paused) goOn(pane, "Go on", () -> ConversionService.goOn(activity));
+            else Ui.below(pane, Ui.control(activity, 0, "Go on", Ui.Kind.PRIMARY, () -> press(page, page.theRest())), 10);
         } else if (givenUp.isPresent()) {
             goOn(pane, "Try again", () -> ConversionService.again(activity));
         }
@@ -126,7 +131,7 @@ final class CutscenesPane implements TabbedPage.Content {
 
     private void press(CutscenesPage page, Change change) {
         DeviceCutscenes.ask(activity, page, change, () -> open.accept(LauncherPage.STEAM), () -> open.accept(LauncherPage.BUILD_NOW), () -> {
-            if (page.makesSmaller(change)) act(() -> ConversionService.begin(activity, change.choice()));
+            if (page.makesSmaller(change)) act(() -> ConversionService.begin(activity, change, page.toDownload(change) > 0));
             else begin(change);
         });
     }

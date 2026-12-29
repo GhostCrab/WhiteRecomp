@@ -8,7 +8,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.SystemClock;
 import android.util.Log;
-import io.whiterecomp.android.core.CutsceneChoice;
 import io.whiterecomp.android.core.CutsceneConversion;
 import io.whiterecomp.android.core.CutsceneConversion.Progress;
 import io.whiterecomp.android.core.CutsceneConversion.Stage;
@@ -17,9 +16,11 @@ import io.whiterecomp.android.core.GameDownload;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameFilesException;
 import io.whiterecomp.android.core.GameMove;
+import io.whiterecomp.android.core.MeteredQuestion;
 import io.whiterecomp.android.core.OptionsTable;
 import io.whiterecomp.android.core.fetch.StoppedException;
 import io.whiterecomp.android.core.mods.ModTurn;
+import io.whiterecomp.android.core.steam.SteamException;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -30,6 +31,9 @@ import java.nio.file.Paths;
  * other in a process of the converter's own (CutsceneConverter). The Cutscenes page begins it and reads how far it is from {@link #status}.
  * Whatever ends it, the Launcher goes on with it the next time it is in front, unless the Player paused it or was told of a problem. While a
  * game, a Build, a preparing of shaders, a download or a move of the files runs, it waits, and its converter is ended.
+ *
+ * <p>The originals that aren't there it downloads from Steam, one at a time, where the Player said yes to that; it asks before a metered connection
+ * as the game's download does (Metered).
  *
  * <p>Its notification is SmallerService's too, under one number, so that the Player sees one.
  */
@@ -43,10 +47,15 @@ public final class ConversionService extends WorkService {
     /**
      * @param progress null until there is something to say
      * @param problem why the last run ended too early; empty when nothing is wrong
+     * @param signedOut it was that Steam ended the sign-in
      */
-    record Status(boolean running, Progress progress, String problem) {}
+    record Status(boolean running, Progress progress, String problem, boolean signedOut) {
+        static Status ended(String problem) {
+            return new Status(false, null, problem, false);
+        }
+    }
 
-    private static final Status IDLE = new Status(false, null, "");
+    private static final Status IDLE = Status.ended("");
     private static volatile Status status = IDLE;
     private static volatile boolean moveBegins;
 
@@ -75,9 +84,20 @@ public final class ConversionService extends WorkService {
         boolean make() throws IOException;
     }
 
-    /** The Player has said yes to it (DeviceCutscenes.ask). */
-    static void begin(Context c, CutsceneChoice choice) {
-        act(c, () -> CutsceneConversion.begin(records(c), DownloadService.records(c), choice));
+    /**
+     * The Player has said yes to it (DeviceCutscenes.ask).
+     *
+     * @param fromSteam the originals that aren't there are downloaded
+     */
+    static void begin(Context c, CutscenesPage.Change change, boolean fromSteam) {
+        act(c, () -> {
+            if (!GameDownload.unfinished(DownloadService.records(c)).isPresent()) {
+                return CutsceneConversion.begin(records(c), DownloadService.records(c), change.choice(), fromSteam);
+            }
+            CutsceneConversion.beginAfterDownload(records(c), fromSteam);
+            DownloadService.change(c, change); // (it runs from here on, and this waits for it)
+            return true;
+        });
     }
 
     /** The Player goes on after a pause or a problem. */
@@ -102,12 +122,12 @@ public final class ConversionService extends WorkService {
             if (change.make()) run(c);
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "cutscenes: making them smaller can't be begun", e);
-            status = new Status(false, null, "It can't be begun: this device's own storage may be full.");
+            status = Status.ended("It can't be begun: this device's own storage may be full.");
         }
     }
 
     private static void run(Context c) {
-        status = new Status(true, null, "");
+        status = new Status(true, null, "", false);
         c.getSystemService(NotificationManager.class).cancel(PAUSED_BY_ANDROID);
         c.startForegroundService(new Intent(c, ConversionService.class));
     }
@@ -118,8 +138,9 @@ public final class ConversionService extends WorkService {
 
     /** Goes on with what was cut short. Not with what the Player paused, or was told of a problem with. */
     static void continueUnfinished(Context c) {
-        // (a Build made meanwhile is what it needed)
-        boolean toldOfProblem = !status.problem().isEmpty() && !(status.problem().equals(CutscenesPage.NEEDS_BUILD) && !DeviceCutscenes.needsBuild(c));
+        // (a Build made meanwhile is what it needed, and so is a new sign-in)
+        boolean mended = status.problem().equals(CutscenesPage.NEEDS_BUILD) && !DeviceCutscenes.needsBuild(c) || status.signedOut() && Steam.account(c).signedIn();
+        boolean toldOfProblem = !status.problem().isEmpty() && !mended;
         if (status.running() || toldOfProblem || !CutsceneConversion.goesOn(records(c), DownloadService.records(c))) return;
         if (GameFiles.look(new DeviceStorage(c)).state() == GameFiles.State.THERE) run(c);
     }
@@ -185,44 +206,59 @@ public final class ConversionService extends WorkService {
 
     private Status make() {
         long began = SystemClock.elapsedRealtime();
-        Device device = new Device();
+        MeteredQuestion metered = Metered.begin(this, Metered.What.CUTSCENES, CutsceneConversion.meteredYes(records(this)));
+        Device device = new Device(metered);
         try {
             if (paused) throw new StoppedException(); // (before it had even begun)
-            new CutsceneConversion(device, new CutsceneConverter(this), this::at).run();
+            new CutsceneConversion(device, new CutsceneConverter(this), Steam.port(this), Steam.account(this), this::at).run();
             Log.i(LauncherActivity.TAG, "cutscenes: all are made that can be, after " + (SystemClock.elapsedRealtime() - began) / 1000 + " s");
             return IDLE;
         } catch (StoppedException e) {
-            if (!paused) return IDLE; // (Android's doing: it goes on by itself)
+            if (!paused && !metered.declined()) return IDLE; // (Android's doing: it goes on by itself)
             try {
-                CutsceneConversion.pause(device, true);
+                if (metered.declined()) CutsceneConversion.decline(device, device.downloads());
+                else CutsceneConversion.pause(device, true);
             } catch (IOException wrong) {
                 Log.w(LauncherActivity.TAG, "cutscenes: the pause can't be kept", wrong);
             }
             return IDLE;
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "cutscenes: making them smaller ended", e);
-            return new Status(false, null, e instanceof GameFilesException ? e.getMessage() : "A file in the game's folder couldn't be read or written: " + e.getMessage());
+            if (e instanceof SteamException) return new Status(false, null, GameDownload.problem(e), ((SteamException) e).kind() == SteamException.Kind.SIGNED_OUT);
+            return Status.ended(e instanceof GameFilesException ? e.getMessage() : "A file in the game's folder couldn't be read or written: " + e.getMessage());
         } catch (RuntimeException e) { // (a defect must not leave the page saying that it runs)
             Log.e(LauncherActivity.TAG, "cutscenes: making them smaller failed", e);
-            return new Status(false, null, "Something went wrong. Try again.");
+            return Status.ended("Something went wrong. Try again.");
         } finally {
+            Metered.end(Metered.What.CUTSCENES, metered);
             CutsceneConverter.end(this);
         }
     }
 
     private void at(Progress progress) {
         Progress before = status.progress();
-        boolean another = before == null || before.stage() != progress.stage() || before.ready() != progress.ready();
-        if (another) Log.i(LauncherActivity.TAG, "cutscenes: " + progress.stage() + ", " + progress.line());
-        status = new Status(true, progress, "");
-        if (another) keepAwake(progress.stage() == Stage.MAKING); // (a game can be left lying for hours)
+        boolean another = before == null || before.stage() != progress.stage() || before.ready() != progress.ready() || downloadStage(before) != downloadStage(progress);
+        if (another) Log.i(LauncherActivity.TAG, "cutscenes: " + progress.stage() + ", " + progress.line() + (progress.downloading().isEmpty() ? "" : ". " + progress.downloading()));
+        status = new Status(true, progress, "", false);
+        // (a game can be left lying for hours, and so can a question)
+        if (another) keepAwake(progress.stage() == Stage.MAKING || progress.stage() == Stage.DOWNLOADING && downloadStage(progress) != GameDownload.Stage.METERED);
         if (!stop) update(progress.percent());
+    }
+
+    private static GameDownload.Stage downloadStage(Progress progress) {
+        return progress.download() == null ? null : progress.download().stage();
+    }
+
+    @Override
+    boolean asksAboutConnection() {
+        return Metered.asks(Metered.What.CUTSCENES);
     }
 
     /** What the notification says now. */
     static String line() {
         Progress progress = status.progress();
         if (progress == null) return "Getting ready\u2026";
+        if (progress.stage() == Stage.DOWNLOADING) return progress.percent() + " %. " + progress.downloading();
         return progress.stage() == Stage.MAKING ? progress.percent() + " %, " + progress.line() : progress.line();
     }
 
@@ -261,6 +297,11 @@ public final class ConversionService extends WorkService {
         private final DeviceStorage storage = new DeviceStorage(ConversionService.this);
         private final CutsceneConversion.Records record = records(ConversionService.this);
         private final GameDownload.Records downloads = DownloadService.records(ConversionService.this);
+        private final MeteredQuestion metered;
+
+        Device(MeteredQuestion metered) {
+            this.metered = metered;
+        }
 
         @Override
         public Path game() {
@@ -301,7 +342,12 @@ public final class ConversionService extends WorkService {
 
         @Override
         public boolean stopped() {
-            return stop;
+            return stop || metered.declined();
+        }
+
+        @Override
+        public boolean mayDownload(long left) {
+            return metered.mayDownload(left);
         }
 
         @Override

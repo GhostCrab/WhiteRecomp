@@ -44,6 +44,9 @@ final class DepotDownloader {
         /** Makes the change and gives true, or false while a game runs. None starts before the change is made. */
         boolean unlessGameRuns(GameDownload.Change change) throws IOException;
 
+        /** Writes a piece into the part of a file: where nothing may change beside something else, it throws {@link GameRunsException} then. */
+        void write(GameDownload.Change change) throws IOException;
+
         /** The work has to end as soon as it can. */
         boolean stopped();
 
@@ -183,19 +186,22 @@ final class DepotDownloader {
                 if (item.aside()) putAside(item);
             });
         }
-        try (FileChannel out = FileChannel.open(part, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+        device.write(() -> FileChannel.open(part, StandardOpenOption.CREATE, StandardOpenOption.WRITE).close());
+        try (FileChannel out = FileChannel.open(part, StandardOpenOption.WRITE)) {
             together(workers, item.missing(), chunk -> {
                 byte[] bytes = chunk(chunk);
                 needRoom();
                 ByteBuffer buf = ByteBuffer.wrap(bytes);
-                while (buf.hasRemaining()) out.write(buf, chunk.offset() + buf.position());
+                device.write(() -> {
+                    while (buf.hasRemaining()) out.write(buf, chunk.offset() + buf.position());
+                });
                 progress.at(done.addAndGet(bytes.length), total);
             });
-            out.truncate(file.size()); // (a damaged file can be longer than the whole one)
+            if (out.size() > file.size()) device.write(() -> out.truncate(file.size())); // (a damaged file can be longer than the whole one)
             out.force(true);
         }
         if (file.size() > 0 && !Sha1.of(part, n -> checkStopped()).equals(file.sha1())) {
-            Files.delete(part);
+            device.write(() -> Files.delete(part));
             throw new GameFilesException("A file isn't as Steam has it, though every part of it was: " + file.name() + ". The storage may be failing. Try again.");
         }
         if (isProgram(item)) device.flush(); // (it says that all the others are there)

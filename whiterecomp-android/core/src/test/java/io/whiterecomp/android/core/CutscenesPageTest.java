@@ -50,6 +50,9 @@ class CutscenesPageTest {
         CutscenesPage page = page(CutsceneChoice.NONE, Language.ENGLISH);
         assertEquals(List.of(
                 new Row("Original", "The game's own, in English. To download: 21 GB. Space: 21 GB.", false, change(ENGLISH)),
+                new Row("Smaller: Good", "Made anew on this device, one file after the other. To download: 21 GB. Space: about 8.6 GB.", false, change(SMALLER)),
+                new Row("Smaller: Smallest", "Made anew on this device, one file after the other. To download: 21 GB. Space: about 5.0 GB.", false,
+                        change(ENGLISH.made(SmallerLevel.SMALLEST))),
                 new Row("None", "The game goes on where a cutscene would be. Nothing to download, and no space taken.", true, null)), page.choices());
         assertEquals(Optional.empty(), page.second());
     }
@@ -59,6 +62,7 @@ class CutscenesPageTest {
         Row original = page(CutsceneChoice.NONE, Language.JAPANESE).choices().get(0);
         assertEquals("The game's own, in Japanese. To download: 21 GB. Space: 21 GB.", original.note());
         assertEquals(change(JAPANESE), original.change());
+        assertEquals(2, page(CutsceneChoice.NONE, Language.JAPANESE).choices().size()); // (smaller ones would be in the wrong language)
     }
 
     @Test
@@ -87,9 +91,11 @@ class CutscenesPageTest {
         MadeUpCutscenes.original(game.resolve("white_data/movie/z008_us.win32.wmp"));
         CutscenesPage page = CutscenesPage.of(Cutscenes.look(game), CutsceneChoice.NONE, Language.ENGLISH, BOTH);
         assertEquals("The game's own, in English. To download: 18 GB. Space: 21 GB.", page.choices().get(0).note());
-        assertTrue(page.choices().get(1).picked());
-        assertEquals("The game goes on where a cutscene would be. Gives 2.9 GB back.", page.choices().get(1).note());
-        assertEquals(change(CutsceneChoice.NONE, Language.values()), page.choices().get(1).change());
+        assertEquals("Made anew on this device, one file after the other. To download: 18 GB. Space: about 8.6 GB.", page.choices().get(1).note());
+        assertEquals(List.of(), page.makeSmaller()); // (one way to Smaller, not two)
+        assertTrue(page.choices().get(3).picked());
+        assertEquals("The game goes on where a cutscene would be. Gives 2.9 GB back.", page.choices().get(3).note());
+        assertEquals(change(CutsceneChoice.NONE, Language.values()), page.choices().get(3).change());
     }
 
     // ---- smaller ones
@@ -131,11 +137,48 @@ class CutscenesPageTest {
         assertEquals(List.of(new Row("Smaller: Good", "0 of 106 are smaller. 106 play from their originals. Space: 21 GB.", true, null)), page.choices());
         assertEquals(List.of(), page.makeSmaller());
         assertTrue(page.leftToMake());
-        assertFalse(page(SMALLER, Language.ENGLISH).leftToMake());
+        assertEquals(Optional.empty(), page.question(page.theRest()).filter(q -> q.yes().equals("Download")));
         assertEquals(Optional.empty(), page.notInTheVoices());
         assertEquals(change(CutsceneChoice.BOTH.made(SmallerLevel.GOOD)), page.second().get().change());
         assertEquals("Cutscenes: smaller, in English.", CutscenesPage.line(SMALLER));
         assertEquals("Cutscenes: smaller, in English; original, in Japanese.", CutscenesPage.line(JAPANESE.made(SmallerLevel.GOOD)));
+    }
+
+    /** Smaller ones without a record of this App's, or a part of them: the rest takes a press, which says what it downloads. */
+    @Test
+    void theRestIsDownloadedAfterAQuestion() throws IOException {
+        CutscenesPage page = page(SMALLER, Language.ENGLISH);
+        assertTrue(page.leftToMake());
+        assertTrue(page.makesSmaller(page.theRest()));
+        assertEquals(21_352_973_580L, page.toDownload(page.theRest()));
+        assertEquals("Get the English cutscenes smaller?", page.question(page.theRest()).get().title());
+    }
+
+    @Test
+    void withNothingThereBothSizesAreSaidBeforeTheDownload() throws IOException {
+        CutscenesPage page = page(CutsceneChoice.NONE, Language.ENGLISH);
+        Change smaller = page.choices().get(1).change();
+        assertTrue(page.makesSmaller(smaller));
+        assertEquals(21_352_973_580L, page.toDownload(smaller));
+        assertEquals(new Question("Get the English cutscenes smaller?", "21 GB to download, one file after the other, and about 8.6 GB in the game's place in the end. Making them "
+                + "smaller takes about 2 hours on top of the download. Each original is deleted once its smaller one is made and checked. You can play at any time: it waits then, "
+                + "and a cutscene that isn't there yet is skipped.", "Download"), page.question(smaller).get());
+    }
+
+    /** The result at its largest (3.7 hours of 1,100,000 bytes a second), the largest original (2,954,278,920) and 256 MB. */
+    @Test
+    void theSpaceForTheDownloadIsLookedAtBefore() throws IOException {
+        CutscenesPage page = page(CutsceneChoice.NONE, Language.ENGLISH);
+        Change smaller = page.choices().get(1).change();
+        assertEquals("They need up to 18 GB free in the game's place while they are made, and there are 9.0 GB. About 8.6 GB stay taken in the end.",
+                page.tooLittle(smaller, 9_000_000_000L).get());
+        assertEquals(Optional.empty(), page.tooLittle(smaller, 18_000_000_000L));
+        assertEquals(Optional.empty(), page.tooLittle(smaller, -1));
+        // (what is there already gives room first)
+        MadeUpCutscenes.original(game.resolve("white_data/movie/z019_us.win32.wmp"));
+        MadeUpCutscenes.original(game.resolve("white_data/movie/z008_us.win32.wmp"));
+        CutscenesPage half = CutscenesPage.of(Cutscenes.look(game), CutsceneChoice.NONE, Language.ENGLISH, BOTH);
+        assertEquals(Optional.empty(), half.tooLittle(half.choices().get(1).change(), 12_000_000_000L));
     }
 
     /** The voices were switched since: the Japanese originals can be had, and the English ones stay smaller. */
@@ -310,6 +353,7 @@ class CutscenesPageTest {
         CutscenesPage page = CutscenesPage.inSetup(nothing, ENGLISH, Language.ENGLISH);
         assertEquals("The game's own, in English. To download: 21 GB. Space: 21 GB.", page.choices().get(0).note());
         assertTrue(page.choices().get(0).picked());
+        assertEquals(List.of("Original", "None"), page.choices().stream().map(Row::label).collect(java.util.stream.Collectors.toList())); // (Smaller comes there with ticket 85)
         assertEquals(change(CutsceneChoice.BOTH), page.second().get().change());
         assertEquals("With the game's other files that makes 40 GB to download, and as much space.", page.withTheGame());
         assertEquals("With the game's other files that makes 19 GB to download, and as much space.",

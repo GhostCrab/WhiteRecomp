@@ -116,3 +116,7 @@ The real App and game, `.tmp/try-83.sh` in all its steps: `z000_us` (1 cutscene)
 **For ticket 81, whose table it is:** the five came out at 630 KB a second of film, where `SmallerLevel` says 530 for Good. By that all 106 would take 8.4 GB, not the 7.1 that the page names.
 
 **Not tried on a device:** a low battery, a Build, shaders or a move meanwhile, Pause in the notification, too little space, a cutscene that fails.
+
+### 2026-12-28: open decisions settled
+
+- **The wording of these screens stays:** the page with "Make smaller", the question, the page at work, the notification, the page once all are made, and "needs a new Build" (the owner, from their pictures). Confirmed, with nothing to change. Later tickets that use these screens keep the sentences

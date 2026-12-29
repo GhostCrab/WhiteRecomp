@@ -29,6 +29,8 @@ import java.util.Set;
  * <p>The game's program comes last, and is put aside as a {@code .part} while anything else but a cutscene is missing: it is what
  * a folder is taken for the game by (GameFiles.java), so a part of the game never looks like all of it.
  *
+ * <p>Where smaller cutscenes are wanted, their originals come one by one by {@link #original}, and a part of one stays for that.
+ *
  * @param items the files to do, in this order
  * @param total how large the game will be, and {@code need} how much of that is left to download
  */
@@ -47,6 +49,11 @@ public record DepotPlan(List<Item> items, long total, long need) {
 
         private boolean original(DepotFile file) {
             return cutscenes.originals().contains(Cutscenes.language(file));
+        }
+
+        /** Whether a smaller one is to be made from it (CutsceneConversion). */
+        private boolean madeFrom(DepotFile file) {
+            return cutscenes.smaller() != null && Cutscenes.language(file) == SmallerCutscenes.LANGUAGE;
         }
 
         /** Whether what is there under the file's name stays without being read. */
@@ -92,7 +99,7 @@ public record DepotPlan(List<Item> items, long total, long need) {
             if (cutscene && !wanted.original(file)) {
                 total += STAND_IN_BYTES;
                 // (a part of the whole one, from before it was left out, goes too)
-                if (size != STAND_IN_BYTES || size(part(there)) >= 0) items.add(new Item(file, file.chunks().subList(0, 1), true, false));
+                if (size != STAND_IN_BYTES || size(part(there)) >= 0 && !wanted.madeFrom(file)) items.add(new Item(file, file.chunks().subList(0, 1), true, false));
                 continue;
             }
             total += file.size();
@@ -111,6 +118,17 @@ public record DepotPlan(List<Item> items, long total, long need) {
         if (ofProgram.isEmpty() && aside) ofProgram.add(new Item(program, Collections.emptyList(), false, true));
         items.addAll(ofProgram);
         return new DepotPlan(items, total, items.stream().mapToLong(Item::need).sum());
+    }
+
+    /** One original of a cutscene and nothing else, which stands in the place of its stand-in once it is whole. */
+    static DepotPlan original(List<DepotFile> files, Path folder, Cutscenes.Original original, Sha1.Read read) throws IOException {
+        DepotFile file = files.stream().filter(f -> f.name().equalsIgnoreCase(original.name())).findFirst()
+                .orElseThrow(() -> new GameFilesException("Steam's list of the game's files doesn't have " + original.fileName() + "."));
+        Path there = path(folder, file);
+        if (size(there) == file.size()) return new DepotPlan(Collections.emptyList(), file.size(), 0);
+        Path part = part(there);
+        Item item = new Item(file, missing(file, size(part) >= 0 ? part : null, read), false, false);
+        return new DepotPlan(Collections.singletonList(item), file.size(), item.need());
     }
 
     /** How much {@link #make} may read, for its progress: every file that is there, or a part of it. */

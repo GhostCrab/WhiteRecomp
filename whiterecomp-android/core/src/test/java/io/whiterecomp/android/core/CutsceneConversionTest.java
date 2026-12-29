@@ -20,8 +20,11 @@ import io.whiterecomp.android.core.SmallerCutscenes.Cutscene;
 import io.whiterecomp.android.core.fetch.StoppedException;
 import io.whiterecomp.android.core.files.Folders;
 import io.whiterecomp.android.core.files.Sha1;
+import io.whiterecomp.android.core.steam.ScriptedSteam;
+import io.whiterecomp.android.core.steam.SteamAccount;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -43,7 +46,6 @@ class CutsceneConversionTest {
     private static final Original SHORT = english("020"), THREE = english("010"), FIVE = english("015");
 
     @TempDir Path temp;
-    private int worlds;
 
     private static Original english(String number) {
         return Cutscenes.ALL.stream().filter(f -> f.language() == Language.ENGLISH && f.number().equals(number)).findFirst().orElseThrow();
@@ -54,22 +56,44 @@ class CutsceneConversionTest {
         Folders.before = () -> {};
     }
 
-    /** What the converter does with a cutscene. */
-    private enum Does { MAKES, SAYS_WHY, ENDS_BY_ITSELF, MAKES_TOO_FEW, HANGS, CANT_START }
+    private World world(Original... originals) throws IOException {
+        return new World(temp, originals);
+    }
 
-    /** One device with a game of a few originals, stand-ins for the rest, and a converter. */
-    private final class World implements CutsceneConversion.Device, CutsceneConversion.Converter {
+    /** What the converter does with a cutscene. */
+    enum Does { MAKES, SAYS_WHY, ENDS_BY_ITSELF, MAKES_TOO_FEW, HANGS, CANT_START }
+
+    /** One device with a game of a few originals, stand-ins for the rest, a converter, and a Steam. */
+    static class World implements CutsceneConversion.Device, CutsceneConversion.Converter {
         final Path game;
         final DownloadDevice files; // (its folder and the download's record)
         String record = "";
-        String busy;
-        boolean batteryLow;
-        boolean stopped;
-        long free = Long.MAX_VALUE;
-        long now;
+        final ScriptedSteam steam = new ScriptedSteam();
+        String accountText = "account=cid\ntoken=secret-token\n";
+        final SteamAccount account = new SteamAccount(new SteamAccount.Store() {
+            @Override
+            public String read() {
+                return accountText;
+            }
+
+            @Override
+            public void write(String text) {
+                accountText = text;
+            }
+        });
+        volatile boolean metered;
+        /** Of the run that is under way. */
+        volatile MeteredQuestion question;
+        volatile String busy;
+        volatile boolean batteryLow;
+        volatile boolean stopped;
+        volatile long free = Long.MAX_VALUE;
+        volatile long now;
         String cant;
         int told;
-        Runnable before = () -> {};
+        volatile Runnable before = () -> {};
+        private final Thread maker = Thread.currentThread(); // (what waits on another one is the download)
+        volatile Runnable whileDownloadWaits = () -> {};
         /** Run whenever it is looked how far a converter is: what happens meanwhile. */
         Runnable whileMaking = () -> {};
         Runnable whilePaused = () -> {};
@@ -77,10 +101,13 @@ class CutsceneConversionTest {
         final java.util.Map<String, List<Does>> does = new java.util.HashMap<>();
         final List<String> started = new ArrayList<>();
         final List<CutsceneConversion.Progress> shown = new ArrayList<>();
-        boolean alive;
+        volatile boolean alive;
 
-        World(Original... originals) throws IOException {
-            Path top = Files.createDirectory(temp.resolve("" + worlds++));
+        private final Path temp;
+
+        World(Path temp, Original... originals) throws IOException {
+            this.temp = temp;
+            Path top = Files.createTempDirectory(temp, "device");
             game = Files.createDirectory(top.resolve("FINAL FANTASY XIII"));
             files = new DownloadDevice(top);
             MadeUpCutscenes.standIns(game, Language.values());
@@ -91,16 +118,18 @@ class CutsceneConversionTest {
         }
 
         World asked() throws IOException {
-            assertTrue(CutsceneConversion.begin(this, files, SMALLER));
+            assertTrue(CutsceneConversion.begin(this, files, SMALLER, false));
             return this;
         }
 
         void run() throws IOException {
-            new CutsceneConversion(this, this, shown::add).run();
+            question = new MeteredQuestion(() -> metered, CutsceneConversion.meteredYes(this));
+            new CutsceneConversion(this, this, steam, account, shown::add).run();
         }
 
         World copy() throws IOException {
-            World w = new World();
+            World w = new World(temp);
+            w.steam.depot = steam.depot;
             Folders.delete(w.game);
             for (Path p : Folders.walk(game)) {
                 Path to = w.game.resolve(game.relativize(p).toString());
@@ -144,15 +173,31 @@ class CutsceneConversionTest {
         }
 
         @Override
-        public boolean unlessBusy(GameDownload.Change change) throws IOException {
+        public boolean mayDownload(long left) {
+            return question.mayDownload(left);
+        }
+
+        @Override
+        public synchronized boolean unlessBusy(GameDownload.Change change) throws IOException {
             if (busy != null) return false;
-            change.make();
-            return true;
+            for (int tries = 1; ; tries++) {
+                try {
+                    change.make();
+                    return true;
+                } catch (AccessDeniedException e) { // (on a PC with Windows a virus scanner can hold a new file for a moment; every change here can be made again)
+                    if (tries == 50) throw e;
+                    try {
+                        Thread.sleep(10);
+                    } catch (InterruptedException interrupted) {
+                        throw new IllegalStateException(interrupted);
+                    }
+                }
+            }
         }
 
         @Override
         public boolean stopped() {
-            return stopped;
+            return stopped || question != null && question.declined();
         }
 
         @Override
@@ -162,6 +207,11 @@ class CutsceneConversionTest {
 
         @Override
         public void pause(long millis) {
+            if (Thread.currentThread() != maker) {
+                whileDownloadWaits.run();
+                Thread.yield();
+                return;
+            }
             now += millis;
             if (alive) whileMaking.run();
             else whilePaused.run();
@@ -284,7 +334,7 @@ class CutsceneConversionTest {
 
     @Test
     void eachFileIsMadeWholeAndGivesItsOriginalBack() throws IOException {
-        World w = new World(SHORT, THREE).asked();
+        World w = world(SHORT, THREE).asked();
         w.run();
         assertEquals(List.of("z010_us.win32.mp4", "z010_us.win32_118867312.mp4", "z010_us.win32_290475520.mp4", "z020_us.win32.mp4"), w.started);
         assertEquals(State.SMALLER, w.state(THREE));
@@ -305,7 +355,7 @@ class CutsceneConversionTest {
 
     @Test
     void theOriginalPlaysUntilAllOfItsFileAreThere() throws IOException {
-        World w = new World(THREE).asked();
+        World w = world(THREE).asked();
         List<Integer> there = new ArrayList<>();
         w.whileMaking = () -> {
             assertEquals(State.ORIGINAL, w.state(THREE));
@@ -322,7 +372,7 @@ class CutsceneConversionTest {
         class Killed extends Error {
             private static final long serialVersionUID = 1L;
         }
-        World at0 = new World(SHORT, THREE);
+        World at0 = world(SHORT, THREE);
         int cuts = 0;
         for (int at = 0; ; at++, cuts++) {
             String when = "cut off at " + at;
@@ -369,7 +419,7 @@ class CutsceneConversionTest {
     /** One that is whole and was never noted is checked, and costs no second making. */
     @Test
     void oneThatWasMadeAndNotNotedIsTaken() throws IOException {
-        World w = new World(SHORT).asked();
+        World w = world(SHORT).asked();
         Files.write(w.game.resolve("white_data/movie/z020_us.win32.mp4.new"), MadeUpMp4.of(CutsceneIndex.scenes(SHORT).get(0)));
         w.run();
         assertEquals(List.of(), w.started);
@@ -379,7 +429,7 @@ class CutsceneConversionTest {
     /** Copied there from Upstream's launcher: taken when it is whole, and made anew when it isn't. */
     @Test
     void whatThePlayerPutThereIsCheckedToo() throws IOException {
-        World w = new World(SHORT, THREE).asked();
+        World w = world(SHORT, THREE).asked();
         Files.write(SmallerCutscenes.of(SHORT).get(0).in(w.game), MadeUpMp4.of(CutsceneIndex.scenes(SHORT).get(0)));
         Files.write(SmallerCutscenes.of(THREE).get(0).in(w.game), new MadeUpMp4(12).bytes());
         w.run();
@@ -431,7 +481,7 @@ class CutsceneConversionTest {
     /** Another size than noted is no cutscene that is there: cut off, or written over. */
     @Test
     void oneThatLostItsEndIsNotThere() throws IOException {
-        World w = new World(SHORT).asked();
+        World w = world(SHORT).asked();
         w.run();
         Path mp4 = SmallerCutscenes.of(SHORT).get(0).in(w.game);
         Files.write(mp4, Arrays.copyOf(Files.readAllBytes(mp4), 100));
@@ -444,7 +494,7 @@ class CutsceneConversionTest {
     @Test
     void oneThatFailsOnceIsTriedAgain() throws IOException {
         for (Does does : List.of(Does.SAYS_WHY, Does.ENDS_BY_ITSELF, Does.MAKES_TOO_FEW, Does.HANGS)) {
-            World w = new World(SHORT).asked();
+            World w = world(SHORT).asked();
             w.does.put("z020_us.win32.mp4", List.of(does));
             w.run();
             assertEquals(2, w.started.size(), "" + does);
@@ -456,7 +506,7 @@ class CutsceneConversionTest {
     @Test
     void oneThatFailsTwiceIsNamedAndKeepsItsOriginal() throws IOException {
         for (Does does : List.of(Does.SAYS_WHY, Does.ENDS_BY_ITSELF, Does.MAKES_TOO_FEW, Does.HANGS)) {
-            World w = new World(SHORT, THREE).asked();
+            World w = world(SHORT, THREE).asked();
             w.does.put("z010_us.win32_118867312.mp4", List.of(does, does, does));
             w.run();
             assertEquals(List.of("z010_us.win32.mp4", "z010_us.win32_118867312.mp4", "z010_us.win32_118867312.mp4", "z020_us.win32.mp4"), w.started, "" + does);
@@ -480,7 +530,7 @@ class CutsceneConversionTest {
     /** The second try comes after the App was closed: it counts all the same. */
     @Test
     void aFailureIsRememberedAcrossTheAppsEnd() throws IOException {
-        World w = new World(SHORT).asked();
+        World w = world(SHORT).asked();
         w.does.put("z020_us.win32.mp4", List.of(Does.ENDS_BY_ITSELF, Does.ENDS_BY_ITSELF));
         w.whileMaking = () -> w.stopped = w.started.size() == 2;
         assertThrows(StoppedException.class, w::run);
@@ -495,7 +545,7 @@ class CutsceneConversionTest {
 
     @Test
     void whenAllFailItStopsAndSaysSo() throws IOException {
-        World w = new World(SHORT, THREE, FIVE, english("022"), english("024")).asked();
+        World w = world(SHORT, THREE, FIVE, english("022"), english("024")).asked();
         for (Original file : List.of(SHORT, THREE, FIVE, english("022"), english("024"))) {
             for (Cutscene cutscene : SmallerCutscenes.of(file)) w.does.put(cutscene.name(), List.of(Does.SAYS_WHY, Does.SAYS_WHY));
         }
@@ -507,7 +557,7 @@ class CutsceneConversionTest {
 
     @Test
     void anOriginalThatBeginsOtherwiseStays() throws IOException {
-        World w = new World(SHORT).asked();
+        World w = world(SHORT).asked();
         byte[] bytes = Files.readAllBytes(SHORT.in(w.game));
         bytes[17] ^= 1;
         Files.write(SHORT.in(w.game), bytes);
@@ -520,7 +570,7 @@ class CutsceneConversionTest {
 
     @Test
     void aGameInTheMiddleEndsTheConverterAtOnceAndIsWaitedFor() throws IOException {
-        World w = new World(THREE).asked();
+        World w = world(THREE).asked();
         int[] waited = {0};
         w.whileMaking = () -> {
             if (w.started.size() == 2 && waited[0] == 0) w.busy = "the game is running";
@@ -548,7 +598,7 @@ class CutsceneConversionTest {
     /** Play ends the converter itself, and the game is there before this looks. */
     @Test
     void aConverterThatPlayEndedIsNoFailure() throws IOException {
-        World w = new World(SHORT).asked();
+        World w = world(SHORT).asked();
         w.does.put("z020_us.win32.mp4", List.of(Does.ENDS_BY_ITSELF));
         w.whileMaking = () -> {
             if (w.started.size() == 1) w.alive = false;
@@ -563,7 +613,7 @@ class CutsceneConversionTest {
     /** Begun between the last look and the change itself: the original stays until it is over. */
     @Test
     void aGameThatStartsAtTheLastMomentKeepsTheOriginal() throws IOException {
-        World w = new World(SHORT).asked();
+        World w = world(SHORT).asked();
         int[] changes = {0};
         CutsceneConversion.Device late = new Late(w) {
             @Override
@@ -576,14 +626,14 @@ class CutsceneConversionTest {
             assertEquals(State.ORIGINAL, w.state(SHORT));
             w.busy = null;
         };
-        new CutsceneConversion(late, w, w.shown::add).run();
+        new CutsceneConversion(late, w, w.steam, w.account, w.shown::add).run();
         assertEquals(State.SMALLER, w.state(SHORT));
         assertEquals(1, w.started.size());
     }
 
     @Test
     void aLowBatteryIsWaitedForBetweenTwoCutscenes() throws IOException {
-        World w = new World(THREE).asked();
+        World w = world(THREE).asked();
         w.whileMaking = () -> w.batteryLow = w.started.size() == 1;
         int[] waited = {0};
         w.whilePaused = () -> {
@@ -598,7 +648,7 @@ class CutsceneConversionTest {
 
     @Test
     void outOfSightItWaitsForTheApp() throws IOException {
-        World w = new World(SHORT).asked();
+        World w = world(SHORT).asked();
         w.does.put("z020_us.win32.mp4", List.of(Does.CANT_START, Does.CANT_START));
         w.run();
         assertTrue(w.shown.stream().anyMatch(p -> p.line().equals("Waits: open WhiteRecomp to go on.")));
@@ -607,7 +657,7 @@ class CutsceneConversionTest {
 
     @Test
     void aPauseLeavesNothingHalfMadeAndHoldsUntilThePlayerGoesOn() throws IOException {
-        World w = new World(THREE).asked();
+        World w = world(THREE).asked();
         w.whileMaking = () -> w.stopped = w.started.size() == 2;
         assertThrows(StoppedException.class, w::run);
         CutsceneConversion.pause(w, true); // (as the service does)
@@ -628,7 +678,7 @@ class CutsceneConversionTest {
     /** The most that 848 pictures of the quality can take, and the margin. */
     @Test
     void withoutRoomNothingIsMade() throws IOException {
-        World w = new World(SHORT).asked();
+        World w = world(SHORT).asked();
         long needed = SmallerLevel.GOOD.mostBytes(848) + StorageChoice.MARGIN_BYTES;
         w.free = needed - 1;
         String said = assertThrows(GameFilesException.class, w::run).getMessage();
@@ -644,7 +694,7 @@ class CutsceneConversionTest {
     /** z015 is the first in the story and takes up to 394 MB; z020 is small and gives the room for it. */
     @Test
     void aSmallFileMakesRoomForALargerOne() throws IOException {
-        World w = new World(FIVE, SHORT).asked();
+        World w = world(FIVE, SHORT).asked();
         w.free = 300_000_000;
         w.whileMaking = () -> {
             if (w.state(SHORT) == State.ORIGINAL) return;
@@ -661,7 +711,7 @@ class CutsceneConversionTest {
     /** Somebody else takes the room while it is being made: that is no fault of the cutscene's. */
     @Test
     void aFullStorageIsNoFailureOfTheCutscene() throws IOException {
-        World w = new World(SHORT).asked();
+        World w = world(SHORT).asked();
         w.does.put("z020_us.win32.mp4", List.of(Does.SAYS_WHY));
         w.whileMaking = () -> w.free = 1000;
         assertThrows(GameFilesException.class, w::run);
@@ -672,7 +722,7 @@ class CutsceneConversionTest {
 
     @Test
     void aBuildFromBeforeThisSaysThatANewOneIsNeeded() throws IOException {
-        World w = new World(SHORT).asked();
+        World w = world(SHORT).asked();
         w.cant = "A new Build is needed.";
         assertEquals("A new Build is needed.", assertThrows(GameFilesException.class, w::run).getMessage());
         assertEquals(State.ORIGINAL, w.state(SHORT));
@@ -680,7 +730,7 @@ class CutsceneConversionTest {
 
     @Test
     void withoutAPressNothingGoesOn() throws IOException {
-        World w = new World(SHORT);
+        World w = world(SHORT);
         for (String before : List.of("", "cutscenes=yes\nstate=DONE\n", "cutscenes=english\nstate=DONE\n", "cutscenes=no\nstate=DONE\n")) {
             w.files.record = before;
             assertFalse(CutsceneConversion.goesOn(w, w.files), before);
@@ -692,17 +742,17 @@ class CutsceneConversionTest {
 
     @Test
     void itIsNotBegunOverADownloadThatIsNotOver() throws IOException {
-        World w = new World(SHORT);
+        World w = world(SHORT);
         w.files.record = "cutscenes=english\nstate=PAUSED\n";
-        assertFalse(CutsceneConversion.begin(w, w.files, SMALLER));
+        assertFalse(CutsceneConversion.begin(w, w.files, SMALLER, false));
         assertEquals("cutscenes=english\nstate=PAUSED\n", w.files.record);
     }
 
     @Test
     void theJapaneseOnesStayAsTheyAre() throws IOException {
         Original japanese = Cutscenes.ALL.stream().filter(f -> f.language() == Language.JAPANESE && f.number().equals("020")).findFirst().orElseThrow();
-        World w = new World(SHORT, japanese);
-        assertTrue(CutsceneConversion.begin(w, w.files, CutsceneChoice.BOTH.made(SmallerLevel.GOOD)));
+        World w = world(SHORT, japanese);
+        assertTrue(CutsceneConversion.begin(w, w.files, CutsceneChoice.BOTH.made(SmallerLevel.GOOD), false));
         w.run();
         assertEquals(State.SMALLER, w.state(SHORT));
         assertEquals(State.ORIGINAL, w.state(japanese));
@@ -711,7 +761,7 @@ class CutsceneConversionTest {
     }
 
     /** Any other thread than the game's: everything is the world's but what a test changes. */
-    private static class Late implements CutsceneConversion.Device {
+    static class Late implements CutsceneConversion.Device {
         private final World w;
 
         Late(World w) {
@@ -723,6 +773,7 @@ class CutsceneConversionTest {
         @Override public String busy() { return w.busy(); }
         @Override public boolean batteryLow() { return w.batteryLow(); }
         @Override public long freeBytes(Path folder) { return w.freeBytes(folder); }
+        @Override public boolean mayDownload(long left) { return w.mayDownload(left); }
         @Override public boolean unlessBusy(GameDownload.Change change) throws IOException { return w.unlessBusy(change); }
         @Override public boolean stopped() { return w.stopped(); }
         @Override public long now() { return w.now(); }

@@ -50,6 +50,14 @@ final class FakeDepot implements SteamPort.Depot {
         return this;
     }
 
+    /** Every English original, 1 chunk and a little more each, but for z000's 3: real ones have as few as 44. */
+    FakeDepot withEnglish() {
+        for (Cutscenes.Original original : Cutscenes.ALL) {
+            if (original.language() == Cutscenes.Language.ENGLISH && !contents.containsKey(original.name())) add(original.name(), MadeUpCutscenes.file(9 + files.size(), CHUNK + 1000));
+        }
+        return this;
+    }
+
     private void add(String name, int size, int seed) {
         byte[] bytes = new byte[size];
         new Random(seed).nextBytes(bytes);
