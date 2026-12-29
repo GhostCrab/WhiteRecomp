@@ -228,6 +228,44 @@ class CutsceneChangeTest {
         return operations.get() > at;
     }
 
+    // ---- sent from a PC
+
+    @Test
+    void awaitedFromAPcNothingIsDownloadedAndNoOriginalGoes() throws IOException {
+        CutsceneChoice sent = CutsceneChoice.NONE.sent();
+        for (CutsceneChoice from : CHOICES) {
+            World w = new World().with(from);
+            assertTrue(PcCutscenes.await(w.device, sent));
+            assertEquals(new GameDownload(sent, State.DONE), GameDownload.last(w.device).get());
+            assertEquals(from.originals().contains(Language.ENGLISH), w.whole(Language.ENGLISH), from.text());
+            GameDownload.begin(w.device, sent); // (a repair)
+            w.run();
+            assertEquals("0 chunks", w.fetched(Language.ENGLISH), from.text() + ", repaired");
+            assertEquals(from.originals().contains(Language.ENGLISH), w.whole(Language.ENGLISH), from.text() + ", repaired");
+        }
+        World setup = new World().with(sent); // (in setup: the game without them)
+        assertTrue(setup.standIn(Language.ENGLISH) && setup.standIn(Language.JAPANESE));
+        setup.everyStandInHasItsIndex("in setup");
+        GameDownload.begin(setup.device, sent);
+        String unfinished = setup.device.record;
+        assertFalse(PcCutscenes.await(setup.device, CutsceneChoice.NONE));
+        assertEquals(unfinished, setup.device.record);
+    }
+
+    @Test
+    void takingThatBackLeavesWhatHasCome() throws IOException {
+        World w = full();
+        w.device.record = "cutscenes=from-pc\nstate=DONE\n";
+        SmallerCutscenes.Cutscene first = SmallerCutscenes.of(Cutscenes.ALL.get(0)).get(0);
+        Path mp4 = Files.write(w.game.resolve("one.mp4"), MadeUpMp4.of(first.scene()));
+        SmallerCutscenes.put(w.game, first, mp4, SmallerCutscenes.check(first, mp4, SmallerCutscenes.FOUND, n -> {}));
+        w.change(CutsceneChoice.NONE);
+        w.run();
+        assertEquals(new GameDownload(CutsceneChoice.NONE, State.DONE), GameDownload.last(w.device).get());
+        assertTrue(Cutscenes.look(w.game).smaller().has(first));
+        assertEquals(1, Cutscenes.look(w.game).count(Language.ENGLISH).smaller());
+    }
+
     // ---- what is deleted
 
     /** Every file of both languages, as the page's None finds them. */

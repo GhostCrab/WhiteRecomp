@@ -20,6 +20,17 @@ class HomeTest {
         assertEquals(build, build.shadersBeingPrepared());
     }
 
+    @Test
+    void theLineAboutTheCutscenesStandsBesidePlayAlone() {
+        Optional<CutscenesLine> line = Optional.of(new CutscenesLine("3 of 106 are ready."));
+        Home play = new Home(Home.Action.PLAY, "Ready to play.").withCutscenes(line);
+        assertEquals("3 of 106 are ready.", play.cutscenes());
+        assertEquals("Ready to play.", play.line());
+        assertEquals("3 of 106 are ready.", play.shadersBeingPrepared().with(SyncNeed.DECISION).cutscenes());
+        assertEquals("", new Home(Home.Action.PLAY, "Ready to play.").withCutscenes(Optional.empty()).cutscenes());
+        assertEquals("", new Home(Home.Action.BUILD, "The Build is running.").withCutscenes(line).cutscenes());
+    }
+
     private static final BuildRecord NOW = new BuildRecord("v0.0.43", "toolchain-kit-v0", new BuildOptions(2, false), "a1");
     private static final BuildRecord OLDER = new BuildRecord("v0.0.42", "toolchain-kit-v0", new BuildOptions(2, false), "a1");
 

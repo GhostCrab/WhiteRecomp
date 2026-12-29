@@ -14,15 +14,15 @@ import java.util.stream.Collectors;
  * What the Launcher says about the game's cutscenes and offers to do: Settings' Cutscenes page, setup's Download step, and the option for
  * the voices. Every row is a {@link Row}, and a press of one a {@link Change}, which the game's download carries out (GameDownload.change), but
  * for those that have cutscenes made smaller ({@link #makesSmaller}): that is CutsceneConversion's, with a download of the originals that aren't
- * there ({@link #toDownload}).
+ * there ({@link #toDownload}). Those that the Player sends from a PC are only waited for ({@link #awaits}); PcCutscenes takes them.
  *
  * @param there what is in the game's folder
  * @param chosen the languages that are wanted, or that are there whole all the same
  * @param spoken the language of the game's voices
  * @param offered the languages that this edition of the game has
- * @param smallerToo whether smaller ones can be chosen where there are no originals: setup doesn't offer that yet
+ * @param setup for setup's Download step: nothing is begun yet, so every choice stands there whatever is picked
  */
-public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spoken, Set<Language> offered, boolean smallerToo) {
+public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spoken, Set<Language> offered, boolean setup) {
     /**
      * @param picked the choice there is now
      * @param change what a press asks for; null when it would change nothing
@@ -47,7 +47,7 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
         for (Language language : offered) {
             if (wanted.originals().contains(language) || there.complete(language)) chosen.add(language);
         }
-        return new CutscenesPage(there, new CutsceneChoice(chosen, smaller), offered.contains(spoken) ? spoken : spoken.other(), offered, true);
+        return new CutscenesPage(there, new CutsceneChoice(chosen, smaller, offered.contains(SmallerCutscenes.LANGUAGE) && wanted.fromPc()), offered.contains(spoken) ? spoken : spoken.other(), offered, false);
     }
 
     /**
@@ -56,27 +56,62 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
      * @param picked what they have picked so far
      */
     public static CutscenesPage inSetup(Cutscenes there, CutsceneChoice picked, Language spoken) {
-        return new CutscenesPage(there, picked, spoken, EnumSet.allOf(Language.class), false);
+        return new CutscenesPage(there, picked, spoken, EnumSet.allOf(Language.class), true);
     }
 
-    /** What setup has picked before the Player does: the originals where they fit. */
-    public static CutsceneChoice pickedAtFirst(StorageChoice.Room room, Language spoken) {
-        return room == StorageChoice.Room.WITH_CUTSCENES || room == StorageChoice.Room.UNKNOWN ? CutsceneChoice.original(spoken) : CutsceneChoice.NONE;
+    /**
+     * What setup has picked before the Player does. Of a download that was begun once, its choice: only a new Player is given one. That is smaller
+     * ones, in the first quality that fits, else none; none with Japanese voices too, for which there are no smaller ones.
+     *
+     * @param bytes how much of the game is in {@code folder} already, and {@code there} which cutscenes
+     */
+    public static CutsceneChoice pickedAtFirst(Optional<GameDownload> last, StorageChoice.Device device, String folder, long bytes, Cutscenes there, Language spoken) {
+        if (last.isPresent()) return last.get().cutscenes();
+        if (spoken != SmallerCutscenes.LANGUAGE) return CutsceneChoice.NONE;
+        for (SmallerLevel level : SmallerLevel.values()) {
+            CutsceneChoice smaller = CutsceneChoice.NONE.made(level);
+            if (!StorageChoice.tooLittle(device, folder, smaller, bytes, there).isPresent()) return smaller;
+        }
+        return CutsceneChoice.NONE;
     }
 
     /** What going on in setup with the choice asks for: a half of a download that isn't wanted any more goes. */
     public Change goingOn() {
         Set<Language> delete = there.present();
         delete.removeAll(chosen.originals());
-        if (chosen.smaller() != null) delete.remove(SmallerCutscenes.LANGUAGE); // (they are still to be made from those)
+        if (chosen.wantsSmaller()) delete.remove(SmallerCutscenes.LANGUAGE); // (each goes once its smaller ones are there)
         return new Change(chosen, delete, null);
     }
 
-    /** The whole download, for setup. */
+    /** The whole download, for setup, and what comes after it. */
     public String withTheGame() {
         long download = StorageChoice.GAME_BYTES + missing(chosen), there = bytesThere(chosen.originals());
-        return "With the game's other files that makes " + StorageChoice.sizeRoundedUp(download) + " to download, and "
-                + (there == 0 ? "as much" : StorageChoice.sizeRoundedUp(download + there) + " of") + " space.";
+        String makes = "With the game's other files that makes ";
+        if (chosen.smaller() != null) {
+            return makes + StorageChoice.sizeRoundedUp(download + bytesToDownload()) + " to download, and about " + StorageChoice.sizeRoundedUp(download + there + result(chosen.smaller()))
+                    + " of space in the end. The cutscenes come last, once the game is Built and its shaders are prepared: making them smaller takes about " + time(framesToMake())
+                    + " on top of their download. You can play by then: it waits meanwhile, and a cutscene that isn't there yet is skipped.";
+        }
+        return makes + StorageChoice.sizeRoundedUp(download) + " to download, and " + (there == 0 ? "as much" : StorageChoice.sizeRoundedUp(download + there) + " of") + " space."
+                + (chosen.fromPc() ? " The cutscenes from your PC take about " + size(sentBytes()) + " more." : "");
+    }
+
+    /** What setup says at its beginning of the space that is needed. */
+    public static String spaceAtFirst() {
+        return "About " + StorageChoice.size(StorageChoice.GAME_BYTES) + " for the game. Its cutscenes take about " + size(SmallerLevel.GOOD.usualBytes(framesOfAll())) + " more made smaller, or "
+                + StorageChoice.size(StorageChoice.CUTSCENE_BYTES) + " as they are, in one language. The Build needs " + StorageChoice.sizeRoundedUp(StorageChoice.BUILD_BYTES)
+                + " of the device's own storage as well.";
+    }
+
+    /** The same of the time: the download at 100 Mbit/s, and the rest as it was on a Snapdragon 8 Gen 2. */
+    public static String timeAtFirst() {
+        return "About 25 minutes to download at 100 Mbit/s, or an hour with the original cutscenes. The Build takes about 6 minutes on a Snapdragon 8 Gen 2, and the shaders after it "
+                + "about 10 minutes and 500 MB. Then you can play. Smaller cutscenes come after that: half an hour to download, and about " + time(framesOfAll()) + " to make.";
+    }
+
+    private static long framesOfAll() {
+        return Cutscenes.ALL.stream().filter(file -> file.language() == SmallerCutscenes.LANGUAGE).flatMap(file -> SmallerCutscenes.of(file).stream())
+                .mapToLong(cutscene -> cutscene.scene().frames()).sum();
     }
 
     /** What is wanted of a game that the App has no record of: what is there. */
@@ -88,25 +123,27 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
 
     /**
      * Original, Smaller in each quality, and None; or that they are smaller, once they were asked for. Where all English originals are there,
-     * {@link #makeSmaller} is the way to Smaller.
+     * {@link #makeSmaller} is the way to Smaller, but in setup.
      */
     public List<Row> choices() {
         List<Row> rows = new ArrayList<>();
-        if (chosen.smaller() != null) {
+        if (chosen.smaller() != null && !setup) {
             rows.add(new Row(named("Smaller", chosen.smaller()), smallerNow(), true, null));
             return rows;
         }
         CutsceneChoice originals = chosen.with(spoken);
         boolean asIs = originals.equals(chosen) && missing(originals) == 0;
-        rows.add(new Row("Original", "The game's own, in " + names(originals.originals()) + ". " + amounts(originals), !chosen.none(), asIs ? null : getting(originals)));
-        if (smallerToo && spoken == SmallerCutscenes.LANGUAGE && !there.complete(SmallerCutscenes.LANGUAGE)) {
+        rows.add(new Row("Original", "The game's own, in " + names(originals.originals()) + ". " + amounts(originals), !chosen.none() && !chosen.wantsSmaller(), asIs ? null : getting(originals)));
+        if (spoken == SmallerCutscenes.LANGUAGE && (setup || !there.complete(SmallerCutscenes.LANGUAGE))) {
             for (SmallerLevel level : SmallerLevel.values()) {
                 rows.add(new Row(named("Smaller", level), "Made anew on this device, one file after the other. To download: " + orNothing(bytesToDownload())
-                        + ". Space: about " + size(result(level)) + ".", false, new Change(chosen.made(level), EnumSet.noneOf(Language.class), null)));
+                        + ". Space: about " + size(result(level)) + ".", chosen.smaller() == level, new Change(chosen.made(level), EnumSet.noneOf(Language.class), null)));
             }
         }
+        fromPc().ifPresent(rows::add);
         long gone = bytesThere(offered);
-        rows.add(new Row("None", "The game goes on where a cutscene would be. " + (gone > 0 ? "Gives " + freed(gone) + " back." : "Nothing to download, and no space taken."),
+        String none = there.anySmaller() ? "The smaller ones that are here stay." : "Nothing to download, and no space taken.";
+        rows.add(new Row("None", "The game goes on where a cutscene would be. " + (gone > 0 ? "Gives " + freed(gone) + " back." : none),
                 chosen.none(), chosen.none() && gone == 0 ? null : new Change(CutsceneChoice.NONE, offered, null)));
         return Collections.unmodifiableList(rows);
     }
@@ -114,7 +151,7 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
     /** The language that isn't spoken, on or off; empty where there are no originals, or no second language. */
     public Optional<Row> second() {
         Language other = spoken.other();
-        if (chosen.none() || !offered.contains(other) || chosen.smaller() != null && other == SmallerCutscenes.LANGUAGE) return Optional.empty();
+        if (chosen.none() || !offered.contains(other) || chosen.wantsSmaller() && other == SmallerCutscenes.LANGUAGE) return Optional.empty();
         boolean on = chosen.originals().contains(other);
         CutsceneChoice without = chosen.without(other), with = chosen.with(other);
         return Optional.of(new Row(other.label + " cutscenes too", "For when you switch the voices. " + amounts(CutsceneChoice.original(other)), on,
@@ -124,7 +161,7 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
     private Change getting(CutsceneChoice originals) {
         // (the voices were switched: the cutscenes of the ones before may have had their time)
         // (not while the English ones are still to be made smaller)
-        boolean switched = chosen.smaller() == null && !chosen.originals().contains(spoken) && there.present().contains(spoken.other());
+        boolean switched = !chosen.wantsSmaller() && !chosen.originals().contains(spoken) && there.present().contains(spoken.other());
         return new Change(originals, EnumSet.noneOf(Language.class), switched ? spoken.other() : null);
     }
 
@@ -136,6 +173,36 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
 
     private static String orNothing(long bytes) {
         return bytes == 0 ? "nothing" : size(bytes);
+    }
+
+    // ---- smaller ones from the Player's PC
+
+    public static final String FROM_PC = "I\u2019ll send them from my PC";
+    /** Of the originals' size, in the quality of Upstream's converter: 438 MB of 910 for the three that were made of the owner's (ticket 80). */
+    private static final double SENT = 0.48;
+
+    private static long sentBytes() {
+        return (long) (SENT * Cutscenes.bytes(SmallerCutscenes.LANGUAGE));
+    }
+
+    /** Beside the other choices; empty where there is no use for English ones, which are the only smaller ones. */
+    private Optional<Row> fromPc() {
+        if (spoken != SmallerCutscenes.LANGUAGE && !chosen.fromPc()) return Optional.empty();
+        CutsceneChoice sent = chosen.sent();
+        String note = chosen.fromPc() ? smallerNow() : "Made smaller by WhiteRecomp for Windows. Nothing to download. Space: about " + size(sentBytes()) + ".";
+        return Optional.of(new Row(FROM_PC, note, chosen.fromPc(), chosen.fromPc() ? null : new Change(sent, EnumSet.noneOf(Language.class), null)));
+    }
+
+    /** Whether the change is that one: nothing is downloaded or deleted for it, until a PC sends them. */
+    public boolean awaits(Change change) {
+        return !chosen.fromPc() && change.choice().fromPc();
+    }
+
+    /** For Home, while a PC is to send them and some haven't come; empty otherwise. */
+    public static Optional<String> awaited(Cutscenes there, CutsceneChoice wanted) {
+        Cutscenes.Count n = there.count(SmallerCutscenes.LANGUAGE);
+        return !wanted.fromPc() || n.smaller() == n.all() ? Optional.empty()
+                : Optional.of("Cutscenes from your PC: " + n.smaller() + " of " + n.all() + " are here.");
     }
 
     // ---- smaller ones
@@ -182,7 +249,7 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
     /** That there are none for the Japanese voices; empty for whom that is nothing new. */
     public Optional<String> englishOnly() {
         boolean japanese = spoken != SmallerCutscenes.LANGUAGE || there.present().contains(Language.JAPANESE);
-        boolean asks = chosen.smaller() != null || there.present().contains(SmallerCutscenes.LANGUAGE) || spoken != SmallerCutscenes.LANGUAGE;
+        boolean asks = chosen.wantsSmaller() || there.present().contains(SmallerCutscenes.LANGUAGE) || spoken != SmallerCutscenes.LANGUAGE;
         return japanese && asks ? Optional.of("Smaller cutscenes are there for the English voices only.") : Optional.empty();
     }
 
@@ -231,11 +298,16 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
                 .filter(cutscene -> !there.smaller().has(cutscene)).mapToLong(cutscene -> cutscene.scene().frames()).sum();
     }
 
+    /** About how long it takes to make so many. */
+    private static String time(long frames) {
+        long minutes = (long) (SmallerLevel.seconds(frames) / SPEED / 60) + 1;
+        return minutes < 60 ? minutes + " min" : (minutes + 59) / 60 + " hours";
+    }
+
     private Question smallerQuestion(SmallerLevel level) {
         long frames = framesToMake();
         long gone = there.bytesThere(SmallerCutscenes.LANGUAGE) - level.usualBytes(frames);
-        long minutes = (long) (SmallerLevel.seconds(frames) / SPEED / 60) + 1;
-        String time = minutes < 60 ? minutes + " min" : (minutes + 59) / 60 + " hours";
+        String time = time(frames);
         long download = bytesToDownload();
         if (download > 0) {
             return new Question("Get the English cutscenes smaller?", size(download) + " to download, one file after the other, and about " + size(result(level))
@@ -250,7 +322,7 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
 
     /** That the game skips its cutscenes, since only those of other voices are there; empty when it doesn't, or when none are wanted. */
     public Optional<String> notInTheVoices() {
-        if (chosen.none() || there.plays(spoken) || chosen.smaller() != null && spoken == SmallerCutscenes.LANGUAGE) return Optional.empty();
+        if (chosen.none() || there.plays(spoken) || chosen.wantsSmaller() && spoken == SmallerCutscenes.LANGUAGE) return Optional.empty();
         return Optional.of((there.present().contains(spoken) ? "Some of the " : "The ") + spoken.label + " cutscenes aren't on this device. The game goes on where one of them would be.");
     }
 
@@ -275,6 +347,11 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
     /** What the Player says yes to first; empty for a change that neither downloads nor deletes anything. */
     public Optional<Question> question(Change change) {
         if (makesSmaller(change)) return Optional.of(smallerQuestion(change.choice().smaller()));
+        long english = there.bytesThere(SmallerCutscenes.LANGUAGE);
+        if (awaits(change) && english > 0) {
+            return Optional.of(new Question("Send them in place of the originals?", "Each English original on this device, " + size(english) + " together, is deleted once all of its smaller "
+                    + "ones have come from your PC and are checked. Until then it plays. To have the originals again, they are downloaded again.", "Wait for my PC"));
+        }
         long gone = bytesThere(change.delete());
         long missing = missing(change.choice());
         if (gone > 0) {
@@ -323,6 +400,7 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
     public static String line(CutsceneChoice choice) {
         List<String> kinds = new ArrayList<>();
         if (choice.smaller() != null) kinds.add("smaller, in " + SmallerCutscenes.LANGUAGE.label);
+        if (choice.fromPc()) kinds.add("from your PC, in " + SmallerCutscenes.LANGUAGE.label);
         if (!choice.originals().isEmpty()) kinds.add("original, in " + names(choice.originals()));
         return "Cutscenes: " + (kinds.isEmpty() ? "none" : String.join("; ", kinds)) + ".";
     }

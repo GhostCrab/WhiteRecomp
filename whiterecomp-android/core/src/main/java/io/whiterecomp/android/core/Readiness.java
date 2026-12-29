@@ -104,7 +104,8 @@ public record Readiness(Level level, List<Check> checks) {
             if (!StorageChoice.roomForTheRest(storage, game.folder(), gameBytesThere)) return "The rest of the game needs more room.";
         } else if (game.state() != GameFiles.State.THERE && places.stream().allMatch(p -> p.room() == StorageChoice.Room.TOO_LITTLE)) {
             return "Free up some: the game needs about " + StorageChoice.sizeRoundedUp(StorageChoice.GAME_BYTES) + ", or "
-                    + StorageChoice.sizeRoundedUp(StorageChoice.GAME_BYTES + StorageChoice.CUTSCENE_BYTES) + " with its cutscenes, and its Build "
+                    + StorageChoice.sizeRoundedUp(StorageChoice.GAME_BYTES + StorageChoice.smallerBytes()) + " with smaller cutscenes and "
+                    + StorageChoice.sizeRoundedUp(StorageChoice.GAME_BYTES + StorageChoice.CUTSCENE_BYTES) + " with the original ones, and its Build "
                     + StorageChoice.sizeRoundedUp(StorageChoice.BUILD_BYTES) + ".";
         }
         return StorageChoice.roomForBuild(storage) ? ""

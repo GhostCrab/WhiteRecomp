@@ -11,6 +11,7 @@ import io.whiterecomp.android.core.CutscenesPage.Change;
 import io.whiterecomp.android.core.GameDownload;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.LauncherPage;
+import io.whiterecomp.android.core.PcCutscenes;
 import java.io.IOException;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -19,7 +20,7 @@ import java.util.function.Consumer;
  * Settings' Cutscenes tab: which of the game's cutscenes are on this device, and another choice of them. What it says is the core's
  * CutscenesPage; the download's service carries a change out (DownloadService), and while it does, its progress stands here (DownloadPane).
  * After cutscenes were fetched for other voices, it asks whether those of the voices before can go. That the originals are made smaller begins here
- * too, and shows here how far it is and what came of it (ConversionService).
+ * too, and shows here how far it is and what came of it (ConversionService). For those that a PC sends, "Receive from a PC" opens in this tab.
  */
 final class CutscenesPane implements TabbedPage.Content {
     private final Activity activity;
@@ -28,6 +29,8 @@ final class CutscenesPane implements TabbedPage.Content {
     private final Runnable changed;
     private final Consumer<LauncherPage> open;
     private Dialog asking; // (the question about the voices before)
+    private LinearLayout pane;
+    private boolean receives; // ("Receive from a PC" is what the tab shows, until B)
 
     /**
      * @param changed called when a change began or ended, for the page to be drawn anew
@@ -42,7 +45,30 @@ final class CutscenesPane implements TabbedPage.Content {
     }
 
     @Override
+    public boolean back() {
+        if (!receives) return false;
+        receives = false;
+        if (ImportService.takesCutscenes()) return false; // (how far it is stands here until it is over: B leaves Settings then)
+        ImportService.forgetSeen();
+        pane.removeAllViews();
+        show(pane);
+        return true;
+    }
+
+    private void receive() {
+        receives = true;
+        pane.removeAllViews();
+        show(pane);
+    }
+
+    @Override
     public void show(LinearLayout pane) {
+        this.pane = pane;
+        if (receives || ImportService.takesCutscenes()) {
+            receives = true;
+            new ReceiveSection(activity, true).show(pane);
+            return;
+        }
         // (one that runs is waited for, and one that isn't over can be given another choice)
         boolean underWay = download.showUnderWay(pane);
         if (DownloadService.status().running()) return;
@@ -70,6 +96,7 @@ final class CutscenesPane implements TabbedPage.Content {
             Ui.below(pane, Ui.control(activity, R.drawable.ic_download, page.getThem(), underWay ? Ui.Kind.TONAL : Ui.Kind.PRIMARY, () -> press(page, page.gettingThem())), 12);
         });
         CutsceneRows.show(pane, page, change -> press(page, change));
+        if (!underWay && page.chosen().fromPc()) Ui.below(pane, Ui.control(activity, 0, ReceiveSection.NAME, Ui.Kind.PRIMARY, this::receive), 12);
         if (!underWay) showSmaller(pane, page, making.problem());
         if (!underWay) pane.post(() -> { // (once the page is on the screen)
             if (pane.isAttachedToWindow()) askAfterwards(page);
@@ -104,6 +131,8 @@ final class CutscenesPane implements TabbedPage.Content {
             Ui.below(pane, Ui.control(activity, 0, "Go to Steam", Ui.Kind.PRIMARY, () -> open.accept(LauncherPage.STEAM)), 10); // (it goes on by itself after the sign-in)
         } else if (!problem.isEmpty()) {
             goOn(pane, "Try again", () -> ConversionService.goOn(activity));
+        } else if (CutsceneConversion.afterShaders(records)) {
+            Ui.below(pane, Ui.body(activity, "They come by themselves once the shaders are prepared or skipped."), 10);
         } else if (page.leftToMake() && (paused || !givenUp.isPresent())) {
             Ui.below(pane, Ui.body(activity, paused ? "Making the rest smaller is paused." : "The rest can be made smaller too."), 10);
             // (without a pause it is a game with smaller ones that this App has no record of: it begins with what is there)
@@ -113,7 +142,7 @@ final class CutscenesPane implements TabbedPage.Content {
             goOn(pane, "Try again", () -> ConversionService.again(activity));
         }
         if (!page.makeSmaller().isEmpty()) Ui.below(pane, Ui.section(activity, "Smaller cutscenes"), 18);
-        if (problem.isEmpty() && DeviceCutscenes.needsBuild(activity)) page.needsBuild().ifPresent(note -> Ui.below(pane, Ui.warning(activity, note), 8));
+        if (problem.isEmpty() && !CutsceneConversion.afterShaders(records) && DeviceCutscenes.needsBuild(activity)) page.needsBuild().ifPresent(note -> Ui.below(pane, Ui.warning(activity, note), 8));
         for (CutscenesPage.Row row : page.makeSmaller()) {
             Ui.below(pane, Ui.row(activity, row.label(), row.note(), "", () -> press(page, row.change())), 10);
         }
@@ -132,6 +161,7 @@ final class CutscenesPane implements TabbedPage.Content {
     private void press(CutscenesPage page, Change change) {
         DeviceCutscenes.ask(activity, page, change, () -> open.accept(LauncherPage.STEAM), () -> open.accept(LauncherPage.BUILD_NOW), () -> {
             if (page.makesSmaller(change)) act(() -> ConversionService.begin(activity, change, page.toDownload(change) > 0));
+            else if (page.awaits(change)) await(change);
             else begin(change);
         });
     }
@@ -139,6 +169,18 @@ final class CutscenesPane implements TabbedPage.Content {
     private void begin(Change change) {
         DownloadService.change(activity, change);
         changed.run();
+    }
+
+    /** Nothing is to be done for those that a PC sends; a download that isn't over goes on with that choice. */
+    private void await(Change change) {
+        boolean kept = false;
+        try {
+            kept = PcCutscenes.await(DownloadService.records(activity), change.choice());
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "the choice of cutscenes can't be kept", e); // (the download says so)
+        }
+        if (kept) changed.run();
+        else begin(change);
     }
 
     private void askAfterwards(CutscenesPage page) {

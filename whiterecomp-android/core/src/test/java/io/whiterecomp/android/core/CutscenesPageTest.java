@@ -39,6 +39,10 @@ class CutscenesPageTest {
         return Cutscenes.look(game);
     }
 
+    private static Row row(CutscenesPage page, String label) {
+        return page.choices().stream().filter(row -> row.label().equals(label)).findFirst().orElseThrow();
+    }
+
     private static Change change(CutsceneChoice to, Language... delete) {
         return new Change(to, Set.of(delete), null);
     }
@@ -53,6 +57,7 @@ class CutscenesPageTest {
                 new Row("Smaller: Good", "Made anew on this device, one file after the other. To download: 21 GB. Space: about 8.6 GB.", false, change(SMALLER)),
                 new Row("Smaller: Smallest", "Made anew on this device, one file after the other. To download: 21 GB. Space: about 5.0 GB.", false,
                         change(ENGLISH.made(SmallerLevel.SMALLEST))),
+                new Row(CutscenesPage.FROM_PC, "Made smaller by WhiteRecomp for Windows. Nothing to download. Space: about 10 GB.", false, change(FROM_PC)),
                 new Row("None", "The game goes on where a cutscene would be. Nothing to download, and no space taken.", true, null)), page.choices());
         assertEquals(Optional.empty(), page.second());
     }
@@ -79,7 +84,7 @@ class CutscenesPageTest {
 
     @Test
     void noneGivesAllOfItBack() throws IOException {
-        Row none = page(CutsceneChoice.BOTH, Language.ENGLISH, Language.values()).choices().get(1);
+        Row none = page(CutsceneChoice.BOTH, Language.ENGLISH, Language.values()).choices().get(2);
         assertEquals("The game goes on where a cutscene would be. Gives 42 GB back.", none.note());
         assertEquals(change(CutsceneChoice.NONE, Language.values()), none.change());
     }
@@ -93,9 +98,63 @@ class CutscenesPageTest {
         assertEquals("The game's own, in English. To download: 18 GB. Space: 21 GB.", page.choices().get(0).note());
         assertEquals("Made anew on this device, one file after the other. To download: 18 GB. Space: about 8.6 GB.", page.choices().get(1).note());
         assertEquals(List.of(), page.makeSmaller()); // (one way to Smaller, not two)
-        assertTrue(page.choices().get(3).picked());
-        assertEquals("The game goes on where a cutscene would be. Gives 2.9 GB back.", page.choices().get(3).note());
-        assertEquals(change(CutsceneChoice.NONE, Language.values()), page.choices().get(3).change());
+        assertTrue(page.choices().get(4).picked());
+        assertEquals("The game goes on where a cutscene would be. Gives 2.9 GB back.", page.choices().get(4).note());
+        assertEquals(change(CutsceneChoice.NONE, Language.values()), page.choices().get(4).change());
+    }
+
+    // ---- those that a PC sends
+
+    private static final CutsceneChoice FROM_PC = CutsceneChoice.NONE.sent();
+
+    @Test
+    void awaitedOnesNeedNothingAndCanBeTakenBack() throws IOException {
+        CutscenesPage page = page(CutsceneChoice.NONE, Language.ENGLISH);
+        Change sent = row(page, CutscenesPage.FROM_PC).change();
+        assertTrue(page.awaits(sent));
+        assertEquals(Optional.empty(), page.question(sent));
+        assertEquals(Optional.empty(), page.tooLittle(sent, 0));
+        assertEquals(0, page.missing(sent.choice()));
+
+        CutscenesPage waiting = page(FROM_PC, Language.ENGLISH);
+        assertEquals(List.of(CutscenesPage.FROM_PC), waiting.choices().stream().filter(Row::picked).map(Row::label).collect(java.util.stream.Collectors.toList()));
+        assertEquals("0 of 106 are smaller. 106 aren't there and are skipped. Space: 0 MB.", row(waiting, CutscenesPage.FROM_PC).note());
+        assertNull(row(waiting, CutscenesPage.FROM_PC).change());
+        assertEquals(change(ENGLISH), row(waiting, "Original").change());
+        assertEquals(change(SMALLER), row(waiting, "Smaller: Good").change());
+        Change none = row(waiting, "None").change();
+        assertEquals(CutsceneChoice.NONE, none.choice());
+        assertEquals(Optional.empty(), waiting.question(none));
+        assertEquals(Optional.empty(), waiting.notInTheVoices());
+        assertEquals(Optional.of("Cutscenes from your PC: 0 of 106 are here."), CutscenesPage.awaited(Cutscenes.look(game), FROM_PC));
+        assertEquals(Optional.empty(), CutscenesPage.awaited(Cutscenes.look(game), CutsceneChoice.NONE));
+        assertEquals("Cutscenes: from your PC, in English.", CutscenesPage.line(FROM_PC));
+        assertTrue(CutscenesPage.inSetup(Cutscenes.look(game), FROM_PC, Language.ENGLISH).withTheGame().endsWith("as much space. The cutscenes from your PC take about 10 GB more."));
+    }
+
+    @Test
+    void overOriginalsItIsAskedAboutAndNoneOfThemGoesYet() throws IOException {
+        CutscenesPage page = page(ENGLISH, Language.ENGLISH, Language.ENGLISH);
+        Change sent = row(page, CutscenesPage.FROM_PC).change();
+        assertEquals(change(FROM_PC), sent);
+        assertEquals("Each English original on this device, 21 GB together, is deleted once all of its smaller ones have come from your PC and are checked. Until then it plays. "
+                + "To have the originals again, they are downloaded again.", page.question(sent).get().text());
+        assertEquals(change(FROM_PC), CutscenesPage.inSetup(Cutscenes.look(game), FROM_PC, Language.ENGLISH).goingOn());
+    }
+
+    @Test
+    void whoHearsJapaneseIsNotOfferedThem() throws IOException {
+        assertEquals(2, page(CutsceneChoice.NONE, Language.JAPANESE).choices().size());
+    }
+
+    @Test
+    void theRecordKeepsThatTheyAreAwaited() {
+        assertEquals("from-pc", FROM_PC.text());
+        assertEquals("japanese from-pc", CutsceneChoice.BOTH.sent().text());
+        for (CutsceneChoice choice : List.of(FROM_PC, CutsceneChoice.BOTH.sent(), CutsceneChoice.NONE, CutsceneChoice.BOTH, SMALLER)) assertEquals(choice, CutsceneChoice.parse(choice.text()));
+        assertEquals(CutsceneChoice.BOTH, CutsceneChoice.BOTH.sent().with(Language.ENGLISH));
+        assertEquals(SMALLER, FROM_PC.made(SmallerLevel.GOOD));
+        assertEquals(FROM_PC, SMALLER.sent());
     }
 
     // ---- smaller ones
@@ -111,7 +170,7 @@ class CutscenesPageTest {
         Row good = rows.get(0);
         assertEquals(new Row("Make smaller: Good", "Made anew on this device: about 8.6 GB in place of 21 GB.", false, change(SMALLER)), good);
         assertTrue(page.makesSmaller(good.change()));
-        assertFalse(page.makesSmaller(page.choices().get(1).change()));
+        assertFalse(page.makesSmaller(row(page, "None").change()));
         assertEquals(new Question("Make the English cutscenes smaller?", "This gives about 12 GB back and takes about 2 hours. Each original is deleted once its smaller one is "
                 + "made and checked. To have the originals again, they are downloaded again. You can play at any time: it waits then.", "Make smaller"),
                 page.question(good.change()).get());
@@ -309,7 +368,7 @@ class CutscenesPageTest {
     void deletingIsAskedAboutWithTheSpace() throws IOException {
         CutscenesPage both = page(CutsceneChoice.BOTH, Language.ENGLISH, Language.values());
         assertEquals(new Question("Delete the cutscenes?", "This gives 42 GB back. The game goes on where one of them would be. To have them again, they are downloaded again.", "Delete"),
-                both.question(both.choices().get(1).change()).get());
+                both.question(both.choices().get(2).change()).get());
         // (those of the voices go on playing)
         assertEquals(new Question("Delete the Japanese cutscenes?", "This gives 21 GB back. They play with Japanese voices alone. To have them again, they are downloaded again.", "Delete"),
                 both.question(both.second().get().change()).get());
@@ -340,11 +399,56 @@ class CutscenesPageTest {
 
     // ---- setup
 
+    /** A new Player's first pick, with so much free in the game's place. */
+    private CutsceneChoice picked(long free, Language spoken, Optional<GameDownload> last) {
+        FakeStorage device = new FakeStorage();
+        if (free >= 0) device.free.put(FakeStorage.CARD, free);
+        return CutscenesPage.pickedAtFirst(last, device, FakeStorage.CARD + "/FINAL FANTASY XIII", 0, Cutscenes.look(game), spoken);
+    }
+
     @Test
-    void setupPicksTheOriginalsWhereTheyFit() {
-        assertEquals(ENGLISH, CutscenesPage.pickedAtFirst(StorageChoice.Room.WITH_CUTSCENES, Language.ENGLISH));
-        assertEquals(JAPANESE, CutscenesPage.pickedAtFirst(StorageChoice.Room.UNKNOWN, Language.JAPANESE));
-        assertEquals(CutsceneChoice.NONE, CutscenesPage.pickedAtFirst(StorageChoice.Room.WITHOUT_CUTSCENES, Language.ENGLISH));
+    void setupPicksSmallerOnesWhereTheyFitElseNone() {
+        CutsceneChoice good = CutsceneChoice.NONE.made(SmallerLevel.GOOD), smallest = CutsceneChoice.NONE.made(SmallerLevel.SMALLEST);
+        assertEquals(good, picked(100_000_000_000L, Language.ENGLISH, Optional.empty())); // (the originals would fit too)
+        assertEquals(good, picked(-1, Language.ENGLISH, Optional.empty()));
+        assertEquals(smallest, picked(34_000_000_000L, Language.ENGLISH, Optional.empty())); // (19.5 GB of the game, the result, and the largest original beside it)
+        assertEquals(CutsceneChoice.NONE, picked(25_000_000_000L, Language.ENGLISH, Optional.empty()));
+        assertEquals(CutsceneChoice.NONE, picked(1_000_000_000L, Language.ENGLISH, Optional.empty()));
+        assertEquals(CutsceneChoice.NONE, picked(100_000_000_000L, Language.JAPANESE, Optional.empty()));
+    }
+
+    /** Whoever has the App already: a download that isn't over, or a game that is gone, begun by an App before this. */
+    @Test
+    void setupKeepsWhatWasChosenOnce() {
+        for (CutsceneChoice before : List.of(CutsceneChoice.NONE, ENGLISH, CutsceneChoice.BOTH)) {
+            for (GameDownload.State state : GameDownload.State.values()) {
+                assertEquals(before, picked(100_000_000_000L, Language.ENGLISH, Optional.of(new GameDownload(before, state))));
+            }
+        }
+    }
+
+    @Test
+    void setupHasAllThreeChoicesWhateverIsPicked() {
+        Cutscenes nothing = Cutscenes.look(game);
+        for (CutsceneChoice picked : List.of(ENGLISH, SMALLER, ENGLISH.made(SmallerLevel.SMALLEST), CutsceneChoice.NONE)) {
+            List<Row> rows = CutscenesPage.inSetup(nothing, picked, Language.ENGLISH).choices();
+            assertEquals(List.of("Original", "Smaller: Good", "Smaller: Smallest", CutscenesPage.FROM_PC, "None"), rows.stream().map(Row::label).collect(java.util.stream.Collectors.toList()));
+            assertEquals(List.of(picked), rows.stream().filter(Row::picked).map(row -> row.change() == null ? CutsceneChoice.NONE : row.change().choice())
+                    .collect(java.util.stream.Collectors.toList()));
+        }
+        assertEquals(new Row("Smaller: Good", "Made anew on this device, one file after the other. To download: 21 GB. Space: about 8.6 GB.", true, change(SMALLER)),
+                CutscenesPage.inSetup(nothing, SMALLER, Language.ENGLISH).choices().get(1));
+        CutscenesPage sent = CutscenesPage.inSetup(nothing, FROM_PC, Language.ENGLISH);
+        assertEquals(List.of(CutscenesPage.FROM_PC), sent.choices().stream().filter(Row::picked).map(Row::label).collect(java.util.stream.Collectors.toList()));
+        assertEquals(change(FROM_PC), sent.goingOn());
+    }
+
+    @Test
+    void setupSaysThatSmallerOnesAreThereForEnglishOnly() {
+        CutscenesPage page = CutscenesPage.inSetup(Cutscenes.look(game), CutsceneChoice.NONE, Language.JAPANESE);
+        assertEquals(List.of("Original", "None"), page.choices().stream().map(Row::label).collect(java.util.stream.Collectors.toList()));
+        assertEquals("Smaller cutscenes are there for the English voices only.", page.englishOnly().get());
+        assertEquals(Optional.empty(), CutscenesPage.inSetup(Cutscenes.look(game), SMALLER, Language.ENGLISH).englishOnly());
     }
 
     @Test
@@ -352,13 +456,22 @@ class CutscenesPageTest {
         Cutscenes nothing = Cutscenes.look(game);
         CutscenesPage page = CutscenesPage.inSetup(nothing, ENGLISH, Language.ENGLISH);
         assertEquals("The game's own, in English. To download: 21 GB. Space: 21 GB.", page.choices().get(0).note());
-        assertTrue(page.choices().get(0).picked());
-        assertEquals(List.of("Original", "None"), page.choices().stream().map(Row::label).collect(java.util.stream.Collectors.toList())); // (Smaller comes there with ticket 85)
         assertEquals(change(CutsceneChoice.BOTH), page.second().get().change());
         assertEquals("With the game's other files that makes 40 GB to download, and as much space.", page.withTheGame());
         assertEquals("With the game's other files that makes 19 GB to download, and as much space.",
                 CutscenesPage.inSetup(nothing, CutsceneChoice.NONE, Language.ENGLISH).withTheGame());
+        assertEquals("With the game's other files that makes 40 GB to download, and about 28 GB of space in the end. The cutscenes come last, once the game is Built and its shaders are "
+                + "prepared: making them smaller takes about 2 hours on top of their download. You can play by then: it waits meanwhile, and a cutscene that isn't there yet is skipped.",
+                CutscenesPage.inSetup(nothing, SMALLER, Language.ENGLISH).withTheGame());
         assertEquals(change(ENGLISH), page.goingOn());
+    }
+
+    /** Before anything is chosen. */
+    @Test
+    void setupBeginsWithTheSpaceAndTheTimeOfEach() {
+        assertEquals("About 19 GB for the game. Its cutscenes take about 8.6 GB more made smaller, or 21 GB as they are, in one language. The Build needs 1.2 GB of the device's own storage as well.",
+                CutscenesPage.spaceAtFirst());
+        assertTrue(CutscenesPage.timeAtFirst().endsWith("Then you can play. Smaller cutscenes come after that: half an hour to download, and about 2 hours to make."), CutscenesPage.timeAtFirst());
     }
 
     /** The game's folder has cutscenes already, and lacks the rest. */

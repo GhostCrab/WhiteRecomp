@@ -102,6 +102,11 @@ abstract class WorkService extends Service {
         show(percent);
     }
 
+    /** What is being done, which may be another thing in another run. */
+    String title() {
+        return title;
+    }
+
     /** What the notification says below its title. */
     String text(int percent) {
         return percent + " %";
@@ -115,7 +120,7 @@ abstract class WorkService extends Service {
         Notification.Builder n = plain();
         if (action() != null) n.addAction(action());
         startForeground(notification, n
-                .setContentTitle(title)
+                .setContentTitle(title())
                 .setContentText(line(percent))
                 .setProgress(100, percent, false)
                 .setOnlyAlertOnce(true)

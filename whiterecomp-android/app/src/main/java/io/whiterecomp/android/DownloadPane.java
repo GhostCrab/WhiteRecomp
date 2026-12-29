@@ -60,9 +60,7 @@ final class DownloadPane {
         }
         CutscenesPage page;
         try {
-            Language spoken = DeviceCutscenes.spoken(activity, null);
-            if (picked == null) picked = unfinished.map(GameDownload::cutscenes).orElse(CutscenesPage.pickedAtFirst(StorageChoice.room(storage, game.folder()), spoken));
-            page = CutscenesPage.inSetup(Cutscenes.look(Paths.get(game.folder())), picked, spoken);
+            page = pageInSetup(game);
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "the voices' language can't be read", e);
             Ui.below(pane, Ui.body(activity, "This device's storage can't be reached now."), 0);
@@ -75,26 +73,33 @@ final class DownloadPane {
             picked = change.choice();
             changed.run();
         });
+        page.englishOnly().ifPresent(note -> Ui.below(pane, Ui.body(activity, note), 8));
         Ui.below(pane, Ui.body(activity, page.withTheGame()), 8);
         add(pane, Ui.control(activity, R.drawable.ic_download, unfinished.isPresent() ? "Continue" : "Download", Ui.Kind.PRIMARY,
                 () -> goOnInSetup(page, unfinished, game)), 14);
         return first;
     }
 
+    /** What the Player has picked so far, or what is picked for them. */
+    private CutscenesPage pageInSetup(GameFiles game) throws IOException {
+        Language spoken = DeviceCutscenes.spoken(activity, null);
+        Cutscenes there = Cutscenes.look(Paths.get(game.folder()));
+        // (until the Player picks it goes by the place, which they can change)
+        CutsceneChoice pick = picked != null ? picked
+                : CutscenesPage.pickedAtFirst(GameDownload.last(DownloadService.records(activity)), storage, game.folder(), GameMove.bytesIn(game.folder()), there, spoken);
+        return CutscenesPage.inSetup(there, pick, spoken);
+    }
+
     private void goOnInSetup(CutscenesPage page, Optional<GameDownload> unfinished, GameFiles game) {
         CutscenesPage.Change change = page.goingOn();
         // (one that isn't over looks at the space itself, by what is still missing, before it downloads anything)
-        Optional<String> tooLittle = unfinished.isPresent() ? Optional.empty() : tooLittle(game, change);
+        Optional<String> tooLittle = unfinished.isPresent() ? Optional.empty() : tooLittle(game, change, page.there());
         if (tooLittle.isPresent()) {
             ConfirmDialog.tell(activity, "Not enough space", tooLittle.get());
             return;
         }
         Runnable go = () -> {
-            // (originals that are there and aren't wanted go, also those that no download of the App's brought)
-            if (!change.delete().isEmpty()) DownloadService.change(activity, change);
-            else if (!unfinished.isPresent()) DownloadService.begin(activity, change.choice());
-            else if (change.choice().equals(unfinished.get().cutscenes())) DownloadService.goOn(activity);
-            else DownloadService.change(activity, change);
+            DownloadService.beginInSetup(activity, change);
             picked = null;
             changed.run();
         };
@@ -102,9 +107,9 @@ final class DownloadPane {
         else DeviceCutscenes.askQuestion(activity, page, change, go);
     }
 
-    private Optional<String> tooLittle(GameFiles game, CutscenesPage.Change change) {
+    private Optional<String> tooLittle(GameFiles game, CutscenesPage.Change change, Cutscenes there) {
         try {
-            return StorageChoice.tooLittle(storage, game.folder(), change.choice(), GameMove.bytesIn(game.folder()));
+            return StorageChoice.tooLittle(storage, game.folder(), change.choice(), GameMove.bytesIn(game.folder()), there);
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "the game's folder can't be read", e);
             return Optional.empty(); // (the download says what is wrong with it)
@@ -132,16 +137,22 @@ final class DownloadPane {
         boolean there = game.state() == GameFiles.State.THERE;
         beginningWords(pane, DownloadService.status(), game, there);
         if (!game.state().placed()) return;
+        CutscenesPage page = null; // (of a game that isn't there: setup's Download step under another roof)
         CutsceneChoice wanted;
         try {
-            wanted = there ? DeviceCutscenes.wanted(activity, storage)
-                    : CutscenesPage.pickedAtFirst(StorageChoice.room(storage, game.folder()), DeviceCutscenes.spoken(activity, null));
+            if (!there) page = pageInSetup(game);
+            wanted = there ? DeviceCutscenes.wanted(activity, storage) : page.chosen();
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "the choice of cutscenes can't be read", e);
             return;
         }
+        CutscenesPage setup = page;
         Ui.below(pane, Ui.body(activity, CutscenesPage.line(wanted) + " The Cutscenes page changes that."), 6);
         add(pane, Ui.control(activity, there ? 0 : R.drawable.ic_download, there ? "Check and repair" : "Download", there ? Ui.Kind.TONAL : Ui.Kind.PRIMARY, () -> {
+            if (setup != null) {
+                goOnInSetup(setup, Optional.empty(), game);
+                return;
+            }
             DownloadService.begin(activity, wanted);
             changed.run();
         }), 14);
