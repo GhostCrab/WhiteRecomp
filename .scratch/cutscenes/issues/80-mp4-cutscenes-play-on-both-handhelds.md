@@ -20,3 +20,12 @@
 - [ ] Both handhelds are as before afterwards: files, settings, Saves
 - [ ] The way to put a cutscene on a handheld is a step that tickets 81, 83 and 87 can use again
 - [ ] The ledger's row on cutscene playback says what an MP4 has to be, the names, the index and the choice of player
+
+## Comments
+
+### 2026-12-28: what needs no device
+
+- **The way to put a cutscene on a handheld:** `device-checks/cutscene.sh` (`index`, `put`, `cut`, `back`). Seam 2's own script, with `test/cutscene-test.sh` against the fake device: on and off again to the byte and the minute, a cut or a push that ended halfway, a name that is taken, a folder that somebody else changed, a running game.
+- **The way to a middle cutscene is short:** by the game's own table a new game begins in `z016`, with `FMV` at 16, `OPN` at 183886044 and `em_hang_100` at 535752572. So no cutscene needs another's name.
+- **The MP4s** by a copy of Upstream's converter from a copy of `z016_us` cut after its third cutscene: 3,782, 6,480 and 1,859 frames, as the originals have. The opening movie's (5,160 frames) was there already and was copied. The PC's game folder has the same names, sizes and times as before.
+- **The index is needed by the code,** and the owner's own log of 2026-12-24 shows the case without it: `z008_us` at 2336102408 "has no stream", skipped.
