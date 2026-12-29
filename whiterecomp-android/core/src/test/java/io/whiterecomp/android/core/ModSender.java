@@ -34,6 +34,16 @@ final class ModSender {
         return into.resolve("WhiteRecompModSender.exe");
     }
 
+    /** One of the tests' own programs, from the resources of mod-sender. */
+    static Path compile(String source, Path into) throws Exception {
+        Path csc = Paths.get(System.getenv("WINDIR"), "Microsoft.NET/Framework64/v4.0.30319/csc.exe");
+        Path from = Paths.get(ModSender.class.getResource("/mod-sender/" + source).toURI());
+        Process build = new ProcessBuilder(csc.toString(), "/nologo", "/warnaserror", "/target:exe", "/out:" + into, from.toString()).redirectErrorStream(true).start();
+        String said = new String(build.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals(0, build.waitFor(), said);
+        return into;
+    }
+
     static Process start(Path exe, Map<String, String> environment, String... args) throws IOException {
         List<String> command = new ArrayList<>();
         command.add(exe.toString());

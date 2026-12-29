@@ -88,21 +88,8 @@ class PcSenderCutscenesTest {
         PcReceiver.beatMs = 5_000;
     }
 
-    /** One with the headers of the real one at their places, and nothing between them (a sparse file). */
     private void original(Original file) throws IOException {
-        try (FileChannel out = FileChannel.open(movies.resolve(file.fileName()), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, StandardOpenOption.SPARSE)) {
-            out.write(ByteBuffer.wrap("WMP\0Ver:0.01\0\0\0\0".getBytes(StandardCharsets.US_ASCII)), 0);
-            List<Scene> scenes = CutsceneIndex.scenes(file);
-            for (int i = 0; i < scenes.size(); i++) {
-                Scene scene = scenes.get(i);
-                long end = i + 1 < scenes.size() ? scenes.get(i + 1).place() : file.bytes();
-                ByteBuffer head = ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN).put("KB2i".getBytes(StandardCharsets.US_ASCII)).putInt((int) (end - scene.place() - 8))
-                        .putInt(scene.frames()).putInt(168_656).putInt(scene.frames()).putInt(1280).putInt(736).putInt(scene.otherRate() ? 5_000_000 : 10_000_000)
-                        .putInt(scene.otherRate() ? 166_833 : 333_667);
-                ((java.nio.Buffer) head).position(0);
-                out.write(head, scene.place());
-            }
-        }
+        PcGame.original(movies, file);
     }
 
     private ModSender.Ran run(String... args) throws Exception {

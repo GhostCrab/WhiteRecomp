@@ -37,6 +37,10 @@ import java.util.function.Supplier;
  * Without the code nothing is taken and nothing told. What has arrived is kept (PcInbox.java), and a Mod that is whole is added by the same ModImport as a folder
  * that the Player picked. The smaller cutscenes come over the same connection, and each is taken as soon as it is whole (PcCutscenes.java).
  *
+ * <p>A PC that makes the cutscenes itself sends them over hours. When its connection breaks off with the page out of sight (the screen is
+ * off), the transfer isn't over: it is held for {@link #returnMs}, listening with the same code, and goes on when a PC that knows the code
+ * comes back.
+ *
  * <p>What the App does around it is its {@link Host}: whether anything is in the way, the service that keeps a transfer going with the
  * screen off, the switch of the Mod afterwards.
  */
@@ -88,6 +92,8 @@ public final class PcReceiver implements Closeable {
     static int beatMs = 5_000;
     /** What a cancelled transfer has to say its last words in: a PC that reads nothing any more must not hold it. */
     static int lastWordsMs = 3_000;
+    /** How long a transfer of cutscenes that broke off out of sight is held for the PC to come back; the tests take less. */
+    static int returnMs = 15 * 60_000;
 
     private final Host host;
     private final ServerSocket server;
@@ -100,6 +106,7 @@ public final class PcReceiver implements Closeable {
     private final Object tries = new Object(); // (guards the count of wrong codes, and what is answered to a proof)
     private volatile boolean closed, locked, transferring, cancelled;
     private boolean pageOpen = true;
+    private Held held; // (a transfer that broke off and may go on; null: none. Guarded by this)
     private int wrong;
 
     private PcReceiver(Host host, ServerSocket server, SecureRandom random) {
@@ -156,7 +163,7 @@ public final class PcReceiver implements Closeable {
     /** The page was left, or is out of sight: it listens no longer, unless a transfer runs, which it then ends with. */
     public synchronized void pageLeft() {
         pageOpen = false;
-        if (!transferring) close();
+        if (!transferring) shut();
     }
 
     /** The page is back while a transfer still runs. */
@@ -164,9 +171,48 @@ public final class PcReceiver implements Closeable {
         pageOpen = true;
     }
 
+    /** Whether the transfer that runs has lost its PC, and waits for it to come back. */
+    public synchronized boolean waitsForReturn() {
+        return held != null;
+    }
+
+    /** A transfer without its connection. The Host hears of its end once, however often it broke off. */
+    private final class Held extends TimerTask {
+        private final String said;
+
+        Held(String said) {
+            this.said = said;
+        }
+
+        @Override
+        public void run() {
+            giveUp(said);
+        }
+
+        /** No PC takes it up any more. Nothing when one just did. */
+        void giveUp(String why) {
+            synchronized (PcReceiver.this) {
+                if (held != this) return;
+                held = null;
+                cancel();
+            }
+            host.ended(why, true);
+            synchronized (PcReceiver.this) {
+                transferring = false;
+                if (!pageOpen) shut();
+            }
+        }
+    }
+
+    private synchronized Held held() {
+        return held;
+    }
+
     /** The Player cancelled the transfer. What has arrived stays. */
     public void cancel() {
         cancelled = true;
+        Held waiting = held();
+        if (waiting != null) waiting.giveUp("Cancelled on the handheld. What arrived is kept: send again, and it goes on from there.");
         Socket connection = open;
         if (connection != null && !connection.isInputShutdown()) { // (asked more than once, it still has its last words)
             try {
@@ -180,7 +226,13 @@ public final class PcReceiver implements Closeable {
     }
 
     @Override
-    public synchronized void close() {
+    public void close() {
+        Held waiting = held();
+        if (waiting != null) waiting.giveUp(waiting.said);
+        shut();
+    }
+
+    private synchronized void shut() {
         closed = true;
         deadline.cancel();
         end(server);
@@ -411,15 +463,25 @@ public final class PcReceiver implements Closeable {
         /** What there is to say of what came, whatever ended it. */
         void ending() {}
 
-        /** From here on a transfer runs, unless the App says why not. */
+        /** Whether a transfer of this kind may be held when its connection broke off, and taken up again. */
+        boolean canBeHeld() {
+            return false;
+        }
+
+        /** From here on a transfer runs, unless the App says why not; or the one that broke off goes on, of which the App knows. */
         final void begin(Supplier<String> asked) throws IOException {
+            boolean goesOn;
             // (the page can't end the listening under it from here on; and the App is asked outside the lock, since it asks the
             // screen's thread, which may be waiting for the lock)
             synchronized (PcReceiver.this) {
                 if (closed) throw new Refused("The handheld stopped listening.");
+                goesOn = held != null;
+                if (goesOn && !canBeHeld()) throw new Refused("The handheld waits for cutscenes from a PC. Cancel that there first.");
+                if (goesOn) held.cancel();
+                held = null;
                 transferring = true;
             }
-            String why = asked.get();
+            String why = goesOn ? null : asked.get();
             if (why != null) throw new Refused(why);
             begun = true;
             beat();
@@ -427,6 +489,7 @@ public final class PcReceiver implements Closeable {
 
         final void run() throws IOException {
             String ending = null;
+            boolean broke = false;
             try {
                 work();
             } catch (Refused e) {
@@ -441,6 +504,7 @@ public final class PcReceiver implements Closeable {
                     tell(ending);
                 } else {
                     ending = "The connection to the PC broke off. What arrived is kept: send again, and it goes on from there.";
+                    broke = true;
                 }
             } catch (RuntimeException e) {
                 ending = "What the PC sent can't be read. Update the program on the PC.";
@@ -450,12 +514,24 @@ public final class PcReceiver implements Closeable {
                 if (begun) {
                     ending();
                     if (ending != null) said.add(ending);
-                    host.ended(String.join(" ", said), ending != null || wrongly);
+                    if (!broke || !hold(String.join(" ", said))) host.ended(String.join(" ", said), ending != null || wrongly);
                 }
                 synchronized (PcReceiver.this) {
-                    transferring = false;
-                    if (!pageOpen) PcReceiver.this.close();
+                    if (held == null) { // (else that transfer goes on, whether this was its connection or a stranger's to it)
+                        transferring = false;
+                        if (!pageOpen) shut();
+                    }
                 }
+            }
+        }
+
+        /** With the page open the Player sees that it broke off, and the code; so it is held only out of sight. */
+        private boolean hold(String said) {
+            synchronized (PcReceiver.this) {
+                if (!canBeHeld() || pageOpen || closed || cancelled) return false;
+                held = new Held(said);
+                deadline.schedule(held, returnMs);
+                return true;
             }
         }
 
@@ -488,6 +564,7 @@ public final class PcReceiver implements Closeable {
             while (arriving.left() > 0) {
                 stopIfAsked();
                 PcWire.Frame frame = in.read((int) Math.min(PcWire.MOST_DATA, arriving.left()));
+                if (frame.type() == PcWire.BYE) throw new Refused("Stopped on the PC. What arrived is kept: send again, and it goes on from there.");
                 if (frame.type() != PcWire.DATA || frame.payload().length == 0) throw new IOException("no data");
                 stopIfAsked(); // (it may have waited long for that one: nothing is written under a game that was started meanwhile)
                 try {
@@ -725,11 +802,22 @@ public final class PcReceiver implements Closeable {
         }
 
         @Override
+        boolean canBeHeld() {
+            return true;
+        }
+
+        /** With how many are here: what a PC makes meanwhile comes one by one, so that their bytes say little about the whole. */
+        private void tellHow() {
+            host.receiving(NAME + ", " + cutscenes.here(), cutscenes.done(), cutscenes.total());
+        }
+
+        @Override
         void work() throws IOException {
             cutscenes = new PcCutscenes(device, this::stopIfAsked);
             begin(host::beginCutscenes);
             cutscenes = new PcCutscenes(device, this::stopIfAsked); // (a move of the game may have ended before the turn was this one's: its folder now)
             cutscenes.settle();
+            tellHow();
             out.write(PcWire.NEEDS, cutscenes.needs().getBytes(StandardCharsets.UTF_8));
             while (true) {
                 stopIfAsked();
@@ -739,13 +827,16 @@ public final class PcReceiver implements Closeable {
                 if (frame.type() == PcWire.BYE) break;
                 if (frame.type() == PcWire.OFFER) {
                     cutscenes.offer(said);
-                    host.receiving(NAME, 0, cutscenes.total());
+                    tellHow();
                 } else if (frame.type() == PcWire.FILE) {
                     int index = said.getInt();
                     byte[] sum = new byte[PcWire.PROOF];
                     said.get(sum);
                     one(cutscenes.begin(index, sum));
-                } else if (frame.type() != PcWire.WORKING) {
+                } else if (frame.type() == PcWire.WORKING) {
+                    cutscenes.waits(); // (the PC makes the next one)
+                    tellHow();
+                } else {
                     throw new IOException("a frame of type " + frame.type());
                 }
             }
@@ -758,7 +849,7 @@ public final class PcReceiver implements Closeable {
                 try (PcInbox.Arriving arriving = one.arriving()) {
                     pieces(arriving, bytes -> {
                         cutscenes.came(bytes);
-                        host.receiving(NAME, cutscenes.done(), cutscenes.total());
+                        tellHow();
                     });
                     if (!arriving.finish()) {
                         one.again();
@@ -768,7 +859,7 @@ public final class PcReceiver implements Closeable {
                 }
             }
             String why = one.take();
-            host.receiving(NAME, cutscenes.done(), cutscenes.total());
+            tellHow();
             byte[] words = why == null ? new byte[0] : why.getBytes(StandardCharsets.UTF_8);
             out.write(PcWire.FILEOK, ByteBuffer.allocate(1 + words.length).put((byte) (why == null ? 1 : 2)).put(words).array());
         }

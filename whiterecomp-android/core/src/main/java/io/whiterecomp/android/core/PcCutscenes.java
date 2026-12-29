@@ -76,6 +76,7 @@ public final class PcCutscenes {
     private final List<String> refused = new ArrayList<>();
     private long done;
     private long total;
+    private String here; // (null: to be counted)
 
     private record Coming(Cutscene cutscene, long size) {}
 
@@ -270,6 +271,20 @@ public final class PcCutscenes {
         done += bytes;
     }
 
+    /** Nothing is coming just now. */
+    void waits() {
+        done = total = 0;
+    }
+
+    /** "12 of 106 are here"; asked between every two pieces, so it is counted only when one has come. */
+    String here() {
+        if (here == null) {
+            Cutscenes.Count n = Cutscenes.look(game).count(SmallerCutscenes.LANGUAGE);
+            here = n.smaller() + " of " + n.all() + " are here";
+        }
+        return here;
+    }
+
     long done() {
         return done;
     }
@@ -293,6 +308,7 @@ public final class PcCutscenes {
             device.smallerAreThere();
         });
         taken++;
+        here = null;
         replace(cutscene.file());
         return null;
     }

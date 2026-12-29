@@ -118,7 +118,7 @@ final class ReceiveSection implements ModSection {
         content.removeAllViews();
         meter = null;
         Ui.below(content, Ui.heading(activity, NAME), 0);
-        Ui.below(content, Ui.body(activity, cutscenes ? "For the English cutscenes that WhiteRecomp for Windows made smaller on your PC."
+        Ui.below(content, Ui.body(activity, cutscenes ? "For the English cutscenes that your PC makes smaller."
                 : "For the mods made on your PC: HD Textures, HD Models+ and Body Sculpting."), 6);
         View control = null;
         if (transferring) {
@@ -195,8 +195,12 @@ final class ReceiveSection implements ModSection {
 
     private void progress(ImportService.Status now) {
         meter.show("Receiving " + ImportService.adding(), now.total() > 0 ? now.percent() + " %" : "", now.done(), now.total());
-        String line = ImportService.waitsForBattery() ? "Paused: the battery is low. It goes on once a charger is plugged in."
-                : ModImport.size(now.done()) + " of " + ModImport.size(now.total()) + (ImportService.takesCutscenes() ? ". You can play meanwhile: it waits then. It goes on with the screen off, too." : ". It goes on with the screen off, too.");
+        PcReceiver receiver = PcLink.listen(activity);
+        String playing = " You can play meanwhile: it waits then. It goes on with the screen off, too.";
+        String line = receiver != null && receiver.waitsForReturn() ? "The connection to the PC broke off. It goes on by itself once the PC is back. If the PC asks for the code: " + receiver.code()
+                : ImportService.waitsForBattery() ? "Paused: the battery is low. It goes on once a charger is plugged in."
+                : ImportService.takesCutscenes() && now.total() == 0 ? "Your PC is making the next one." + playing
+                : ModImport.size(now.done()) + " of " + ModImport.size(now.total()) + (ImportService.takesCutscenes() ? "." + playing : ". It goes on with the screen off, too.");
         if (!line.contentEquals(meter.line.getText())) meter.line.setText(line);
     }
 
