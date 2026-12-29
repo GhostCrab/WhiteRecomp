@@ -335,6 +335,14 @@ final class ShaderFiles {
         return known != ShaderTurn.Verdict.NOTHING;
     }
 
+    /**
+     * Whether shaders are still to be prepared or skipped, by the last look: for the cutscenes that come after them, which ask often. True until
+     * this process has looked once, so that nothing begins before them by mistake; a look with something in the way tells nothing, and isn't one.
+     */
+    static boolean due() {
+        return !logged || known == ShaderTurn.Verdict.PREPARE;
+    }
+
     /** Stops a preparing and doesn't offer this state again, also while something else is in the way of preparing. What is made stays. */
     static void skip(Context c) {
         ShaderService.stopAndWait(c);

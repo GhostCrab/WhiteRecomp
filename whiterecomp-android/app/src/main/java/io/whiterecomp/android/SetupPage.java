@@ -96,7 +96,7 @@ final class SetupPage implements Page {
             case DONE:
                 Ui.below(card, Ui.heading(a, "Ready to play"), 0);
                 Ui.below(card, Ui.body(a, "The game is on this device, Built for it."), 6);
-                DeviceCutscenes.line(a).ifPresent(line -> Ui.below(card, Ui.body(a, "Its cutscenes: " + line.text() + " Home says how far they are."), 6));
+                DeviceCutscenes.line().ifPresent(line -> Ui.below(card, Ui.body(a, "Its cutscenes: " + line.text() + " Home says how far they are."), 6));
                 primary(card, "Go to Home", actions::goHome);
                 break;
         }
