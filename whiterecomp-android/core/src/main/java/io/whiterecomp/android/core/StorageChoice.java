@@ -2,6 +2,7 @@
 package io.whiterecomp.android.core;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -41,8 +42,8 @@ public final class StorageChoice {
 
     public enum Kind { APP, CARD, FOLDER }
 
-    /** How much of the game fits, its cutscenes in one language; UNKNOWN when Android doesn't say how much is free. */
-    public enum Room { UNKNOWN, TOO_LITTLE, WITHOUT_CUTSCENES, WITH_CUTSCENES }
+    /** How much of the game fits, its cutscenes in one language, smaller or as they are; UNKNOWN when Android doesn't say how much is free. */
+    public enum Room { UNKNOWN, TOO_LITTLE, WITHOUT_CUTSCENES, WITH_SMALLER, WITH_CUTSCENES }
 
     /**
      * @param folder the game's own folder there, which may not exist yet
@@ -65,6 +66,7 @@ public final class StorageChoice {
             if (!gameThere) {
                 if (room == Room.TOO_LITTLE) s.add("Too little room for the game.");
                 if (room == Room.WITHOUT_CUTSCENES) s.add("Room for the game, but not for its cutscenes.");
+                if (room == Room.WITH_SMALLER) s.add("Room for the game with smaller cutscenes, but not with the original ones.");
             }
             return String.join(" ", s);
         }
@@ -111,8 +113,19 @@ public final class StorageChoice {
     private static Place place(Device device, Kind kind, String name, String folder) {
         long free = device.freeBytes(folder);
         long needed = needed(device, folder);
-        Room room = free < 0 ? Room.UNKNOWN : free < needed ? Room.TOO_LITTLE : free < needed + CUTSCENE_BYTES ? Room.WITHOUT_CUTSCENES : Room.WITH_CUTSCENES;
+        Room room = free < 0 ? Room.UNKNOWN : free < needed ? Room.TOO_LITTLE : free >= needed + CUTSCENE_BYTES ? Room.WITH_CUTSCENES
+                : free >= needed + smallerBytes() ? Room.WITH_SMALLER : Room.WITHOUT_CUTSCENES;
         return new Place(kind, name, folder, free, room, GameFiles.needsAccess(device, folder), GameFiles.gameIn(device, folder));
+    }
+
+    /** What smaller cutscenes take of a place with nothing in it, in the quality that takes least: with the largest original, while they are made. */
+    static long smallerBytes() {
+        Cutscenes nothing = Cutscenes.look(null);
+        return Arrays.stream(SmallerLevel.values()).mapToLong(level -> smallerBytes(nothing, level)).min().getAsLong();
+    }
+
+    private static long smallerBytes(Cutscenes there, SmallerLevel level) {
+        return CutsceneConversion.neededWithDownload(there, level) - MARGIN_BYTES; // (which is counted once for all)
     }
 
     private static long needed(Device device, String folder) {
@@ -130,11 +143,13 @@ public final class StorageChoice {
      * Why the game can't be downloaded into {@code folder} with those cutscenes; empty when it can, or when Android doesn't say
      * what is free.
      *
-     * @param there how much of all that is there already
+     * @param bytes how much of all that is there already, and {@code there} which cutscenes
      */
-    public static Optional<String> tooLittle(Device device, String folder, CutsceneChoice cutscenes, long there) {
+    public static Optional<String> tooLittle(Device device, String folder, CutsceneChoice cutscenes, long bytes, Cutscenes there) {
         long free = device.freeBytes(folder);
-        long needed = needed(device, folder) + cutscenes.originals().stream().mapToLong(Cutscenes::bytes).sum() - there;
+        long needed = needed(device, folder) + cutscenes.originals().stream().mapToLong(Cutscenes::bytes).sum() - bytes;
+        // (what is there of the English ones is counted by what is still to be made of them, and gives its room back)
+        if (cutscenes.smaller() != null) needed += smallerBytes(there, cutscenes.smaller()) + there.bytesThere(SmallerCutscenes.LANGUAGE) + there.bytesSmaller();
         return free < 0 || free >= needed ? Optional.empty()
                 : Optional.of("The game takes " + sizeRoundedUp(needed) + " more in its place with this choice, what the Build needs there included. There are " + size(free) + " free.");
     }

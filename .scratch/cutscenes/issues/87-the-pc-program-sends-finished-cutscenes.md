@@ -16,7 +16,7 @@
 - [x] It makes the index from the originals and sends it along. An original that Upstream's launcher discarded has its index beside it already *(`fromADiscardedOriginalItSendsTheIndexThatIsBesideIt`. The App compares it with its own and keeps its own: Comments)*
 - [x] The App says which cutscenes it still needs, and only those are sent *(`theAppSaysWhatItNeedsAndOnlyThat`, `itSendsWhatIsNeededAndChangesNothingOnThePc`)*
 - [x] The App takes only the names of the game's own English cutscenes and their index, only into their own place, whatever path is sent, never more than was announced. Each is checked as one of its own before it is used *(`PcCutscenesTest`; "For the security review" below)*
-- [ ] "I'll send them from my PC" stands beside Smaller, on the page and in setup. Nothing is downloaded then, and Home says that the cutscenes are awaited. The choice can be taken back, and what has arrived stays *(the choice, the page's words and what it changes by JVM tests; the page on a device and setup's step are unseen. **Home's line is ticket 85's,** by agreement: `CutscenesPage.awaited` has its sentence)*
+- [x] "I'll send them from my PC" stands beside Smaller, on the page and in setup. Nothing is downloaded then, and Home says that the cutscenes are awaited. The choice can be taken back, and what has arrived stays *(the choice, the page's words and what it changes by JVM tests; `CutscenesLineTest.thoseThatAPcSendsAreAwaited` for Home, in the row that ticket 85 built. The page, setup's step and Home are unseen on a device)*
 - [x] Cutscenes sent over originals that are there: the original goes once everything of its file has arrived and is checked *(JVM: `whatIsSentIsInItsPlaceAndItsOriginalGoesWithTheLast`, `endedAnywhereNoOriginalIsGoneTooEarlyAndNothingHalfIsTaken`)*
 - [x] The game's folder on the PC is only read *(names, sizes and times before and after, made-up and the owner's)*
 - [ ] A security review of what the App newly accepts, by itself, before it is merged
@@ -83,7 +83,7 @@ What it tells such a peer: the wanted quality and the names of the missing cutsc
 
 **For tickets 85 and 86**
 
-- `CutscenesPage.awaited(there, wanted)` for Home's row. In setup the row comes by `choices()`, and "Download" does the rest
+- Home's row (`CutscenesLine`) says how many have come from the PC, and in setup the row for it stands among 85's choices: "Download" does the rest
 - `CutsceneChoice.wantsSmaller()`: made here or sent. `fromPc` and `smaller` exclude each other
 - None and Original leave the MP4s that have come where they are and playing: taking them away is 86's
 - After a reinstall over smaller ones on a card the App takes them for made here (`asChoice`), so that "Go on" would offer the download of the rest
@@ -114,4 +114,4 @@ What it tells such a peer: the wanted quality and the names of the missing cutsc
 
 **The try on the Nova,** one script in this ticket's worktree (`.tmp/try-87.sh`, not in git, never run; its header says more): `push` (`z010_us`'s original from the PC's copy, 605 MB, so that it is seen to go), `send` (this App; the page, the question, the code; the program closed in the middle, sent again, Play in the middle of that; about 4 minutes), `play` (a cutscene from the middle of a file, a peek), `back`.
 
-**Left:** that try with its pictures, the security review, Home's line (85), and then `Status`.
+**Left:** that try with its pictures, the security review, and then `Status`.

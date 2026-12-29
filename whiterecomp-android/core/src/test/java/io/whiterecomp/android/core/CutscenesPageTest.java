@@ -399,11 +399,56 @@ class CutscenesPageTest {
 
     // ---- setup
 
+    /** A new Player's first pick, with so much free in the game's place. */
+    private CutsceneChoice picked(long free, Language spoken, Optional<GameDownload> last) {
+        FakeStorage device = new FakeStorage();
+        if (free >= 0) device.free.put(FakeStorage.CARD, free);
+        return CutscenesPage.pickedAtFirst(last, device, FakeStorage.CARD + "/FINAL FANTASY XIII", 0, Cutscenes.look(game), spoken);
+    }
+
     @Test
-    void setupPicksTheOriginalsWhereTheyFit() {
-        assertEquals(ENGLISH, CutscenesPage.pickedAtFirst(StorageChoice.Room.WITH_CUTSCENES, Language.ENGLISH));
-        assertEquals(JAPANESE, CutscenesPage.pickedAtFirst(StorageChoice.Room.UNKNOWN, Language.JAPANESE));
-        assertEquals(CutsceneChoice.NONE, CutscenesPage.pickedAtFirst(StorageChoice.Room.WITHOUT_CUTSCENES, Language.ENGLISH));
+    void setupPicksSmallerOnesWhereTheyFitElseNone() {
+        CutsceneChoice good = CutsceneChoice.NONE.made(SmallerLevel.GOOD), smallest = CutsceneChoice.NONE.made(SmallerLevel.SMALLEST);
+        assertEquals(good, picked(100_000_000_000L, Language.ENGLISH, Optional.empty())); // (the originals would fit too)
+        assertEquals(good, picked(-1, Language.ENGLISH, Optional.empty()));
+        assertEquals(smallest, picked(34_000_000_000L, Language.ENGLISH, Optional.empty())); // (19.5 GB of the game, the result, and the largest original beside it)
+        assertEquals(CutsceneChoice.NONE, picked(25_000_000_000L, Language.ENGLISH, Optional.empty()));
+        assertEquals(CutsceneChoice.NONE, picked(1_000_000_000L, Language.ENGLISH, Optional.empty()));
+        assertEquals(CutsceneChoice.NONE, picked(100_000_000_000L, Language.JAPANESE, Optional.empty()));
+    }
+
+    /** Whoever has the App already: a download that isn't over, or a game that is gone, begun by an App before this. */
+    @Test
+    void setupKeepsWhatWasChosenOnce() {
+        for (CutsceneChoice before : List.of(CutsceneChoice.NONE, ENGLISH, CutsceneChoice.BOTH)) {
+            for (GameDownload.State state : GameDownload.State.values()) {
+                assertEquals(before, picked(100_000_000_000L, Language.ENGLISH, Optional.of(new GameDownload(before, state))));
+            }
+        }
+    }
+
+    @Test
+    void setupHasAllThreeChoicesWhateverIsPicked() {
+        Cutscenes nothing = Cutscenes.look(game);
+        for (CutsceneChoice picked : List.of(ENGLISH, SMALLER, ENGLISH.made(SmallerLevel.SMALLEST), CutsceneChoice.NONE)) {
+            List<Row> rows = CutscenesPage.inSetup(nothing, picked, Language.ENGLISH).choices();
+            assertEquals(List.of("Original", "Smaller: Good", "Smaller: Smallest", CutscenesPage.FROM_PC, "None"), rows.stream().map(Row::label).collect(java.util.stream.Collectors.toList()));
+            assertEquals(List.of(picked), rows.stream().filter(Row::picked).map(row -> row.change() == null ? CutsceneChoice.NONE : row.change().choice())
+                    .collect(java.util.stream.Collectors.toList()));
+        }
+        assertEquals(new Row("Smaller: Good", "Made anew on this device, one file after the other. To download: 21 GB. Space: about 8.6 GB.", true, change(SMALLER)),
+                CutscenesPage.inSetup(nothing, SMALLER, Language.ENGLISH).choices().get(1));
+        CutscenesPage sent = CutscenesPage.inSetup(nothing, FROM_PC, Language.ENGLISH);
+        assertEquals(List.of(CutscenesPage.FROM_PC), sent.choices().stream().filter(Row::picked).map(Row::label).collect(java.util.stream.Collectors.toList()));
+        assertEquals(change(FROM_PC), sent.goingOn());
+    }
+
+    @Test
+    void setupSaysThatSmallerOnesAreThereForEnglishOnly() {
+        CutscenesPage page = CutscenesPage.inSetup(Cutscenes.look(game), CutsceneChoice.NONE, Language.JAPANESE);
+        assertEquals(List.of("Original", "None"), page.choices().stream().map(Row::label).collect(java.util.stream.Collectors.toList()));
+        assertEquals("Smaller cutscenes are there for the English voices only.", page.englishOnly().get());
+        assertEquals(Optional.empty(), CutscenesPage.inSetup(Cutscenes.look(game), SMALLER, Language.ENGLISH).englishOnly());
     }
 
     @Test
@@ -411,13 +456,22 @@ class CutscenesPageTest {
         Cutscenes nothing = Cutscenes.look(game);
         CutscenesPage page = CutscenesPage.inSetup(nothing, ENGLISH, Language.ENGLISH);
         assertEquals("The game's own, in English. To download: 21 GB. Space: 21 GB.", page.choices().get(0).note());
-        assertTrue(page.choices().get(0).picked());
-        assertEquals(List.of("Original", CutscenesPage.FROM_PC, "None"), page.choices().stream().map(Row::label).collect(java.util.stream.Collectors.toList())); // (Smaller comes there with ticket 85)
         assertEquals(change(CutsceneChoice.BOTH), page.second().get().change());
         assertEquals("With the game's other files that makes 40 GB to download, and as much space.", page.withTheGame());
         assertEquals("With the game's other files that makes 19 GB to download, and as much space.",
                 CutscenesPage.inSetup(nothing, CutsceneChoice.NONE, Language.ENGLISH).withTheGame());
+        assertEquals("With the game's other files that makes 40 GB to download, and about 28 GB of space in the end. The cutscenes come last, once the game is Built and its shaders are "
+                + "prepared: making them smaller takes about 2 hours on top of their download. You can play by then: it waits meanwhile, and a cutscene that isn't there yet is skipped.",
+                CutscenesPage.inSetup(nothing, SMALLER, Language.ENGLISH).withTheGame());
         assertEquals(change(ENGLISH), page.goingOn());
+    }
+
+    /** Before anything is chosen. */
+    @Test
+    void setupBeginsWithTheSpaceAndTheTimeOfEach() {
+        assertEquals("About 19 GB for the game. Its cutscenes take about 8.6 GB more made smaller, or 21 GB as they are, in one language. The Build needs 1.2 GB of the device's own storage as well.",
+                CutscenesPage.spaceAtFirst());
+        assertTrue(CutscenesPage.timeAtFirst().endsWith("Then you can play. Smaller cutscenes come after that: half an hour to download, and about 2 hours to make."), CutscenesPage.timeAtFirst());
     }
 
     /** The game's folder has cutscenes already, and lacks the rest. */

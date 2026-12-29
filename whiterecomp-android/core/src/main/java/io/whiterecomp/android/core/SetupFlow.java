@@ -59,4 +59,14 @@ public final class SetupFlow {
     public static boolean buildsByItself(Results r) {
         return now(r) == Step.PREPARE;
     }
+
+    /**
+     * Whether the cutscenes that setup is to go on into may begin (CutsceneConversion.beginInSetup): once the shaders are prepared or skipped, when
+     * setup is done and the game can be played. While they are being prepared too, since that is when the App is still in front, from where alone
+     * Android lets such work start: it waits for their end then.
+     */
+    public static boolean cutscenesBegin(Results r, boolean shadersRun) {
+        Step now = now(r);
+        return now == Step.DONE || now == Step.SHADERS && shadersRun;
+    }
 }

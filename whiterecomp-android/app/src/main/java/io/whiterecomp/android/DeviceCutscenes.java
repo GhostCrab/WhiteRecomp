@@ -8,6 +8,7 @@ import io.whiterecomp.android.core.CutsceneChoice;
 import io.whiterecomp.android.core.CutsceneIndex;
 import io.whiterecomp.android.core.Cutscenes;
 import io.whiterecomp.android.core.Cutscenes.Language;
+import io.whiterecomp.android.core.CutscenesLine;
 import io.whiterecomp.android.core.CutscenesPage;
 import io.whiterecomp.android.core.GameDownload;
 import io.whiterecomp.android.core.GameFiles;
@@ -68,6 +69,25 @@ final class DeviceCutscenes {
         AppFolder folder = new AppFolder(c.getFilesDir());
         return GameLibrary.find(folder).map(File::new).map(file -> file + " " + file.length() + " " + file.lastModified() + " "
                 + folder.lastBuild().map(b -> b.upstreamTag()).orElse("")).orElse("");
+    }
+
+    /** Home's line about the cutscenes; empty for none. The files are only looked at while something that the Player began isn't over. */
+    static Optional<CutscenesLine> line(Context c) {
+        GameDownload.Records downloads = DownloadService.records(c);
+        Optional<GameDownload> last = GameDownload.last(downloads);
+        if (!last.isPresent() || last.get().cutscenes().none() || !last.get().cutscenes().wantsSmaller() && last.get().state() == GameDownload.State.DONE) return Optional.empty();
+        GameFiles game = GameFiles.look(new DeviceStorage(c));
+        if (game.state() != GameFiles.State.THERE) return Optional.empty();
+        Path folder = Paths.get(game.folder());
+        ConversionService.Status making = ConversionService.status();
+        DownloadService.Status download = DownloadService.status();
+        try {
+            return CutscenesLine.of(Cutscenes.look(folder), downloads, ConversionService.records(c), new CutscenesLine.Work(making.running(), making.progress(), making.problem()),
+                    new CutscenesLine.Work(download.running(), null, download.problem()), spoken(c, folder));
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "the voices' language can't be read", e);
+            return Optional.empty();
+        }
     }
 
     /** Empty while the game isn't there, or can't be reached. */

@@ -152,6 +152,13 @@ public final class CutsceneConversion {
             }
         }
 
+        /** Why the download of the others stands still; empty while it doesn't. */
+        String held() {
+            if (problem != null) return problem;
+            boolean held = download != null && (download.stage() == GameDownload.Stage.WAITING || download.stage() == GameDownload.Stage.METERED);
+            return held ? download.line() : "";
+        }
+
         /** What the download does, or why there is none any more; empty when there is nothing to say of one. */
         public String downloading() {
             return problem != null ? problem : download != null && (stage == Stage.MAKING || stage == Stage.DOWNLOADING) ? download.line() : "";
@@ -179,6 +186,8 @@ public final class CutsceneConversion {
     /** The originals that aren't there come from Steam: the Player said yes to that. */
     private static final String FROM_STEAM = "from steam";
     private static final String METERED_YES = "metered=yes";
+    /** Asked for in setup, and not begun yet: the shaders come first (SetupFlow.cutscenesBegin). */
+    private static final String AFTER_SHADERS = "after the shaders";
     /** Begun, and nothing changed yet: the choice there was before, which a no to a metered connection goes back to. */
     private static final String NOTHING_CHANGED = "nothing changed since=";
 
@@ -197,6 +206,61 @@ public final class CutsceneConversion {
     /** The same while the game's download isn't over: that takes the choice (GameDownload.change, or its begin), and this goes on after it. */
     public static void beginAfterDownload(Records records, boolean fromSteam) throws IOException {
         records.conversion(fromSteam ? FROM_STEAM + "\n" : "");
+    }
+
+    /**
+     * Setup goes on with that choice, which its download takes (GameDownload). Called before that: a choice of smaller ones without a word here
+     * would count as done with nothing there. They begin once setup has come through the shaders.
+     *
+     * @param fromSteam the originals that aren't there are downloaded for it
+     */
+    public static synchronized void beginInSetup(Records records, CutsceneChoice choice, boolean fromSteam) throws IOException {
+        if (choice.smaller() == null) return;
+        boolean yes = fromSteam && downloads(records) && has(records, METERED_YES); // (another quality costs no more)
+        records.conversion(AFTER_SHADERS + "\n" + (fromSteam ? FROM_STEAM + "\n" : "") + (yes ? METERED_YES + "\n" : ""));
+    }
+
+    /** What setup asked for is forgotten where the choice is another one by now: the Player picked again, or said no to a metered connection. */
+    public static synchronized void forgetUnwanted(Records records, GameDownload.Records downloads) throws IOException {
+        if (wants(downloads) == null && has(records, AFTER_SHADERS)) records.conversion("");
+    }
+
+    /** Whether it has yet to begin after setup's shaders. */
+    public static boolean afterShaders(Records records) {
+        return has(records, AFTER_SHADERS);
+    }
+
+    /** Whether everything is made that can be. */
+    public static boolean done(Records records) {
+        return has(records, DONE);
+    }
+
+    /**
+     * How much the originals come to that are downloaded once the game's own download is over: that one's question about a metered connection
+     * counts them too, so that the Player is asked once.
+     *
+     * @param game the game's folder, or where it will be
+     */
+    public static long toCome(Records records, GameDownload.Records downloads, Path game) {
+        if (wants(downloads) == null || !downloads(records) || done(records)) return 0;
+        return Cutscenes.look(game).toDownload().stream().mapToLong(file -> bytesLeft(game, file)).sum();
+    }
+
+    /** The yes to that question: for the game's download, and for these. */
+    public static MeteredQuestion.Kept meteredYes(Records records, GameDownload.Records downloads) {
+        MeteredQuestion.Kept ofGame = GameDownload.meteredYes(downloads);
+        return new MeteredQuestion.Kept() {
+            @Override
+            public boolean yes() {
+                return ofGame.yes();
+            }
+
+            @Override
+            public void keepYes() throws IOException {
+                ofGame.keepYes();
+                if (wants(downloads) != null && downloads(records)) meteredYes(records).keepYes();
+            }
+        };
     }
 
     /** Whether the originals that aren't there are downloaded for it. */
@@ -397,6 +461,7 @@ public final class CutsceneConversion {
             game = device.game();
             if (game == null && GameDownload.unfinished(device.downloads()).isPresent()) return; // (the rest of the game comes first, whose page says how that stands)
             if (game == null) throw new GameFilesException("The game's files can't be reached now. Look at Storage in Settings.");
+            if (afterShaders(device)) keep(device, "", failures(device)); // (it has begun: from here on it goes on whatever the shaders do)
             there = Cutscenes.look(game);
             boolean fromSteam = downloads(device);
             far = far(there, fromSteam);

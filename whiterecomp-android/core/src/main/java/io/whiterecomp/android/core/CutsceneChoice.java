@@ -66,7 +66,7 @@ public record CutsceneChoice(Set<Language> originals, SmallerLevel smaller, bool
     }
 
     /** Whether the English ones are to be smaller, wherever they come from: then their originals go, one by one. */
-    boolean wantsSmaller() {
+    public boolean wantsSmaller() {
         return smaller != null || fromPc;
     }
 

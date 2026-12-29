@@ -8,10 +8,10 @@
 
 **Blocks:** 81 (Converting on the handheld, tried out), 87 (The PC program sends finished cutscenes)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The opening cutscene and one from the middle of a file that holds several, both made on the owner's PC with Upstream's converter. The PC's game folder is as before afterwards *(the opening, and `z016_us` at 183886044; names, sizes and times of the PC's folder compared)*
-- [ ] Both play on both handhelds, from the MP4 by the Runtime's log: the frames counted, none "skipped", sound to the end *(Nova: yes. Thor Max: both from their MP4s, every frame and the sound to the end, but one frame was late in the only whole playback that was counted; one more run of `cutscenes-check.sh --short` there is open, see "The Thor Max")*
+- [x] Both play on both handhelds, from the MP4 by the Runtime's log: the frames counted, none "skipped", sound to the end *(Nova and Thor Max: the opening peeked at, `z020_us` in the middle one's place whole, 848 of 848 frames, none black, none left out)*
 - [x] The one from the middle is tried with the index beside its stand-in and without. The log says whether it is needed, and the spec and the ledger say what was seen in place of what the code says *(Nova: needed, and for a clean skip too)*
 - [x] Colors: a dark and a bright picture of the opening beside the same frames of the original, on one handheld. A difference that is seen is explained *(Nova: no difference; figures below)*
 - [x] Which player comes first: with an MP4 beside a stand-in the MP4 plays, with a whole original and no MP4 the original plays, with neither it is skipped cleanly. The setting for that is named in the ledger *(Nova: `XRC_MOVIES`; skipped cleanly only with the index)*
@@ -66,7 +66,7 @@ The debug App of `cutscenes` (b0ee999), a Build made by the App itself (312 file
 - **The opening from its MP4,** beside its whole original: a peek of 27 s, 790 frames, none black, none late, with sound. Pictures: `screenshots/80-thor-*.png`
 - **The middle cutscene with the index and no MP4:** over after 0.1 s
 - **`z020_us` in its place, whole:** 848 of 848 frames decoded, none black, the sound unbroken to its end, four times. The frames were counted in the first of these alone, and there the game was told once that it was a frame late ("1 skipped"). The same half minute had one frame of 200 ms. The shaders weren't prepared, which would explain it; that isn't shown. In the later ones the line about the frames never came, since it takes the skip of the scene's rest: twice the skip wasn't taken, for a reason nobody looked at, and in the last the device was asleep, its lid closed by the look of Android's log (a sleep key, 18:33)
-- **Open:** `CLIPS=... device-checks/cutscenes-check.sh --short` once more, best with the shaders prepared (75 s)
+- The frames were counted twice more the same evening: next entry
 
 **As before afterwards:** the Saves ("as it was", nothing added under `cdrive`), names, sizes and times of the 72 files in the movie folder, `ff13.cfg`, the volume (6), the last log. The original of `z016_us` was renamed and put back; as its time was another after the second run, its content was compared with the PC's by SHA-1: the same. New there: the Build, what Prepare downloaded, and some 40 s of prepared shaders. Android's question about notifications was closed unanswered, and the App's note of having asked was taken away again, so that the owner is asked; so were its marks of the games that the checks ended by force.
 
@@ -76,3 +76,14 @@ The debug App of `cutscenes` (b0ee999), a Build made by the App itself (312 file
 - **A direction held for 0.1 s goes round the whole title menu** on this device, back to where it was. A first version of the check pressed on after that, into Load Game, up to "Load this data?"; nothing was loaded or saved. It presses A now only where it saw the hand
 
 **The scripts since then:** `cutscene.sh` has `away` and `folder`, undoes in reverse order, and puts the time of a renamed original back (`cutscene-test.sh`). `cutscenes-check.sh` works on both handhelds. `--original` now expects the index that the App writes. Neither that part nor the new way through the title has run on the Nova since the change.
+
+### 2026-12-28, later: the last line, on the Thor Max
+
+The App prepared the shaders from Settings, Shaders (46,589 combinations, 10 min 32 s, the screen on, on the charger). Then `cutscenes-check.sh --short` twice, every check passed: 848 of 848 frames decoded, none black, **none late**, the sound unbroken to its end.
+
+- **The late frame didn't come again:** one in three counted playbacks, without prepared shaders. What it came from isn't known. That half minute has one frame of 200 to 270 ms in all three, so the shaders don't explain that hitch, and where it lies wasn't looked at
+- **The lost skips** didn't come again either: it went through at the first press, twice. The log kept of the last run before has the game in the background and back five times during the playback, so the device was falling asleep and waking all along, its lid shut by the look of it. The two before left no log. The check now says when the game left the front
+- **The question "Begin playing in NORMAL MODE?"** stood at No in two runs before these, for each press moved the hand by two lines: the owner's speed of 3x was on. The check holds each press for another time than the one before
+- **Afterwards:** the Saves "as it was", the 72 files of the movie folder, `ff13.cfg` and the volume as before, the App closed. The prepared shaders stay
+
+**Unrun since these changes:** `--original`, `--none` and `--options` on the Nova.
