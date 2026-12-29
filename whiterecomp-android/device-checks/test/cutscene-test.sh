@@ -5,7 +5,9 @@
 #   1. index: the lines the Runtime reads (host_movie_convert.c), from a made-up original of three cutscenes with a known answer
 #   2. put, cut and back: the folder is as before, names, sizes and times
 #   3. put twice adds to the first; a name the device has already is refused, and nothing of that call is put there
-#   4. back after a cut that ended between any two of its steps, and after a push that ended halfway
+#      A name that is taken can be put away first; an index that the App wrote beside a stand-in of cut's goes with it
+#   4. back after a cut that ended between any two of its steps, and after a push that ended halfway. The time of an original that the
+#      device's storage changed as it was renamed comes back; one of another size is told
 #   5. a file of the folder that changed meanwhile is named, and the record stays
 #   6. nothing is done while a game runs
 # What it can't fake: how adb pushes, and Android's rules for the App's folder.
@@ -62,6 +64,16 @@ expect "$(run cut z016_us.win32.wmp)" "z016_us.win32.wmp is no whole original: n
 expect "$(run back)" "the movie folder is as before"
 as_before "put, cut, put, back"
 
+echo "== 3b. a name that is taken, put away first; and an index that the App wrote beside the stand-in of a check"
+fresh; echo "the App's own" > "$movies/z016_us.win32.wmp.heads"; touch -d "2026-12-20 20:09" "$movies/z016_us.win32.wmp.heads"; before=$(there)
+out=$(run away z016_us.win32.wmp.heads; run put "$work/z016_us.win32.wmp.heads"; run cut z000_us.win32.wmp); refuse "$out" "$broken|exit"
+[[ "$(cat "$movies/z016_us.win32.wmp.heads")" == "$index" ]] || { echo "FAIL  the check's index isn't in the App's place"; failed=1; }
+echo "written meanwhile" > "$movies/z000_us.win32.wmp.heads"
+expect "$(run away z099_us.win32.wmp)" "z099_us.win32.wmp isn't there: nothing was put away"
+refuse "$(run back)" "$broken|exit"
+[[ "$(cat "$movies/z016_us.win32.wmp.heads")" == "the App's own" ]] || { echo "FAIL  the App's index isn't back"; failed=1; }
+as_before "away, put, cut, back"
+
 echo "== 4. cut off in the middle"
 for state in "cp z z.cut" "cp z z.cut; mv z z.aside" "mv z z.aside; cp z.aside z"; do
 	fresh
@@ -76,6 +88,16 @@ run put "$work/z016_us.win32.mp4" > /dev/null
 echo "put z016_us.win32_6016.mp4" >> "$KEEP/done"; printf 'ano' > "$movies/z016_us.win32_6016.mp4"
 refuse "$(run back)" "$broken|exit"
 as_before "a push cut off"
+
+fresh
+run cut z000_us.win32.wmp > /dev/null
+touch "$movies/z000_us.win32.wmp.aside" # (as the Thor Max's shared storage does it with a file that is renamed)
+refuse "$(run back)" "$broken|exit"
+as_before "a renaming that changed the time"
+fresh
+run cut z000_us.win32.wmp > /dev/null
+echo more >> "$movies/z000_us.win32.wmp.aside"
+expect "$(run back)" "NOT AS BEFORE (< before, > now):"
 
 echo "== 5. changed by somebody else"
 fresh
