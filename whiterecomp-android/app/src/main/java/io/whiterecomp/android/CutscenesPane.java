@@ -107,10 +107,11 @@ final class CutscenesPane implements TabbedPage.Content {
         } else if (givenUp.isPresent()) {
             goOn(pane, "Try again", () -> ConversionService.again(activity));
         }
+        if (!page.makeSmaller().isEmpty()) Ui.below(pane, Ui.section(activity, "Smaller cutscenes"), 18);
+        if (problem.isEmpty() && DeviceCutscenes.needsBuild(activity)) page.needsBuild().ifPresent(note -> Ui.below(pane, Ui.warning(activity, note), 8));
         for (CutscenesPage.Row row : page.makeSmaller()) {
             Ui.below(pane, Ui.row(activity, row.label(), row.note(), "", () -> press(page, row.change())), 10);
         }
-        if (problem.isEmpty() && DeviceCutscenes.needsBuild(activity)) page.needsBuild().ifPresent(note -> Ui.below(pane, Ui.body(activity, note), 8));
         page.englishOnly().ifPresent(note -> Ui.below(pane, Ui.body(activity, note), 8));
     }
 

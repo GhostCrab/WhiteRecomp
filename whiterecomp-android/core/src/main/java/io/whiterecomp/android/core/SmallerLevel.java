@@ -10,8 +10,8 @@ import java.util.Locale;
  * bound on how coarse a picture may get as well. On a PC, Upstream's converter looks like Good with --crf 20 and like Smallest with --crf 25.
  */
 public enum SmallerLevel {
-    GOOD("Good", 550_000, 1_100_000, "rate=4500000\ncoarsest=26\nsound=384000\n"),
-    SMALLEST("Smallest", 330_000, 700_000, "rate=2000000\ncoarsest=30\nsound=384000\n");
+    GOOD("Good", 640_000, 1_100_000, "rate=4500000\ncoarsest=26\nsound=384000\n"),
+    SMALLEST("Smallest", 370_000, 700_000, "rate=2000000\ncoarsest=30\nsound=384000\n");
 
     /** Its name for the Player. */
     public final String label;

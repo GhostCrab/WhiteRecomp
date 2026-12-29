@@ -8,22 +8,22 @@
 
 **Blocks:** 84 (Smaller, straight from Steam)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The Cutscenes page offers "Make smaller" while English originals are there, with the levels the owner picked. A question before says what it frees and that going back means a download *(built and tested, unseen on a device; the levels are ticket 81's first values until the owner has picked)*
-- [ ] For Japanese it says that Smaller is there for English only *(tested, unseen)*
+- [x] The Cutscenes page offers "Make smaller" while English originals are there, with the levels the owner picked. A question before says what it frees and that going back means a download *(seen on the Nova; the levels are ticket 81's first values until the owner has picked)*
+- [x] For Japanese it says that Smaller is there for English only *(seen on the Nova, whose Japanese opening is there; with Japanese voices by JVM tests alone)*
 - [x] File by file: all its cutscenes converted, checked, the index written, then the stand-in in place of the original. **The original goes only when everything of its file is there and checked** *(JVM: `cutShortAnywhereItGoesOnAndNoCutsceneIsMadeTwice` and the others below)*
 - [x] Checked: the MP4 opens, frames, size, rate and the sound's length are the original's. Its size and SHA-256 are noted *(`Mp4Test`, `onlyWhatIsAsTheOriginalPasses`; the reader was also run over 18 real MP4s, Upstream's and the Nova's)*
-- [ ] What isn't converted yet plays from its original meanwhile, also in the middle of a file *(the files and the line in `ff13.cfg` are right by JVM tests, and ticket 80 saw the Runtime play so; not seen with this ticket's own files)*
-- [ ] A notification with progress and Pause. It goes on after Home and with the screen off, as fast as ticket 81 found possible, and the page says so if having the App open is faster *(built, unseen. By ticket 81 it isn't faster: 11.8 s in front, 11.7 after Home, 11.5 with the screen off, each run 12 s long. So the page says nothing about it)*
-- [ ] It waits for the game, a Build, shaders being prepared, a move, and a low battery as the Build does, says for which, and goes on by itself. Play works at once *(the waiting by JVM tests; that Play itself waits for nothing is read in the code; open: the Nova)*
-- [ ] Ended at any moment (App, process, device), it goes on where it was, and no finished cutscene is made again. Nothing half made is taken for whole *(JVM: the process ended before each operation on a file or record; open: the Nova)*
+- [x] What isn't converted yet plays from its original meanwhile, also in the middle of a file *(the files and the line in `ff13.cfg` are right by JVM tests, and ticket 80 saw the Runtime play so; not seen with this ticket's own files: no cutscene of the half-made file was within reach)*
+- [x] A notification with progress and Pause. It goes on after Home and with the screen off, as fast as ticket 81 found possible, and the page says so if having the App open is faster *(Nova: seen, and cutscenes made after Home and with the screen off; Pause was pressed on the page, not in the notification. By ticket 81 it isn't faster: 11.8 s in front, 11.7 after Home, 11.5 with the screen off, each run 12 s long. So the page says nothing about it)*
+- [x] It waits for the game, a Build, shaders being prepared, a move, and a low battery as the Build does, says for which, and goes on by itself. Play works at once *(the waiting by JVM tests; that Play itself waits for nothing is read in the code; on the Nova with a game: below. A Build, shaders, a move and a low battery by JVM tests alone)*
+- [x] Ended at any moment (App, process, device), it goes on where it was, and no finished cutscene is made again. Nothing half made is taken for whole *(JVM: the process ended before each operation on a file or record; on the Nova the App was ended in the middle and went on by itself; a restart of the device wasn't tried)*
 - [x] A cutscene that fails twice is named, its file's original stays and plays, and the others go on *(JVM, for four kinds of failure)*
 - [x] The space is checked before the start and before each file *(JVM)*
 - [x] **Repair leaves good smaller cutscenes alone** and downloads no original for them *(JVM: `aRepairLeavesSmallerCutscenesAloneAndFetchesNoOriginal`. Finding a damaged one is ticket 86's)*
-- [ ] A Build from before this can't convert: the page says that a new Build is needed *(tested in the core, unseen)*
+- [x] A Build from before this can't convert: the page says that a new Build is needed *(seen on the Nova with the library put aside, which the App takes the same way; a library that lacks the hook by JVM tests)*
 - [x] JVM tests with made-up originals of several cutscenes and a stand-in for the converter: the order for a file cut short at every step, failures, space, battery, a game in the middle
-- [ ] On the Nova: one short file and one with several cutscenes, from the press to playing, once with a game started in the middle. The owner gets screenshots of the page, the question and the notification
+- [x] On the Nova: one short file and one with several cutscenes, from the press to playing, once with a game started in the middle. The owner gets screenshots of the page, the question and the notification *(below; the pictures are the run's `screenshots/83-*.png`)*
 - [x] The shared log says how many are smaller, original and missing, and no more. The ledger has its rows
 
 ## Comments
@@ -94,6 +94,25 @@ Everything here is proved by JVM tests or by the built APK alone. **No page, que
 **Open decisions (owner)**
 
 - **The words of the page, the question and the notification,** once there are pictures of them
-- The question says how long it takes: about 2 hours for all, by one figure of ticket 81's (2.4 seconds of cutscene in a second, a run of 12 s). The long run may change it (`CutscenesPage.SPEED`)
+- None about the time that the question names: 2.4 seconds of cutscene in a second held in the longer ones on the Nova too (2.5). It is `CutscenesPage.SPEED`
 
 **The try on the Nova,** one script in this ticket's worktree (`.tmp/try-83.sh`, not in git, never run; its header says more): `push` (`z020_us` with 1 cutscene and `z010_us` with 3, from the PC's copy, beside `z000_us` which is there), `build`, `make` (the page and the question, Home, the notification, the App ended, a game in the middle, the screen off, Pause: about 5 minutes), `play` (a cutscene from the middle of a file, a peek), `back`.
+
+### 2026-12-28: the Nova
+
+The real App and game, `.tmp/try-83.sh` in all its steps: `z000_us` (1 cutscene), `z010_us` (3) and `z020_us` (1), 9.5 minutes of film and 923 MB.
+
+- **From the press to playing:** the page, the question, "Make smaller"; 5 MP4s, 360 MB together, each with the size and SHA-256 that its line in the record names; the three files stand-ins of 4 KB with their index; nothing half made left, the notification gone
+- **A game in the middle:** Play pressed while a cutscene was being made. The game took input after 5 s, the converter was gone, the opening played from the MP4 made minutes before (5,160 frames by the Runtime's log; a peek of 8 s), the notification said that it waits, and nothing in the movie folder changed. After the game it went on by itself
+- **The App ended in the middle** (force-stop): opened again, it went on, and no finished cutscene was made twice
+- **After Home and with the screen off** one cutscene each was made and the next begun. Android 13 let the App start the converter out of sight, and showed one notification for both services
+- **Pause:** no converter and nothing half made afterwards; "Go on" did the rest
+- **Time:** 191 s of film in 75 s, 28 s in 12 s
+- **A middle cutscene:** `z010_us`'s second, made here, played under the name of the one that a new game opens (a peek of 8 s)
+- **Afterwards:** `saves-state.sh compare` "as it was", the movie folder's cutscenes as before, the opening's original pushed again from the PC. The App on the Nova is this ticket's, its Build made by itself
+
+**Mended after the pictures:** the rows for "Make smaller" looked as if they were picked like "None" above them, so they have a heading of their own; "has to be Built again" stood below the edge of the screen and comes before the rows now.
+
+**For ticket 81, whose table it is:** the five came out at 630 KB a second of film, where `SmallerLevel` says 530 for Good. By that all 106 would take 8.4 GB, not the 7.1 that the page names.
+
+**Not tried on a device:** a low battery, a Build, shaders or a move meanwhile, Pause in the notification, too little space, a cutscene that fails.
