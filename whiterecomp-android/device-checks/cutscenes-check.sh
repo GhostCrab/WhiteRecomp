@@ -94,17 +94,26 @@ red_of() { # red_of WIDE_X WIDE_Y NOVA_X NOVA_Y: the same place of the picture o
 }
 at_new_game() { local red; red=$(red_of 285 770 190 633) && (( red < 110 )); } # the hand's shadow; left of the hand on the lines below
 at_yes() { local red; red=$(red_of 873 602 582 521) && (( red > 150 )); } # the hand itself; before No it stands a line further down
-up_until() { # up_until COMMAND: the D-pad up, a step at a time, until the hand stands there
-	local _
-	for _ in 1 2 3 4 5 6; do
+up_until() { # up_until COMMAND: the D-pad up until the hand stands there
+	local held
+	# (one press can move by several lines: with the owner's speed of 3x on the Thor Max 0.1 s went round all three lines of the title, and
+	# 0.05 s by both lines of the question, back to No each time. So each is held for another time than the one before)
+	for held in 0.05 0.02 0.1 0.05 0.15 0.02 0.2 0.1 0.05 0.02; do
 		sleep 0.7
 		! "$1" || return 0
-		pad_dpad UP 0.05 # (held for 0.1 s it goes round all three lines of the title on the Thor Max, back to where it was)
+		pad_dpad UP "$held"
 	done
+	sleep 0.7
 	"$1"
 }
 question_shown() { local red; red=$(red_of 300 870 200 700) && (( red > 50 && red < 150 )); } # (white on the title, black in the list of Saves)
-stopped() { picture stopped; log_of_game > "$CACHE/stopped.log"; echo "      ($1: stopped.png)"; return 1; }
+stopped() { # stopped WHY
+	picture stopped
+	log_of_game > "$CACHE/stopped.log"
+	echo "      ($1: stopped.png)"
+	! grep -q "in the background" "$CACHE/stopped.log" || echo "      (the game went into the background meanwhile: the screen off, or the lid shut?)"
+	return 1
+}
 new_game() { # NEW GAME is above LOAD GAME, where the title begins when there are Saves; then Normal, and Yes, which is above No. A is
 	# pressed only where the hand was seen: LOAD GAME leads to the owner's Saves
 	to_the_title || { stopped "the title isn't seen"; return 1; }
@@ -117,7 +126,7 @@ new_game() { # NEW GAME is above LOAD GAME, where the title begins when there ar
 	pad_press $BTN_A
 	says "BinkOpen: .*$MIDDLE.wmp" 40 || { stopped "no cutscene began"; return 1; }
 }
-skip_scene() { # pause, and Skip there, until the log has the cutscene closed (the Thor Max sometimes loses one of the two presses)
+skip_scene() { # pause, and Skip there, until the log has the cutscene closed
 	local _
 	for _ in 1 2 3; do
 		pad_press $BTN_START; sleep 1.2; pad_press $BTN_SELECT
@@ -131,7 +140,13 @@ heard() { # heard SECONDS [AGO]: Android's record has sound in nine tenths of so
 	sound_history | awk -v want="$1" -v ago="${2:-0}" 'NR == 1 { now = $1 - ago; next } $1 <= now && now - $1 <= want { n++ } END { exit !(n >= want * 2 * 0.9) }' \
 		|| { echo "      (it was silent for part of the last $1 s)"; return 1; }
 }
-end_game() { log_of_game > "$CACHE/$1.log"; adb shell am force-stop "$PKG"; no_game_process; }
+end_game() { # end_game PART
+	log_of_game > "$CACHE/$1.log"
+	# (the Thor Max with its lid shut fell asleep and woke five times in one playback, and presses went nowhere)
+	check "the game was in front all along" says_not "xrc: android: in the background"
+	adb shell am force-stop "$PKG"
+	no_game_process
+}
 
 original() {
 	echo "== the opening's original, with no MP4 of it; the middle cutscene's MP4 with the index that the App writes"
