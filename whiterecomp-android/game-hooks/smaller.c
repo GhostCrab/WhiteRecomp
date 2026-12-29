@@ -14,6 +14,9 @@
 //   log=FILE        what the Runtime and this say meanwhile (without it: nothing kept)
 //   video=TYPE      video/avc (without it) or video/hevc
 //   rate=N          the picture's bits in a second, on average (default 5000000)
+//   coarsest=N      how coarse a picture may get at most, by the codec's own measure (its quantizer, 0 to 51): a scene that needs more than
+//                   the average to stay under it gets more. Android has a word for that since Android 12, and an encoder may pass it over: then the
+//                   average alone counts. Where Android has none, or the encoder refuses it, the average is half as high again
 //   quality=N       in place of that: the encoder's own measure of quality, 0 to 100, where it has one
 //   sound=N         the sound's bits in a second (default 384000)
 //   key=SECONDS     from one picture that stands alone to the next (default 2)
@@ -32,7 +35,7 @@
 // was given (full range, 1280x736), and hands over the sound of each of its four tracks. The picture loses its 16 lines of padding and is
 // brought to limited range. The colors stay BT.601's, as the Runtime expects of an MP4. The tracks become 5.1.
 // The Runtime's touchpoints: docs/upstream-touchpoints.md, "Making cutscenes smaller"
-#include <dlfcn.h>
+#include <android/api-level.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <media/NdkMediaCodec.h>
@@ -65,7 +68,7 @@ __attribute__((visibility("default"))) const char *whiterecomp_smaller_start(con
 
 enum { VALUE = 1024, MOST = 64 };
 static struct {
-	int on, n, rate, quality, sound, key, between;
+	int on, n, rate, coarsest, quality, sound, key, between;
 	char game[VALUE], from[VALUE], status[VALUE], log[VALUE], video[64];
 	struct {
 		unsigned long long place;
@@ -89,6 +92,7 @@ static int take_line(char *line) {
 	else if (!strcmp(line, "log")) snprintf(request.log, VALUE, "%s", value);
 	else if (!strcmp(line, "video")) snprintf(request.video, sizeof request.video, "%s", value);
 	else if (!strcmp(line, "rate")) request.rate = atoi(value);
+	else if (!strcmp(line, "coarsest")) request.coarsest = atoi(value);
 	else if (!strcmp(line, "quality")) request.quality = atoi(value);
 	else if (!strcmp(line, "sound")) request.sound = atoi(value);
 	else if (!strcmp(line, "key")) request.key = atoi(value);
@@ -264,12 +268,7 @@ static ssize_t input(Out *o, Encoder *e) {
 	}
 }
 
-static int out_open(Out *o, const char *to, unsigned w, unsigned h, unsigned num, unsigned den) {
-	int fd = open(to, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0660);
-	if (fd < 0) return failed("the MP4 can't be made there");
-	o->muxer = AMediaMuxer_new(fd, AMEDIAMUXER_OUTPUT_FORMAT_MPEG_4);
-	close(fd); // (the muxer has its own)
-	if (!o->muxer) return failed("Android makes no MP4 here");
+static int video_open(Encoder *e, unsigned w, unsigned h, unsigned num, unsigned den, int bounded) {
 	AMediaFormat *f = AMediaFormat_new();
 	int hevc = !strcmp(request.video, "video/hevc");
 	AMediaFormat_setString(f, AMEDIAFORMAT_KEY_MIME, request.video);
@@ -283,21 +282,37 @@ static int out_open(Out *o, const char *to, unsigned w, unsigned h, unsigned num
 		AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_BITRATE_MODE, 0); // (BITRATE_MODE_CQ)
 		AMediaFormat_setInt32(f, "quality", request.quality);
 	} else AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_BITRATE_MODE, 1); // (BITRATE_MODE_VBR)
-	AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_BIT_RATE, request.rate);
+	if (bounded) AMediaFormat_setInt32(f, "video-qp-max", request.coarsest);
+	AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_BIT_RATE, request.coarsest && !bounded ? request.rate / 2 * 3 : request.rate);
 	AMediaFormat_setInt32(f, "max-bframes", request.between);
 	AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_PRIORITY, 1); // (not in real time)
 	AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_OPERATING_RATE, 480); // (as fast as it goes: far above what the decoder gives)
 	AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_COLOR_STANDARD, 4); // (COLOR_STANDARD_BT601_NTSC, as Upstream's MP4s are marked)
 	AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_COLOR_TRANSFER, 3); // (COLOR_TRANSFER_SDR_VIDEO)
 	AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_COLOR_RANGE, 2); // (COLOR_RANGE_LIMITED)
-	int ok = encoder_open(&o->video, request.video, f);
+	int ok = encoder_open(e, request.video, f);
 	AMediaFormat_delete(f);
+	return ok;
+}
+
+static int out_open(Out *o, const char *to, unsigned w, unsigned h, unsigned num, unsigned den) {
+	int fd = open(to, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0660);
+	if (fd < 0) return failed("the MP4 can't be made there");
+	o->muxer = AMediaMuxer_new(fd, AMEDIAMUXER_OUTPUT_FORMAT_MPEG_4);
+	close(fd); // (the muxer has its own)
+	if (!o->muxer) return failed("Android makes no MP4 here");
+	int bounded = request.coarsest > 0 && android_get_device_api_level() >= 31, ok = video_open(&o->video, w, h, num, den, bounded);
+	if (!ok && bounded) { // (an encoder that wants none: once more without it, and nothing has failed yet)
+		encoder_close(&o->video);
+		status.why[0] = 0;
+		ok = video_open(&o->video, w, h, num, den, 0);
+	}
 	if (!ok) return 0;
 	AMediaFormat *in = AMediaCodec_getInputFormat(o->video.codec);
 	if (!in || !AMediaFormat_getInt32(in, AMEDIAFORMAT_KEY_STRIDE, &o->stride) || o->stride < (int)w) o->stride = (int)w;
 	if (!in || !AMediaFormat_getInt32(in, AMEDIAFORMAT_KEY_SLICE_HEIGHT, &o->lines) || o->lines < (int)h) o->lines = (int)h;
 	if (in) fprintf(stderr, "whiterecomp: smaller: the encoder takes %s\n", AMediaFormat_toString(in)), AMediaFormat_delete(in);
-	f = AMediaFormat_new();
+	AMediaFormat *f = AMediaFormat_new();
 	AMediaFormat_setString(f, AMEDIAFORMAT_KEY_MIME, "audio/mp4a-latm");
 	AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_SAMPLE_RATE, 48000);
 	AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_CHANNEL_COUNT, 6);

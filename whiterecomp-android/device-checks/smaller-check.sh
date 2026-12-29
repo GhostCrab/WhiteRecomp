@@ -5,7 +5,8 @@
 #   device-checks/smaller-check.sh --hook          the hook alone on a device, in half a minute, with no Build and no game: a stand-in for
 #                                                  the Runtime and its decoder (smaller_hook_test.c), and Android's own encoders. What it
 #                                                  makes is decoded again: pictures counted, colors, each channel of the sound in its place.
-#                                                  It says so when a device's encoder wants the channels in another order or begins later
+#                                                  It fails where a device's encoder wants the channels in another order, begins later or
+#                                                  passes over how coarse a picture may get
 #                                                                                                   (from whiterecomp-android/)
 #   device-checks/smaller-check.sh --compile-only  the hook and its test compiled and linked with every warning an error, no
 #                                                  device (scripts/check.sh runs it)
@@ -63,6 +64,8 @@ main() {
 	check "cut off in the second, the first is there and nothing half made has a whole one's name" hook_test_passes "$DIR/hook_test" was-cut
 	adb shell "cd $DIR && printf 'game=the game\nfrom=folder/made up.wmp\nstatus=status\nmake=5000000000 two.mp4\n' > request && cp one.mp4 kept.mp4 && ./hook_test again > /dev/null 2>&1"
 	check "gone on with, only what was missing is made" hook_test_passes "$DIR/hook_test" was-again
+	runs "hard"; runs "bounded"; runs "odd"
+	check "a scene that needs more than the average gets it, and a bound that no codec has stops nothing" hook_test_passes "$DIR/hook_test" was-bounded
 	runs "unreadable"
 	check "an original that ends early leaves no MP4, and the status names it" hook_test_passes "$DIR/hook_test" was-unreadable
 	runs "other"

@@ -6,6 +6,7 @@
 // left, white on the right, a square that grows brighter with each picture and padding of another grey, and a burst of sound in one
 // channel after the other. Each case is a run of its own, because the hook's mode ends the process. Prints "ok", or each failed line and
 // "FAILED".
+#include <android/api-level.h>
 #include <fcntl.h>
 #include <math.h>
 #include <media/NdkMediaCodec.h>
@@ -22,7 +23,7 @@ typedef struct XCtx {
 } XCtx;
 typedef struct {
 	int attached, calls, closed, tracks_closed;
-	int no_decoder, unreadable, die_at; // (what the case wants: no library, an original that ends early, a process that is gone)
+	int no_decoder, unreadable, die_at, hard; // (what the case wants: no library, an original that ends early, a process that is gone, noise)
 } Seen;
 extern Seen seen;
 void xrc_bink_attach(XCtx *c);
@@ -78,6 +79,11 @@ static void fill(uint32_t plane, int width, int height, int f, int kind) {
 			memset(row, 0, (size_t)width / 2);
 			memset(row + width / 2, 255, (size_t)width / 2);
 			if (y >= 300 && y < 420) memset(row + 580, SQUARE(f), 120);
+			for (int x = 0; seen.hard && x < width; x++) { // (another noise in each picture: nothing takes more bits)
+				static uint32_t noise = 1;
+				noise ^= noise << 13, noise ^= noise >> 17, noise ^= noise << 5;
+				row[x] = (unsigned char)(100 + (noise & 63));
+			}
 		}
 	}
 }
@@ -334,13 +340,32 @@ int main(int argc, char **argv) {
 		sleep(60);
 		return 1;
 	}
+	if (!strcmp(the_case, "was-bounded")) { // (after hard, bounded and odd, all at the same low average)
+		struct stat hard, bounded, odd;
+		EXPECT(status_has("state=done") && status_has("made=1"));
+		EXPECT(stat("hard.mp4", &hard) == 0 && stat("bounded.mp4", &bounded) == 0 && stat("odd.mp4", &odd) == 0); // (whatever the encoder makes of it)
+		printf("noise at a low average: %lld bytes, bounded %lld, with a bound that no codec has %lld\n", (long long)hard.st_size, (long long)bounded.st_size, (long long)odd.st_size);
+		EXPECT(android_get_device_api_level() < 31 || bounded.st_size > 2 * hard.st_size); // (not so: this encoder passes the bound over)
+		return finish();
+	}
+	if (!strcmp(the_case, "hard") || !strcmp(the_case, "bounded") || !strcmp(the_case, "odd")) {
+		seen.hard = 1;
+		FILE *r = fopen("request", "w");
+		fprintf(r, "game=the game\nfrom=folder/made up.wmp\nstatus=status\nrate=500000\n%smake=16 %s.mp4\n",
+				!strcmp(the_case, "bounded") ? "coarsest=28\n" : !strcmp(the_case, "odd") ? "coarsest=999\n" : "", the_case);
+		fclose(r);
+		const char *said = whiterecomp_smaller_start("request");
+		if (said) return printf("%s\nFAILED\n", said), 1;
+		sleep(60);
+		return 1;
+	}
 	// make, cut, unreadable, other, nowhere: the hook's own mode, which ends the process
 	unlink("one.mp4"), unlink("two.mp4"), unlink("status"), unlink("request.taken");
 	seen.die_at = !strcmp(the_case, "cut") ? 40 : 0;
 	seen.unreadable = !strcmp(the_case, "unreadable");
 	seen.no_decoder = !strcmp(the_case, "other");
 	FILE *f = fopen("request", "w");
-	fprintf(f, "game=the game\nfrom=folder/made up.wmp\nstatus=status\nrate=3000000\nmake=16 %s\nmake=5000000000 two.mp4\n",
+	fprintf(f, "game=the game\nfrom=folder/made up.wmp\nstatus=status\nrate=3000000\ncoarsest=28\nmake=16 %s\nmake=5000000000 two.mp4\n",
 			!strcmp(the_case, "nowhere") ? "no folder/one.mp4" : "one.mp4");
 	fclose(f);
 	setenv("XRC_APP_DIR", "somewhere", 1);

@@ -625,22 +625,23 @@ class CutsceneConversionTest {
 
     // ---- the space
 
-    /** 848 pictures are 28.3 s, 740,000 bytes each at most, and 256 MB to spare. */
+    /** The most that 848 pictures of the quality can take, and the margin. */
     @Test
     void withoutRoomNothingIsMade() throws IOException {
         World w = new World(SHORT).asked();
-        w.free = 277_338_271 - 1_000_000;
+        long needed = SmallerLevel.GOOD.mostBytes(848) + StorageChoice.MARGIN_BYTES;
+        w.free = needed - 1;
         String said = assertThrows(GameFilesException.class, w::run).getMessage();
         assertTrue(said.contains("free in the game's place"), said);
         assertEquals(List.of(), w.started);
         assertEquals(State.ORIGINAL, w.state(SHORT));
         assertTrue(CutsceneConversion.goesOn(w, w.files)); // (with room it goes on)
-        w.free = 278_000_000;
+        w.free = needed;
         w.run();
         assertEquals(State.SMALLER, w.state(SHORT));
     }
 
-    /** z015 is the first in the story and takes 265 MB; z020 is small and gives the room for it. */
+    /** z015 is the first in the story and takes up to 394 MB; z020 is small and gives the room for it. */
     @Test
     void aSmallFileMakesRoomForALargerOne() throws IOException {
         World w = new World(FIVE, SHORT).asked();
@@ -651,7 +652,7 @@ class CutsceneConversionTest {
         };
         assertThrows(GameFilesException.class, w::run);
         assertEquals(List.of("z020_us.win32.mp4"), w.started);
-        w.free = 600_000_000;
+        w.free = 700_000_000;
         w.whileMaking = () -> {};
         w.run();
         assertEquals(State.SMALLER, w.state(FIVE));
