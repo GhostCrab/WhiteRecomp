@@ -51,11 +51,18 @@ Download (`DownloadPane`, and the repair on Settings' Steam tab) fetches depot 2
 
 - A file is downloaded into a `.part` beside it, in Steam's chunks of up to 1 MB. Each chunk's SHA-1 is checked as it comes, and again in the `.part` when a download goes on, so nothing is fetched twice. A file gets its name once its own SHA-1 is right.
 - The game's program comes last, and is put aside while other files are missing: Home and setup take a folder for the game by it.
-- Cutscenes left out become their first 4 KB, Upstream's stand-in. A whole one that is there stays.
-- `files/game-download.txt` keeps the choice of cutscenes and whether the download runs, is paused or is done; `files/game-download-checked.txt` lists the files found whole until it is over. A download that was cut short goes on when the App is opened, unless the Player paused it.
+- Cutscenes that aren't wanted become their first 4 KB, Upstream's stand-in. A whole one that is there stays, unread: only the Player's press deletes an original.
+- `files/game-download.txt` keeps the choice of cutscenes (`CutsceneChoice`: a language, both or none; the `yes` and `no` of older Apps mean both and none) and whether the download runs, is paused or is done; `files/game-download-checked.txt` lists the files found whole until it is over. A download that was cut short goes on when the App is opened, unless the Player paused it.
 - It never runs at the same time as a move of the files.
 - **On a metered connection it asks first** (the core's `MeteredQuestion`), once Steam has said how much is still to come and before a file is touched, and again when it comes upon one halfway. Meanwhile it waits with no connection open, and goes on by itself over another one. The yes is kept in `files/game-download.txt` until the download is over. A no pauses a download that had begun, and takes back one that hadn't. `Metered` shows the question over whatever page the Launcher has; with the App out of sight, the download's notification says that it waits. Prepare and an update of the App ask in the same way. The saves' sync doesn't.
-- **Nothing changes under a running game.** Such a game has its files open, so from the moment Play is pressed (`GameProcess`) no file is put aside, repaired or renamed. Only cutscenes that were left out still arrive, since each takes its stand-in's place in one step. Whatever else is left waits for the game's end, without a connection to Steam, and then goes on by itself.
+- **Nothing changes under a running game.** Such a game has its files open, so from the moment Play is pressed (`GameProcess`) no file is put aside, repaired, renamed or deleted, and nothing is downloaded, cutscenes neither. Whatever is left waits for the game's end, without a connection to Steam, and then goes on by itself.
+
+Cutscenes have a tab of their own in Settings (`CutscenesPane`), and setup's Download step asks the same (`CutsceneRows`). The core's `Cutscenes` knows the game's files of each language and what stands in their place, and `CutscenesPage` has every word and what each press asks for:
+
+- **Original** gets the files of the language set under Voices, and the other one's can be added. **None** gives the space back. A press is followed by a question with the size, after a look at the free space.
+- **A change is a download over the cutscenes alone** (`GameDownload.change`): what goes is deleted first, one file at a time and each in one step, and Steam is only asked when something has to come from it. So None works without a connection.
+- After cutscenes were fetched for new voices, the tab asks whether those of the voices before can go.
+- The voices' option says when its cutscenes aren't there, and leads to the tab.
 
 Prepare gets what a **Build** needs, with nothing to press (`PrepareService`, the core's `Prepare`). On the way to the first game library the Build is asked for along with it, and follows by itself (`SetupFlow.buildsByItself`); later ones wait for a press:
 
@@ -218,7 +225,7 @@ With `-PtestApp` the debug APK is an App of its own: the ID `io.whiterecomp.andr
 - The scripts in `device-checks/` know only the real App's ID.
 - Its files go under `Android/data/io.whiterecomp.android.test/files`. `adb push` can't make folders there: push to `/data/local/tmp`, then `adb shell cp`.
 - The **Shared save folder** is the same for every App on the Runtime, so a game that runs in the test App would write its saves there too. The sync looks into it as well: give made-up saves numbers that it doesn't have, or they count as waiting for the next game.
-- **A Steam of its own,** to look at the sync and its questions without an account: a folder `files/steam-stand-in` in the test App's private folder is Steam Cloud then, each file with its time as the date Steam has for it (`app/src/debug/java/io/whiterecomp/android/SteamStandIn.java`). `adb shell run-as io.whiterecomp.android.test` writes there, and also `files/steam-account.txt` (`account=test` and `token=test`, a line each), which signs the App in. Both have to be there before the App starts. No other build has this: the debug APK under the real ID ignores the folder, and the release APK doesn't contain it.
+- **A Steam of its own,** to look at the sync and its questions without an account: a folder `files/steam-stand-in` in the test App's private folder is Steam Cloud then, each file with its time as the date Steam has for it (`app/src/debug/java/io/whiterecomp/android/SteamStandIn.java`). `adb shell run-as io.whiterecomp.android.test` writes there, and also `files/steam-account.txt` (`account=test` and `token=test`, a line each), which signs the App in. Both have to be there before the App starts. A folder `depot` in it is the game that Steam has, for the download, the repair and the cutscenes: a few small files under the game's own names. No other build has this: the debug APK under the real ID ignores the folder, and the release APK doesn't contain it.
 
 ## Releases
 

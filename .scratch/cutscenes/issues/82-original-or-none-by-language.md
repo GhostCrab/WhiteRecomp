@@ -12,16 +12,79 @@
 
 **Goes with** ticket 89 (`.scratch/faster-setup/`), which changes the same Download step: there the cutscenes come after everything else, and setup goes on meanwhile. Whichever is built second keeps what the first one did.
 
-- [ ] Settings has a Cutscenes page with Original and None. Each says how much is downloaded and how much space it takes. "Include cutscenes" is gone from the Steam tab, and setup's Download step asks the same as the page
-- [ ] Original gets the cutscenes of the language set under Voices. The other language can be added, with its size
-- [ ] None deletes what is there, after a question that names the space, and leaves the game's stand-ins, so that each cutscene is skipped cleanly. It needs no connection where the originals are whole
-- [ ] The voices option says when that language's cutscenes aren't there, and leads to the page. After getting them, the page asks whether the other language's can go, with their size
+- [x] Settings has a Cutscenes page with Original and None. Each says how much is downloaded and how much space it takes. "Include cutscenes" is gone from the Steam tab, and setup's Download step asks the same as the page
+- [x] Original gets the cutscenes of the language set under Voices. The other language can be added, with its size
+- [x] None deletes what is there, after a question that names the space, and leaves the game's stand-ins, so that each cutscene is skipped cleanly. It needs no connection where the originals are whole
+- [x] The voices option says when that language's cutscenes aren't there, and leads to the page. After getting them, the page asks whether the other language's can go, with their size
 - [ ] Until they are there, cutscenes in that language are skipped. The game goes on
-- [ ] Too little space is said before anything begins, by the sizes of the choice. The question about mobile data has the right amount too
-- [ ] **An update does nothing by itself.** A record of today reads as before: with cutscenes is Original in both languages, without is None. Nothing is deleted or downloaded without a press
-- [ ] Repair follows the choice: it doesn't fetch a language that wasn't asked for, and leaves whole originals of it alone
-- [ ] Nothing is deleted while the game runs
-- [ ] The edition with Japanese voices only: the page offers what there is
-- [ ] There is a place for Smaller, but the page doesn't show it yet
-- [ ] JVM tests for each change from one choice to another in each language, for the old records, and for a change that is cut short
+- [x] Too little space is said before anything begins, by the sizes of the choice. The question about mobile data has the right amount too
+- [x] **An update does nothing by itself.** A record of today reads as before: with cutscenes is Original in both languages, without is None. Nothing is deleted or downloaded without a press
+- [x] Repair follows the choice: it doesn't fetch a language that wasn't asked for, and leaves whole originals of it alone
+- [x] Nothing is deleted while the game runs
+- [x] The edition with Japanese voices only: the page offers what there is
+- [x] There is a place for Smaller, but the page doesn't show it yet
+- [x] JVM tests for each change from one choice to another in each language, for the old records, and for a change that is cut short
 - [ ] On one handheld: None and back with one short cutscene, and a change of voices. The owner gets screenshots of the page and the questions
+
+## Comments
+
+### 2026-12-28: the code, before any handheld
+
+Every ticked item is proved by JVM tests or by the built APK alone: **no page of it has been seen on a device yet**. Open: that the Runtime skips cleanly in the new voices, and the try with its screenshots.
+
+**What was built**
+
+- **`Cutscenes`** (core): the 36 originals by language, number and size on Steam, what stands in the place of each in the game's folder (original, stand-in, missing), and `putStandIn`, the one way an original goes.
+- **`CutsceneChoice`** (core): the languages whose originals are wanted, and its word in the download's record. `yes` and `no` of the App before this mean both languages and none.
+- **`CutscenesPage`** (core): every row, sentence and question about cutscenes, and the `Change` that each press asks for.
+- **`GameDownload.change`**: another choice over a whole game. What goes is deleted first, without Steam; then only the cutscenes are planned, and one that has its size isn't read again.
+- **The App:** `CutscenesPane` (Settings, Cutscenes), `CutsceneRows` (the same rows in setup's Download step), `DeviceCutscenes` (this device's facts and the questions). "Include cutscenes" is gone; the Steam tab names the choice in a line.
+- **A Steam of the test App's own now has a game to download:** a folder `depot` in `files/steam-stand-in` (debug APK alone, README). Setup, repair and this page can be walked with small made-up files.
+
+**Tests**, all at seam 1 with real files: `CutsceneChangeTest`, `CutscenesPageTest`, and the changed ones in `GameDownloadTest`, `StorageChoiceTest`, `ReadinessTest`, `LauncherPageTest`. The made-up originals have the container of real ones, read from `z020_us` and `z016_us` of the owner's copy on 2026-12-28; the sizes were summed over that copy.
+
+**Claims, each with the test that tries to break it**
+
+- An update deletes and downloads nothing without a press, and a record of today reads as before: `anOlderRecordMeansWhatItDid`, `anOlderDownloadThatIsNotOverGoesOnAsItWasBegun`, `aNoToAnOlderRepairGoesBackToWhatItSays`
+- Nothing half made or half downloaded is taken for whole, and no original goes that wasn't to: `aChangeThatIsCutShortAnywhereGoesOnAndTakesNothingHalfForWhole` ends the process before every file operation, line of a record and piece from Steam, for each of the 12 changes
+- Nothing is deleted or downloaded while the game runs: `nothingIsDeletedWhileTheGameRuns`, `aGameThatStartsMeanwhileKeepsTheRest`, `nothingIsDownloadedWhileTheGameRuns`, `aGameThatStartsDuringACutsceneStopsItsDownloadThere`. That Play itself waits for nothing here is read in the code, not tested: at most for one stand-in being put in place
+- Repair fetches no language that wasn't asked for: `aRepairFetchesNoLanguageThatWasNotAskedFor`, `aRepairLeavesOriginalsAloneThatWereNotAskedFor`, `aDamagedCutsceneStaysAsItIsWhereNoneAreWanted`
+- None needs no connection where the originals are whole: `noneTakesNoConnectionWhereTheOriginalsAreWhole`
+
+**For tickets 83 to 87: helpers to use**
+
+- `Cutscenes.putStandIn(original)` for an original whose smaller ones are checked. Call it inside `unlessGameRuns`. The index has to be written before it
+- `Cutscenes.ALL`, `Original.name()` and `in(game)`: the only names that anything from a PC may land under
+- `Cutscenes.State` gets a value for a smaller one, and `CutsceneChoice` a second component for its level. `CutscenesPage.choices()` is a list of rows, which the page and setup draw as they come: Smaller is one row more
+- `DepotPlan.Wanted`: with Smaller, English isn't among the languages whose originals are wanted, so that a repair leaves its stand-ins as they are already
+- `DeviceCutscenes.ask` for the space, the sign-in and the question before any change
+- Tests: `DownloadDevice` (a device with real files), `MadeUpCutscenes` (originals of one or several cutscenes), `FakeDepot.withJapanese`, `CutsceneChangeTest.cutOffAt`
+
+**For ticket 89:** a preparing of shaders counts as a running game for the download (`DownloadService.Device.gameRuns`), and since this ticket that holds up cutscenes too. 89 has to tell the two apart there. The line that has the game play originals (`cutscenesAreThere`) is still written at the end of a download, and before the first deletion of a change.
+
+**Release notes**
+
+- No new permission, network address or folder. `files/game-download.txt` has new words; an older App would read a single language as none, but Android installs no older App over a newer one
+- Players with cutscenes keep both languages until they press something
+- **While a game runs, cutscenes are no longer downloaded.** They were before
+- New failures end closed: a change that can't go on leaves each cutscene whole or as its stand-in, and says why on the page
+
+**Decided without asking**
+
+- A damaged original of a language that isn't wanted stays as it is: a repair neither fetches its damaged part, as it did before, nor deletes it
+- None is one press and one question, also with both languages there
+- The question about the language before comes once, on the Cutscenes page. "Keep both" or B ends it, and the row for the second language deletes it at any time
+- With None chosen, the voices' option says nothing about cutscenes
+- An original that was put there by hand and is whole for its language counts as chosen on the page
+- An original whose first bytes are damaged gets its stand-in from Steam, so that deleting that one takes a connection
+- In setup nothing is done before "Download" or "Continue"; in Settings a press leads to the question at once
+- Settings' tabs are 36 dp high in place of 40, so that nine fit without scrolling. Unseen
+
+**Open decisions (owner)**
+
+- The wording of the page and of its questions, once there are screenshots
+
+**The try on a handheld,** one script in this ticket's worktree (`.tmp/try-82.sh`, not in git; its header says more). Never run yet:
+
+- `build`, then `pages`: about 4 minutes on either handheld in the test App, with a made-up game. The page, each question, the change of voices, setup's step, and the files after each
+- `game`: about 5 minutes on the Nova, the real App. The opening from its original, None and skipped, back again, Japanese voices, and all as before. It takes `z000`, which a new game plays at once, in place of the shorter `z020`, which is far into the story. "Back" copies the originals from the PC: the way back over Steam downloads from the owner's account, which waits for their word

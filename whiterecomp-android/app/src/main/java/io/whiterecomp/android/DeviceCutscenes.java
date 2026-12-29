@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.whiterecomp.android;
+
+import android.app.Activity;
+import android.content.Context;
+import android.util.Log;
+import io.whiterecomp.android.core.CutsceneChoice;
+import io.whiterecomp.android.core.Cutscenes;
+import io.whiterecomp.android.core.Cutscenes.Language;
+import io.whiterecomp.android.core.CutscenesPage;
+import io.whiterecomp.android.core.GameDownload;
+import io.whiterecomp.android.core.GameFiles;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Optional;
+
+/**
+ * The core's CutscenesPage over this device: the game's folder, the download's record and the voices in ff13.cfg. And the questions
+ * before a change of the cutscenes, which every page that offers one asks. Also in the game's own process, for the Dock, which only reads.
+ */
+final class DeviceCutscenes {
+    private DeviceCutscenes() {}
+
+    /** @param game the game's folder; null while the game isn't there */
+    static Language spoken(Context context, Path game) throws IOException {
+        return Language.spoken(new RuntimeConfigFile(context.getExternalFilesDir(null), () -> false), game);
+    }
+
+    /** What the Player wants of a game that is there. */
+    static CutsceneChoice wanted(Context context, DeviceStorage storage) {
+        return CutscenesPage.wantedBy(GameDownload.last(DownloadService.records(context)), Cutscenes.look(Paths.get(GameFiles.look(storage).folder())));
+    }
+
+    /** Empty while the game isn't there, or can't be reached. */
+    static Optional<CutscenesPage> page(Context context) {
+        DeviceStorage storage = new DeviceStorage(context);
+        GameFiles game = GameFiles.look(storage);
+        if (game.state() != GameFiles.State.THERE) return Optional.empty();
+        Path folder = Paths.get(game.folder());
+        Cutscenes there = Cutscenes.look(folder);
+        try {
+            return Optional.of(CutscenesPage.of(there, CutscenesPage.wantedBy(GameDownload.last(DownloadService.records(context)), there), spoken(context, folder), Language.of(folder)));
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "the voices' language can't be read", e);
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Before a change over a game that is there: whether there is room, a sign-in where something has to be downloaded, and the Player's yes.
+     *
+     * @param signIn leads to where that is done
+     */
+    static void ask(Activity activity, CutscenesPage page, CutscenesPage.Change change, Runnable signIn, Runnable go) {
+        DeviceStorage storage = new DeviceStorage(activity);
+        // (one that isn't over has parts of files there, which only the download itself counts, before it goes on)
+        Optional<String> tooLittle = GameDownload.unfinished(DownloadService.records(activity)).isPresent() ? Optional.empty()
+                : page.tooLittle(change, storage.freeBytes(GameFiles.look(storage).folder()));
+        if (tooLittle.isPresent()) {
+            ConfirmDialog.tell(activity, "Not enough space", tooLittle.get());
+        } else if (page.missing(change.choice()) > 0 && !Steam.account(activity).signedIn()) {
+            ConfirmDialog.show(activity, "Sign in to Steam first", "The cutscenes come from your own copy of the game on Steam.", "Go to Steam", signIn);
+        } else {
+            askQuestion(activity, page, change, go);
+        }
+    }
+
+    /** The question alone, where there is one. */
+    static void askQuestion(Activity activity, CutscenesPage page, CutscenesPage.Change change, Runnable go) {
+        Optional<CutscenesPage.Question> question = page.question(change);
+        if (!question.isPresent()) {
+            go.run();
+            return;
+        }
+        CutscenesPage.Question q = question.get();
+        // (one that deletes has its focus on leaving everything: a second press of A must not say yes)
+        if (change.delete().isEmpty()) ConfirmDialog.show(activity, q.title(), q.text(), q.yes(), go);
+        else ConfirmDialog.showUnasked(activity, q.title(), q.text(), q.yes(), "Cancel", go);
+    }
+}

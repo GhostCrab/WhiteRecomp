@@ -41,7 +41,7 @@ public final class StorageChoice {
 
     public enum Kind { APP, CARD, FOLDER }
 
-    /** How much of the game fits; UNKNOWN when Android doesn't say how much is free. */
+    /** How much of the game fits, its cutscenes in one language; UNKNOWN when Android doesn't say how much is free. */
     public enum Room { UNKNOWN, TOO_LITTLE, WITHOUT_CUTSCENES, WITH_CUTSCENES }
 
     /**
@@ -70,9 +70,10 @@ public final class StorageChoice {
         }
     }
 
-    // Measured on Steam's North America / Europe edition: 62.15 GB, 42.72 GB of it in 72 cutscene files
+    // Measured on Steam's North America / Europe edition: 62.15 GB, 42.72 GB of it in the cutscenes of both languages
     static final long GAME_BYTES = 19_500_000_000L;
-    static final long CUTSCENE_BYTES = 42_720_000_000L;
+    /** The cutscenes of one language: which of the two makes a difference of 14 MB. */
+    static final long CUTSCENE_BYTES = Math.max(Cutscenes.bytes(Cutscenes.Language.ENGLISH), Cutscenes.bytes(Cutscenes.Language.JAPANESE));
     /** A Build's peak in the App's private folder (docs/milestone-0-report.md). */
     static final long BUILD_BYTES = 1_200_000_000L;
     /** Left free by whatever the App writes. */
@@ -123,6 +124,19 @@ public final class StorageChoice {
     static boolean roomForTheRest(Device device, String folder, long there) {
         long free = device.freeBytes(folder);
         return free < 0 || free + there >= needed(device, folder);
+    }
+
+    /**
+     * Why the game can't be downloaded into {@code folder} with those cutscenes; empty when it can, or when Android doesn't say
+     * what is free.
+     *
+     * @param there how much of all that is there already
+     */
+    public static Optional<String> tooLittle(Device device, String folder, CutsceneChoice cutscenes, long there) {
+        long free = device.freeBytes(folder);
+        long needed = needed(device, folder) + cutscenes.originals().stream().mapToLong(Cutscenes::bytes).sum() - there;
+        return free < 0 || free >= needed ? Optional.empty()
+                : Optional.of("The game takes " + sizeRoundedUp(needed) + " more in its place with this choice, what the Build needs there included. There are " + size(free) + " free.");
     }
 
     /** How much of the game fits into {@code folder}, with nothing of it there yet. */

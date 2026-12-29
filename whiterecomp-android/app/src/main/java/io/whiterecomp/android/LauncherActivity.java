@@ -89,6 +89,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private UpdatesPane updates;
     private ModAdding adding;
     private ModsPane mods;
+    private CutscenesPane cutscenes;
     private SavesPane saves;
     private BuildPane build;
     private Home home; // (what Home shows, or showed last)
@@ -140,6 +141,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         places = new PlacePicker(this, storage, saved, this::lookAnew);
         download = new DownloadPane(this, storage, this::lookAnew);
         steam = new SteamPane(this, storage, download, this::lookAnew);
+        cutscenes = new CutscenesPane(this, storage, download, this::lookAnew, this::open);
         updates = new UpdatesPane(this);
         adding = new ModAdding(this, () -> mods.changed());
         saves = new SavesPane(this, saved, this::lookAnew);
@@ -406,11 +408,13 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     private List<TabbedPage.Tab> settings() {
         return List.of(
-                new TabbedPage.Tab("Options", new OptionsPane(this, OptionsPane.table(this), runtimeConfig())),
+                new TabbedPage.Tab("Options", new OptionsPane(this, OptionsPane.table(this), runtimeConfig(), this::open)),
                 // (its place in the list: LauncherPage.STORAGE)
                 new TabbedPage.Tab("Storage", new StoragePane(this, storage, places, this::lookAnew)),
                 // (its place in the list: LauncherPage.STEAM)
                 new TabbedPage.Tab("Steam", steam),
+                // (its place in the list: LauncherPage.CUTSCENES)
+                new TabbedPage.Tab("Cutscenes", cutscenes),
                 // (its place in the list: LauncherPage.SAVES)
                 new TabbedPage.Tab("Saves", saves),
                 // (its place in the list: LauncherPage.UPDATES)

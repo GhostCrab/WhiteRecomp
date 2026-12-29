@@ -50,6 +50,7 @@ class LauncherPageTest {
         assertTrue(new LauncherPage(Kind.SETUP, 0).isReadAgainInFront());
         assertTrue(LauncherPage.SAVES.isReadAgainInFront());
         assertTrue(LauncherPage.STORAGE.isReadAgainInFront());
+        assertTrue(LauncherPage.CUTSCENES.isReadAgainInFront());
         assertFalse(new LauncherPage(Kind.SETTINGS, 0).isReadAgainInFront());
         assertFalse(LauncherPage.OPENED.isReadAgainInFront());
         assertFalse(new LauncherPage(Kind.BUILDS, LauncherPage.STORAGE.tab()).isReadAgainInFront());

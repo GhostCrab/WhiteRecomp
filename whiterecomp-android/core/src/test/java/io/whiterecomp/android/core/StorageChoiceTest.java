@@ -64,7 +64,7 @@ class StorageChoiceTest {
         assertEquals(List.of(), StorageChoice.places(device));
     }
 
-    // ---- room: 19.5 GB for the game, 42.7 GB for its cutscenes, 1.2 GB for the Build, 256 MB to spare
+    // ---- room: 19.5 GB for the game, 21.4 GB for its cutscenes in one language, 1.2 GB for the Build, 256 MB to spare
 
     @Test
     void theBuildsRoomCountsWhereItSharesTheStorage() {
@@ -75,10 +75,26 @@ class StorageChoiceTest {
         assertEquals(Room.WITHOUT_CUTSCENES, place(Kind.CARD).room());
         device.free.put("/storage/emulated/0", 21 * GB);
         assertEquals(Room.WITHOUT_CUTSCENES, place(Kind.APP).room());
-        device.free.put("/storage/emulated/0", 63 * GB);
+        device.free.put("/storage/emulated/0", 42 * GB);
         assertEquals(Room.WITHOUT_CUTSCENES, place(Kind.APP).room());
-        device.free.put("/storage/emulated/0", 64 * GB);
+        device.free.put("/storage/emulated/0", 43 * GB);
         assertEquals(Room.WITH_CUTSCENES, place(Kind.APP).room());
+    }
+
+    @Test
+    void aChoiceOfCutscenesThatDoesNotFitIsSaid() {
+        String app = place(Kind.APP).folder();
+        CutsceneChoice english = CutsceneChoice.original(Cutscenes.Language.ENGLISH);
+        device.free.put("/storage/emulated/0", 42 * GB);
+        assertEquals("The game takes 42 GB more in its place with this choice, what the Build needs there included. There are 42 GB free.",
+                StorageChoice.tooLittle(device, app, english, 0).get());
+        assertEquals(Optional.empty(), StorageChoice.tooLittle(device, app, CutsceneChoice.NONE, 0));
+        assertEquals(Optional.empty(), StorageChoice.tooLittle(device, app, english, GB)); // (a part of it is there)
+        device.free.put("/storage/emulated/0", 43 * GB);
+        assertEquals(Optional.empty(), StorageChoice.tooLittle(device, app, english, 0));
+        assertTrue(StorageChoice.tooLittle(device, app, CutsceneChoice.BOTH, 0).isPresent());
+        device.free.clear();
+        assertEquals(Optional.empty(), StorageChoice.tooLittle(device, app, english, 0));
     }
 
     @Test

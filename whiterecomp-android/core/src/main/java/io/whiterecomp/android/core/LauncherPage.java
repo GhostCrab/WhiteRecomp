@@ -18,17 +18,20 @@ public record LauncherPage(Kind kind, int tab) {
     /** Settings, on its Steam tab. */
     public static final LauncherPage STEAM = new LauncherPage(Kind.SETTINGS, 2);
 
+    /** Settings, on its Cutscenes tab. */
+    public static final LauncherPage CUTSCENES = new LauncherPage(Kind.SETTINGS, 3);
+
     /** Settings, on its Saves tab. */
-    public static final LauncherPage SAVES = new LauncherPage(Kind.SETTINGS, 3);
+    public static final LauncherPage SAVES = new LauncherPage(Kind.SETTINGS, 4);
 
     /** Settings, on its Updates tab. */
-    public static final LauncherPage UPDATES = new LauncherPage(Kind.SETTINGS, 4);
+    public static final LauncherPage UPDATES = new LauncherPage(Kind.SETTINGS, 5);
 
     /** Settings, on its Shaders tab. */
-    public static final LauncherPage SHADERS = new LauncherPage(Kind.SETTINGS, 5);
+    public static final LauncherPage SHADERS = new LauncherPage(Kind.SETTINGS, 6);
 
     /** Settings, on its Mods tab. */
-    public static final LauncherPage MODS = new LauncherPage(Kind.SETTINGS, 6);
+    public static final LauncherPage MODS = new LauncherPage(Kind.SETTINGS, 7);
 
     /** The progress of the shaders that Play waits for. */
     public static final LauncherPage SHADERS_AT_PLAY = new LauncherPage(Kind.SHADERS_AT_PLAY, 0);
@@ -57,9 +60,9 @@ public record LauncherPage(Kind kind, int tab) {
     /**
      * Whether the page is drawn anew when the Launcher comes forward: one that lists places for the game, since a card may have been put
      * in, or the Saves, since the game may have written one,
-     * or the shaders, since preparing them may have gone on.
+     * or the shaders or cutscenes, since what is done with them may have gone on.
      */
     public boolean isReadAgainInFront() {
-        return kind == Kind.SETUP || equals(STORAGE) || equals(SAVES) || equals(SHADERS);
+        return kind == Kind.SETUP || equals(STORAGE) || equals(CUTSCENES) || equals(SAVES) || equals(SHADERS);
     }
 }

@@ -21,6 +21,7 @@ final class FakeDepot implements SteamPort.Depot {
     static final String PROGRAM = GameFiles.PROGRAM;
     static final String ZONE = "white_data/zone/white_z000u_img.win32.bin";
     static final String MOVIE = "white_data/movie/z000_us.win32.wmp";
+    static final String JAPANESE_MOVIE = "white_data/movie/z000.win32.wmp";
 
     interface Fault {
         /** What comes in place of the chunk; the chunk itself for no fault. */
@@ -37,15 +38,26 @@ final class FakeDepot implements SteamPort.Depot {
     FakeDepot() {
         add(PROGRAM, 300_000, 1);
         add(ZONE, 3 * CHUNK + 1234, 2);
-        add(MOVIE, 2 * CHUNK + 99, 3);
+        add(MOVIE, MadeUpCutscenes.file(3, CHUNK, CHUNK + 83)); // (3 chunks)
         add("white_data/movie/z000_1_us.win32.wmp", 16, 4); // (the game's own placeholder)
         add("steam_appid.txt", 6, 5);
         add("empty.txt", 0, 6);
     }
 
+    /** The same cutscene with the other voices: 2 chunks. */
+    FakeDepot withJapanese() {
+        add(JAPANESE_MOVIE, MadeUpCutscenes.file(8, CHUNK + 1000));
+        return this;
+    }
+
     private void add(String name, int size, int seed) {
         byte[] bytes = new byte[size];
         new Random(seed).nextBytes(bytes);
+        add(name, bytes);
+    }
+
+    private void add(String name, byte[] bytes) {
+        int size = bytes.length;
         contents.put(name, bytes);
         List<Chunk> parts = new ArrayList<>();
         for (int at = 0; at < size; at += CHUNK) {
