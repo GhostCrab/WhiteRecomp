@@ -18,6 +18,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -162,7 +163,11 @@ final class DepotDownloader {
         Files.createDirectories(there.getParent());
         needRoom();
         Files.write(part, java.util.Arrays.copyOf(start, DepotPlan.STAND_IN_BYTES)); // (over what was there of the whole one)
-        change(() -> Folders.move(part, there));
+        Optional<Cutscenes.Original> known = Cutscenes.named(item.file());
+        change(() -> {
+            if (known.isPresent()) CutsceneIndex.put(folder, known.get());
+            Folders.move(part, there);
+        });
         progress.at(done.addAndGet(item.need()), total);
     }
 
@@ -216,7 +221,13 @@ final class DepotDownloader {
                 }
             }));
         }
-        for (Future<?> f : jobs) await(f);
+        for (Future<?> f : jobs) {
+            try {
+                await(f);
+            } catch (IOException e) { // (a defect in one: the others are waited for all the same)
+                failed.compareAndSet(null, e);
+            }
+        }
         if (failed.get() != null) throw failed.get();
     }
 

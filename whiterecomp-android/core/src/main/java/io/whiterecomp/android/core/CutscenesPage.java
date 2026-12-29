@@ -69,7 +69,9 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
 
     /** The whole download, for setup. */
     public String withTheGame() {
-        return "With the game's other files that makes " + StorageChoice.sizeRoundedUp(StorageChoice.GAME_BYTES + missing(chosen)) + " to download, and as much space.";
+        long download = StorageChoice.GAME_BYTES + missing(chosen), there = bytesThere(chosen.originals());
+        return "With the game's other files that makes " + StorageChoice.sizeRoundedUp(download) + " to download, and "
+                + (there == 0 ? "as much" : StorageChoice.sizeRoundedUp(download + there) + " of") + " space.";
     }
 
     /** What is wanted of a game that the App has no record of: what is there. */
@@ -139,9 +141,10 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
         long gone = bytesThere(change.delete());
         long missing = missing(change.choice());
         if (gone > 0) {
-            String which = change.choice().none() ? "" : change.delete().iterator().next().label + " ";
-            return Optional.of(new Question("Delete the " + which + "cutscenes?", "This gives " + freed(gone) + " back. The game goes on where one of them would be. "
-                    + "To have them again, they are downloaded again.", "Delete"));
+            boolean all = change.choice().none(); // (else those of the other voices go on playing)
+            String language = change.delete().iterator().next().label;
+            return Optional.of(new Question("Delete the " + (all ? "" : language + " ") + "cutscenes?", "This gives " + freed(gone) + " back. "
+                    + (all ? "The game goes on where one of them would be. " : "They play with " + language + " voices alone. ") + "To have them again, they are downloaded again.", "Delete"));
         }
         if (missing == 0) return Optional.empty();
         Set<Language> incomplete = change.choice().originals().stream().filter(language -> !there.complete(language)).collect(Collectors.toSet());

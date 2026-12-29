@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -26,7 +27,8 @@ import java.util.stream.Collectors;
  * what is said about both is CutscenesPage's.
  *
  * <p>A file holds one cutscene or several, one after the other. One that isn't there whole has a stand-in in its place, its first
- * 4 KB, which the Runtime passes over (docs/upstream-touchpoints.md, "Cutscene playback").
+ * 4 KB, which the Runtime passes over (docs/upstream-touchpoints.md, "Cutscene playback"), and beside it the file's index (CutsceneIndex), without
+ * which it passes over the file's first cutscene alone.
  *
  * @param there every file of {@link #ALL}, with what stands in its place
  */
@@ -185,16 +187,23 @@ public record Cutscenes(Map<Original, State> there) {
         return file.name().toLowerCase(Locale.ROOT).endsWith(Language.ENGLISH.mark + ENDING) ? Language.ENGLISH : Language.JAPANESE;
     }
 
+    /** The file of {@link #ALL} with that name; empty for one that the App doesn't know. */
+    static Optional<Original> named(DepotFile file) {
+        return ALL.stream().filter(original -> original.name().equalsIgnoreCase(file.name())).findFirst();
+    }
+
     // ---- an original goes
 
     /**
-     * Puts its own first 4 KB in the original's place, in one step: whatever ends it, the one or the other is there. A part of a download goes
-     * too. Not while a game runs, which may have the file open.
+     * Writes the file's index, and then puts its own first 4 KB in the original's place, in one step: whatever ends it, the one or the other is
+     * there, and no stand-in without its index. A part of a download goes too. Not while a game runs, which may have the file open.
      *
      * @return whether the stand-in is there now. An original that doesn't begin as one does stays as it is: it, and one that is missing, need
      *     Steam for their stand-in
      */
-    static boolean putStandIn(Path original) throws IOException {
+    static boolean putStandIn(Path game, Original file) throws IOException {
+        Path original = file.in(game);
+        if (state(original) != State.MISSING) CutsceneIndex.put(game, file);
         Path part = DepotPlan.part(original);
         if (state(original) == State.ORIGINAL) {
             byte[] head = new byte[STAND_IN_BYTES]; // (the original is larger than that)

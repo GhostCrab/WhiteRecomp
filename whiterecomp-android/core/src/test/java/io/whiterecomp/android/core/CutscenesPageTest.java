@@ -174,8 +174,9 @@ class CutscenesPageTest {
         CutscenesPage both = page(CutsceneChoice.BOTH, Language.ENGLISH, Language.values());
         assertEquals(new Question("Delete the cutscenes?", "This gives 42 GB back. The game goes on where one of them would be. To have them again, they are downloaded again.", "Delete"),
                 both.question(both.choices().get(1).change()).get());
-        assertEquals("Delete the Japanese cutscenes?", both.question(both.second().get().change()).get().title());
-        assertTrue(both.question(both.second().get().change()).get().text().startsWith("This gives 21 GB back."));
+        // (those of the voices go on playing)
+        assertEquals(new Question("Delete the Japanese cutscenes?", "This gives 21 GB back. They play with Japanese voices alone. To have them again, they are downloaded again.", "Delete"),
+                both.question(both.second().get().change()).get());
     }
 
     @Test
@@ -221,6 +222,13 @@ class CutscenesPageTest {
         assertEquals("With the game's other files that makes 19 GB to download, and as much space.",
                 CutscenesPage.inSetup(nothing, CutsceneChoice.NONE, Language.ENGLISH).withTheGame());
         assertEquals(change(ENGLISH), page.goingOn());
+    }
+
+    /** The game's folder has cutscenes already, and lacks the rest. */
+    @Test
+    void setupTellsWhatIsDownloadedFromTheSpaceItTakes() throws IOException {
+        assertEquals("With the game's other files that makes 19 GB to download, and 40 GB of space.",
+                CutscenesPage.inSetup(there(Language.ENGLISH), ENGLISH, Language.ENGLISH).withTheGame());
     }
 
     /** Paused after the first language had come, and gone on with without it. */
