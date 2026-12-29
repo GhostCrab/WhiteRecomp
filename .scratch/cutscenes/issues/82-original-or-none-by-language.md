@@ -8,7 +8,7 @@
 
 **Blocks:** 83 (Make smaller), 87 (The PC program sends finished cutscenes)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Goes with** ticket 89 (`.scratch/faster-setup/`), which changes the same Download step: there the cutscenes come after everything else, and setup goes on meanwhile. Whichever is built second keeps what the first one did.
 
@@ -16,7 +16,7 @@
 - [x] Original gets the cutscenes of the language set under Voices. The other language can be added, with its size
 - [x] None deletes what is there, after a question that names the space, and leaves the game's stand-ins, so that each cutscene is skipped cleanly. It needs no connection where the originals are whole
 - [x] The voices option says when that language's cutscenes aren't there, and leads to the page. After getting them, the page asks whether the other language's can go, with their size
-- [ ] Until they are there, cutscenes in that language are skipped. The game goes on
+- [x] Until they are there, cutscenes in that language are skipped. The game goes on
 - [x] Too little space is said before anything begins, by the sizes of the choice. The question about mobile data has the right amount too
 - [x] **An update does nothing by itself.** A record of today reads as before: with cutscenes is Original in both languages, without is None. Nothing is deleted or downloaded without a press
 - [x] Repair follows the choice: it doesn't fetch a language that wasn't asked for, and leaves whole originals of it alone
@@ -24,7 +24,7 @@
 - [x] The edition with Japanese voices only: the page offers what there is
 - [x] There is a place for Smaller, but the page doesn't show it yet
 - [x] JVM tests for each change from one choice to another in each language, for the old records, and for a change that is cut short
-- [ ] On one handheld: None and back with one short cutscene, and a change of voices. The owner gets screenshots of the page and the questions
+- [x] On one handheld: None and back with one short cutscene, and a change of voices. The owner gets screenshots of the page and the questions
 
 ## Comments
 
@@ -82,7 +82,7 @@ Every ticked item is proved by JVM tests or by the built APK alone: of its pages
 
 **Open decisions (owner)**
 
-- The wording of the screens that the owner has no picture of yet. That of the page with None picked and of the question before the download is settled (below)
+- The wording of the screens that the owner had no picture of (now in the run's `screenshots/82-*.png`): the question before None, the voices' option, the page after the voices were changed, the question about the other language, setup's Download step. That of the page with None picked and of the question before the download is settled (below)
 
 **The try on a handheld,** one script in this ticket's worktree (`.tmp/try-82.sh`, not in git; its header says more). `pages` was begun once (below), `game` never:
 
@@ -99,3 +99,40 @@ Every ticked item is proved by JVM tests or by the built APK alone: of its pages
 ### 2026-12-28: open decisions settled
 
 - **The wording on the Cutscenes page is fine** (the owner, from `82-page-none.png` and `82-question-before-download.png`): confirmed for those two screens, whose words stay as they are. The other screens stay open until the owner has their pictures
+
+### 2026-12-28: every stand-in has its index
+
+Ticket 80 found on the Nova that a stand-in alone isn't skipped cleanly but for its file's first cutscene. So this ticket's "skipped cleanly" was wrong for 88 of the 106, and for every App before it.
+
+- **`CutsceneIndex`** (core) has place, frames and rate of all 212 cutscenes in a table, and writes `NAME.wmp.heads`. A script read the headers of the 36 originals on the owner's PC and compared them with what the core writes: 36 files, none differs; `z016_us`'s is ticket 80's to the byte
+- **The index comes before the stand-in,** wherever one is made: None, another language (`Cutscenes.putStandIn`), and Steam's download and repair (`DepotDownloader`). Beside a whole original it stays: the Runtime takes one only when it lists more cutscenes than the file has
+- **A folder of today** gets the missing ones whenever the Launcher comes forward, on a thread of its own, without a download, and also at the end of each download. No cutscene changes. Play waits for it; a game that runs, or a move of the files, leaves it to the next time
+- **For 83, 84 and 87:** `CutsceneIndex.put(game, file)` before a stand-in, `scenes(file)` for places, frames and how many there are, `completeAll(game)` for a whole folder. `putStandIn(game, file)` does it by itself
+- Tests: the kills of `aChangeThatIsCutShortAnywhere...` look for the index too; `aFirstDownloadCutShortAnywhereLeavesNoStandInWithoutItsIndex`, `anOlderFolderGetsItsIndexesWithoutADownload`, `aRepairGivesTheIndexesToo`, `anIndexThatIsThereStaysWhenItIsWhole`, `theIndexHasTheOriginalsNumbers`
+- An edition with other files than Steam's 292122 would get numbers that don't fit, and stand on black as before. None is known here
+
+### 2026-12-28: the handhelds
+
+**The Thor Max, the test App over a made-up game with a Steam of its own:** the whole walk, all checks passed (files counted after each step). No, None, Original, the voices to Japanese, the question afterwards with both answers, the Steam tab, setup. Its pictures showed two faults, mended and walked again:
+
+- The question about the other language said that the game goes on where those cutscenes would be. It doesn't: those of the voices play. It now says that they play with their own voices alone
+- In setup, None over originals that no record knew promised their space and didn't delete them
+
+Found by a test on the way: the download could still be writing for a moment after a defect had ended it (`DepotDownloader.together`). It waits for all now.
+
+**The Nova, the real game,** `XRC_MOVIES=bink` as the App writes it. A new game's first cutscene is `z016`'s second (216 s):
+
+| | |
+|---|---|
+| The App before, no index | still black with subtitles after 18 s, when the look ended |
+| This App opened once over the same folder | "34 stand-ins had no index, and have one now", no cutscene changed; over after 0.1 s |
+| None by the page (0.5 GB: `z000` in both languages) | the opening and the first cutscene over after 0.1 s each |
+| The English opening put back, its index beside it | plays from its original (a peek of 5 s) |
+| Japanese voices, Japanese stand-ins | the opening and the first cutscene over after 0.1 s each |
+
+- "Back" came from the PC, not over Steam: that way was only seen with the made-up Steam. The opening stood in for a short cutscene, since a new start plays it at once, and was never played through
+- Nine tabs, the page and the question before None fit the Nova's screen
+- Afterwards: both originals compared with the PC's by SHA-256 before None and after they were back, the options as they were, the Saves "as it was". What stays there: this ticket's App and the 36 indexes
+- Both scripts (`.tmp/try-82.sh`, `.tmp/nova-82.sh`) are in this ticket's worktree, not in git
+
+**Release notes, added:** without cutscenes, or without those of the voices, a new game no longer begins with up to 3.6 minutes of black. The App writes up to 36 small files into the game's movie folder, by itself, after an update.
