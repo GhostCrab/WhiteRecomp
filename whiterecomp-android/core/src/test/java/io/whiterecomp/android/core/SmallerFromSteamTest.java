@@ -204,6 +204,12 @@ class SmallerFromSteamTest {
         assertEquals(6, DEPOT.fetched.size());
     }
 
+    @Test
+    void theDownloadIsSaidInOneUnit() {
+        assertEquals("Downloading z022_us: 25 of 150 MB", new CutsceneConversion.Download(ONE, GameDownload.Stage.DOWNLOADING, 25_165_824, 149_432_204).line());
+        assertEquals("Downloading z008_us: 0.4 GB of 3.0 GB", new CutsceneConversion.Download(english("008"), GameDownload.Stage.DOWNLOADING, 419_430_400, 2_908_082_948L).line());
+    }
+
     /** With None before, on a device with just the room that the page asks for, all 106 of them. */
     @Test
     void theRoomThatIsAskedForIsEnoughForAll() throws IOException {

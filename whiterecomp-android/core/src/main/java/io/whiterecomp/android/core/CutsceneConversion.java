@@ -123,7 +123,8 @@ public final class CutsceneConversion {
             switch (stage) {
                 case WAITING: return "Steam can't be reached now. The download goes on by itself when it can.";
                 case METERED: return MeteredQuestion.WAITS;
-                case DOWNLOADING: return "Downloading " + file.label() + ": " + CutscenesPage.freed(done) + " of " + CutscenesPage.size(total);
+                case DOWNLOADING: return "Downloading " + file.label() + ": " + (total < 1_000_000_000L ? done / 1_000_000 + " of " + (total + 999_999) / 1_000_000 + " MB"
+                        : StorageChoice.size(done) + " of " + StorageChoice.sizeRoundedUp(total)); // (both in one unit)
                 default: return "Downloading " + file.label() + "\u2026";
             }
         }
