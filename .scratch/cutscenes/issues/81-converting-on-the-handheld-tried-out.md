@@ -8,19 +8,19 @@
 
 **Blocks:** 83 (Make smaller), 88 (The PC program converts them)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [x] The game's library starts in a mode of ours, as the preparing of shaders does, opens `z020` (28 s) with the game's decoder and writes an MP4 with Android's encoder, picture and sound. Or what stands in the way, which routes were tried, and what else there is *(it works, by the first route tried; on the Nova over adb so far, not yet in the App's own process)*
-- [ ] The result has the original's number of frames, size without its padding, and rate, sound in 5.1 of the same length, and the colors of the MP4s of ticket 80. It plays on both handhelds
-- [ ] No Save and no option is read or written, nothing is seen or heard, the game's own start isn't reached
-- [ ] **Figures on the Nova,** each taken once: time for a second of cutscene, temperature after a longer one, memory, size. With the App in front, after Home, and with the screen off: preparing shaders was about 6 and 14 times slower there. If this is much slower too, what helps against it
-- [ ] What is the slow part, decoding or encoding, and whether two cutscenes at once are faster
-- [ ] H.265 once: whether it plays on both through the Runtime as it is, and how much it saves at the same look
-- [ ] **Clips for the owner:** the same 20 seconds of a dark, a fast and a bright scene as the original and in three or four sizes, on a handheld, without saying which is which. The owner picks the levels Good and Smallest, or one, and their values are in the spec
-- [ ] The same clips from Upstream's converter on the PC, with the values that look like the two levels
-- [ ] The figures are in Comments, with what they mean for all 3.7 hours. No limit is set on the time (the owner). **If converting doesn't work on the handheld, the owner is told, 83 to 86 are written anew or dropped, and 87 and 88 come first**
+- [x] The game's library starts in a mode of ours, as the preparing of shaders does, opens `z020` (28 s) with the game's decoder and writes an MP4 with Android's encoder, picture and sound. Or what stands in the way, which routes were tried, and what else there is *(it works, by the first route tried, in the App's own process on the Nova)*
+- [ ] The result has the original's number of frames, size without its padding, and rate, sound in 5.1 of the same length, and the colors of the MP4s of ticket 80. It plays on both handhelds *(all of it on the Nova. One made by a handheld played on the Thor Max is to do in the last round at the end of the spec; Upstream's MP4s play there since ticket 80)*
+- [x] No Save and no option is read or written, nothing is seen or heard, the game's own start isn't reached *(Saves compared before and after; `ff13.cfg` is never looked for; the process has no Activity and opens no sound output; the hook's test fails if the game's start is reached)*
+- [x] **Figures on the Nova,** each taken once: time for a second of cutscene, temperature after a longer one, memory, size. With the App in front, after Home, and with the screen off: preparing shaders was about 6 and 14 times slower there. If this is much slower too, what helps against it *(not slower)*
+- [x] What is the slow part, decoding or encoding, and whether two cutscenes at once are faster *(decoding; yes, 1.8 times)*
+- [ ] H.265 once: whether it plays on both through the Runtime as it is, and how much it saves at the same look *(plays on the Nova, saves about a quarter; the Thor Max only matters if it is wanted)*
+- [x] **Clips for the owner:** the same 20 seconds of a dark, a fast and a bright scene as the original and in three or four sizes, on a handheld, without saying which is which. The owner picks the levels Good and Smallest, or one, and their values are in the spec
+- [x] The same clips from Upstream's converter on the PC, with the values that look like the two levels *(`--crf 20` and `--crf 25`)*
+- [x] The figures are in Comments, with what they mean for all 3.7 hours. No limit is set on the time (the owner). **If converting doesn't work on the handheld, the owner is told, 83 to 86 are written anew or dropped, and 87 and 88 come first**
 - [x] The hook's own test, in seconds. The ledger has its rows: the decoder's calls, their layouts and how to look at them with a new release *(`smaller-check.sh --hook`, 9 s; the ledger's "Making cutscenes smaller")*
-- [ ] The trial's code is good enough to go on with in ticket 83, or lies on a branch named here. Nothing of the game's cutscenes is in the repo
+- [x] The trial's code is good enough to go on with in ticket 83, or lies on a branch named here. Nothing of the game's cutscenes is in the repo *(83 is built on it)*
 
 ## Comments
 
@@ -58,6 +58,7 @@
 
 ### 2026-12-28: open decisions settled
 
+- **The levels:** both stay, Good is the default, with the values suggested here: Good `rate=4500000`, `coarsest=26`, Smallest `rate=2000000`, `coarsest=30`; on the PC `--crf 20` and `--crf 25`. The owner watched the clips on the Nova: "maybe the 4 looked the best for the 'fast' set? they all looked very similar on all sets, to be honest. The resolution on the nova screen might have been to small to make differences in encoding noticable. the 'pc' sets had a weird speed up first second or 2, which was the only problems I noticed in any of the sets." Fast 4 was Good.
 - **The exception in the rule "the game's memory is the game's":** the owner agreed to it as it stands in 81c2676, passed on by the orchestrator: `ours()` alone, the hook's own blocks, in a mode where no game runs. It covers no wider access; anything beyond it is a new question for the owner.
 
 ### 2026-12-28: in the App, and what makes the sizes
@@ -83,4 +84,45 @@ The original has 273 / 184 MB, and all of them 21.4 GB. The last column goes by 
 
 **Where the bound isn't there:** Android 10 and 11 have no word for it, and an encoder may refuse it: the hook then asks for an average half as high again. An encoder that passes it over in silence works by the average alone: fast scenes look worse, and nothing fails. The first two were tried on copies of the hook made to behave so; the last can only be seen on such a device, where `smaller-check.sh --hook` fails and says so.
 
-**The clips** (what they are: `clips-key.txt` in the run's folder, not for the owner before they have picked): 20 s of a dark, a bright and a fast scene, each as the original and in the four bounded sizes, numbered at random, the files of a scene of one length in bytes. Beside them, in a folder of their own, the PC's two for each scene. The open decision for the owner: which of them are Good and Smallest, or one level alone. Until then the values above stand in `SmallerLevel`.
+**The clips** (what they are: `clips-key.txt` in the run's folder, not for the owner before they have picked): 20 s of a dark, a bright and a fast scene, each as the original and in the four bounded sizes, numbered at random, the files of a scene of one length in bytes. Beside them, in a folder of their own, the PC's two for each scene. Which of them are Good and Smallest is settled below.
+
+### 2026-12-28: the long run, two at once, H.265, and the PC clips' start
+
+**Fourteen cutscenes of fourteen files, 18.9 minutes of film, in the App with the screen off,** first as Good, then at once again as Smallest:
+
+| | Good | Smallest |
+|---|---|---|
+| Time | 7 min 1 s | 7 min 3 s |
+| Speed against the film | 2.7 times | 2.7 times |
+| Memory at most | 220 MB | 219 MB |
+| Processor, hottest core | 43 to 57 °C | 45 to 59 °C |
+| Board, from and to | 32 to 39 °C | 39 to 42 °C |
+| Battery, on the charger | 28 to 30 °C | 30 to 31 °C |
+| Size for a second of film | 423 to 859 KB, 593 on average | 292 to 571 KB, 360 on average |
+
+(The sizes include `z000` and the first of `z016` from before: 16 cutscenes, 24 minutes.) It never became slower as it went on. For comparison, the game itself has this processor at 57 to 67 °C.
+
+**For all 3.7 hours:** about **85 minutes** of converting in either level, and 7.9 GB as Good or 4.8 GB as Smallest, in place of 21.4 GB. `SmallerLevel` names a twentieth more, 8.3 and 5.1 GB, and asks for free space by almost twice the average. The time is the same in both because the game's decoder decides it (62 % of it; the picture's range 18 %, the sound 9 %, waiting for the encoder 1 %).
+
+**Several at once are faster:** measured over adb's shell, where one alone took 68 s for 126 s of film: two took 75 s together (1.8 times as fast), four 70 s (nearly 4 times). In the App one alone is quicker (44 s), so the gain there will be smaller; that isn't measured. It would need a process for each. Not built: 85 minutes with the screen off, while one may play in between, didn't seem to call for it.
+
+**H.265:** `z020` made as H.265 by the same hook plays through the Runtime as it is, on the Nova: 848 of 848 pictures, none black, none skipped, the sound unbroken. At the same look (VMAF) the two cutscenes above take 121 MB in place of 169 (near Good) and 77 in place of 101 (near Smallest, with the fast scene a little worse): about a quarter less, some 2 GB of Good's 8.
+
+**The speed-up at the start of the PC's clips was the cutting, not the converter.** Those clips were copied out of whole MP4s without encoding again, which has to begin at the last picture that stands alone: 100 to 202 pictures (3.3 to 6.7 s) lie before the clip's start, and an entry in the MP4 (its edit list) tells a player to leave them out. The Nova's player rushes through them instead. Upstream's whole MP4s have none of that: in the owner's `z000_us` beside the PC's game, in `z016_us`, `z020_us` and one made with `--crf 20`, the first picture stands at 0, every step is 33.4 ms, and picture and sound start together. Nothing for 87 and 88 to do, as long as they send whole MP4s. The handheld's clips began at such a picture, so they had none before the start.
+
+**Found on the way and mended:** `cutscene.sh back`, run a second time after it had failed, deleted a file that it had just put back (781bbf0). It took an index that the App had written, which the App wrote again. The two originals on the Nova are the PC's by SHA-256.
+
+**The Nova afterwards:** clips, sample originals and the trial's programs are gone, 12 GB free, Saves as they were, the App with a Build of its own of this ticket's hooks.
+
+**Open decision (owner)**
+
+- **H.265 for a quarter less?** My suggestion is no: 8 or 5 GB are small enough, H.264 is what Upstream's own converter makes, and the PC would need longer for it. For a yes, one look on the Thor Max is missing
+
+**Decided without asking**
+
+- One cutscene at a time, not several
+- The size named to the Player is a twentieth above what was measured
+
+**Release notes:** the App makes cutscenes smaller on the device (ticket 83 has the page). A new Build is needed, seconds. No new permission. Android 10 and 11 can't bound how coarse a picture gets, so files are larger there and fast scenes less good. A cutscene that can't be made fails closed: its original stays.
+
+**To do at the end of the spec, in the last round on the handhelds:** an MP4 made by a handheld played on the Thor Max (`cutscenes-check.sh --short` with it in CLIPS). The owner plays there now.

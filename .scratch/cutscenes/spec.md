@@ -17,7 +17,7 @@ Where the App asked "Include cutscenes" there are three choices:
 | Choice | What I get | Space, English |
 |---|---|---|
 | **Original** | the game's own files, in the language of my voices | about 21 GB |
-| **Smaller** | the English cutscenes made anew, in the quality I pick | about 7 to 10 GB, or less |
+| **Smaller** | the English cutscenes made anew, in the quality I pick | about 8 GB (Good) or 5 GB (Smallest) |
 | **None** | the game goes on where a cutscene would be | none |
 
 With **Smaller** the handheld does the work by itself after the **Build** and the shaders. It takes one file at a time: download, convert, check, delete the original. So it never needs the room for all of them. I can play meanwhile, and a cutscene that isn't ready is skipped.
@@ -113,8 +113,14 @@ With a PC I can have that done there instead. A small program converts the cutsc
 - H.264, 8 bits, 4:2:0, 1280x720 at the original's rate and with its exact number of frames; the original's 16 lines of padding are cut off. BT.601 in limited range, which the Runtime expects: the originals are full range and are converted.
 - Sound in AAC, 5.1, from the original's four tracks (left and right, center, bass, back left and right).
 - **Never larger than 1280x720.** All originals have that size, so the device's screen decides nothing.
-- **Two levels, Good and Smallest,** each with one value for the handheld and one for the PC that look alike. The owner sets them from the trial's clips, and there is one level if no difference is seen.
-- **H.265 is tried once in the trial.** It is taken only if it plays on both handhelds through the Runtime as it is and saves clearly more. The PC then has to make it as well.
+- **Two levels, Good and Smallest; Good is the default** (the owner, 2026-12-28, after the trial's clips). Each has an average rate, a bound on how coarse a picture may get, and a value for the PC that looks like it:
+
+  | Level | On the handheld (`smaller.c`'s request) | On the PC (Upstream's converter) | All English cutscenes |
+  |---|---|---|---|
+  | **Good** | `rate=4500000`, `coarsest=26` | `--crf 20` | about 8 GB |
+  | **Smallest** | `rate=2000000`, `coarsest=30` | `--crf 25` | about 5 GB |
+
+- **H.264 stays, not H.265.** Tried once (ticket 81): H.265 plays through the Runtime as it is on the Nova, not tried on the Thor Max, and saves about a quarter at the same look. An open decision there.
 
 ### Converting on the handheld
 
