@@ -30,13 +30,17 @@ record Mp4(long frames, int width, int height, double seconds, double soundSecon
 
     /** The index of the game's longest cutscene, 16 minutes, is under 1 MB. */
     private static final long MOST_INDEX = 16 << 20;
+    /** The boxes round it are a handful: a file made of nothing but tiny ones would be read for minutes. */
+    private static final int MOST_BOXES = 1000;
     private static final int VIDEO = box("vide"), SOUND = box("soun");
 
     /** @throws Bad when it isn't a whole MP4 */
     static Mp4 read(Path file) throws IOException {
         try (FileChannel in = FileChannel.open(file, StandardOpenOption.READ)) {
             long size = in.size();
+            int boxes = 0;
             for (long at = 0; at < size; ) {
+                if (++boxes > MOST_BOXES) throw new Bad("it has too many boxes");
                 ByteBuffer head = part(in, at, (int) Math.min(16, size - at));
                 if (head.remaining() < 8) break;
                 long length = head.getInt() & 0xffffffffL;

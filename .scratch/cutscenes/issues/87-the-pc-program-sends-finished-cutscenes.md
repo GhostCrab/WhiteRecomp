@@ -19,7 +19,7 @@
 - [x] "I'll send them from my PC" stands beside Smaller, on the page and in setup. Nothing is downloaded then, and Home says that the cutscenes are awaited. The choice can be taken back, and what has arrived stays *(the choice, the page's words and what it changes by JVM tests; `CutscenesLineTest.thoseThatAPcSendsAreAwaited` for Home, in the row that ticket 85 built. The page, setup's step and Home are unseen on a device)*
 - [x] Cutscenes sent over originals that are there: the original goes once everything of its file has arrived and is checked *(JVM: `whatIsSentIsInItsPlaceAndItsOriginalGoesWithTheLast`, `endedAnywhereNoOriginalIsGoneTooEarlyAndNothingHalfIsTaken`)*
 - [x] The game's folder on the PC is only read *(names, sizes and times before and after, made-up and the owner's)*
-- [ ] A security review of what the App newly accepts, by itself, before it is merged
+- [x] A security review of what the App newly accepts, by itself, before it is merged *(2026-12-29, by another agent beside the merge into `cutscenes`: nothing that had to be mended first; "After the security review" below)*
 - [x] JVM tests for the App's side: a wrong name, a path that leads elsewhere, a missing or wrong index, too few frames, a break. A test of the program against the App's side on the PC *(`PcCutscenesTest`, `PcSenderCutscenesTest`)*
 - [ ] On one handheld: one file with several cutscenes from the PC to playing, with a break. The owner gets pictures of the program's page and of the App's
 
@@ -114,4 +114,16 @@ What it tells such a peer: the wanted quality and the names of the missing cutsc
 
 **The try on the Nova,** one script in this ticket's worktree (`.tmp/try-87.sh`, not in git, never run; its header says more): `push` (`z010_us`'s original from the PC's copy, 605 MB, so that it is seen to go), `send` (this App; the page, the question, the code; the program closed in the middle, sent again, Play in the middle of that; about 4 minutes), `play` (a cutscene from the middle of a file, a peek), `back`.
 
-**Left:** that try with its pictures, the security review, and then `Status`.
+**Left:** that try with its pictures, and then `Status`.
+
+### 2026-12-29: after the security review
+
+It found nothing that had to be mended before the merge, two "should" and five "may". Each test named here was seen to fail without its mend.
+
+1. **Mended: a PC that has the code and reads nothing any more outlasted a Cancel,** with Mods too. A cancelled connection is closed after 3 s if it is still open: `PcCutscenesTest.aPcThatReadsNothingDoesntOutlastACancel`, `PcReceiverTest.aPcThatReadsNothingDoesntOutlastACancel`. The reviewer saw it hold on Linux alone; with nothing unread it holds on Windows as well. Asked for a Cancel again and again, as the service does, the App still says its last words: `cancelledTwiceThePcIsStillToldSo`. Unseen on a handheld
+2. **Mended: an MP4 of tiny boxes kept the reader busy for minutes.** More than 1,000 boxes round the index are refused: `Mp4Test.oneMadeOfTinyBoxesIsNotReadToItsEnd`. For one made here too, which has four
+3. **Mended: the program kept whatever an App said without being asked,** with Mods too. It hangs up at more than 8 frames: `PcSenderCutscenesTest.aHandheldThatSaysMoreThanWasAskedIsLeft`
+4. **Stays: the port is open and the code good while a game holds the transfer.** Closing it then would cost the going on: after the game the page is there again with the same code, so that a break is followed by "Send" alone, or by the program itself (88's hours of converting). A new code would have to be typed on the PC each time. What it leaves a stranger in the home network is to end the listening with five wrong codes, or to keep it busy: both are possible whenever the page is open, neither touches the transfer that runs, and trying codes against a recording takes hundreds of GPU-years by the review's own reckoning
+5. **Mended: a move of the game that ended just before the transfer had its turn** left the old folder's path. The folder is looked up again after the turn, and the cutscenes go into the new one: `aGameThatWasMovedJustBeforeGetsThemInItsNewPlace`. Mods don't share this: they lie in the App's own folder and are used where they are
+6. **Meant, and said now in `ModTurn.whyNotReceive`:** the Mods' set may be made while cutscenes come, since a game needs it before it starts. It can't hurt a cutscene that arrives: it reads the game's data and writes into the App's own folder. They share the room alone, which is looked at before each cutscene, and a full storage refuses that one with what is there kept
+7. **Doesn't hold: the end of one session can't cancel the next one.** The `cancel()` in the beat is `TimerTask`'s own and ends that beat, not the receiver's. It says `this.cancel()` now, so that nobody reads it otherwise, and `theEndOfOneConnectionLeavesTheNextAlone` fails if it is made the receiver's

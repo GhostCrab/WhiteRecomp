@@ -43,6 +43,21 @@ class Mp4Test {
         }
     }
 
+    /** 64 MB of them took a PC 14 seconds, and nothing ended it meanwhile (the security review of ticket 87). */
+    @Test
+    void oneMadeOfTinyBoxesIsNotReadToItsEnd() throws IOException {
+        byte[] whole = new MadeUpMp4(40).bytes();
+        assertEquals(40, read(behind(100, whole)).frames());
+        assertEquals("it has too many boxes", assertThrows(Mp4.Bad.class, () -> read(behind(1_000, whole))).getMessage());
+    }
+
+    /** The boxes of a file behind so many empty ones: the places in its index still lie in it. */
+    private static byte[] behind(int empty, byte[] whole) {
+        java.nio.ByteBuffer all = java.nio.ByteBuffer.allocate(8 * empty + whole.length);
+        for (int i = 0; i < empty; i++) all.putInt(8).put(new byte[] {'f', 'r', 'e', 'e'});
+        return all.put(whole).array();
+    }
+
     /** One that came with its index in front, as Upstream's have it, and lost its end. */
     @Test
     void picturesBehindTheEndOfTheFileAreRefused() throws IOException {

@@ -660,6 +660,27 @@ class PcReceiverTest {
         assertEquals(0, PcInbox.bytes(folders()));
     }
 
+    /** Mods come by the same connection as the cutscenes, whose tests have the rest of what the review of ticket 87 found (PcCutscenesTest). */
+    @Test
+    void aPcThatReadsNothingDoesntOutlastACancel() throws Exception {
+        PcReceiver.beatMs = 1;
+        PcReceiver.lastWordsMs = 200;
+        try (PcClient pc = new PcClient(receiver.port(), 1024).connect(receiver.code())) {
+            pc.offerAndPlan(hdModels("deaf"));
+            for (int stands = 0; stands < 20; Thread.sleep(20)) {
+                boolean writes = Thread.getAllStackTraces().entrySet().stream().anyMatch(t -> t.getKey().getName().equals("pc-beat")
+                        && Arrays.stream(t.getValue()).anyMatch(at -> at.getMethodName().equals("implWrite")));
+                stands = writes ? stands + 1 : 0;
+            }
+            receiver.cancel();
+            until(() -> !host.ended.isEmpty() && !receiver.transferring());
+            assertTrue(host.ended.get(0).startsWith("Cancelled"), host.ended.get(0));
+        } finally {
+            PcReceiver.beatMs = 5_000;
+            PcReceiver.lastWordsMs = 3_000;
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ the security review's five
 
     @Test
