@@ -59,3 +59,28 @@
 ### 2026-12-28: open decisions settled
 
 - **The exception in the rule "the game's memory is the game's":** the owner agreed to it as it stands in 81c2676, passed on by the orchestrator: `ours()` alone, the hook's own blocks, in a mode where no game runs. It covers no wider access; anything beyond it is a new question for the owner.
+
+### 2026-12-28: in the App, and what makes the sizes
+
+**In the App's own process** (`SmallerService`, a Build made by the App in 6 s): `z020` in front 11.8 s, after Home 11.7 s, with the screen off 11.5 s; adb's shell needed 11.2 s. The process stays in Android's `foreground` group of cores and the fastest core at its full clock in all three, so what slowed preparing shaders isn't here. 220 MB at most.
+
+**An average alone doesn't make a small size.** The first try's way (an average rate, VBR) keeps calm scenes good and starves fast ones, and the Nova's H.264 encoder has no constant quality. Asked in addition how coarse a picture may get at most (`coarsest=`, Android's `video-qp-max`), it goes above the average where a scene needs it. Two whole cutscenes (`z000`, 172 s with much motion; the first of `z016`, 126 s, dark), 20 s of three scenes, VMAF against a nearly lossless copy (mean, and the twentieth of the pictures that is worst):
+
+| Asked for | `z000` / `z016` | Dark | Bright | Fast | All 3.7 hours, about |
+|---|---|---|---|---|---|
+| 5 Mbit/s | 110 / 69 MB | 97.3, 93.5 | 97.1, 94.6 | 98.2, 88.1 | |
+| 3 Mbit/s | 75 / 48 MB | 95.6, 90.6 | 95.0, 90.5 | 91.5, 74.8 | |
+| 2 Mbit/s | 57 / 37 MB | 93.4, 85.8 | 91.4, 86.8 | **82.1, 56.8** | |
+| 1.2 Mbit/s | 39 / 27 MB | 88.7, 71.3 | 87.4, 72.4 | **59.9, 48.1** | |
+| 4.5 Mbit/s, 26 (**Good** for now) | 103 / 66 MB | 97.3, 93.4 | 97.0, 94.5 | 99.5, 97.0 | 7.4 GB |
+| 3 Mbit/s, 28 | 82 / 48 MB | 94.5, 88.0 | 95.0, 90.3 | 98.3, 93.1 | 5.7 GB |
+| 2 Mbit/s, 30 (**Smallest** for now) | 62 / 39 MB | 93.5, 85.4 | 91.4, 86.8 | 96.0, 88.5 | 4.4 GB |
+| 1.3 Mbit/s, 33 | 48 / 29 MB | 89.5, 79.5 | 89.0, 76.8 | 89.0, 79.2 | 3.4 GB |
+| PC, `--crf 20` | 104 / 70 MB | 97.3, 93.6 | 95.1, 90.3 | 99.9, 99.8 | |
+| PC, `--crf 25` | 59 / 38 MB | 94.8, 89.2 | 89.9, 81.6 | 98.3, 93.1 | |
+
+The original has 273 / 184 MB, and all of them 21.4 GB. The last column goes by these two cutscenes' bytes for a second, so it is an estimate. B frames and a longer way between pictures that stand alone gained nothing worth having (93.3 and 93.8 against 93.4 on `z020`).
+
+**Where the bound isn't there:** Android 10 and 11 have no word for it, and an encoder may refuse it: the hook then asks for an average half as high again. An encoder that passes it over in silence works by the average alone: fast scenes look worse, and nothing fails. The first two were tried on copies of the hook made to behave so; the last can only be seen on such a device, where `smaller-check.sh --hook` fails and says so.
+
+**The clips** (what they are: `clips-key.txt` in the run's folder, not for the owner before they have picked): 20 s of a dark, a bright and a fast scene, each as the original and in the four bounded sizes, numbered at random, the files of a scene of one length in bytes. Beside them, in a folder of their own, the PC's two for each scene. The open decision for the owner: which of them are Good and Smallest, or one level alone. Until then the values above stand in `SmallerLevel`.

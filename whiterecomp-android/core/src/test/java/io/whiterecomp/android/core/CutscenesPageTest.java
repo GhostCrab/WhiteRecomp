@@ -103,7 +103,7 @@ class CutscenesPageTest {
         List<Row> rows = page.makeSmaller();
         assertEquals(SmallerLevel.values().length, rows.size());
         Row good = rows.get(0);
-        assertEquals(new Row("Make smaller: Good", "Made anew on this device: about 7.1 GB in place of 21 GB.", false, change(SMALLER)), good);
+        assertEquals(new Row("Make smaller: Good", "Made anew on this device: about 7.4 GB in place of 21 GB.", false, change(SMALLER)), good);
         assertTrue(page.makesSmaller(good.change()));
         assertFalse(page.makesSmaller(page.choices().get(1).change()));
         assertEquals(new Question("Make the English cutscenes smaller?", "This gives about 14 GB back and takes about 2 hours. Each original is deleted once its smaller one is "
