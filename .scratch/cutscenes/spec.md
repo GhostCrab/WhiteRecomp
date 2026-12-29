@@ -104,8 +104,8 @@ With a PC I can have that done there instead. A small program converts the cutsc
 ### What the Runtime already does
 
 - **It plays MP4s on Android** through the system's own decoder. For each cutscene it looks for an MP4 with the original file's name, and with the scene's place in the file added for all but the first.
-- **A file holds several cutscenes:** the 18 English files hold 106. An original that was cut down to its first 4 KB, the stand-in, still says where the first is. The others are found only by a small **index** beside it, a text line for each scene with its place, number of frames, size and rate. Without the index 88 of the 106 would be skipped although their MP4s are there. This is from the Runtime's code, and the trial proves it.
-- **It chooses for each cutscene.** One player is tried first and the other if that has nothing. With the MP4 player first, a cutscene plays from its MP4, from its original where that is whole, or is skipped cleanly.
+- **A file holds several cutscenes:** the 18 English files hold 106. An original that was cut down to its first 4 KB, the stand-in, still says where the first is. The others are found only by a small **index** beside it, a text line for each scene with its place, number of frames, size and rate. Without the index 88 of the 106 are skipped although their MP4s are there. Seen on the Nova with the first cutscene of a new game, the second of its file (ticket 80).
+- **It chooses for each cutscene.** One player is tried first and the other if that has nothing. With the MP4 player first, a cutscene plays from its MP4, from its original where that is whole, or is skipped. **It is skipped cleanly only with the index:** without it the game stands on black for as long as the scene lasts, 3.6 minutes at the start of a new game (ticket 80). So a stand-in always gets its index, also with None.
 - **So no change to playing is needed:** the App puts the right files in place and writes the one line that says which player comes first.
 
 ### What a smaller cutscene is
