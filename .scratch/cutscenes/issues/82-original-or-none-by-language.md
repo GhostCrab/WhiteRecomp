@@ -82,7 +82,7 @@ Every ticked item is proved by JVM tests or by the built APK alone: of its pages
 
 **Open decisions (owner)**
 
-- The wording of the screens that the owner had no picture of (now in the run's `screenshots/82-*.png`): the question before None, the voices' option, the page after the voices were changed, the question about the other language, setup's Download step. That of the page with None picked and of the question before the download is settled (below)
+- None is left: the wording is settled (below)
 
 **The try on a handheld,** one script in this ticket's worktree (`.tmp/try-82.sh`, not in git; its header says more). `pages` was begun once (below), `game` never:
 
@@ -99,6 +99,7 @@ Every ticked item is proved by JVM tests or by the built APK alone: of its pages
 ### 2026-12-28: open decisions settled
 
 - **The wording on the Cutscenes page is fine** (the owner, from `82-page-none.png` and `82-question-before-download.png`): confirmed for those two screens, whose words stay as they are. The other screens stay open until the owner has their pictures
+- **The other four screens look good** (the owner, later the same day): the question before None, the voices' option, the question about the other language, and setup's Download step. Confirmed, with nothing to change. The Cutscenes page after the voices were changed (`82-page-other-voices.png`) wasn't among them: it says what the voices' option says, with a button
 
 ### 2026-12-28: every stand-in has its index
 
