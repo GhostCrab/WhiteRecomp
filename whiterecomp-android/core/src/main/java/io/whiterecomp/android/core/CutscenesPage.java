@@ -214,7 +214,7 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
     public static Optional<String> awaited(Cutscenes there, CutsceneChoice wanted) {
         Cutscenes.Count n = there.count(SmallerCutscenes.LANGUAGE);
         return !wanted.fromPc() || n.smaller() == n.all() ? Optional.empty()
-                : Optional.of("Cutscenes from your PC: " + n.smaller() + " of " + n.all() + " are here.");
+                : Optional.of(n.smaller() + " of " + n.all() + " have come from your PC.");
     }
 
     // ---- smaller ones

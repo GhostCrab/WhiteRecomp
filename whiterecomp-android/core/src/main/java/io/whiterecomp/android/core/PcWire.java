@@ -48,7 +48,9 @@ import javax.crypto.spec.SecretKeySpec;
  * each in this order the PC then sends FILE (u32 which one in the offer, the 32 bytes of its SHA-256), the App says how much of
  * that content is here (HERE, a u64), the PC sends the rest (DATA), and the App answers FILEOK: 1, it is in its place and may go
  * on the PC; 0, its sum was another; 2 and words, it isn't what it should be. After the last one the PC may make another offer, of cutscenes that it has made meanwhile. As long
- * as it has nothing to send it sends WORKING every few seconds, or the App takes it for gone. BYE ends it.
+ * as it has nothing to send it sends WORKING every few seconds, or the App takes it for gone. BYE ends it, in the middle of a file too: then it was
+ * stopped on the PC, for Mods as well. A PC that makes them (mod-sender/Making.cs) offers one at a time, and after a break it calls again with the
+ * same code: with its page out of sight the App holds the transfer for that (PcReceiver).
  */
 final class PcWire {
     static final byte[] MAGIC = "WRPC".getBytes(StandardCharsets.US_ASCII);

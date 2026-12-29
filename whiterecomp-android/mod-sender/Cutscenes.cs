@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The game on this PC and its English cutscenes that Convert Movies in WhiteRecomp for Windows has made smaller: an MP4 for each, beside the
-// game's own file (launcher_src/movies.odin). Everything here only reads.
+// The game on this PC, the cutscenes in its files, and which of them Convert Movies in WhiteRecomp for Windows has made smaller: an MP4 for each,
+// beside the game's own file (launcher_src/movies.odin). Everything here only reads. The others are made by Making.cs.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,6 +13,8 @@ namespace ModSender
     static class Cutscenes
     {
         const string Folder = "FINAL FANTASY XIII";
+        /// What the names of the files with the English voices have after the number.
+        const string English = "_us";
 
         /// The game's folder: the launcher's own setting, else where Steam has it, by the launcher's rules (its game.odin). Null when there is none.
         public static string Game(string data)
@@ -76,34 +78,50 @@ namespace ModSender
             return all;
         }
 
-        /// The game's English files of which there is at least one finished cutscene, in the story's order. What a conversion that was cut short left
-        /// has other names (NAME.mp4.video.tmp.mp4) and isn't looked at; an MP4 that isn't whole counts as missing.
+        /// The game's English files of which there is at least one finished cutscene, in the story's order.
         public static List<Mod> Finished(string game)
+        {
+            return All(game).FindAll(file => file.Files.Count > 0);
+        }
+
+        /// The game's English files with cutscenes, in the story's order, each with all of its cutscenes (Scenes) and those that are finished
+        /// (Files). What a conversion that was cut short left has other names (NAME.mp4.video.tmp.mp4) and isn't looked at; an MP4 that isn't
+        /// whole counts as missing.
+        public static List<Mod> All(string game)
+        {
+            return All(game, English);
+        }
+
+        static List<Mod> All(string game, string voices)
         {
             List<Mod> files = new List<Mod>();
             string folder = Path.Combine(game, "white_data", "movie");
             if (!Directory.Exists(folder)) return files;
-            string[] originals = Directory.GetFiles(folder, "z*_us.win32.wmp");
+            string[] originals = Directory.GetFiles(folder, "z*" + voices + ".win32.wmp");
             Array.Sort(originals, StringComparer.OrdinalIgnoreCase);
             foreach (string original in originals)
             {
                 string name = Path.GetFileName(original).ToLowerInvariant();
-                if (!Regex.IsMatch(name, "^z\\d{3}_us\\.win32\\.wmp$")) continue; // (the game's own placeholders: z000_1_us)
+                if (!Regex.IsMatch(name, "^z\\d{3}" + voices + "\\.win32\\.wmp$")) continue; // (the game's own placeholders: z000_1_us)
                 List<long[]> scenes = Scenes(original);
                 if (scenes.Count == 0) continue;
-                Mod file = new Mod { Id = Int32.Parse(name.Substring(1, 3)), Word = name.Substring(0, 7), Label = name.Substring(0, 7), Folder = folder, IndexName = name + ".heads" };
+                string word = name.Substring(0, name.IndexOf('.'));
+                Mod file = new Mod { Id = Int32.Parse(name.Substring(1, 3)), Word = word, Label = word, Folder = folder, IndexName = name + ".heads" };
                 StringBuilder index = new StringBuilder();
+                long length = new FileInfo(original).Length;
                 int broken = 0;
-                foreach (long[] scene in scenes)
+                for (int i = 0; i < scenes.Count; i++)
                 {
+                    long[] scene = scenes[i];
                     index.Append(String.Join(" ", Array.ConvertAll(scene, n => n.ToString()))).Append('\n');
                     string mp4 = name.Substring(0, name.Length - 4) + (scene[0] == 16 ? "" : "_" + scene[0]) + ".mp4";
+                    long end = i + 1 < scenes.Count ? scenes[i + 1][0] : length;
+                    file.Scenes.Add(new ModFile { Name = mp4, Path = original, Size = end > length || end <= scene[0] || length <= Discarded ? 0 : end - scene[0], Place = scene[0], Frames = scene[1] });
                     FileInfo there = new FileInfo(Path.Combine(folder, mp4));
                     if (!there.Exists) continue;
                     if (!Mp4.Whole(there.FullName, scene[1])) broken++;
                     else file.Files.Add(new ModFile { Name = mp4, Path = there.FullName, Size = there.Length, Place = scene[0], Frames = scene[1] });
                 }
-                if (file.Files.Count == 0) continue;
                 file.Index = index.ToString();
                 file.About = (file.Files.Count == scenes.Count ? scenes.Count == 1 ? "1 cutscene" : "all " + scenes.Count + " cutscenes" : file.Files.Count + " of " + scenes.Count + " cutscenes")
                     + (broken == 0 ? "" : ", " + broken + " not whole");
@@ -111,6 +129,9 @@ namespace ModSender
             }
             return files;
         }
+
+        /// The length that Discard Old Movies leaves of an original.
+        const long Discarded = 4096;
 
         /// The cutscenes in a file, each "place frames width height rate rate_div": from their headers, or, where the launcher discarded the
         /// original, from the index that it kept beside it.

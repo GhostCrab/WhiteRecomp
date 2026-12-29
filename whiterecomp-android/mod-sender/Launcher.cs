@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Where Upstream's launcher keeps its data, where the game is, and which Mods it has finished there. Everything here only reads: no file
-// is opened for writing anywhere in this program.
+// Where Upstream's launcher keeps its data, where the game is, and which Mods it has finished there. Everything here only reads: the
+// one place this program writes to is its own folder (Workshop, Tools.cs).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -32,7 +32,10 @@ namespace ModSender
         public string Word, Label, Folder, About = "";
         public string Voices = ""; // (the language they were made for; empty where it doesn't matter)
         public List<ModFile> Files = new List<ModFile>();
-        public string Index, IndexName; // (of one of the game's files with cutscenes: Cutscenes.cs)
+        // (of one of the game's files with cutscenes, Cutscenes.cs: Files are the finished ones, Scenes all of them, each with the game's file
+        // as its Path and as its Size how much of that it takes, 0 where the original isn't there any more)
+        public string Index, IndexName;
+        public List<ModFile> Scenes = new List<ModFile>();
 
         public long Bytes
         {

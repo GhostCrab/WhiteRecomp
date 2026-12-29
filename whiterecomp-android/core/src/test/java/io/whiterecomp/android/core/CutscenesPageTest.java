@@ -126,7 +126,7 @@ class CutscenesPageTest {
         assertEquals(CutsceneChoice.NONE, none.choice());
         assertEquals(Optional.empty(), waiting.question(none));
         assertEquals(Optional.empty(), waiting.notInTheVoices());
-        assertEquals(Optional.of("Cutscenes from your PC: 0 of 106 are here."), CutscenesPage.awaited(Cutscenes.look(game), FROM_PC));
+        assertEquals(Optional.of("0 of 106 have come from your PC."), CutscenesPage.awaited(Cutscenes.look(game), FROM_PC));
         assertEquals(Optional.empty(), CutscenesPage.awaited(Cutscenes.look(game), CutsceneChoice.NONE));
         assertEquals("Cutscenes: from your PC, in English.", CutscenesPage.line(FROM_PC));
         assertTrue(CutscenesPage.inSetup(Cutscenes.look(game), FROM_PC, Language.ENGLISH).withTheGame().endsWith("as much space. The cutscenes from your PC take about 10 GB more."));

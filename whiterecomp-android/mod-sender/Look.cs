@@ -168,11 +168,12 @@ namespace ModSender
         readonly Look look;
         readonly string about;
 
-        public ModRow(Look look, Mod mod)
+        /// says: what stands below its name; null for its size and what is in it
+        public ModRow(Look look, Mod mod, string says)
         {
             this.look = look;
             Mod = mod;
-            about = Launcher.Size(mod.Bytes) + (mod.Voices.Length == 0 ? "" : ", for " + mod.Voices + " voices")
+            about = says ?? Launcher.Size(mod.Bytes) + (mod.Voices.Length == 0 ? "" : ", for " + mod.Voices + " voices")
                 + (mod.About.Length == 0 ? "" : mod.Id == 1 || mod.Index != null ? ", " + mod.About : ", for " + mod.About);
             Text = mod.Label + ", " + about;
             Checked = true;

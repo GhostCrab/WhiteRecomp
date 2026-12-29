@@ -72,6 +72,7 @@ class PcCutscenesTest {
         PcReceiver.beatMs = 5_000;
         PcReceiver.silentMs = 30_000;
         PcReceiver.lastWordsMs = 3_000;
+        PcReceiver.returnMs = 15 * 60_000;
     }
 
     private PcClient client() throws Exception {
@@ -701,6 +702,85 @@ class PcCutscenesTest {
         }
         String record = new String(Files.readAllBytes(world.game.resolve(SmallerCutscenes.RECORD)), StandardCharsets.UTF_8);
         assertTrue(record.startsWith("z020_us.win32.mp4 ") && record.split("\n")[0].endsWith(" good") && record.split("\n")[1].endsWith(" found"), record);
+    }
+
+    // ---- a PC that makes them for hours, and a handheld with its screen off
+
+    /** One came, and the connection broke off after the page was left. */
+    private void brokeOffOutOfSight() throws Exception {
+        try (PcClient pc = client()) {
+            pc.needs();
+            pc.offerCutscenes(sent(SHORT));
+            assertEquals("", pc.cutscene(0, sent(SHORT).cutscenes.values().iterator().next()));
+            receiver.pageLeft();
+        }
+        until(() -> receiver.waitsForReturn());
+    }
+
+    @Test
+    void aTransferThatBrokeOffOutOfSightIsHeldForThePcToComeBack() throws Exception {
+        brokeOffOutOfSight();
+        assertTrue(receiver.listening() && receiver.transferring());
+        assertEquals(List.of(), world.ended);
+        try (PcClient stranger = new PcClient(receiver.port())) {
+            assertThrows(Exception.class, () -> stranger.connect("0000000000", 1, 2)); // (the code is asked for as ever)
+        }
+        assertTrue(receiver.waitsForReturn());
+
+        try (PcClient pc = client()) {
+            assertEquals(106, pc.needs().size()); // (the quality, and 105 that aren't here)
+            assertFalse(receiver.waitsForReturn());
+            pc.cutscenes(sent(THREE));
+        }
+
+        until(() -> !receiver.listening());
+        assertEquals(1, world.ended.size(), world.ended.toString());
+        assertFalse(world.ended.get(0).contains("broke off"), world.ended.toString());
+        assertEquals(State.SMALLER, world.state(THREE));
+    }
+
+    @Test
+    void aPcThatDoesNotComeBackIsGivenUp() throws Exception {
+        PcReceiver.returnMs = 300;
+        brokeOffOutOfSight();
+        until(() -> !receiver.listening());
+        assertEquals(1, world.ended.size());
+        assertTrue(world.ended.get(0).contains("broke off"), world.ended.toString());
+        assertFalse(receiver.transferring());
+    }
+
+    @Test
+    void whileItIsHeldThePlayerCanCancelAndNoModComes() throws Exception {
+        brokeOffOutOfSight();
+        try (PcClient pc = new PcClient(receiver.port()).connect(receiver.code(), 1, 1)) {
+            pc.send(1, PcClient.offer());
+            assertThrows(Exception.class, pc::read);
+        } catch (IOException e) {
+            // (refused before it was read)
+        }
+        assertTrue(receiver.waitsForReturn() && receiver.transferring());
+
+        receiver.cancel();
+
+        assertFalse(receiver.listening() || receiver.transferring());
+        assertEquals(1, world.ended.size());
+        assertTrue(world.ended.get(0).contains("Cancelled on the handheld"), world.ended.toString());
+    }
+
+    @Test
+    void stoppedOnThePcInTheMiddleOfOneIsNoBreak() throws Exception {
+        byte[] content = sent(SHORT).cutscenes.values().iterator().next();
+        try (PcClient pc = client()) {
+            pc.needs();
+            receiver.pageLeft();
+            pc.offerCutscenes(sent(SHORT));
+            assertEquals(0, pc.file(0, PcClient.sha(content)));
+            pc.send(5, Arrays.copyOf(content, 500));
+            pc.send(10, new byte[0]);
+            until(() -> !world.ended.isEmpty());
+        }
+        assertTrue(world.ended.get(0).contains("Stopped on the PC"), world.ended.toString());
+        until(() -> !receiver.listening());
     }
 
     @Test
