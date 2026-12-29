@@ -82,7 +82,7 @@ Every ticked item is proved by JVM tests or by the built APK alone: of its pages
 
 **Open decisions (owner)**
 
-- The wording of the page and of its questions, once there are screenshots
+- The wording of the screens that the owner has no picture of yet. That of the page with None picked and of the question before the download is settled (below)
 
 **The try on a handheld,** one script in this ticket's worktree (`.tmp/try-82.sh`, not in git; its header says more). `pages` was begun once (below), `game` never:
 
@@ -95,3 +95,7 @@ Every ticked item is proved by JVM tests or by the built APK alone: of its pages
 - **Then Android asked "Allow wireless debugging on this network?" over the App,** 11 seconds after the screen woke, and again every 13. It takes the taps and hides the page from the script. Who asks isn't in Android's log; Shizuku is on the device, an app of the owner's that starts over wireless debugging, and is the likeliest. The answer is the owner's: neither Allow nor Cancel was pressed, and no app of theirs was stopped
 - The test App and its files are off the device again, the Saves as they were (`saves-state.sh compare`), the screen off as it was found
 - **Still unseen:** the download's progress, None and its question, the change of voices, the question about the other language, the Steam tab, setup's step
+
+### 2026-12-28: open decisions settled
+
+- **The wording on the Cutscenes page is fine** (the owner, from `82-page-none.png` and `82-question-before-download.png`): confirmed for those two screens, whose words stay as they are. The other screens stay open until the owner has their pictures

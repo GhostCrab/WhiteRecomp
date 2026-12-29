@@ -204,6 +204,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         if (!ShaderService.running()) ShaderFiles.restoreLog(this); // (of a preparing that the App didn't see the end of)
         boolean moving = MoveService.continueUnfinished(this);
         DownloadService.continueUnfinished(this);
+        DeviceCutscenes.completeIndexes(getApplicationContext());
         Updates.checkNowAndThen(this, this::newerAppFound);
         boolean building = BuildService.continueUnfinished(this);
         lookAgain();

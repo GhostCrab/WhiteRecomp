@@ -5,11 +5,13 @@ import android.app.Activity;
 import android.content.Context;
 import android.util.Log;
 import io.whiterecomp.android.core.CutsceneChoice;
+import io.whiterecomp.android.core.CutsceneIndex;
 import io.whiterecomp.android.core.Cutscenes;
 import io.whiterecomp.android.core.Cutscenes.Language;
 import io.whiterecomp.android.core.CutscenesPage;
 import io.whiterecomp.android.core.GameDownload;
 import io.whiterecomp.android.core.GameFiles;
+import io.whiterecomp.android.core.GameMove;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -45,6 +47,26 @@ final class DeviceCutscenes {
             Log.w(LauncherActivity.TAG, "the voices' language can't be read", e);
             return Optional.empty();
         }
+    }
+
+    /**
+     * On a thread of its own, whenever the Launcher comes forward: stand-ins that an App before this made get their index, without which the
+     * game stands on black in place of most cutscenes that aren't there. The Player's cutscenes stay as they are. A game that is started
+     * meanwhile waits for it (GameProcess); one that runs already, or a move of the files, leaves it to the next time.
+     */
+    static void completeIndexes(Context context) {
+        new Thread(() -> {
+            GameFiles game = GameFiles.look(new DeviceStorage(context));
+            try {
+                if (game.state() != GameFiles.State.THERE || GameMove.unfinished(new MoveRecord(context)).isPresent()) return;
+                GameProcess.unlessRuns(context, () -> {
+                    int missing = CutsceneIndex.completeAll(Paths.get(game.folder()));
+                    if (missing > 0) Log.i(LauncherActivity.TAG, "cutscenes: " + missing + " stand-ins had no index, and have one now");
+                });
+            } catch (IOException e) {
+                Log.w(LauncherActivity.TAG, "cutscenes: the stand-ins' indexes can't be written", e);
+            }
+        }, "cutscene-indexes").start();
     }
 
     /**

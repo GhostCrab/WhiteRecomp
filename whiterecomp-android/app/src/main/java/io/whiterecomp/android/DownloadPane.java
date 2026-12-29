@@ -82,33 +82,33 @@ final class DownloadPane {
     }
 
     private void goOnInSetup(CutscenesPage page, Optional<GameDownload> unfinished, GameFiles game) {
-        CutsceneChoice choice = page.chosen();
-        if (unfinished.isPresent()) { // (it looks at the space itself, by what is still missing, before it downloads anything)
-            CutscenesPage.Change change = page.goingOn();
-            Runnable goOn = () -> {
-                if (choice.equals(unfinished.get().cutscenes()) && change.delete().isEmpty()) DownloadService.goOn(activity);
-                else DownloadService.change(activity, change);
-                picked = null;
-                changed.run();
-            };
-            if (change.delete().isEmpty()) goOn.run();
-            else DeviceCutscenes.askQuestion(activity, page, change, goOn);
-            return;
-        }
-        Optional<String> tooLittle;
-        try {
-            tooLittle = StorageChoice.tooLittle(storage, game.folder(), choice, GameMove.bytesIn(game.folder()));
-        } catch (IOException e) {
-            Log.w(LauncherActivity.TAG, "the game's folder can't be read", e);
-            tooLittle = Optional.empty(); // (the download says what is wrong with it)
-        }
+        CutscenesPage.Change change = page.goingOn();
+        // (one that isn't over looks at the space itself, by what is still missing, before it downloads anything)
+        Optional<String> tooLittle = unfinished.isPresent() ? Optional.empty() : tooLittle(game, change);
         if (tooLittle.isPresent()) {
             ConfirmDialog.tell(activity, "Not enough space", tooLittle.get());
             return;
         }
-        DownloadService.begin(activity, choice);
-        picked = null;
-        changed.run();
+        Runnable go = () -> {
+            // (originals that are there and aren't wanted go, also those that no download of the App's brought)
+            if (!change.delete().isEmpty()) DownloadService.change(activity, change);
+            else if (!unfinished.isPresent()) DownloadService.begin(activity, change.choice());
+            else if (change.choice().equals(unfinished.get().cutscenes())) DownloadService.goOn(activity);
+            else DownloadService.change(activity, change);
+            picked = null;
+            changed.run();
+        };
+        if (change.delete().isEmpty()) go.run();
+        else DeviceCutscenes.askQuestion(activity, page, change, go);
+    }
+
+    private Optional<String> tooLittle(GameFiles game, CutscenesPage.Change change) {
+        try {
+            return StorageChoice.tooLittle(storage, game.folder(), change.choice(), GameMove.bytesIn(game.folder()));
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "the game's folder can't be read", e);
+            return Optional.empty(); // (the download says what is wrong with it)
+        }
     }
 
     /** A download that runs, or isn't over: how it stands, and a way to pause it or to go on. False when there is none. */

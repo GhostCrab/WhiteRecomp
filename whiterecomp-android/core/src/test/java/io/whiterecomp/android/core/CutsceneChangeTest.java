@@ -85,6 +85,18 @@ class CutsceneChangeTest {
             return this;
         }
 
+        /** The same device once more, for another try: quicker than downloading its game again. */
+        World copy() throws IOException {
+            World w = new World();
+            for (Path p : Folders.walk(game)) {
+                Path to = w.game.resolve(game.relativize(p));
+                if (Files.isDirectory(p)) Files.createDirectories(to);
+                else Files.copy(p, to);
+            }
+            w.device.record = device.record;
+            return w;
+        }
+
         /** As the page does it: what isn't wanted any more is deleted. */
         void change(CutsceneChoice to) throws IOException {
             Set<Language> delete = EnumSet.allOf(Language.class);
@@ -108,11 +120,19 @@ class CutsceneChangeTest {
             for (Language language : Language.values()) {
                 assertTrue(choice.originals().contains(language) ? whole(language) : standIn(language), when + ": " + language + " has " + bytes(language).length + " bytes");
             }
+            everyStandInHasItsIndex(when);
             assertEquals(new GameDownload(choice, State.DONE), GameDownload.last(device).orElseThrow(), when);
             assertEquals(Set.of(), GameDownload.deleting(device), when);
             assertEquals(GameFiles.State.THERE, GameFiles.look(device.storage()).state(), when);
             try (Stream<Path> all = Files.walk(game)) {
                 assertFalse(all.anyMatch(p -> p.toString().endsWith(".part")), when);
+            }
+        }
+
+        /** Else the game stands on black where a later cutscene of the file would be (ticket 80). */
+        void everyStandInHasItsIndex(String when) throws IOException {
+            for (Cutscenes.Original file : Cutscenes.ALL) {
+                if (file.in(game).toFile().length() == 4096) assertTrue(Files.exists(game.resolve(file.name() + ".heads")), when + ": no index beside " + file.name());
             }
         }
 
@@ -147,12 +167,13 @@ class CutsceneChangeTest {
     @Test
     void aChangeThatIsCutShortAnywhereGoesOnAndTakesNothingHalfForWhole() throws IOException {
         for (CutsceneChoice from : CHOICES) {
+            World before = new World().with(from);
             for (CutsceneChoice to : CHOICES) {
                 if (from.equals(to)) continue;
                 int cuts = 0;
                 for (int at = 0; ; at++) {
                     String when = from.text() + " to " + to.text() + ", cut off at " + at;
-                    World w = new World().with(from);
+                    World w = before.copy();
                     boolean cut = cutOffAt(at, w, () -> {
                         w.change(to);
                         w.run();
@@ -165,6 +186,7 @@ class CutsceneChangeTest {
                         if (had && wants) assertTrue(w.whole(language), when + ": " + language + " is gone, and nobody asked for that");
                         if (!had && !wants) assertTrue(w.standIn(language), when + ": " + language + " came unasked");
                     }
+                    w.everyStandInHasItsIndex(when);
                     assertEquals(GameFiles.State.THERE, GameFiles.look(w.device.storage()).state(), when + ": the game can't be played");
                     if (GameDownload.unfinished(w.device).isPresent()) w.run(); // (what the App does when it is opened)
                     else if (GameDownload.last(w.device).get().cutscenes().equals(from)) w.is(from, when + ", before it was asked for");
@@ -233,6 +255,7 @@ class CutsceneChangeTest {
             assertEquals(Cutscenes.State.STAND_IN, now.there().get(file), file.name());
             assertArrayEquals(Arrays.copyOf(MadeUpCutscenes.file(7, 8000), 4096), Files.readAllBytes(file.in(w.game)));
         }
+        w.everyStandInHasItsIndex("None");
         assertEquals(0, w.device.cutscenesTold);
     }
 
@@ -383,6 +406,84 @@ class CutsceneChangeTest {
         assertFalse(GameDownload.ofCutscenesAlone(w.device));
         w.run();
         w.is(CutsceneChoice.NONE, "gone on with");
+    }
+
+    /** A folder that has cutscenes and not the game's program, and that no record is about: setup picks None over it. */
+    @Test
+    void noneInSetupDeletesWhatIsThereAndDownloadsTheRest() throws IOException {
+        World w = new World().with(CutsceneChoice.BOTH);
+        Files.delete(w.game.resolve(FakeDepot.PROGRAM));
+        w.device.record = "";
+        w.change(CutsceneChoice.NONE);
+        w.run();
+        w.is(CutsceneChoice.NONE, "set up");
+        assertEquals("0 chunks", w.fetched(Language.ENGLISH));
+    }
+
+    // ---- the index beside each stand-in
+
+    /** The process ended at any operation of a first download without cutscenes. */
+    @Test
+    void aFirstDownloadCutShortAnywhereLeavesNoStandInWithoutItsIndex() throws IOException {
+        int cuts = 0;
+        for (int at = 0; ; at++, cuts++) {
+            World w = new World();
+            GameDownload.begin(w.device, CutsceneChoice.NONE);
+            if (!cutOffAt(at, w, w::run)) break;
+            w.everyStandInHasItsIndex("cut off at " + at);
+            w.run();
+            w.is(CutsceneChoice.NONE, "gone on with after " + at);
+        }
+        assertTrue(cuts >= 10, cuts + " cuts");
+    }
+
+    /** An App before this wrote none. Its folder gets them at the App's next look, and nothing else of it changes. */
+    @Test
+    void anOlderFolderGetsItsIndexesWithoutADownload() throws IOException {
+        World w = full(Language.JAPANESE);
+        assertEquals(18, CutsceneIndex.completeAll(w.game));
+        w.everyStandInHasItsIndex("looked at");
+        assertFalse(Files.exists(w.game.resolve("white_data/movie/z000.win32.wmp.heads"))); // (the original there says it all)
+        assertEquals(Set.of(Language.JAPANESE), Cutscenes.look(w.game).present());
+        assertEquals(0, CutsceneIndex.completeAll(w.game));
+        assertEquals(0, CutsceneIndex.completeAll(temp.resolve("no such game")));
+    }
+
+    @Test
+    void aRepairGivesTheIndexesToo() throws IOException {
+        World w = new World().with(ENGLISH);
+        Files.delete(w.game.resolve(FakeDepot.JAPANESE_MOVIE + ".heads"));
+        w.with(ENGLISH).is(ENGLISH, "repaired");
+        assertEquals(List.of(), w.depot.fetched);
+    }
+
+    /** One made by another program for the same file stays, if it has every cutscene; one that was cut off is made anew. */
+    @Test
+    void anIndexThatIsThereStaysWhenItIsWhole() throws IOException {
+        World w = full();
+        Path index = w.game.resolve("white_data/movie/z016_us.win32.wmp.heads");
+        CutsceneIndex.completeAll(w.game);
+        String whole = Files.readString(index);
+        String other = whole.replace(" 6480 ", " 848 ");
+        Files.writeString(index, other);
+        CutsceneIndex.completeAll(w.game);
+        assertEquals(other, Files.readString(index));
+        Files.writeString(index, whole.substring(0, 60));
+        assertEquals(1, CutsceneIndex.completeAll(w.game));
+        assertEquals(whole, Files.readString(index));
+    }
+
+    /** The lines that cutscene.sh printed from the original's own headers (ticket 80); the whole table was compared with all 36 by a script. */
+    @Test
+    void theIndexHasTheOriginalsNumbers() throws IOException {
+        World w = full();
+        CutsceneIndex.completeAll(w.game);
+        assertTrue(Files.readString(w.game.resolve("white_data/movie/z016_us.win32.wmp.heads")).startsWith(
+                "16 3782 1280 736 5000000 166833\n183886044 6480 1280 736 5000000 166833\n535752572 1859 1280 736 10000000 333667\n"));
+        assertEquals("16 5160 1280 736 5000000 166833\n", Files.readString(w.game.resolve("white_data/movie/z000.win32.wmp.heads")));
+        for (Language language : Language.values()) {
+            assertEquals(106, Cutscenes.ALL.stream().filter(f -> f.language() == language).mapToInt(f -> CutsceneIndex.scenes(f).size()).sum());
+        }
     }
 
     // ---- a repair

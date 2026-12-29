@@ -307,7 +307,10 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
                 DepotDownloader.waitFor(files(device), RETRY_MILLIS);
             }
         }
-        if (!Cutscenes.look(folder(device)).present().isEmpty()) tellTheGame(device, progress);
+        Path folder = folder(device);
+        // (stand-ins that were there already may be of an App that wrote no index)
+        while (!device.unlessGameRuns(() -> CutsceneIndex.completeAll(folder))) waitForTheGamesEnd(device, progress);
+        if (!Cutscenes.look(folder).present().isEmpty()) tellTheGame(device, progress);
         device.clearChecked(); // (the next repair reads everything)
         new GameDownload(wish.cutscenes(), State.DONE).keep(device, extra(device, ASK));
     }
@@ -338,8 +341,8 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
             for (int i = 0; i < all.size(); i++) {
                 if (device.stopped()) throw new StoppedException();
                 progress.at(Stage.DELETING, i, all.size());
-                Path file = all.get(i).in(folder);
-                while (!device.unlessGameRuns(() -> gone[0] &= Cutscenes.putStandIn(file))) waitForTheGamesEnd(device, progress);
+                Cutscenes.Original file = all.get(i);
+                while (!device.unlessGameRuns(() -> gone[0] &= Cutscenes.putStandIn(folder, file))) waitForTheGamesEnd(device, progress);
             }
             if (!gone[0]) return true; // (the plan sees to those)
             device.flush();
