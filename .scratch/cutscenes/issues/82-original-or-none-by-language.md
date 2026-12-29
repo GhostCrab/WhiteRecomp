@@ -30,7 +30,7 @@
 
 ### 2026-12-28: the code, before any handheld
 
-Every ticked item is proved by JVM tests or by the built APK alone: **no page of it has been seen on a device yet**. Open: that the Runtime skips cleanly in the new voices, and the try with its screenshots.
+Every ticked item is proved by JVM tests or by the built APK alone: of its pages only the first two pictures below have been seen on a device. Open: that the Runtime skips cleanly in the new voices, and the rest of the try with its screenshots.
 
 **What was built**
 
@@ -78,13 +78,20 @@ Every ticked item is proved by JVM tests or by the built APK alone: **no page of
 - An original that was put there by hand and is whole for its language counts as chosen on the page
 - An original whose first bytes are damaged gets its stand-in from Steam, so that deleting that one takes a connection
 - In setup nothing is done before "Download" or "Continue"; in Settings a press leads to the question at once
-- Settings' tabs are 36 dp high in place of 40, so that nine fit without scrolling. Unseen
+- Settings' tabs are 36 dp high in place of 40, so that nine fit without scrolling. Seen on the Thor Max, not on the Nova
 
 **Open decisions (owner)**
 
 - The wording of the page and of its questions, once there are screenshots
 
-**The try on a handheld,** one script in this ticket's worktree (`.tmp/try-82.sh`, not in git; its header says more). Never run yet:
+**The try on a handheld,** one script in this ticket's worktree (`.tmp/try-82.sh`, not in git; its header says more). `pages` was begun once (below), `game` never:
 
 - `build`, then `pages`: about 4 minutes on either handheld in the test App, with a made-up game. The page, each question, the change of voices, setup's step, and the files after each
-- `game`: about 5 minutes on the Nova, the real App. The opening from its original, None and skipped, back again, Japanese voices, and all as before. It takes `z000`, which a new game plays at once, in place of the shorter `z020`, which is far into the story. "Back" copies the originals from the PC: the way back over Steam downloads from the owner's account, which waits for their word
+- `game`: about 5 minutes on the Nova, the real App. The opening from its original, None and skipped, back again, Japanese voices, and all as before. It takes `z000`, which a new game plays at once, in place of the shorter `z020`, which is far into the story. The opening is only peeked at, for 12 seconds. "Back" copies the originals from the PC, by the orchestrator's word, and downloads nothing from Steam. Each is compared by SHA-256 with the PC's copy before anything is deleted and once it is back, also when the run is cut short
+
+### 2026-12-28: `pages` begun on the Thor Max, and stopped by a question of Android's
+
+- **Seen,** in the test App over a made-up game: with a record of today (none) nothing went on by itself. The page has Original and None with their sizes and None picked, nine tabs without scrolling, and a press of Original asks before the download, with 21 GB. The question was never answered: nothing was downloaded there
+- **Then Android asked "Allow wireless debugging on this network?" over the App,** 11 seconds after the screen woke, and again every 13. It takes the taps and hides the page from the script. Who asks isn't in Android's log; Shizuku is on the device, an app of the owner's that starts over wireless debugging, and is the likeliest. The answer is the owner's: neither Allow nor Cancel was pressed, and no app of theirs was stopped
+- The test App and its files are off the device again, the Saves as they were (`saves-state.sh compare`), the screen off as it was found
+- **Still unseen:** the download's progress, None and its question, the change of voices, the question about the other language, the Steam tab, setup's step
