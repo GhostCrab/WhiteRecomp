@@ -61,18 +61,25 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
 
     /**
      * What setup has picked before the Player does. Of a download that was begun once, its choice: only a new Player is given one. That is smaller
-     * ones, in the first quality that fits, else none; none with Japanese voices too, for which there are no smaller ones.
+     * ones, in the first quality that fits, else none. With Japanese voices, for which there are no smaller ones, it is the originals where they
+     * fit, else none (the owner, 2026-12-28).
      *
      * @param bytes how much of the game is in {@code folder} already, and {@code there} which cutscenes
      */
     public static CutsceneChoice pickedAtFirst(Optional<GameDownload> last, StorageChoice.Device device, String folder, long bytes, Cutscenes there, Language spoken) {
         if (last.isPresent()) return last.get().cutscenes();
-        if (spoken != SmallerCutscenes.LANGUAGE) return CutsceneChoice.NONE;
-        for (SmallerLevel level : SmallerLevel.values()) {
-            CutsceneChoice smaller = CutsceneChoice.NONE.made(level);
-            if (!StorageChoice.tooLittle(device, folder, smaller, bytes, there).isPresent()) return smaller;
-        }
-        return CutsceneChoice.NONE;
+        List<CutsceneChoice> best = new ArrayList<>();
+        if (spoken != SmallerCutscenes.LANGUAGE) best.add(CutsceneChoice.original(spoken));
+        else for (SmallerLevel level : SmallerLevel.values()) best.add(CutsceneChoice.NONE.made(level));
+        return best.stream().filter(choice -> !StorageChoice.tooLittle(device, folder, choice, bytes, there).isPresent()).findFirst().orElse(CutsceneChoice.NONE);
+    }
+
+    /** The Player's own pick in setup, and the voices that there were then. */
+    public record Pick(CutsceneChoice choice, Language spoken) {}
+
+    /** What is picked in setup now: the Player's own pick, as long as the voices are those it was made for, else {@link #pickedAtFirst}. */
+    public static CutsceneChoice pickedInSetup(Pick own, Optional<GameDownload> last, StorageChoice.Device device, String folder, long bytes, Cutscenes there, Language spoken) {
+        return own != null && own.spoken() == spoken ? own.choice() : pickedAtFirst(last, device, folder, bytes, there, spoken);
     }
 
     /** What going on in setup with the choice asks for: a half of a download that isn't wanted any more goes. */
@@ -95,11 +102,15 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
         return makes + StorageChoice.sizeRoundedUp(download) + " to download, and " + (there == 0 ? "as much" : StorageChoice.sizeRoundedUp(download + there) + " of") + " space.";
     }
 
+    /** What the game takes where it goes, before anything is chosen. */
+    public static String spaceOfTheGame() {
+        return "About " + StorageChoice.size(StorageChoice.GAME_BYTES) + " for the game. Its cutscenes take about " + size(SmallerLevel.GOOD.usualBytes(framesOfAll())) + " more made smaller, or "
+                + StorageChoice.size(StorageChoice.CUTSCENE_BYTES) + " as they are, in one language.";
+    }
+
     /** What setup says at its beginning of the space that is needed. */
     public static String spaceAtFirst() {
-        return "About " + StorageChoice.size(StorageChoice.GAME_BYTES) + " for the game. Its cutscenes take about " + size(SmallerLevel.GOOD.usualBytes(framesOfAll())) + " more made smaller, or "
-                + StorageChoice.size(StorageChoice.CUTSCENE_BYTES) + " as they are, in one language. The Build needs " + StorageChoice.sizeRoundedUp(StorageChoice.BUILD_BYTES)
-                + " of the device's own storage as well.";
+        return spaceOfTheGame() + " The Build needs " + StorageChoice.sizeRoundedUp(StorageChoice.BUILD_BYTES) + " of the device's own storage as well.";
     }
 
     /** The same of the time: the download at 100 Mbit/s, and the rest as it was on a Snapdragon 8 Gen 2. */
@@ -133,7 +144,8 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
         CutsceneChoice originals = chosen.with(spoken);
         boolean asIs = originals.equals(chosen) && missing(originals) == 0;
         rows.add(new Row("Original", "The game's own, in " + names(originals.originals()) + ". " + amounts(originals), !chosen.none() && chosen.smaller() == null, asIs ? null : getting(originals)));
-        if (spoken == SmallerCutscenes.LANGUAGE && (setup || !there.complete(SmallerCutscenes.LANGUAGE))) {
+        // (with other voices they stand there only where a download was begun with them: what is picked is always seen)
+        if (setup && chosen.smaller() != null || spoken == SmallerCutscenes.LANGUAGE && (setup || !there.complete(SmallerCutscenes.LANGUAGE))) {
             for (SmallerLevel level : SmallerLevel.values()) {
                 rows.add(new Row(named("Smaller", level), "Made anew on this device, one file after the other. To download: " + orNothing(bytesToDownload())
                         + ". Space: about " + size(result(level)) + ".", chosen.smaller() == level, new Change(chosen.made(level), EnumSet.noneOf(Language.class), null)));

@@ -28,7 +28,7 @@ final class DownloadPane {
     private final Activity activity;
     private final DeviceStorage storage;
     private final Runnable changed;
-    private CutsceneChoice picked; // (in setup; null until the Player picked)
+    private CutscenesPage.Pick picked; // (in setup; null until the Player picked)
     private View first;
     private long speedFrom;
     private long speedFromBytes = -1;
@@ -70,7 +70,7 @@ final class DownloadPane {
         else beginningWords(pane, now, game, false);
         Ui.below(pane, Ui.section(activity, "Cutscenes"), 14);
         CutsceneRows.show(pane, page, change -> {
-            picked = change.choice();
+            picked = new CutscenesPage.Pick(change.choice(), page.spoken());
             changed.run();
         });
         page.englishOnly().ifPresent(note -> Ui.below(pane, Ui.body(activity, note), 8));
@@ -85,8 +85,7 @@ final class DownloadPane {
         Language spoken = DeviceCutscenes.spoken(activity, null);
         Cutscenes there = Cutscenes.look(Paths.get(game.folder()));
         // (until the Player picks it goes by the place, which they can change)
-        CutsceneChoice pick = picked != null ? picked
-                : CutscenesPage.pickedAtFirst(GameDownload.last(DownloadService.records(activity)), storage, game.folder(), GameMove.bytesIn(game.folder()), there, spoken);
+        CutsceneChoice pick = CutscenesPage.pickedInSetup(picked, GameDownload.last(DownloadService.records(activity)), storage, game.folder(), GameMove.bytesIn(game.folder()), there, spoken);
         return CutscenesPage.inSetup(there, pick, spoken);
     }
 

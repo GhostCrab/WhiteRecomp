@@ -139,7 +139,7 @@ With a PC I can have that done there instead. A small program converts the cutsc
 ### In the App
 
 - **The choice** is in setup's Download step and, later, on a **Cutscenes** page in Settings, where "Include cutscenes" was on the Steam tab. Each row says what is downloaded and what stays.
-- **Default:** Smaller where it fits, else None. Until the trial's result is in, today's stays.
+- **Default:** Smaller where it fits, else None. With Japanese voices, for which there is no Smaller, Original where it fits, else None (the owner, 2026-12-28).
 - **"I'll send them from my PC"** stands beside Smaller. Nothing is downloaded then, Home says that the cutscenes are awaited, and the choice can be taken back.
 - **Home** has a line while cutscenes are missing: how many of how many are ready, or why it waits.
 - **Deleting is always asked about,** with the space it frees: None, the other language, and Make smaller, which also says that going back means a download.
@@ -205,7 +205,7 @@ No limit is set on the time. If converting on the handheld doesn't work, the PC 
 **Settled while writing this, for the owner to look over:**
 
 1. The choice moves from Settings' Steam tab to a Cutscenes page of its own
-2. Smaller is the default only where it fits, and None where it doesn't
+2. Smaller is the default only where it fits, and None where it doesn't. *(With Japanese voices it is Original where it fits: the owner, 2026-12-28)*
 3. While the game runs, the originals' download waits too, not only the converting
 4. A cutscene that fails twice keeps its original, so that it still plays
 5. Existing downloads "with cutscenes" count as Original in both languages, so nothing is taken from those Players

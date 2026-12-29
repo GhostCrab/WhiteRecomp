@@ -12,7 +12,7 @@
 
 **Goes with** ticket 89 (`.scratch/faster-setup/`): its progress bar at the top of the Launcher and its way of going on with setup while cutscenes are missing are there to be used here, so that Home has one line about cutscenes, not two.
 
-- [ ] Setup's Download step has the three choices. Smaller is chosen where it fits, else None. For Japanese voices it says what there is *(built, JVM: `setupPicksSmallerOnesWhereTheyFitElseNone`, `setupHasAllThreeChoicesWhateverIsPicked`, `setupSaysThatSmallerOnesAreThereForEnglishOnly`; unseen on a device)*
+- [ ] Setup's Download step has the three choices. Smaller is chosen where it fits, else None. For Japanese voices it says what there is, and Original is chosen where it fits, else None (the owner, 2026-12-28) *(built, JVM: `setupPicksSmallerOnesWhereTheyFitElseNone`, `withJapaneseVoicesSetupPicksTheOriginalsWhereTheyFitElseNone`, `setupHasAllThreeChoicesWhateverIsPicked`, `setupSaysThatSmallerOnesAreThereForEnglishOnly`; unseen on a device)*
 - [x] Setup's words on space and time count the choice: what is downloaded, what stays, and about how long converting takes by ticket 81's figures *(JVM: `setupAsksTheSameAndNamesTheWholeDownload`, `setupBeginsWithTheSpaceAndTheTimeOfEach`; the sizes follow `SmallerLevel`, which 81 still sets)*
 - [ ] With Smaller, the game is downloaded with stand-ins and Built first. After the shaders, or a skip of them, the cutscenes begin by themselves *(the core by JVM tests: `withSmallerTheGameIsWholeAndPlayableBeforeTheFirstCutsceneComes`, `theCutscenesComeAfterTheShadersOrASkipOfThem`; that the App starts the work then is unseen)*
 - [ ] Setup is done then: Home says Play, and the game starts *(JVM for the step and Home; the start is the handheld's)*
@@ -81,7 +81,7 @@ Every ticked item is proved by JVM tests alone. **No page, line or notification 
 
 **Open decisions (owner)**
 
-- **With Japanese voices setup picks None,** by the spec's "Smaller where it fits, else None"; it picked the Japanese originals where they fitted before. The step says that Smaller is there for English only
+- **With Japanese voices setup picked None,** by the spec's "Smaller where it fits, else None". Settled below: Original
 - **The new words,** once there are pictures: setup's Welcome and Download steps, Home's row, setup's last page, the two notifications. The rows of Smaller are ticket 84's
 
 **The try on the handhelds,** one script in this ticket's worktree (`.tmp/try-85.sh`, not in git, never run; its header says more). Nothing in it reaches Steam:
@@ -89,3 +89,19 @@ Every ticked item is proved by JVM tests alone. **No page, line or notification 
 - **`build`, `setup`, `gone`:** about 5 minutes on the Thor Max, whose free space Smaller asks for. The test App as a new Player has it, with a Steam that is a folder: Welcome, the Download step, the download with stand-ins, a skip of the shaders, the cutscenes that begin by themselves, Home, the notification. No game is played
 - **`play`, `back`:** about 7 minutes on the Nova, the real App: a Build by the App, then the opening made smaller by itself from an original that comes from the PC, and in play (a peek); and a cutscene skipped of whose file another is there
 - Not in it: a metered connection, too little space, a sign-in that ended, Prepare's own download on the way from setup to the Build
+
+### 2026-12-28: open decisions settled
+
+- **Japanese voices in setup: Original where it fits, else None** (the owner, passed on by the orchestrator). New work, done here: `pickedAtFirst`, with `withJapaneseVoicesSetupPicksTheOriginalsWhereTheyFitElseNone`. For English it stays Smaller, else None, and whoever began a download once keeps their choice whatever the voices (`setupKeepsWhatWasChosenOnce`)
+
+**Decided without asking,** beside it:
+
+- Voices changed before the download: what setup picks by itself follows them, and a press made with the voices before counts no more (`voicesThatChangeBeforeTheDownloadChangeThePick`)
+- A download begun with smaller English ones, and Japanese voices since: the step still shows Smaller as picked, so that nobody goes on with a choice that they can't see (`aDownloadThatWasBegunKeepsItsChoiceThroughOtherVoices`)
+- The Storage step spoke of 21 GB for the cutscenes alone. It has the Welcome step's words now
+
+### 2026-12-28: `setup` begun on the Thor Max
+
+The test App as a new Player has it, over a made-up game and a Steam that is a folder. **Seen:** Welcome with its new words, Smaller: Good picked by itself with 138 GB free, None and the second language below it, the words on what is downloaded and what stays; the game with 36 stand-ins and their indexes and no original; then, without a press, both cutscenes downloaded and made (68 s), and setup's last page with "105 of 106 are ready".
+
+**Not seen there:** the shaders' step, since the made-up game lacked the files that shaders are read from and the App passed it over, so neither the wait nor the skip; Home, the notification. The script has the files now. The second walk hadn't begun when the usage limit came, and since then the owner plays on that handheld.
