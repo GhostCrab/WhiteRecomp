@@ -136,11 +136,10 @@ The real App and game, `.tmp/try-87.sh` in all its steps, with the program's own
 - **A break:** the program closed after 46 MB, with one cutscene there. The page said so and kept its code; sent again, that one was "on the handheld already"
 - **A game in the middle:** Play pressed while the third came. The game took input after 4 s, nothing in the movie folder changed while it ran, and the program said "The handheld waits: the game is running". After the game it went on by itself and ended well
 - **In play:** a new game's first cutscene (`z016_us`'s second) played from the MP4 that had come, 6,480 frames by the Runtime's log (a peek of 8 s)
-- **Speed:** about 30 MB/s
 - **Afterwards:** `saves-state.sh compare` "as it was", the cutscenes, the records and `ff13.cfg` as before, the PC's game folder too. The App on the Nova is this ticket's
 
 **Mended after the pictures:** "Receive from a PC" lay below the choices, off the Nova's screen, and stands above them now; Home said "Cutscenes" twice, and says "7 of 106 have come from your PC."
 
-**Not seen on a device:** the notification, the screen off and a low battery during such a transfer (Mods' were seen, ticket 67, by the same service), too little room, Cancel with a PC that reads nothing, setup's step.
+**Not measured:** the speed. **Not seen on a device:** the notification, the screen off and a low battery during such a transfer (Mods' were seen, ticket 67, by the same service), too little room, Cancel with a PC that reads nothing, setup's step.
 
 **For the owner:** the words, from the pictures: `87-page`, `87-question`, `87-chosen`, `87-receive`, `87-receiving`, `87-broken-off`, `87-home-awaited`, `87-home-after`, and of the program `87-pc-program`, `-sending`, `-waits`, `-done`.
