@@ -18,11 +18,11 @@
 - [x] The space on the PC is checked before. Nothing is left behind at the end, after Stop, or after the next start if it was ended *(`withoutTheSpaceNothingIsMade`, `stopEndsTheToolsTellsTheHandheldAndLeavesNothing`, `whatAnEndedProgramLeavesGoesWithTheNextStart`; the window stopped and closed with the real tools at work)*
 - [x] The game's folder is only read, and nothing appears in it or in the folder that the program was started from: Upstream's converter writes a file where it is started for one of its commands *(names, sizes and times of the owner's folder before and after, five runs with the real tools; the converter starts in the program's own folder)*
 - [x] Finished cutscenes beside the game are offered first, as in ticket 87 *(`itSendsWhatIsFinishedAndMakesTheRestAndLeavesNothingBehind`)*
-- [x] A break on either side, or the handheld gone for a while: it goes on, and converts nothing again that has arrived *(JVM: `afterABreakItGoesOnByItselfAndMakesNothingTwice`, `oneWhoseAnswerWasLostIsNeitherMadeNorSentAgain`, and the App's side in `PcCutscenesTest`. With the screen of a handheld off it is unseen)*
+- [x] A break on either side, or the handheld gone for a while: it goes on, and converts nothing again that has arrived *(JVM: `afterABreakItGoesOnByItselfAndMakesNothingTwice`, `oneWhoseAnswerWasLostIsNeitherMadeNorSentAgain`, and the App's side in `PcCutscenesTest`. On the Nova with its screen off and Wi-Fi gone for a minute)*
 - [x] One that can't be converted is named, and the others go on *(`oneThatCannotBeMadeIsNamedAndTheOthersGoOn`, `oneThatFailsOnceIsMadeAgain`, `oneWhoseOriginalIsGoneIsNamed`)*
 - [x] The computer stays usable: the converter leaves it one core at least and runs at low priority *(`theComputerKeepsACoreAndGoesFirst`)*
 - [x] A test on the PC with the shortest cutscene: tools found, tools missing, a break, Stop *(`theRealToolsMakeTheShortestOne`: `z020_us` in both qualities, stopped, and with a break; missing tools with stand-ins)*
-- [ ] On one handheld: two files from the PC to playing. One look at the same scene from the PC and from the handheld in both levels
+- [ ] On one handheld: two files from the PC to playing. One look at the same scene from the PC and from the handheld in both levels *(the first half is seen on the Nova, 2026-12-29. The look: the owner's, see "Left")*
 - [ ] The time for all English cutscenes on the owner's PC, once, with what is left behind on both sides
 - [ ] The owner does it once by the program's words alone. The ledger has a row on the converter's options and where the launcher keeps it
 
@@ -77,7 +77,19 @@ Proved by JVM tests, by the program with copies of the real tools on this PC, an
 
 **Left**
 
-- **The try on the Nova,** one script in this ticket's worktree (`.tmp/try-88.sh`, not in git, never run; its header says more): `send` (two files made and sent, the screen off and Wi-Fi off for 40 s in the middle, then a stop), `play` (a cutscene from the middle of a file, a peek), `back`
 - **The look at both levels from both sides:** the owner has seen the same three scenes from the PC and from the handheld in both levels (ticket 81's clips: "they all looked very similar"). Whether that is enough is the owner's to say
 - **The time for all,** once, when the orchestrator says so: `bash scripts/pc-lock.sh 88 bash .tmp/all-88.sh all good`
 - The owner does it once by the program's words alone; then `Status`
+
+### 2026-12-29: the try on the Nova
+
+The App of 0aa3c5f, the program with copies of the real tools on the PC, over Wi-Fi. `.tmp/try-88.sh`: `send` and `back` passed whole. `play` passed what it looked at; its last line, which closes the game, was missing, and the script's own ending closed it.
+
+- **From the PC to the handheld:** `z010_us` (three cutscenes) and `z020_us`, in Good, 36, 37, 130 and 14 MB, each with the SHA-256 that the App noted. Both files are stand-ins with their index then, and nothing was left on the PC
+- **Gone for a minute:** after the first cutscene the screen went off, and Wi-Fi 3 s later for about a minute. The PC said that the handheld doesn't answer and went on making. The App held the transfer and showed the code, and the rest came by itself with the same code
+- **Stop** while the fourth was made again: "3 of 106 are here" on the handheld, nothing left on the PC
+- **In the game:** `z010_us`'s second cutscene, under the name of the one that a new game opens, plays from its MP4 (a peek of some seconds)
+- **Afterwards:** the movie folder's originals and stand-ins, `ff13.cfg`, the App's records and the Saves as before; the PC's game folder too
+- **Pictures** in the run's `screenshots`: `88-app-making.png`, `88-app-held.png`, `88-app-after.png` (the end), `88-app-stopped.png`, `88-app-home.png`, `88-app-done.png`, `88-playing.png`
+
+**Seen, not mended:** after a break the page counts what came since: "3 cutscenes have come and are checked. 4 of 106 are here", though all four came from this PC in one go. "Receive from a PC" lay below the Nova's edge; ticket 87 moves it up.
