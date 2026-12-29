@@ -252,18 +252,21 @@ class CutsceneChangeTest {
         assertEquals(unfinished, setup.device.record);
     }
 
+    /** Original and Smaller leave it where it is; None is asked about, and takes it away. */
     @Test
-    void takingThatBackLeavesWhatHasCome() throws IOException {
+    void takingThatBackLeavesWhatHasComeButForNone() throws IOException {
         World w = full();
         w.device.record = "cutscenes=from-pc\nstate=DONE\n";
         SmallerCutscenes.Cutscene first = SmallerCutscenes.of(Cutscenes.ALL.get(0)).get(0);
         Path mp4 = Files.write(w.game.resolve("one.mp4"), MadeUpMp4.of(first.scene()));
         SmallerCutscenes.put(w.game, first, mp4, SmallerCutscenes.check(first, mp4, SmallerCutscenes.FOUND, n -> {}));
+        assertTrue(GameDownload.choose(w.device, CutsceneChoice.NONE.made(SmallerLevel.GOOD)));
+        assertTrue(Cutscenes.look(w.game).smaller().has(first, SmallerLevel.GOOD));
+        assertEquals(1, Cutscenes.look(w.game).count(Language.ENGLISH).smaller());
         w.change(CutsceneChoice.NONE);
         w.run();
         assertEquals(new GameDownload(CutsceneChoice.NONE, State.DONE), GameDownload.last(w.device).get());
-        assertTrue(Cutscenes.look(w.game).smaller().has(first));
-        assertEquals(1, Cutscenes.look(w.game).count(Language.ENGLISH).smaller());
+        assertEquals(0, Cutscenes.look(w.game).count(Language.ENGLISH).smaller());
     }
 
     // ---- what is deleted
@@ -559,7 +562,7 @@ class CutsceneChangeTest {
         Cutscenes.Original file = Cutscenes.ALL.get(0);
         assertEquals(FakeDepot.MOVIE, file.name());
         SmallerCutscenes.Cutscene cutscene = SmallerCutscenes.of(file).get(0);
-        Path mp4 = Files.write(cutscene.made(w.game), MadeUpMp4.of(cutscene.scene()));
+        Path mp4 = Files.write(cutscene.made(w.game, SmallerLevel.GOOD), MadeUpMp4.of(cutscene.scene()));
         SmallerCutscenes.put(w.game, cutscene, mp4, SmallerCutscenes.check(cutscene, mp4, "good", n -> {}));
         w.device.record = "cutscenes=smaller:good\nstate=DONE\n";
         assertEquals(Cutscenes.State.SMALLER, Cutscenes.look(w.game).there().get(file));

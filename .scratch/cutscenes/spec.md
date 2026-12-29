@@ -129,7 +129,8 @@ With a PC I can have that done there instead. A small program converts the cutsc
 - **For each file:** download the original, convert its cutscenes one after the other, check them, write the index, and put the stand-in in the original's place. The original goes only when all cutscenes of its file are there and checked. What is done within a file is kept when it is cut short.
 - **Checked** means: the MP4 opens, has the original's number of frames, size and rate, and sound of the same length. Then its size and SHA-256 are written down.
 - **A cutscene that fails twice** is named, its original is kept, so that it still plays, and the others go on. If that leaves too little space, the work stops and says so.
-- **The space needed** is that of the result, and beside it the largest original with its smaller ones and a margin. It is checked before the start and before each file.
+- **The space needed** is that of the result, and beside it the largest original with its smaller ones and a margin. It is checked before the start and before each file. For the start the result counts as large as it usually comes out, about 12.5 GB in all for Good; before each file its own count as large as they can (ticket 86).
+- **Another choice later:** each smaller one plays until what takes its place is there, whole: its file's original, or the same cutscene in the other quality, for which the originals are downloaded again one by one. A repair compares each with its noted SHA-256 and has only what is damaged made again.
 - **It waits** while the game runs, for a Build, for shaders being prepared, for a move of the game, for a low battery and for a connection, and goes on by itself. Nothing is downloaded for it while the game runs either.
 
 ### The core's modules

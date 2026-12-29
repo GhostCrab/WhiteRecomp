@@ -17,6 +17,9 @@ final class DownloadDevice implements GameDownload.Device {
     /** What happens before the device is asked anything or told anything about its files or records. */
     Runnable before = () -> {};
 
+    /** Whether a line about a file found whole counts as something that {@link #before} is run before: a repair has over a hundred alike. */
+    boolean checkedCounts = true;
+
     String record = "";
     String checked = "";
     long free = Long.MAX_VALUE;
@@ -123,6 +126,12 @@ final class DownloadDevice implements GameDownload.Device {
     }
 
     @Override
+    public void smallerIsDamaged() throws IOException {
+        before.run();
+        if (conversion != null) CutsceneConversion.repair(conversion, this);
+    }
+
+    @Override
     public String download() {
         return record;
     }
@@ -140,7 +149,7 @@ final class DownloadDevice implements GameDownload.Device {
 
     @Override
     public void addChecked(String line) {
-        before.run();
+        if (checkedCounts) before.run();
         checked += line + "\n";
     }
 

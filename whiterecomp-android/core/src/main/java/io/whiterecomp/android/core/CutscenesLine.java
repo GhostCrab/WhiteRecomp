@@ -46,7 +46,7 @@ public record CutscenesLine(String text) {
         if (!work.running()) {
             if (!work.problem().isEmpty()) return work.problem();
             if (CutsceneConversion.paused(records)) return "Making the others is paused.";
-            if (CutsceneConversion.done(records)) return ""; // (one went since: the Cutscenes page makes it again)
+            if (CutsceneConversion.done(records)) return "The Cutscenes page makes the others again."; // (they went since)
             return CutsceneConversion.afterShaders(records) ? "The others come once the shaders are prepared." : GOES_ON;
         }
         CutsceneConversion.Progress progress = work.progress();

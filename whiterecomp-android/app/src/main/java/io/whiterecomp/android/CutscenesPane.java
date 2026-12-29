@@ -20,7 +20,7 @@ import java.util.function.Consumer;
  * Settings' Cutscenes tab: which of the game's cutscenes are on this device, and another choice of them. What it says is the core's
  * CutscenesPage; the download's service carries a change out (DownloadService), and while it does, its progress stands here (DownloadPane).
  * After cutscenes were fetched for other voices, it asks whether those of the voices before can go. That the originals are made smaller begins here
- * too, and shows here how far it is and what came of it (ConversionService). For those that a PC sends, "Receive from a PC" opens in this tab.
+ * too, and shows here how far it is and what came of it (ConversionService); another choice can be made meanwhile, which ends that first. For those that a PC sends, "Receive from a PC" opens in this tab.
  */
 final class CutscenesPane implements TabbedPage.Content {
     private final Activity activity;
@@ -84,6 +84,8 @@ final class CutscenesPane implements TabbedPage.Content {
         ConversionService.Status making = ConversionService.status();
         if (!underWay && making.running()) {
             showMaking(pane);
+            showVoices(pane, page, false);
+            CutsceneRows.show(pane, page, change -> press(page, change));
             return;
         }
         if (!underWay) {
@@ -91,20 +93,31 @@ final class CutscenesPane implements TabbedPage.Content {
             String problem = DownloadService.status().problem();
             if (!problem.isEmpty()) Ui.below(pane, Ui.warning(activity, problem), 8);
         }
-        page.notInTheVoices().ifPresent(note -> {
-            Ui.below(pane, Ui.warning(activity, note), 8);
-            Ui.below(pane, Ui.control(activity, R.drawable.ic_download, page.getThem(), underWay ? Ui.Kind.TONAL : Ui.Kind.PRIMARY, () -> press(page, page.gettingThem())), 12);
-        });
-        // (before the choices, which fill the Nova's screen: it is what a Player who picked that comes for)
+        // (what a Player who picked them comes for stands before the choices, which fill the Nova's screen: "Go on", or the way to their PC)
+        boolean smaller = page.chosen().smaller() != null;
+        showVoices(pane, page, !underWay);
         if (!underWay && page.chosen().fromPc()) Ui.below(pane, Ui.control(activity, 0, ReceiveSection.NAME, Ui.Kind.PRIMARY, this::receive), 12);
+        if (!underWay && smaller) showSmaller(pane, page, making.problem());
         CutsceneRows.show(pane, page, change -> press(page, change));
-        if (!underWay) showSmaller(pane, page, making.problem());
+        if (!underWay && !smaller) showSmaller(pane, page, making.problem());
         if (!underWay) pane.post(() -> { // (once the page is on the screen)
             if (pane.isAttachedToWindow()) askAfterwards(page);
         });
     }
 
-    /** How far it is, in place of the choices: they come back once it is over or paused. */
+    /**
+     * That the cutscenes of the voices aren't there, and the way to get them.
+     *
+     * @param first nothing is under way, so that a press here is what the page is for
+     */
+    private void showVoices(LinearLayout pane, CutscenesPage page, boolean first) {
+        page.notInTheVoices().ifPresent(note -> {
+            Ui.below(pane, Ui.warning(activity, note), 8);
+            Ui.below(pane, Ui.control(activity, R.drawable.ic_download, page.getThem(), first ? Ui.Kind.PRIMARY : Ui.Kind.TONAL, () -> press(page, page.gettingThem())), 12);
+        });
+    }
+
+    /** How far it is, above the choices. */
     private void showMaking(LinearLayout pane) {
         Ui.below(pane, Ui.body(activity, CutsceneConversion.downloads(ConversionService.records(activity))
                 ? "The originals are downloaded and made smaller, one after the other. Each goes once its smaller one is checked."
@@ -119,6 +132,7 @@ final class CutscenesPane implements TabbedPage.Content {
         }, changed);
         Ui.below(pane, Ui.body(activity, "You can play at any time: it waits then, and goes on by itself. You can use other apps too, and the screen can go off."), 12);
         Ui.below(pane, Ui.control(activity, 0, "Pause", Ui.Kind.TONAL, () -> ConversionService.pause(activity)), 14);
+        Ui.below(pane, Ui.section(activity, "Or another choice"), 18);
     }
 
     /** What can be made smaller, or what became of it. */
@@ -160,11 +174,11 @@ final class CutscenesPane implements TabbedPage.Content {
     }
 
     private void press(CutscenesPage page, Change change) {
-        DeviceCutscenes.ask(activity, page, change, () -> open.accept(LauncherPage.STEAM), () -> open.accept(LauncherPage.BUILD_NOW), () -> {
+        DeviceCutscenes.ask(activity, page, change, () -> open.accept(LauncherPage.STEAM), () -> open.accept(LauncherPage.BUILD_NOW), () -> ConversionService.instead(activity, () -> {
             if (page.makesSmaller(change)) act(() -> ConversionService.begin(activity, change, page.toDownload(change) > 0));
             else if (page.awaits(change)) await(change);
             else begin(change);
-        });
+        }));
     }
 
     private void begin(Change change) {
@@ -191,7 +205,7 @@ final class CutscenesPane implements TabbedPage.Content {
         Optional<CutscenesPage.Question> question = change.flatMap(page::question);
         if (!question.isPresent()) return;
         asking = ConfirmDialog.showUnasked(activity, question.get().title(), "The " + page.spoken().label + " ones are here now. " + question.get().text(), question.get().yes(), "Keep both",
-                () -> begin(change.get()));
+                () -> ConversionService.instead(activity, () -> begin(change.get())));
         asking.setOnCancelListener(d -> {
             try {
                 GameDownload.asked(records);

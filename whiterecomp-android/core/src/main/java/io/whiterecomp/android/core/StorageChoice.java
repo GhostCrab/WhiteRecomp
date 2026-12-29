@@ -149,7 +149,7 @@ public final class StorageChoice {
         long free = device.freeBytes(folder);
         long needed = needed(device, folder) + cutscenes.originals().stream().mapToLong(Cutscenes::bytes).sum() - bytes;
         // (what is there of the English ones is counted by what is still to be made of them, and gives its room back)
-        if (cutscenes.smaller() != null) needed += smallerBytes(there, cutscenes.smaller()) + there.bytesThere(SmallerCutscenes.LANGUAGE) + there.bytesSmaller();
+        if (cutscenes.smaller() != null) needed += smallerBytes(there, cutscenes.smaller()) + there.bytesThere(SmallerCutscenes.LANGUAGE) + there.bytesSmaller(SmallerCutscenes.LANGUAGE);
         return free < 0 || free >= needed ? Optional.empty()
                 : Optional.of("The game takes " + sizeRoundedUp(needed) + " more in its place with this choice, what the Build needs there included. There are " + size(free) + " free.");
     }

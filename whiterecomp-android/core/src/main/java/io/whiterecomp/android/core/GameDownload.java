@@ -3,6 +3,7 @@ package io.whiterecomp.android.core;
 
 import io.whiterecomp.android.core.Cutscenes.Language;
 import io.whiterecomp.android.core.fetch.StoppedException;
+import io.whiterecomp.android.core.files.Sha1;
 import io.whiterecomp.android.core.steam.DepotFile;
 import io.whiterecomp.android.core.steam.SteamAccount;
 import io.whiterecomp.android.core.steam.SteamException;
@@ -11,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
@@ -25,8 +27,12 @@ import java.util.stream.Collectors;
  * runs: nothing is downloaded, and no file changes, meanwhile. Before anything is downloaded over a
  * metered connection, the Player is asked (MeteredQuestion), once Steam has said how much it is.
  *
- * <p>Another choice of cutscenes over a whole game is one too ({@link #change}): the originals that the Player has deleted go first, without
- * Steam, and it is only asked when something has to come from it.
+ * <p>Another choice of cutscenes over a whole game is one too ({@link #change}): what the Player has deleted of them goes first, originals and
+ * smaller ones, without Steam, and it is only asked when something has to come from it. Where originals are wanted in place of smaller ones, those
+ * of a file go when its original is there, whole, and play until then.
+ *
+ * <p>A repair reads the smaller ones too, and takes away what isn't as it was when it was made ({@link Device#smallerIsDamaged}): CutsceneConversion
+ * makes that again.
  *
  * @param cutscenes which of them are wanted
  */
@@ -105,6 +111,9 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
          * @param smaller some of them smaller ones
          */
         void cutscenesAreThere(boolean smaller) throws IOException;
+
+        /** A smaller cutscene that was made isn't whole any more, and is about to be taken away: it has to be made again (CutsceneConversion.repair). */
+        void smallerIsDamaged() throws IOException;
     }
 
     /** Told how far it is, by many threads: bytes read while CHECKING, bytes of the game that are there while DOWNLOADING. */
@@ -138,8 +147,8 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
      * The Player wants other cutscenes, and {@link #run} then does it. Of a game that is whole nothing else is looked at; a download that
      * isn't over goes on with the new choice.
      *
-     * @param delete the languages whose originals go, which the Player has said yes to
-     * @param thenAsk the language whose originals the Player is asked about once this is done ({@link #asksAbout}); null for none
+     * @param delete the languages whose cutscenes go, originals and smaller ones, which the Player has said yes to
+     * @param thenAsk the language whose cutscenes the Player is asked about once this is done ({@link #asksAbout}); null for none
      */
     public static void change(Records records, CutsceneChoice cutscenes, Set<Language> delete, Language thenAsk) throws IOException {
         boolean alone = !unfinished(records).isPresent() || !extra(records, ALONE).isEmpty();
@@ -191,12 +200,12 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         return unfinished(records).isPresent() && !extra(records, ALONE).isEmpty();
     }
 
-    /** The languages whose originals are still to be deleted, which takes no sign-in. */
+    /** The languages whose cutscenes are still to be deleted, which takes no sign-in. */
     public static Set<Language> deleting(Records records) {
         return CutsceneChoice.languages(value(records.download(), DELETE));
     }
 
-    /** The language whose originals the Player is to be asked about, since those of another one were fetched for new voices. */
+    /** The language whose cutscenes the Player is to be asked about, since those of another one were fetched for new voices. */
     public static Optional<Language> asksAbout(Records records) {
         if (unfinished(records).isPresent()) return Optional.empty();
         return CutsceneChoice.languages(value(records.download(), ASK)).stream().findFirst();
@@ -298,8 +307,13 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
     public static void run(Device device, SteamPort steam, SteamAccount account, Progress progress) throws IOException {
         GameDownload wish = unfinished(device).orElseThrow(StoppedException::new);
         boolean more = wish.delete(device, progress);
+        wish.checkSmaller(device, progress);
         if (more) DepotRounds.run(files(device), progress, shown -> wish.once(device, steam, account, shown));
         Path folder = folder(device);
+        // (originals that were there already, or that got their place just before an end)
+        for (Cutscenes.Original file : Cutscenes.ALL) {
+            while (!device.unlessGameRuns(() -> wish.originalIsThere(folder, file))) waitForTheGamesEnd(device, progress);
+        }
         // (stand-ins that were there already may be of an App that wrote no index)
         while (!device.unlessGameRuns(() -> CutsceneIndex.completeAll(folder))) waitForTheGamesEnd(device, progress);
         Cutscenes there = Cutscenes.look(folder);
@@ -313,8 +327,56 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         while (!device.unlessGameRuns(() -> device.cutscenesAreThere(smaller))) waitForTheGamesEnd(device, progress);
     }
 
+    /** The original of that file plays from here on, where originals are wanted: its smaller ones have had their time. */
+    private void originalIsThere(Path folder, Cutscenes.Original file) throws IOException {
+        if (cutscenes.originals().contains(file.language()) && Cutscenes.isThere(folder, file)) SmallerCutscenes.delete(folder, file);
+    }
+
     /**
-     * Deletes the originals that the Player wants gone, each in one step and none under a running game.
+     * Reads the smaller cutscenes, for a repair: one that isn't as it was noted is taken away, so that nothing damaged plays. One without a note
+     * that is whole gets one, so that nothing is downloaded for it.
+     */
+    private void checkSmaller(Device device, Progress progress) throws IOException {
+        if (!cutscenes.wantsSmaller() || alone(device)) return;
+        Path folder = folder(device);
+        SmallerCutscenes there = SmallerCutscenes.look(folder);
+        List<SmallerCutscenes.Cutscene> all = there.toCheck();
+        long total = all.stream().mapToLong(cutscene -> cutscene.in(folder).toFile().length()).sum();
+        long[] read = {0};
+        Set<String> checked = new HashSet<>(Arrays.asList(device.checked().split("\n")));
+        for (SmallerCutscenes.Cutscene cutscene : all) {
+            if (device.stopped()) throw new StoppedException();
+            Path mp4 = cutscene.in(folder);
+            String line = "smaller " + mp4.toFile().length() + " " + mp4.toFile().lastModified() + " " + mp4;
+            if (there.isNoted(cutscene) && checked.contains(line)) {
+                read[0] += mp4.toFile().length();
+                continue;
+            }
+            Sha1.Read far = n -> {
+                if (device.stopped()) throw new StoppedException();
+                read[0] += n;
+                progress.at(Stage.CHECKING, Math.min(read[0], total), total);
+            };
+            if (!there.isNoted(cutscene)) {
+                SmallerCutscenes.Checked found;
+                try {
+                    found = SmallerCutscenes.check(cutscene, mp4, SmallerCutscenes.FOUND, far);
+                } catch (Mp4.Bad e) {
+                    continue; // (whoever put it there: it isn't ours)
+                }
+                while (!device.unlessGameRuns(() -> SmallerCutscenes.put(folder, cutscene, mp4, found))) waitForTheGamesEnd(device, progress);
+            } else if (there.damaged(cutscene, far)) {
+                changesBegin(device);
+                device.smallerIsDamaged(); // (first: cut short after it, nothing is found to do)
+                while (!device.unlessGameRuns(() -> SmallerCutscenes.forget(folder, cutscene))) waitForTheGamesEnd(device, progress);
+            } else {
+                device.addChecked(line);
+            }
+        }
+    }
+
+    /**
+     * Deletes the cutscenes that the Player wants gone, each in one step and none under a running game.
      *
      * @return whether anything is left that takes Steam
      */
@@ -336,9 +398,14 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
                 if (device.stopped()) throw new StoppedException();
                 progress.at(Stage.DELETING, i, all.size());
                 Cutscenes.Original file = all.get(i);
-                while (!device.unlessGameRuns(() -> gone[0] &= Cutscenes.putStandIn(folder, file))) waitForTheGamesEnd(device, progress);
+                while (!device.unlessGameRuns(() -> {
+                    gone[0] &= Cutscenes.putStandIn(folder, file);
+                    SmallerCutscenes.delete(folder, file);
+                })) waitForTheGamesEnd(device, progress);
             }
             if (!gone[0]) return true; // (the plan sees to those)
+            // (what a PC had sent of one that isn't whole)
+            while (delete.contains(SmallerCutscenes.LANGUAGE) && !device.unlessGameRuns(() -> PcCutscenes.discard(folder))) waitForTheGamesEnd(device, progress);
             device.flush();
             keep(device, extra(device, METERED_YES) + extra(device, ALONE) + extra(device, ASK));
         }
@@ -377,12 +444,28 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
                 read[0] += n;
                 progress.at(Stage.CHECKING, Math.min(read[0], toRead), toRead);
             });
-            new DepotDownloader(depot, folder, files(device), checked, (done, total) -> progress.at(Stage.DOWNLOADING, done, total)).run(plan);
+            new DepotDownloader(depot, folder, files(device, file -> {
+                Optional<Cutscenes.Original> original = Cutscenes.named(file);
+                if (original.isPresent()) originalIsThere(folder, original.get());
+            }), checked, (done, total) -> progress.at(Stage.DOWNLOADING, done, total)).run(plan);
         }
     }
 
+    private interface Placed {
+        void placed(DepotFile file) throws IOException;
+    }
+
     private static DepotDownloader.Device files(Device device) {
+        return files(device, file -> {});
+    }
+
+    private static DepotDownloader.Device files(Device device, Placed placed) {
         return new DepotDownloader.Device() {
+            @Override
+            public void placed(DepotFile file) throws IOException {
+                placed.placed(file);
+            }
+
             @Override
             public long freeBytes(Path folder) {
                 return device.freeBytes(folder);

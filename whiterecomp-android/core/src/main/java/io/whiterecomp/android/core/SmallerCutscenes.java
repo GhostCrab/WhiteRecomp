@@ -56,14 +56,14 @@ public final class SmallerCutscenes {
             return file.in(game).resolveSibling(name());
         }
 
-        /** Where it lies once it is whole and isn't checked yet. */
-        Path made(Path game) {
-            return file.in(game).resolveSibling(name() + ".new");
+        /** Where it lies once it is whole and isn't checked yet. Its quality is in the name: another one may be wanted by the time it is found. */
+        Path made(Path game, SmallerLevel level) {
+            return file.in(game).resolveSibling(name() + "." + level.word() + ".new");
         }
 
         /** Where the converter writes it before that. */
-        Path making(Path game) {
-            return file.in(game).resolveSibling(name() + ".new" + MAKING);
+        private Path making(Path game, SmallerLevel level) {
+            return file.in(game).resolveSibling(made(game, level).getFileName() + MAKING);
         }
     }
 
@@ -71,6 +71,10 @@ public final class SmallerCutscenes {
     record Checked(String name, long bytes, String sha256, String level) {
         private String line() {
             return name + " " + bytes + " " + sha256 + " " + level + "\n";
+        }
+
+        private boolean inAnother(SmallerLevel wanted) {
+            return !level.equals(wanted.word()) && SmallerLevel.of(level).word().equals(level);
         }
     }
 
@@ -105,14 +109,28 @@ public final class SmallerCutscenes {
         return found != null && cutscene.in(game).toFile().length() == found.bytes();
     }
 
+    /** The same in the quality that is wanted. One that the App didn't make has none that it knows, and is as good as any. */
+    boolean has(Cutscene cutscene, SmallerLevel level) {
+        return has(cutscene) && !noted.get(cutscene.name()).inAnother(level);
+    }
+
     /** Whether all of the file's are. */
     boolean hasAll(Original file) {
         return file.language() == LANGUAGE && of(file).stream().allMatch(this::has);
     }
 
+    boolean hasAll(Original file, SmallerLevel level) {
+        return file.language() == LANGUAGE && of(file).stream().allMatch(cutscene -> has(cutscene, level));
+    }
+
     /** How large those of the file are together. */
     long bytes(Original file) {
-        return of(file).stream().filter(this::has).mapToLong(c -> noted.get(c.name()).bytes()).sum();
+        return of(file).stream().mapToLong(this::bytes).sum();
+    }
+
+    /** How large it is; 0 when it isn't there. */
+    long bytes(Cutscene cutscene) {
+        return has(cutscene) ? noted.get(cutscene.name()).bytes() : 0;
     }
 
     /** The quality of any of them, by the record. */
@@ -188,8 +206,68 @@ public final class SmallerCutscenes {
 
     /** What a converter that was ended may have left of it. */
     static void deleteHalfMade(Path game, Cutscene cutscene) throws IOException {
-        Folders.deleteFile(cutscene.making(game));
-        Folders.deleteFile(cutscene.made(game));
+        for (SmallerLevel level : SmallerLevel.values()) {
+            deleteIfThere(cutscene.making(game, level)); // (first: one that is renamed meanwhile has the other name)
+            deleteIfThere(cutscene.made(game, level));
+        }
+    }
+
+    // ---- and taken away
+
+    /**
+     * All smaller ones of a file go, and what is known of them: they aren't wanted any more, or its original is there again. The note goes last,
+     * so that whatever ends it the rest is found again. The file's index stays, for its stand-in (CutsceneIndex), and so does an MP4 that the
+     * record doesn't have: that is somebody else's. Not while a game runs.
+     */
+    static void delete(Path game, Original file) throws IOException {
+        List<Cutscene> all = of(file);
+        for (Cutscene cutscene : all) deleteHalfMade(game, cutscene);
+        forget(game, all);
+    }
+
+    /** One that is damaged or gone, by {@link #damaged}: it isn't there any more, and can be made again. */
+    static void forget(Path game, Cutscene cutscene) throws IOException {
+        forget(game, Collections.singletonList(cutscene));
+    }
+
+    private static void forget(Path game, List<Cutscene> cutscenes) throws IOException {
+        synchronized (SmallerCutscenes.class) {
+            Map<String, Checked> all = read(game);
+            boolean any = false;
+            for (Cutscene cutscene : cutscenes) {
+                if (!all.containsKey(cutscene.name())) continue;
+                deleteIfThere(cutscene.in(game));
+                all.remove(cutscene.name());
+                any = true;
+            }
+            if (!any) return;
+            if (all.isEmpty()) Folders.deleteFile(game.resolve(RECORD));
+            else write(game, all);
+        }
+    }
+
+    private static void deleteIfThere(Path file) throws IOException {
+        if (Files.exists(file)) Folders.deleteFile(file);
+    }
+
+    // ---- looked at again, by a repair
+
+    /** Those that the record has, or that lie in their place without a note. */
+    List<Cutscene> toCheck() {
+        List<Cutscene> all = new ArrayList<>();
+        for (Original file : Cutscenes.ALL) {
+            for (Cutscene cutscene : of(file)) if (noted.containsKey(cutscene.name()) || Files.isRegularFile(cutscene.in(game))) all.add(cutscene);
+        }
+        return all;
+    }
+
+    boolean isNoted(Cutscene cutscene) {
+        return noted.containsKey(cutscene.name());
+    }
+
+    /** Whether one that is noted isn't there any more as it was when it was checked: gone, of another size, or with another content. */
+    boolean damaged(Cutscene cutscene, Sha1.Read read) throws IOException {
+        return !has(cutscene) || !sha256(cutscene.in(game), read).equals(noted.get(cutscene.name()).sha256());
     }
 
     // ---- the record: a line for each, "name bytes sha256 quality"

@@ -68,6 +68,9 @@ class SmallerFromSteamTest {
         Folders.before = () -> {};
     }
 
+    /** How large the smaller ones come out in a world with a storage of its own, against what is usual. */
+    private double sizes = 1;
+
     /** What one takes that is being made: its original, and its smaller ones as large as they can come out. */
     private static long takes(Original file) {
         return file.bytes() + most(file);
@@ -134,8 +137,7 @@ class SmallerFromSteamTest {
             for (Original file : left) {
                 used += file.in(game).toFile().length() > 1 << 20 ? file.bytes() : part(file).length();
                 for (Cutscene cutscene : SmallerCutscenes.of(file)) {
-                    // (each as large as it can come out)
-                    if (Files.exists(cutscene.in(game)) || Files.exists(cutscene.made(game))) used += SmallerLevel.GOOD.mostBytes(cutscene.scene().frames());
+                    if (Files.exists(cutscene.in(game)) || Files.exists(cutscene.made(game, SmallerLevel.GOOD))) used += (long) (sizes * SmallerLevel.GOOD.usualBytes(cutscene.scene().frames()));
                 }
             }
             return used;
@@ -220,6 +222,42 @@ class SmallerFromSteamTest {
         assertEquals(106, w.started.size());
         assertTrue(w.mostOriginals <= 2, w.mostOriginals + " originals at once");
         assertTrue(w.leastFree > 0, "it ran out of room by " + -w.leastFree);
+    }
+
+    /** As much room, and all of them come out larger than usual: it goes as far as it can, and stops before a file, which it says. */
+    @Test
+    void largerOnesThanUsualStopItCleanlyBeforeAFile() throws IOException {
+        for (double larger : new double[] {1.05, 1.15, 1.4}) {
+            sizes = larger;
+            World w = new World(Cutscenes.ALL.stream().filter(f -> f.language() == Language.ENGLISH).toArray(Original[]::new));
+            w.room = CutsceneConversion.neededWithDownload(Cutscenes.look(w.game), SmallerLevel.GOOD);
+            w.pressed();
+            String said = "";
+            try {
+                w.run();
+            } catch (GameFilesException e) {
+                said = e.getMessage();
+            }
+            String when = "larger by " + larger;
+            Cutscenes there = Cutscenes.look(w.game);
+            assertTrue(w.leastFree > 0, when + ": it ran out of room by " + -w.leastFree);
+            assertEquals(List.of(), w.originals(), when + ": an original is left halfway");
+            w.nothingIsLeftOver();
+            int made = 0;
+            for (Original file : Cutscenes.ALL) {
+                if (file.language() != Language.ENGLISH) continue;
+                long of = SmallerCutscenes.of(file).stream().filter(there.smaller()::has).count();
+                assertTrue(of == 0 || there.there().get(file) == State.SMALLER, when + ": " + file.name() + " has " + of);
+                made += of;
+            }
+            assertEquals(made == 106, said.isEmpty(), when + ": " + made + " made, and it said: " + said);
+            if (made < 106) assertTrue(said.startsWith("The next original and what is made of it need "), said);
+            if (larger > 1.3) assertTrue(made < 106, "there was room for all, so nothing is shown");
+            assertTrue(made > 80, when + ": only " + made);
+            w.room += 8_000_000_000L; // (somebody made room, and pressed "Try again")
+            w.run();
+            assertEquals(new Cutscenes.Count(106, 0, 0), Cutscenes.look(w.game).count(Language.ENGLISH), when);
+        }
     }
 
     /** The next one comes while the converter works, and not before there is room for both. */

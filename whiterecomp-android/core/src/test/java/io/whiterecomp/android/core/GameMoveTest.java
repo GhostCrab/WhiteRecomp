@@ -133,6 +133,68 @@ class GameMoveTest {
         game = filesIn(from);
     }
 
+    // ---- the smaller cutscenes, their record and their index
+
+    private static final SmallerCutscenes.Cutscene CUTSCENE = SmallerCutscenes.of(Cutscenes.ALL.get(0)).get(0);
+
+    private void aSmallerCutscene() throws IOException {
+        write(from, "white_data/movie/z000_us.win32.wmp", "x".repeat(4096));
+        CutsceneIndex.put(from, CUTSCENE.file());
+        Path made = Files.write(CUTSCENE.made(from, SmallerLevel.GOOD), MadeUpMp4.of(CUTSCENE.scene()));
+        SmallerCutscenes.put(from, CUTSCENE, made, SmallerCutscenes.check(CUTSCENE, made, "good", n -> {}));
+    }
+
+    /** Where the game is by now it is whole, by its content too, and what is known of it is known. */
+    private void isWholeWhereTheGameIs(String when) throws IOException {
+        Path game = device.chosen;
+        Cutscenes there = Cutscenes.look(game);
+        assertEquals(Cutscenes.State.SMALLER, there.there().get(CUTSCENE.file()), when);
+        assertTrue(there.smaller().has(CUTSCENE, SmallerLevel.GOOD), when);
+        assertFalse(there.smaller().damaged(CUTSCENE, n -> {}), when);
+        assertEquals(CutsceneIndex.text(CUTSCENE.file()), Files.readString(CutsceneIndex.path(CUTSCENE.file().in(game))), when);
+    }
+
+    /** Moved by a rename and by copies, ended at every step; and gone on with, or taken back. */
+    @Test
+    void theSmallerCutscenesGoAlongAndStayWholeWhenItIsCancelled() throws IOException {
+        for (boolean oneVolume : new boolean[] {true, false}) {
+            for (boolean cancelled : new boolean[] {true, false}) {
+                int ends = 0;
+                for (int at = 0; ; at++, ends++) {
+                    String when = (oneVolume ? "a rename" : "copies") + (cancelled ? ", taken back" : "") + ", ended at " + at;
+                    io.whiterecomp.android.core.files.Folders.delete(from);
+                    io.whiterecomp.android.core.files.Folders.delete(to);
+                    device.record = "";
+                    device.steps = 0;
+                    device.killAfter = -1;
+                    device.oneVolume = oneVolume;
+                    theGameIsInOnePlace();
+                    aSmallerCutscene();
+                    GameMove.begin(device, from.toString(), to.toString());
+                    device.steps = 0;
+                    device.killAfter = at;
+                    boolean killed = false;
+                    try {
+                        GameMove.run(device, (done, total) -> {});
+                    } catch (Killed e) {
+                        killed = true;
+                    }
+                    device.killAfter = -1;
+                    boolean renamedAndNotNoted = oneVolume && !Files.exists(from) && device.chosen.equals(from); // (no game starts then)
+                    if (!renamedAndNotNoted) isWholeWhereTheGameIs(when);
+                    device.flushed |= oneVolume; // (a rename has no copy that could be lost)
+                    if (cancelled) GameMove.cancel(device);
+                    else GameMove.run(device, (done, total) -> {});
+                    isWholeWhereTheGameIs(when + ", and then");
+                    assertEquals(java.util.Optional.empty(), GameMove.unfinished(device), when);
+                    if (!cancelled) assertEquals(to, device.chosen, when);
+                    if (!killed) break;
+                }
+                assertTrue(ends >= 5, "ended only " + ends + " times");
+            }
+        }
+    }
+
     private static void write(Path folder, String path, String text) throws IOException {
         Path file = folder.resolve(path);
         Files.createDirectories(file.getParent());

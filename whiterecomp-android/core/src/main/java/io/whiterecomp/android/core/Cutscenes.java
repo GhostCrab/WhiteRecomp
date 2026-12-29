@@ -138,6 +138,11 @@ public record Cutscenes(Map<Original, State> there, SmallerCutscenes smaller) {
         return new Cutscenes(Collections.unmodifiableMap(there), smaller);
     }
 
+    /** Whether that original is there, whole. */
+    static boolean isThere(Path game, Original file) {
+        return state(file.in(game)) == State.ORIGINAL;
+    }
+
     /** By the file alone. */
     private static State state(Path file) {
         long size = file.toFile().length(); // (0 too when there is none)
@@ -163,7 +168,19 @@ public record Cutscenes(Map<Original, State> there, SmallerCutscenes smaller) {
 
     /** Whether there is any smaller one. */
     public boolean anySmaller() {
-        return count(SmallerCutscenes.LANGUAGE).smaller() > 0;
+        return Arrays.stream(Language.values()).anyMatch(this::anySmaller);
+    }
+
+    /** Whether there is any smaller one of that language. */
+    public boolean anySmaller(Language language) {
+        return bytesSmaller(language) > 0;
+    }
+
+    /** The languages of which there is anything that takes space: an original, or a smaller one. */
+    Set<Language> languages() {
+        Set<Language> all = present();
+        for (Language language : Language.values()) if (anySmaller(language)) all.add(language);
+        return all;
     }
 
     /**
@@ -203,13 +220,13 @@ public record Cutscenes(Map<Original, State> there, SmallerCutscenes smaller) {
     }
 
     /** How large its smaller ones are that are there. */
-    public long bytesSmaller() {
-        return there.keySet().stream().filter(file -> file.language() == SmallerCutscenes.LANGUAGE).mapToLong(smaller::bytes).sum();
+    public long bytesSmaller(Language language) {
+        return there.keySet().stream().filter(file -> file.language() == language).mapToLong(smaller::bytes).sum();
     }
 
-    /** The English files of which there is neither the original nor every smaller one: their originals have to come from Steam. */
-    List<Original> toDownload() {
-        return there.entrySet().stream().filter(e -> e.getKey().language() == SmallerCutscenes.LANGUAGE && (e.getValue() == State.STAND_IN || e.getValue() == State.MISSING))
+    /** The English files of which there is neither the original nor every smaller one in that quality: their originals have to come from Steam. */
+    List<Original> toDownload(SmallerLevel level) {
+        return there.entrySet().stream().filter(e -> e.getKey().language() == SmallerCutscenes.LANGUAGE && e.getValue() != State.ORIGINAL && !smaller.hasAll(e.getKey(), level))
                 .map(Map.Entry::getKey).collect(Collectors.toList());
     }
 

@@ -125,7 +125,12 @@ public final class DownloadService extends WorkService {
     private static void run(Context context) {
         status = new Status(true, null, 0, 0, "", false);
         context.getSystemService(NotificationManager.class).cancel(PAUSED_BY_ANDROID);
-        context.startForegroundService(new Intent(context, DownloadService.class));
+        try {
+            context.startForegroundService(new Intent(context, DownloadService.class));
+        } catch (IllegalStateException e) { // (the Player left the App in this very moment: Android starts nothing then)
+            Log.w(LauncherActivity.TAG, "the download begins when the App is in front again", e);
+            status = IDLE;
+        }
     }
 
     /** Goes on with a download that was cut short. Not with one that the Player paused, or was told of a problem with. */
@@ -325,6 +330,11 @@ public final class DownloadService extends WorkService {
         @Override
         public void cutscenesAreThere(boolean smaller) throws IOException {
             OptionsTable.playCutscenes(new RuntimeConfigFile(getExternalFilesDir(null), () -> false), smaller);
+        }
+
+        @Override
+        public void smallerIsDamaged() throws IOException {
+            CutsceneConversion.repair(ConversionService.records(DownloadService.this), this);
         }
     }
 }

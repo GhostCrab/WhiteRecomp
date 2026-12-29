@@ -159,7 +159,8 @@ final class DownloadPane {
 
     private void beginningWords(LinearLayout pane, DownloadService.Status now, GameFiles game, boolean there) {
         Ui.below(pane, Ui.heading(activity, there ? "Repair the game" : "Download the game"), 0);
-        Ui.below(pane, Ui.body(activity, there ? "Checks every file against Steam's and downloads only what is damaged or missing."
+        boolean smaller = there && DeviceCutscenes.wanted(activity, storage).smaller() != null;
+        Ui.below(pane, Ui.body(activity, there ? "Checks every file against Steam's and downloads only what is damaged or missing." + (smaller ? " A damaged smaller cutscene is made again." : "")
                 : "It goes on while you use other apps and with the screen off. You can pause it at any time. The game goes here: " + game.folder()), 6);
         if (!now.problem().isEmpty()) Ui.below(pane, Ui.warning(activity, now.problem()), 8);
     }

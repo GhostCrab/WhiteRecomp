@@ -39,7 +39,7 @@ class CutscenesLineTest {
     }
 
     private static Work at(Stage stage, String waitsFor, Download download, String problem) {
-        return new Work(true, new Progress(stage, waitsFor, 0, 106, 0, 1, download, problem), "");
+        return new Work(true, new Progress(stage, waitsFor, 0, 106, 0, 1, download, problem, false), "");
     }
 
     private static Cutscenes.Original file(String number) {
@@ -68,8 +68,8 @@ class CutscenesLineTest {
         assertEquals(ready + " Making the others is paused.", line(NOTHING));
         w.record = "after the shaders\nfrom steam\n";
         assertEquals(ready + " The others come once the shaders are prepared.", line(NOTHING));
-        w.record = "done\nfrom steam\n";
-        assertEquals(ready, line(NOTHING));
+        w.record = "done\nfrom steam\n"; // (the others went since)
+        assertEquals(ready + " The Cutscenes page makes the others again.", line(NOTHING));
     }
 
     @Test
@@ -79,7 +79,7 @@ class CutscenesLineTest {
         for (Cutscenes.Original file : Cutscenes.ALL) {
             if (file.language() != Language.ENGLISH) continue;
             for (SmallerCutscenes.Cutscene cutscene : SmallerCutscenes.of(file)) {
-                Path mp4 = java.nio.file.Files.write(cutscene.made(w.game), new byte[] {1}); // (its look is the record's: PcCutscenesTest has whole ones)
+                Path mp4 = java.nio.file.Files.write(cutscene.made(w.game, SmallerLevel.GOOD), new byte[] {1}); // (its look is the record's: PcCutscenesTest has whole ones)
                 SmallerCutscenes.put(w.game, cutscene, mp4, new SmallerCutscenes.Checked(cutscene.name(), 1, "0".repeat(64), SmallerCutscenes.FOUND));
                 if (file.number().equals("016") && cutscene.number() == 2) assertEquals(Cutscenes.look(w.game).count(Language.ENGLISH).smaller() + " of 106 have come from your PC.", line(NOTHING));
             }
