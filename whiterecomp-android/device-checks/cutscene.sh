@@ -5,14 +5,17 @@
 #
 #   device-checks/cutscene.sh index WMP       what stands in an original's index, from the PC's copy, which is only read: a line for each of
 #                                             its cutscenes, "place frames width height rate rate_div" (from whiterecomp-android/)
+#   device-checks/cutscene.sh folder          where the game's movie folder is on the device
 #   device-checks/cutscene.sh put FILE...     MP4s and indexes (NAME.wmp.heads) into the game's movie folder; again for more
 #   device-checks/cutscene.sh cut NAME...     a stand-in, the first 4 KB, in place of a whole original
+#   device-checks/cutscene.sh away NAME...    a file that is there renamed, so that put can take its name: the App's own index, for one
 #   device-checks/cutscene.sh back            all of that undone, and the folder's names, sizes and times compared with those before the first
 #
 # The names decide what plays (docs/upstream-touchpoints.md, "Cutscene playback"): NAME.mp4 for a file's first cutscene, NAME_PLACE.mp4
 # for the others, and which player comes first is XRC_MOVIES in ff13.cfg.
-# put and cut write down each step before they do it, so back undoes one that was cut off too. They refuse a name that is there
-# already, and all three refuse while a game runs.
+# put, cut and away write down each step before they do it, so back undoes one that was cut off too. put refuses a name that is there
+# already, and all of them refuse while a game runs. The App gives a stand-in its index when it is opened (DeviceCutscenes): one that came
+# beside a stand-in of cut's goes with it.
 # Env: KEEP: the record's folder (default .tmp/cutscenes-DEVICE in the repo, which git ignores; it goes once everything is as it was).
 # ANDROID_SERIAL and ADB: see adb.sh.
 set -euo pipefail
@@ -80,6 +83,25 @@ cut_down() { # cut_down NAME...
 		echo "$name is a stand-in now, its original beside it as $name.aside"
 	done
 }
+away() { # away NAME...
+	local name there
+	for name in "$@"; do
+		there=$(on_device "$MOVIES/$name") || return 1
+		[[ "$there" == there ]] || { echo "$name isn't there: nothing was put away"; return 1; }
+	done
+	begin || return 1
+	for name in "$@"; do
+		echo "away $name" >> "$KEEP/done"
+		adb shell "mv '$MOVIES/$name' '$MOVIES/$name.aside'" < /dev/null
+		echo "$name is put away as $name.aside"
+	done
+}
+time_back() { # time_back NAME: that of a renamed file, as it was before. The Thor Max's shared storage gave an original of 1.7 GB, whose
+	# content was the PC's to the byte, the time of its renaming; only for one of the size it had
+	local size time
+	read -r size time < <(sed -n "s/^$1 //p" "$KEEP/listing") || return 0
+	adb shell "cd '$MOVIES' && if [ \"\$(stat -c %s '$1' 2> /dev/null)\" = $size ]; then touch -m -d @$time '$1'; fi" < /dev/null
+}
 back() {
 	local what name now
 	[[ -f "$KEEP/listing" ]] || { echo "no cutscene was put on this device from here ($KEEP)"; return 1; }
@@ -88,9 +110,11 @@ back() {
 		while read -r what name; do
 			case $what in
 				put) adb shell "rm -f '$MOVIES/$name'" < /dev/null ;;
-				cut) adb shell "cd '$MOVIES' && { test ! -e '$name.aside' || mv '$name.aside' '$name'; } && rm -f '$name.cut'" < /dev/null ;;
+				cut | away) adb shell "cd '$MOVIES' && { test ! -e '$name.aside' || mv '$name.aside' '$name'; } && rm -f '$name.cut'" < /dev/null ;;
 			esac
-		done < "$KEEP/done"
+			if [[ "$what" == cut ]] && ! grep -q "^$name.heads " "$KEEP/listing"; then adb shell "rm -f '$MOVIES/$name.heads'" < /dev/null; fi
+			[[ "$what" == put ]] || time_back "$name"
+		done < <(tac "$KEEP/done") # (the last first: a file put where another was put away goes before that one comes back)
 	fi
 	now=$(listing) || return 1
 	if [[ "$now" != "$(cat "$KEEP/listing")" ]]; then
@@ -106,13 +130,14 @@ main() {
 	local what=${1:-}
 	case $what:$# in
 		index:2) index "$2"; return ;;
-		put:1 | cut:1) ;;
-		put:* | cut:* | back:1)
+		folder:1) movie_folder; return ;;
+		put:1 | cut:1 | away:1) ;;
+		put:* | cut:* | away:* | back:1)
 			KEEP=${KEEP:-../.tmp/cutscenes-$(adb get-serialno | tr -dc 'A-Za-z0-9.')}
 			no_game_running || { echo "a game runs on the device: close it first"; exit 1; }
 			MOVIES=$(movie_folder)
 			shift
-			case $what in put) put "$@" ;; cut) cut_down "$@" ;; back) back ;; esac
+			case $what in put) put "$@" ;; cut) cut_down "$@" ;; away) away "$@" ;; back) back ;; esac
 			return ;;
 	esac
 	sed -n '/^#   device-checks/,/^#$/p' device-checks/cutscene.sh

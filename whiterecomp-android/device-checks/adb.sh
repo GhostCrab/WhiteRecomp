@@ -289,7 +289,8 @@ wait_for_log() { # wait_for_log <text> [<seconds, default 10>]
 	return 1
 }
 unlocked() {
-	contains "$(adb shell dumpsys window)" "isKeyguardShowing=false" && return 0
+	# (searched on the device: over 64 KB of it in a here-string had Git Bash stand still, twice in one run on a locked Thor Max)
+	[[ "$(adb shell "dumpsys window | grep -cF isKeyguardShowing=false" < /dev/null | tr -d '\r')" == [1-9]* ]] && return 0
 	echo "      (the device's lock screen is up: unlock it and rerun)"
 	return 1
 }
