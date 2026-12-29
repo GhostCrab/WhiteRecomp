@@ -229,7 +229,7 @@ class CutscenesPageTest {
     void theSpaceForTheDownloadIsLookedAtBefore() throws IOException {
         CutscenesPage page = page(CutsceneChoice.NONE, Language.ENGLISH);
         Change smaller = page.choices().get(1).change();
-        assertEquals("They need up to 12 GB free in the game's place while they are made, and there are 9.0 GB. About 8.3 GB stay taken in the end.",
+        assertEquals("They need up to 13 GB free in the game's place while they are made, and there are 9.0 GB. About 8.3 GB stay taken in the end.",
                 page.tooLittle(smaller, 9_000_000_000L).get());
         assertEquals(Optional.empty(), page.tooLittle(smaller, 12_500_000_000L));
         assertEquals(Optional.empty(), page.tooLittle(smaller, -1));
@@ -282,7 +282,7 @@ class CutscenesPageTest {
         assertEquals(new Question("Get the original English cutscenes?", "21 GB to download, into the game's folder, and 21 GB taken there in the end. The smaller ones of a file play until its "
                 + "original is here, and are deleted then: that gives 0.1 GB back in all. You can play at any time: the download waits then.", "Download"),
                 page.question(row(page, "Original").change()).get());
-        assertEquals("They need 21 GB free in the game's place, and there are 5.0 GB.", page.tooLittle(row(page, "Original").change(), 5_000_000_000L).get());
+        assertEquals("They need 22 GB free in the game's place, and there are 5.0 GB.", page.tooLittle(row(page, "Original").change(), 5_000_000_000L).get());
         assertEquals(new Question("Make them anew in the other quality?", "They are made from the originals again: 21 GB to download, one file after the other. About 5.1 GB are taken in the "
                 + "game's place in the end. Making them takes about 2 hours on top of the download. The ones that are here play until each is replaced. You can play at any time: it waits then.",
                 "Download"), page.question(row(page, "Smaller: Smallest").change()).get());
@@ -490,12 +490,12 @@ class CutscenesPageTest {
     void tooLittleSpaceIsSaidByTheSizesOfTheChoice() throws IOException {
         CutscenesPage none = page(CutsceneChoice.NONE, Language.ENGLISH);
         Change original = none.choices().get(0).change();
-        assertEquals("They need 21 GB free in the game's place, and there are 20 GB.", none.tooLittle(original, 20_900_000_000L).get());
+        assertEquals("They need 22 GB free in the game's place, and there are 21 GB.", none.tooLittle(original, 21_600_000_000L).get());
         assertEquals(Optional.empty(), none.tooLittle(original, 21_608_973_580L));
         assertTrue(none.tooLittle(original, 21_608_973_579L).isPresent()); // (the English ones' 21,352,973,580 bytes and 256 MB to spare)
         assertEquals(Optional.empty(), none.tooLittle(original, -1));
         assertEquals(Optional.empty(), none.tooLittle(change(CutsceneChoice.NONE), 0));
-        assertEquals("They need 21 GB free in the game's place, and there are 5.0 GB. Deleting the English ones first would give 21 GB back.",
+        assertEquals("They need 22 GB free in the game's place, and there are 5.0 GB. Deleting the English ones first would give 21 GB back.",
                 page(ENGLISH, Language.JAPANESE, Language.ENGLISH).tooLittle(change(CutsceneChoice.BOTH), 5_000_000_000L).get());
     }
 

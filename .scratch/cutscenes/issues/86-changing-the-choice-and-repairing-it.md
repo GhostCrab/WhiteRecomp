@@ -89,4 +89,8 @@ Every ticked item is proved by JVM tests alone. **No page or question of this ti
 - **The new words,** once there are pictures: the rows from smaller ones, "Or another choice", the questions "Get the original English cutscenes?", "Keep the original English cutscenes?" and "Make them anew in the other quality?", and the sentence on the repair page
 - **None takes away what a PC has sent, too.** Ticket 87 left it; its question now names the space, as for all others
 
-**Written down, not built:** the App rounds what is needed above 10 GB down to whole ones ("needs 12 GB" for 12.5), so that near the edge the sentence can name the same number twice.
+### 2026-12-29: the pages on the Nova
+
+In the test App with a folder as its Steam (`.tmp/try-86.sh`), all checks passed: the choices with Smaller there, the question of each way, another quality and None in the middle of the work, a damaged cutscene repaired, back to Original, what a PC sent deleted by None. That the App's service ends first and then begins anew is seen by that. Mended after the pictures: the choice there is isn't listed again under its own progress, a question goes by what is there now, and what is needed is named rounded up, so that a sentence never has the same number twice.
+
+**Open, stopped by the owner on 2026-12-29 (no long tests):** the run over all English cutscenes with its figures, three large files in play, and the owner's look at both levels. `cutscene.sh` no longer writes over a file that was put away (the review's one "must").

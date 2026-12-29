@@ -85,7 +85,7 @@ final class CutscenesPane implements TabbedPage.Content {
         if (!underWay && making.running()) {
             showMaking(pane);
             showVoices(pane, page, false);
-            CutsceneRows.show(pane, page, change -> press(page, change));
+            CutsceneRows.show(pane, page, false, change -> press(page, change));
             return;
         }
         if (!underWay) {
@@ -173,7 +173,9 @@ final class CutscenesPane implements TabbedPage.Content {
         changed.run();
     }
 
-    private void press(CutscenesPage page, Change change) {
+    private void press(CutscenesPage drawn, Change change) {
+        // (while they are being made the page stands for minutes: the question goes by what is there now)
+        CutscenesPage page = DeviceCutscenes.page(activity).orElse(drawn);
         DeviceCutscenes.ask(activity, page, change, () -> open.accept(LauncherPage.STEAM), () -> open.accept(LauncherPage.BUILD_NOW), () -> ConversionService.instead(activity, () -> {
             if (page.makesSmaller(change)) act(() -> ConversionService.begin(activity, change, page.toDownload(change) > 0));
             else if (page.awaits(change)) await(change);

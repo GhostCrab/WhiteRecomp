@@ -435,7 +435,7 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
         if (makesSmaller(change)) {
             if (bytesToDownload(change.choice().smaller()) > 0) {
                 long most = CutsceneConversion.neededWithDownload(there, change.choice().smaller());
-                return free < 0 || free >= most ? Optional.empty() : Optional.of("They need up to " + StorageChoice.sizeRoundedUp(most)
+                return free < 0 || free >= most ? Optional.empty() : Optional.of("They need up to " + StorageChoice.needed(most)
                         + " free in the game's place while they are made, and there are " + StorageChoice.size(free) + ". About " + size(result(change.choice().smaller()))
                         + " stay taken in the end.");
             }
@@ -447,7 +447,7 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
         if (missing == 0 || free < 0 || free >= needed) return Optional.empty();
         Language other = spoken.other();
         boolean otherCouldGo = !change.delete().contains(other) && there.languages().contains(other);
-        return Optional.of("They need " + StorageChoice.sizeRoundedUp(needed) + " free in the game's place, and there are " + StorageChoice.size(free) + "."
+        return Optional.of("They need " + StorageChoice.needed(needed) + " free in the game's place, and there are " + StorageChoice.size(free) + "."
                 + (otherCouldGo ? " Deleting the " + other.label + " ones first would give " + freed(bytesGone(EnumSet.of(other))) + " back." : ""));
     }
 

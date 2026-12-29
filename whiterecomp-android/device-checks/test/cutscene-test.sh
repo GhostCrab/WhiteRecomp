@@ -114,6 +114,18 @@ echo more >> "$movies/z000_1.win32.wmp"
 expect "$(run back)" "NOT AS BEFORE (< before, > now):"; expect "$(run back)" "NOT AS BEFORE (< before, > now):"
 [[ "$(sha1sum < "$movies/z000_us.win32.wmp")" == "$sum" ]] || { echo "FAIL  putting back a second time took the original that had come back"; failed=1; }
 
+echo "== 5b. one name twice: the original that is put away isn't written over"
+fresh
+sum=$(sha1sum < "$movies/z000_us.win32.wmp")
+run cut z000_us.win32.wmp > /dev/null
+expect "$(run away z000_us.win32.wmp)" "z000_us.win32.wmp.aside is there already: back first"
+run back > /dev/null
+as_before "cut, then away of the same one"
+run cut z000_us.win32.wmp z000_us.win32.wmp > /dev/null || true
+run back > /dev/null
+as_before "cut twice in one go"
+[[ "$(sha1sum < "$movies/z000_us.win32.wmp")" == "$sum" ]] || { echo "FAIL  an original was lost"; failed=1; }
+
 echo "== 6. a game runs"
 fresh
 echo 4242 > "$FAKE_ROOT/game.running"

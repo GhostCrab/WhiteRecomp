@@ -151,7 +151,7 @@ public final class StorageChoice {
         // (what is there of the English ones is counted by what is still to be made of them, and gives its room back)
         if (cutscenes.smaller() != null) needed += smallerBytes(there, cutscenes.smaller()) + there.bytesThere(SmallerCutscenes.LANGUAGE) + there.bytesSmaller(SmallerCutscenes.LANGUAGE);
         return free < 0 || free >= needed ? Optional.empty()
-                : Optional.of("The game takes " + sizeRoundedUp(needed) + " more in its place with this choice, what the Build needs there included. There are " + size(free) + " free.");
+                : Optional.of("The game takes " + needed(needed) + " more in its place with this choice, what the Build needs there included. There are " + size(free) + " free.");
     }
 
     /** How much of the game fits into {@code folder}, with nothing of it there yet. */
@@ -218,6 +218,11 @@ public final class StorageChoice {
     public static String size(long bytes) {
         long tenths = bytes / 100_000_000L;
         return tenths >= 100 ? tenths / 10 + " GB" : String.format(Locale.ROOT, "%d.%d GB", tenths / 10, tenths % 10);
+    }
+
+    /** For a sentence that has what is needed beside what is free: rounded up to whole GB where {@link #size} has whole ones, so that the two never look alike. */
+    static String needed(long bytes) {
+        return bytes > 10_000_000_000L ? (bytes + 999_999_999L) / 1_000_000_000L + " GB" : sizeRoundedUp(bytes);
     }
 
     /** The same for what is needed, which must not look like less than it is. */

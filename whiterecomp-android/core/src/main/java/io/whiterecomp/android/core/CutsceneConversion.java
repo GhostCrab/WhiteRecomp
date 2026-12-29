@@ -429,7 +429,7 @@ public final class CutsceneConversion {
     }
 
     static String noSpace(long needed, long free) {
-        return "Making the next cutscenes smaller needs " + StorageChoice.sizeRoundedUp(needed) + " free in the game's place, and there are " + StorageChoice.size(free) + ".";
+        return "Making the next cutscenes smaller needs " + StorageChoice.needed(needed) + " free in the game's place, and there are " + StorageChoice.size(free) + ".";
     }
 
     private static List<Original> originals(Cutscenes there) {
@@ -573,7 +573,7 @@ public final class CutsceneConversion {
             }
             least = Math.min(least, needed);
         }
-        if (left.isEmpty()) throw new GameFilesException("The next original and what is made of it need " + StorageChoice.sizeRoundedUp(least)
+        if (left.isEmpty()) throw new GameFilesException("The next original and what is made of it need " + StorageChoice.needed(least)
                 + " free in the game's place, and there are " + StorageChoice.size(free) + ". Make some room and try again.");
     }
 

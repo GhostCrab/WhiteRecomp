@@ -93,7 +93,7 @@ class StorageChoiceTest {
         String app = place(Kind.APP).folder();
         CutsceneChoice english = CutsceneChoice.original(Cutscenes.Language.ENGLISH);
         device.free.put("/storage/emulated/0", 42 * GB);
-        assertEquals("The game takes 42 GB more in its place with this choice, what the Build needs there included. There are 42 GB free.",
+        assertEquals("The game takes 43 GB more in its place with this choice, what the Build needs there included. There are 42 GB free.",
                 StorageChoice.tooLittle(device, app, english, 0, NOTHING).get());
         assertEquals(Optional.empty(), StorageChoice.tooLittle(device, app, CutsceneChoice.NONE, 0, NOTHING));
         assertEquals(Optional.empty(), StorageChoice.tooLittle(device, app, english, GB, NOTHING)); // (a part of it is there)

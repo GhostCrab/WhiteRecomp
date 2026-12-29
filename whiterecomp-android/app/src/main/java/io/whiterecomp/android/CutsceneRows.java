@@ -13,8 +13,14 @@ final class CutsceneRows {
 
     /** @param press given what a row that was pressed asks for; not called by one that would change nothing */
     static void show(LinearLayout pane, CutscenesPage page, Consumer<CutscenesPage.Change> press) {
+        show(pane, page, true, press);
+    }
+
+    /** @param picked false below the progress of the choice there is now, which says more about it, and stays up to date */
+    static void show(LinearLayout pane, CutscenesPage page, boolean picked, Consumer<CutscenesPage.Change> press) {
         Context c = pane.getContext();
         for (CutscenesPage.Row row : page.choices()) {
+            if (row.picked() && !picked) continue;
             View control = Ui.below(pane, Ui.choice(c, row.label(), row.note(), row.picked(), () -> pressed(row, press)), 6);
             control.setContentDescription(row.label() + (row.picked() ? ": chosen" : ""));
         }

@@ -70,6 +70,11 @@ put() { # put FILE...
 		echo "$name is on the device"
 	done
 }
+none_aside() { # none_aside NAME: nothing was put away under that name yet. A second one would be written over the first, an original too
+	local there
+	there=$(on_device "$MOVIES/$1.aside") || return 1
+	[[ "$there" == none ]] || { echo "$1.aside is there already: back first"; return 1; }
+}
 cut_down() { # cut_down NAME...
 	local name size
 	for name in "$@"; do
@@ -78,6 +83,7 @@ cut_down() { # cut_down NAME...
 	done
 	begin || return 1
 	for name in "$@"; do
+		none_aside "$name" || return 1
 		echo "cut $name" >> "$KEEP/done"
 		adb shell "cd '$MOVIES' && head -c $STAND_IN '$name' > '$name.cut' && mv '$name' '$name.aside' && mv '$name.cut' '$name'" < /dev/null
 		echo "$name is a stand-in now, its original beside it as $name.aside"
@@ -91,6 +97,7 @@ away() { # away NAME...
 	done
 	begin || return 1
 	for name in "$@"; do
+		none_aside "$name" || return 1
 		echo "away $name" >> "$KEEP/done"
 		adb shell "mv '$MOVIES/$name' '$MOVIES/$name.aside'" < /dev/null
 		echo "$name is put away as $name.aside"
