@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The window: what is finished on this PC, the handheld and its code, and how far a transfer is. It only shows and asks; finding and
-// sending are in Launcher.cs and Send.cs, and what it is drawn with in Look.cs. It looks for the handheld by itself, again and again until
-// one waits; and it reads the launcher's folder again when the window comes to the front with nothing in its list.
+// The window: on one of its two pages, Mods and cutscenes, what is finished on this PC, and for the cutscenes whether the others are made here and in
+// which quality; the handheld and its code, and how far it is. It only shows and asks; finding, making and
+// sending are in Launcher.cs, Cutscenes.cs, Tools.cs, Making.cs and Send.cs, and what it is drawn with in Look.cs. It looks for the handheld by itself, again and again until
+// one waits; and it reads the launcher's folder again when the window comes to the front with nothing in its list, or without the tools.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -15,18 +16,30 @@ namespace ModSender
         const int LookAgainMs = 8000;
 
         readonly Look look = Look.OfWindows();
-        readonly Label data, nothing, found, status, detail;
+        /// The row that has the missing cutscenes made here.
+        static readonly Mod Missing = new Mod { Word = "make", Label = "Make the missing ones on this PC" };
+
+        readonly Label data, nothing, where, found, status, detail, wants;
         readonly TableLayoutPanel list;
         readonly Panel listArea;
         readonly TextBox address = new TextBox(), code = new TextBox();
-        readonly Button choose, find, send;
+        readonly Button choose, find, send, ofMods, ofCutscenes, byTools;
+        readonly Button[] qualities = new Button[3]; // (as on the handheld, and the two)
+        readonly Control quality; // (all that is shown of it)
         readonly Bar progress;
         readonly System.Windows.Forms.Timer again = new System.Windows.Forms.Timer { Interval = LookAgainMs };
         readonly Pace pace = new Pace();
-        string folder;
+        string folder, game; // (game: the one that was picked by hand; null: it is looked for)
+        bool cutscenes; // (the page that is shown)
         bool looking, filling;
         string filled = ""; // (the address that was found, not typed)
-        Transfer transfer; // (null: nothing is being sent)
+        Action transfer; // (cancels the one that runs; null: nothing is being sent)
+        Thread working; // (it)
+        volatile Quality picked; // (null: as the handheld wants it)
+        Quality handhelds; // (what that is, once it has said so)
+        Tools tools; // (null: they are being looked for)
+        bool trying;
+        string converter, ffmpeg; // (picked by hand; null: looked for)
 
         public Window(string folder)
         {
@@ -36,18 +49,27 @@ namespace ModSender
             ForeColor = look.Ink;
             Font = look.Body;
             Icon = look.Icon();
-            int height = Math.Min(look.Px(560), Screen.PrimaryScreen.WorkingArea.Height - look.Px(60)); // (the list gives way on a low screen)
+            int height = Math.Min(look.Px(740), Screen.PrimaryScreen.WorkingArea.Height - look.Px(60)); // (the list gives way on a low screen)
             ClientSize = new Size(look.Px(560), height);
-            MinimumSize = new Size(Width, Math.Min(Height, look.Px(480)));
+            MinimumSize = new Size(Width, Math.Min(Height, look.Px(540)));
 
             TableLayoutPanel page = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(look.Px(20), look.Px(14), look.Px(20), look.Px(18)) };
             page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             Controls.Add(page);
 
+            ofMods = look.Tab("Mods");
+            ofCutscenes = look.Tab("Cutscenes");
+            ofMods.Click += delegate { Turn(false); };
+            ofCutscenes.Click += delegate { Turn(true); };
+            FlowLayoutPanel tabs = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false };
+            tabs.Controls.Add(ofMods);
+            tabs.Controls.Add(ofCutscenes);
+            Row(page, tabs, 0);
+
             // ---- what to send
             choose = look.Button("Choose folder...", false);
             choose.Click += delegate { if (transfer == null) Choose(); };
-            Row(page, Beside(look.Words("1. Tick what to send", look.Heading, look.Ink), choose), 0);
+            Row(page, Beside(look.Words("1. Tick what to send", look.Heading, look.Ink), choose), 12);
             data = look.Words("", look.Small, look.Quiet);
             Row(page, data, 2);
             listArea = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
@@ -59,10 +81,30 @@ namespace ModSender
             listArea.Margin = new Padding(0, look.Px(8), 0, 0);
             page.Controls.Add(listArea);
 
+            // ---- the quality of those that are made here
+            TableLayoutPanel how = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1 };
+            how.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            FlowLayoutPanel levels = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false };
+            Quality[] each = { null, Quality.Good, Quality.Smallest };
+            for (int i = 0; i < each.Length; i++)
+            {
+                Quality one = each[i];
+                qualities[i] = look.Tab(one == null ? "As on the handheld" : one.Label);
+                qualities[i].Click += delegate { picked = one; Levels(); };
+                levels.Controls.Add(qualities[i]);
+            }
+            byTools = look.Button("Tools...", false);
+            byTools.Click += delegate { if (transfer == null) PickTools(); };
+            Row(how, Beside(levels, byTools), 0);
+            wants = look.Words("", look.Small, look.Quiet);
+            Row(how, wants, 4);
+            quality = how;
+            Row(page, how, 8);
+
             // ---- where to
             Row(page, look.Words("2. Open the page on the handheld, and type its code", look.Heading, look.Ink), 14);
-            Row(page, look.Words("In WhiteRecomp there: Settings, Mods, \"Receive from a PC\". Keep that page open. The PC and the handheld have to be on the same "
-                + "network, or the handheld shares its connection by USB cable.", look.Body, look.Quiet), 2);
+            where = look.Words("", look.Body, look.Quiet);
+            Row(page, where, 2);
             found = look.Words("", look.Body, look.Ink);
             Row(page, found, 8);
             TableLayoutPanel fields = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, Margin = new Padding(0, look.Px(6), 0, 0) };
@@ -103,15 +145,28 @@ namespace ModSender
             Row(said, status, 0);
             Row(said, detail, 1);
             send = look.Button("Send", true);
-            send.Click += delegate { if (transfer == null) Send(); else transfer.Cancel(); };
+            send.Click += delegate { if (transfer == null) Send(); else transfer(); };
             Row(page, Beside(said, send), 10);
             AcceptButton = send;
 
             again.Tick += delegate { if (filled.Length == 0 && transfer == null) Search(false); };
-            Show(folder);
+            this.folder = folder;
+            Turn(false);
             Shown += delegate { code.Focus(); Search(true); again.Start(); };
-            Activated += delegate { if (transfer == null && this.folder != null && Rows().Count == 0) Show(this.folder); };
-            FormClosing += delegate { again.Stop(); if (transfer != null) transfer.Cancel(); };
+            Activated += delegate
+            {
+                if (transfer != null) return;
+                if (cutscenes && (tools == null || !tools.Ready)) LookForTools();
+                else if ((cutscenes || this.folder != null) && Rows().Count == 0) Show(this.folder);
+            };
+            FormClosing += delegate
+            {
+                again.Stop();
+                if (transfer == null) return;
+                transfer();
+                Hide();
+                working.Join(10000); // (what was being made is stopped and tidied up)
+            };
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -155,37 +210,155 @@ namespace ModSender
             return ticked;
         }
 
+        void Turn(bool toCutscenes)
+        {
+            if (transfer != null) return;
+            cutscenes = toCutscenes;
+            look.Lit(ofMods, !cutscenes);
+            look.Lit(ofCutscenes, cutscenes);
+            where.Text = (cutscenes ? "In WhiteRecomp there: Settings, Cutscenes. Choose \"I\u2019ll send them from my PC\", then press \"Receive from a PC\"."
+                : "In WhiteRecomp there: Settings, Mods, \"Receive from a PC\".")
+                + " Keep that page open. The PC and the handheld have to be on the same network, or the handheld shares its connection by USB cable.";
+            Tell("", look.Ink, "");
+            progress.Set(0, 0);
+            quality.Visible = cutscenes;
+            Levels();
+            Show(folder);
+            if (cutscenes && (tools == null || !tools.Ready)) LookForTools();
+        }
+
+        // ---- the cutscenes that are made here
+
+        string Game()
+        {
+            return game ?? Cutscenes.Game(folder);
+        }
+
+        void Levels()
+        {
+            look.Lit(qualities[0], picked == null);
+            look.Lit(qualities[1], picked == Quality.Good);
+            look.Lit(qualities[2], picked == Quality.Smallest);
+            wants.Text = Where() + "The quality of those that are made here. " + (handhelds != null ? "The handheld wants " + handhelds.Label + ". " : "")
+                + (transfer != null ? "Another choice counts from the next one on." : "All together take about 7 GB in Good and 4 GB in Smallest."
+                    + (handhelds == null ? " Where none is chosen on the handheld, it is Good." : ""));
+        }
+
+        /// The folder of the programs that Start will start, for the Player to see before.
+        string Where()
+        {
+            if (tools == null || !tools.Ready || transfer != null) return "";
+            string one = System.IO.Path.GetDirectoryName(tools.Converter), other = System.IO.Path.GetDirectoryName(tools.Ffmpeg);
+            return "Start runs the converter in " + Short(one) + (one == other ? ", and FFmpeg there. " : ", and FFmpeg in " + Short(other) + ". ");
+        }
+
+        /// Looks for the converter and FFmpeg, on a thread of its own. It starts neither: that takes a press of Start.
+        void LookForTools()
+        {
+            string from = Game();
+            if (trying || from == null) return;
+            trying = true;
+            string data = folder ?? Launcher.Find(), byHand = converter, ffmpegByHand = ffmpeg; // (the launcher may have come since)
+            new Thread(delegate()
+            {
+                Tools now = null;
+                string why = "";
+                try { now = Tools.Look(data, from, byHand, ffmpegByHand); }
+                catch (Exception e) { why = e.Message; }
+                Later(delegate
+                {
+                    trying = false;
+                    now = now ?? new Tools { NoConverter = why };
+                    bool same = tools != null && tools.Ready == now.Ready && tools.Why == now.Why;
+                    tools = now;
+                    folder = data;
+                    if (!same && cutscenes && transfer == null) Show(folder);
+                    Levels();
+                });
+            }) { IsBackground = true }.Start();
+        }
+
+        void PickTools()
+        {
+            ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Items.Add("Choose the converter (bink2mp4.exe)...", null, delegate { PickTool("bink2mp4.exe", ref converter); });
+            menu.Items.Add("Choose FFmpeg (ffmpeg.exe)...", null, delegate { PickTool("ffmpeg.exe", ref ffmpeg); });
+            menu.Items.Add("Look for both", null, delegate { converter = ffmpeg = null; tools = null; Show(folder); LookForTools(); });
+            menu.Show(byTools, new Point(0, byTools.Height));
+        }
+
+        void PickTool(string name, ref string into)
+        {
+            using (OpenFileDialog dialog = new OpenFileDialog { Filter = name + "|*.exe", CheckFileExists = true })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                into = dialog.FileName;
+            }
+            tools = null;
+            Show(folder);
+            LookForTools();
+        }
+
+        const string Steps = "This PC can make the cutscenes smaller with two programs that WhiteRecomp for Windows brings along, its converter and FFmpeg. They don\u2019t come with this one.\n\n"
+            + "1. Download WhiteRecompLauncher_windows.exe from github.com/ps4star/WhiteRecomp/releases, into a folder of its own in your Downloads.\n"
+            + "2. Start it. It finds the game by itself.\n"
+            + "3. Press \"Convert Movies\" there. As soon as it says \"Converting\", press \"Cancel\": both programs are there then.\n"
+            + "4. Come back to this window, which looks for them again. If it doesn\u2019t find them, press \"Tools\" and choose them, in WhiteRecomp_data, tools.";
+
+        /// Those that the game on this PC has, with how many of them aren't finished; null when there are none to make.
+        ModRow ToMake(List<Mod> all)
+        {
+            int missing = 0;
+            foreach (Mod file in all) missing += file.Scenes.Count - file.Files.Count;
+            return missing == 0 ? null : new ModRow(look, Missing, missing + (missing == 1 ? " isn\u2019t" : " aren\u2019t") + " finished here. Each is sent and deleted on this PC again");
+        }
+
+        /// The page's list, and why it is empty.
+        List<Mod> Finished(out string empty)
+        {
+            if (!cutscenes)
+            {
+                data.Text = folder == null ? "" : "Made by WhiteRecomp for Windows, in " + Short(folder);
+                empty = folder == null ? "WhiteRecomp for Windows wasn't found on this PC. Press \"Choose folder\" and pick the folder it is in."
+                    : "No finished mods here yet. Make them in WhiteRecomp for Windows, under \"Features & Mods\": HD Textures, HD Models+ or Body "
+                        + "Sculpting. Then come back to this window.";
+                return folder == null ? new List<Mod>() : Launcher.Mods(folder);
+            }
+            string from = Game();
+            data.Text = from == null ? "" : "What the handheld has already isn\u2019t sent. Finished ones have the quality of WhiteRecomp for Windows. From " + Short(from);
+            empty = from == null ? "The game wasn't found on this PC. Press \"Choose folder\" and pick its folder, FINAL FANTASY XIII."
+                : "The game on this PC has no English cutscenes.";
+            return from == null ? new List<Mod>() : Cutscenes.All(from);
+        }
+
         void Show(string from)
         {
             folder = from;
             list.SuspendLayout();
             list.Controls.Clear();
-            string empty = null;
-            if (folder == null)
+            string empty;
+            try
             {
-                data.Text = "";
-                empty = "WhiteRecomp for Windows wasn't found on this PC. Press \"Choose folder\" and pick the folder it is in.";
-            }
-            else
-            {
-                data.Text = "Made by WhiteRecomp for Windows, in " + Short(folder);
-                try
+                List<Mod> mods = Finished(out empty);
+                if (cutscenes && mods.Count > 0)
                 {
-                    foreach (Mod mod in Launcher.Mods(folder))
+                    empty = null;
+                    if (tools != null && tools.Ready) Add(ToMake(mods));
+                    else
                     {
-                        ModRow row = new ModRow(look, mod);
-                        row.CheckedChanged += delegate { Total(); };
-                        row.Margin = new Padding(0, 0, 0, look.Px(6));
-                        list.Controls.Add(row);
+                        Label steps = look.Words(tools == null ? "Looking for the converter and FFmpeg..." : (tools.Converter == null && tools.NoConverter.EndsWith("found.") ? "" : tools.Why + "\n\n") + Steps, look.Body, look.Ink);
+                        steps.Margin = new Padding(0, look.Px(4), 0, look.Px(10));
+                        list.Controls.Add(steps);
                     }
-                    if (list.Controls.Count == 0)
-                    {
-                        empty = "No finished mods here yet. Make them in WhiteRecomp for Windows, under \"Features & Mods\": HD Textures, HD Models+ or Body "
-                            + "Sculpting. Then come back to this window.";
-                    }
+                    mods.RemoveAll(file => file.Files.Count == 0);
                 }
-                catch (Exception e) { empty = "This folder can't be read: " + e.Message; }
+                foreach (Mod mod in mods)
+                {
+                    Add(new ModRow(look, mod, null));
+                    empty = null;
+                }
             }
+            catch (Exception e) { empty = "This folder can't be read: " + e.Message; }
             if (empty != null)
             {
                 nothing.Text = empty;
@@ -196,12 +369,20 @@ namespace ModSender
             Total();
         }
 
-        /// The button says how much it sends.
+        void Add(ModRow row)
+        {
+            if (row == null) return;
+            row.CheckedChanged += delegate { Total(); };
+            row.Margin = new Padding(0, 0, 0, look.Px(6));
+            list.Controls.Add(row);
+        }
+
+        /// The button says how much it sends, as far as that is known.
         void Total()
         {
             long bytes = 0;
             foreach (Mod mod in Ticked()) bytes += mod.Bytes;
-            if (transfer == null) send.Text = bytes == 0 ? "Send" : "Send " + Launcher.Size(bytes);
+            if (transfer == null) send.Text = Ticked().Contains(Missing) ? "Start" : bytes == 0 ? "Send" : "Send " + Launcher.Size(bytes);
         }
 
         static string Short(string path)
@@ -213,9 +394,18 @@ namespace ModSender
         {
             using (FolderBrowserDialog dialog = new FolderBrowserDialog())
             {
-                dialog.Description = "The folder that WhiteRecomp for Windows is in, or its data folder (WhiteRecomp_data).";
+                dialog.Description = cutscenes ? "The game's folder, FINAL FANTASY XIII." : "The folder that WhiteRecomp for Windows is in, or its data folder (WhiteRecomp_data).";
                 dialog.ShowNewFolderButton = false;
-                if (dialog.ShowDialog(this) == DialogResult.OK) Show(Launcher.Resolve(dialog.SelectedPath));
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                if (!cutscenes) { Show(Launcher.Resolve(dialog.SelectedPath)); return; }
+                if (Cutscenes.IsGame(dialog.SelectedPath))
+                {
+                    game = dialog.SelectedPath;
+                    tools = null;
+                    Show(folder);
+                    LookForTools();
+                }
+                else Tell("That isn't the game's folder.", look.Bad, "It has the folder white_data in it.");
             }
         }
 
@@ -269,7 +459,7 @@ namespace ModSender
         void Send()
         {
             List<Mod> ticked = Ticked();
-            if (ticked.Count == 0) { Tell("Tick at least one mod.", look.Bad, ""); return; }
+            if (ticked.Count == 0) { Tell("Tick at least one " + (cutscenes ? "row" : "mod") + ".", look.Bad, ""); return; }
             if (address.Text.Trim().Length == 0)
             {
                 Tell("No handheld yet.", look.Bad, "Open \"Receive from a PC\" there, or type the address that it shows.");
@@ -278,8 +468,10 @@ namespace ModSender
             }
             if (Transfer.Normal(code.Text).Length == 0) { Tell("Type the code that the handheld shows.", look.Bad, ""); code.Focus(); return; }
             string to = address.Text, with = code.Text;
+            bool films = cutscenes;
+            if (ticked.Contains(Missing)) { Make(ticked, to, with); return; }
             Transfer sending = new Transfer();
-            transfer = sending;
+            transfer = sending.Cancel;
             Busy(true);
             Tell("", look.Ink, "");
             Found("Sending to " + to.Trim() + ". It goes on with the handheld's screen off, too.", look.Good);
@@ -292,18 +484,61 @@ namespace ModSender
                 shown = now;
                 Later(delegate
                 {
-                    if (transfer != sending) return;
+                    if (transfer == null) return;
                     progress.Set(done, total);
                     detail.Text = pace.At(done, total);
                 });
             };
-            new Thread(delegate()
+            Work((out bool all) => films ? sending.SendCutscenes(to, with, ticked, out all) : sending.Send(to, with, ticked, out all));
+        }
+
+        /// Those that aren't ticked, too, but made here: what the row says is missing, and what the Player wants in another quality.
+        void Make(List<Mod> ticked, string to, string with)
+        {
+            List<Mod> files;
+            try { files = Cutscenes.All(Game()); }
+            catch (Exception e) { Tell("The game\u2019s folder can\u2019t be read.", look.Bad, e.Message); return; }
+            foreach (Mod file in files) if (!ticked.Exists(one => one.Word == file.Word)) file.Files.Clear();
+            string of = Game();
+            Tools chosen = Tools.Look(folder, of, converter, ffmpeg);
+            Making making = new Making(chosen, files);
+            transfer = making.Stop;
+            Busy(true);
+            send.Text = "Stop";
+            Tell("", look.Ink, "");
+            Found("Sending to " + to.Trim() + ". It goes on with the handheld\u2019s screen off, too. Keep this window open.", look.Good);
+            DateTime shown = DateTime.MinValue;
+            making.Picked = () => picked;
+            making.Told = wanted => Later(delegate { handhelds = wanted; Levels(); });
+            making.Say = (words, far) => Later(delegate { if (transfer != null) Tell(words, look.Ink, far); });
+            making.At = (done, total) =>
+            {
+                DateTime now = DateTime.UtcNow;
+                if (done < total && (now - shown).TotalMilliseconds < 200) return;
+                shown = now;
+                Later(delegate { if (transfer != null) progress.Set(done, total); });
+            };
+            Work((out bool all) =>
+            {
+                making.Say("Trying the converter and FFmpeg...", "");
+                chosen.Try();
+                if (!chosen.Ready) throw new SendFailed(chosen.Why + " \"Tools\" lets you choose others.");
+                return making.Run(to, with, out all);
+            });
+        }
+
+        delegate List<string> Sending(out bool all);
+
+        /// On a thread of its own, to its end.
+        void Work(Sending sending)
+        {
+            working = new Thread(delegate()
             {
                 string end;
                 bool all = false, whole = false;
                 try
                 {
-                    end = String.Join("\n", sending.Send(to, with, ticked, out all).ToArray());
+                    end = String.Join("\n", sending(out all).ToArray());
                     whole = all; // (it says so of what came before a break, too)
                 }
                 catch (SendFailed e) { end = e.Message; }
@@ -314,7 +549,8 @@ namespace ModSender
                     Busy(false);
                     Ended(end, whole);
                 });
-            }) { IsBackground = true }.Start();
+            }) { IsBackground = true };
+            working.Start();
         }
 
         void Ended(string end, bool all)
@@ -349,7 +585,9 @@ namespace ModSender
             foreach (ModRow row in Rows()) row.Invalidate();
             address.ReadOnly = code.ReadOnly = busy;
             address.BackColor = code.BackColor = look.Surface;
-            address.ForeColor = code.ForeColor = choose.ForeColor = find.ForeColor = busy ? look.Quiet : look.Ink;
+            address.ForeColor = code.ForeColor = choose.ForeColor = find.ForeColor = byTools.ForeColor = busy ? look.Quiet : look.Ink;
+            (cutscenes ? ofMods : ofCutscenes).ForeColor = busy ? look.Quiet : look.Ink;
+            Levels();
             if (busy) send.Text = "Cancel";
             else Total();
         }

@@ -32,6 +32,7 @@ FUNCTIONS="ovr_game.c:bst_read ovr_game.c:bst_update ovr_game.c:bst_osd ovr_game
 	hle_dinput.c:a_axis hle_dinput.c:a_button hle_dinput.c:kind_by_name hle_dinput.c:xrc_input_release_all hle_xaudio2.c:mix_end
 	host_steam.c:host_steam_cloud_sync host_steam.c:take_in host_steam.c:keep_copy hle_kernel32_io.c:mod_overlay hle_kernel32_io.c:mod_attach
 	hle_kernel32_io.c:mod_read hle_kernel32_io.c:hd_overlay hle_d3d9.c:bbi_init hle_d3d9.c:xrc_movie_mark xrc_bink_dll.c:bink_here
+	xrc_bink_dll.c:xrc_bink_add xrc_bink_dll.c:xrc_bink_bind xrc_bink_dll.c:xrc_bink_attach xrc_bink_dll.c:xrc_bink_export xrc_rt.c:xrc_call_guest
 	vk_d3d9.c:d3_be_init vk_d3d9.c:be_draw2 vk_d3d9.c:be_present vk_d3d9.c:shader_of vk_d3d9.c:shader_build vk_d3d9.c:pl_shader_new vk_d3d9.c:pl_valid
 	vk_d3d9.c:pl_init vk_d3d9.c:pj_await vk_d3d9.c:pc_path vk_d3d9.c:pc_write vk_d3d9.c:vk_pick_gpu"
 # (a line's fixed words, as the format string in the source has them)

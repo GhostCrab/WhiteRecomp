@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import io.whiterecomp.android.core.CutscenesPage;
 import io.whiterecomp.android.core.Readiness;
 import io.whiterecomp.android.core.SetupFlow;
 import io.whiterecomp.android.core.SetupFlow.Step;
@@ -67,7 +68,7 @@ final class SetupPage implements Page {
                 break;
             }
             case DOWNLOAD: {
-                View first = download.show(card);
+                View first = download.showInSetup(card);
                 if (!DownloadService.status().running()) changePlace(card, actions);
                 if (first != null) firstFocus = first;
                 break;
@@ -95,6 +96,7 @@ final class SetupPage implements Page {
             case DONE:
                 Ui.below(card, Ui.heading(a, "Ready to play"), 0);
                 Ui.below(card, Ui.body(a, "The game is on this device, Built for it."), 6);
+                DeviceCutscenes.line().ifPresent(line -> Ui.below(card, Ui.body(a, "Its cutscenes: " + line.text() + " Home says how far they are."), 6));
                 primary(card, "Go to Home", actions::goHome);
                 break;
         }
@@ -124,10 +126,9 @@ final class SetupPage implements Page {
             if (!check.problem().isEmpty()) Ui.below(card, Ui.body(c, check.problem()), 2);
         }
         Ui.below(card, Ui.section(c, "Space"), 12);
-        Ui.below(card, Ui.body(c, "About 19 GB for the game, and 43 GB more with its cutscenes. The Build needs 1.2 GB of the device's own storage as well."), 2);
+        Ui.below(card, Ui.body(c, CutscenesPage.spaceAtFirst()), 2);
         Ui.below(card, Ui.section(c, "Time"), 12);
-        Ui.below(card, Ui.body(c, "About 25 minutes to download at 100 Mbit/s, or an hour and a half with the cutscenes. "
-                + "The Build takes about 6 minutes on a Snapdragon 8 Gen 2, and the shaders after it about 10 minutes and 500 MB."), 2);
+        Ui.below(card, Ui.body(c, CutscenesPage.timeAtFirst()), 2);
         if (Notifications.due(c)) Ui.below(card, Ui.body(c, "Android then asks about notifications: they show how far the download, the Build and the shaders are."), 12);
         primary(card, device.level() == Readiness.Level.UNABLE ? "Set up anyway" : "Start", actions::welcomed);
     }

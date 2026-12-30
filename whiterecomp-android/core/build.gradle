@@ -44,6 +44,7 @@ test {
 
     // (the owner's limits, 2026-12-29: 10 s for a class, 120 s for all. CI's machine is slower: there they are only told)
     maxParallelForks = 4
+    maxHeapSize = '1g' // (which classes share a process changes, and some hold a game's files)
     def slow = Collections.synchronizedList([])
     long began = 0
     doFirst { began = System.currentTimeMillis() }

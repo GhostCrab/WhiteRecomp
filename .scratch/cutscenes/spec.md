@@ -17,7 +17,7 @@ Where the App asked "Include cutscenes" there are three choices:
 | Choice | What I get | Space, English |
 |---|---|---|
 | **Original** | the game's own files, in the language of my voices | about 21 GB |
-| **Smaller** | the English cutscenes made anew, in the quality I pick | about 7 to 10 GB, or less |
+| **Smaller** | the English cutscenes made anew, in the quality I pick | about 8 GB (Good) or 5 GB (Smallest) |
 | **None** | the game goes on where a cutscene would be | none |
 
 With **Smaller** the handheld does the work by itself after the **Build** and the shaders. It takes one file at a time: download, convert, check, delete the original. So it never needs the room for all of them. I can play meanwhile, and a cutscene that isn't ready is skipped.
@@ -104,8 +104,8 @@ With a PC I can have that done there instead. A small program converts the cutsc
 ### What the Runtime already does
 
 - **It plays MP4s on Android** through the system's own decoder. For each cutscene it looks for an MP4 with the original file's name, and with the scene's place in the file added for all but the first.
-- **A file holds several cutscenes:** the 18 English files hold 106. An original that was cut down to its first 4 KB, the stand-in, still says where the first is. The others are found only by a small **index** beside it, a text line for each scene with its place, number of frames, size and rate. Without the index 88 of the 106 would be skipped although their MP4s are there. This is from the Runtime's code, and the trial proves it.
-- **It chooses for each cutscene.** One player is tried first and the other if that has nothing. With the MP4 player first, a cutscene plays from its MP4, from its original where that is whole, or is skipped cleanly.
+- **A file holds several cutscenes:** the 18 English files hold 106. An original that was cut down to its first 4 KB, the stand-in, still says where the first is. The others are found only by a small **index** beside it, a text line for each scene with its place, number of frames, size and rate. Without the index 88 of the 106 are skipped although their MP4s are there. Seen on the Nova with the first cutscene of a new game, the second of its file (ticket 80).
+- **It chooses for each cutscene.** One player is tried first and the other if that has nothing. With the MP4 player first, a cutscene plays from its MP4, from its original where that is whole, or is skipped. **It is skipped cleanly only with the index:** without it the game stands on black for as long as the scene lasts, 3.6 minutes at the start of a new game (ticket 80). So a stand-in always gets its index, also with None.
 - **So no change to playing is needed:** the App puts the right files in place and writes the one line that says which player comes first.
 
 ### What a smaller cutscene is
@@ -113,8 +113,14 @@ With a PC I can have that done there instead. A small program converts the cutsc
 - H.264, 8 bits, 4:2:0, 1280x720 at the original's rate and with its exact number of frames; the original's 16 lines of padding are cut off. BT.601 in limited range, which the Runtime expects: the originals are full range and are converted.
 - Sound in AAC, 5.1, from the original's four tracks (left and right, center, bass, back left and right).
 - **Never larger than 1280x720.** All originals have that size, so the device's screen decides nothing.
-- **Two levels, Good and Smallest,** each with one value for the handheld and one for the PC that look alike. The owner sets them from the trial's clips, and there is one level if no difference is seen.
-- **H.265 is tried once in the trial.** It is taken only if it plays on both handhelds through the Runtime as it is and saves clearly more. The PC then has to make it as well.
+- **Two levels, Good and Smallest; Good is the default** (the owner, 2026-12-28, after the trial's clips). Each has an average rate, a bound on how coarse a picture may get, and a value for the PC that looks like it:
+
+  | Level | On the handheld (`smaller.c`'s request) | On the PC (Upstream's converter) | All English cutscenes |
+  |---|---|---|---|
+  | **Good** | `rate=4500000`, `coarsest=26` | `--crf 20` | about 8 GB |
+  | **Smallest** | `rate=2000000`, `coarsest=30` | `--crf 25` | about 5 GB |
+
+- **H.264 stays, not H.265.** Tried once (ticket 81): H.265 plays through the Runtime as it is on the Nova, not tried on the Thor Max, and saves about a quarter at the same look. An open decision there.
 
 ### Converting on the handheld
 
@@ -123,7 +129,8 @@ With a PC I can have that done there instead. A small program converts the cutsc
 - **For each file:** download the original, convert its cutscenes one after the other, check them, write the index, and put the stand-in in the original's place. The original goes only when all cutscenes of its file are there and checked. What is done within a file is kept when it is cut short.
 - **Checked** means: the MP4 opens, has the original's number of frames, size and rate, and sound of the same length. Then its size and SHA-256 are written down.
 - **A cutscene that fails twice** is named, its original is kept, so that it still plays, and the others go on. If that leaves too little space, the work stops and says so.
-- **The space needed** is that of the result, and beside it the largest original with its smaller ones and a margin. It is checked before the start and before each file.
+- **The space needed** is that of the result, and beside it the largest original with its smaller ones and a margin. It is checked before the start and before each file. For the start the result counts as large as it usually comes out, about 12.5 GB in all for Good; before each file its own count as large as they can (ticket 86).
+- **Another choice later:** each smaller one plays until what takes its place is there, whole: its file's original, or the same cutscene in the other quality, for which the originals are downloaded again one by one. A repair compares each with its noted SHA-256 and has only what is damaged made again.
 - **It waits** while the game runs, for a Build, for shaders being prepared, for a move of the game, for a low battery and for a connection, and goes on by itself. Nothing is downloaded for it while the game runs either.
 
 ### The core's modules
@@ -139,7 +146,7 @@ With a PC I can have that done there instead. A small program converts the cutsc
 ### In the App
 
 - **The choice** is in setup's Download step and, later, on a **Cutscenes** page in Settings, where "Include cutscenes" was on the Steam tab. Each row says what is downloaded and what stays.
-- **Default:** Smaller where it fits, else None. Until the trial's result is in, today's stays.
+- **Default:** Smaller where it fits, else None. With Japanese voices, for which there is no Smaller, Original where it fits, else None (the owner, 2026-12-28).
 - **"I'll send them from my PC"** stands beside Smaller. Nothing is downloaded then, Home says that the cutscenes are awaited, and the choice can be taken back.
 - **Home** has a line while cutscenes are missing: how many of how many are ready, or why it waits.
 - **Deleting is always asked about,** with the space it frees: None, the other language, and Make smaller, which also says that going back means a download.
@@ -205,7 +212,7 @@ No limit is set on the time. If converting on the handheld doesn't work, the PC 
 **Settled while writing this, for the owner to look over:**
 
 1. The choice moves from Settings' Steam tab to a Cutscenes page of its own
-2. Smaller is the default only where it fits, and None where it doesn't
+2. Smaller is the default only where it fits, and None where it doesn't. *(With Japanese voices it is Original where it fits: the owner, 2026-12-28)*
 3. While the game runs, the originals' download waits too, not only the converting
 4. A cutscene that fails twice keeps its original, so that it still plays
 5. Existing downloads "with cutscenes" count as Original in both languages, so nothing is taken from those Players

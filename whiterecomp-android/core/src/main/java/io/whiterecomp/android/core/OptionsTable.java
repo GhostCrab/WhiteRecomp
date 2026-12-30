@@ -79,6 +79,16 @@ public final class OptionsTable {
     static final String BOOST = "XRC_BOOST";
     static final String LANGUAGE_KEY = "XRC_LANGUAGE";
 
+    private static final List<Value> VOICE_LANGUAGES = Arrays.asList(new Value("english", "English"), new Value("japanese", "Japanese"));
+    /** The voices' language. Each has cutscenes of its own, of which CutscenesPage says whether they are there. */
+    private static final Option VOICES = new Option(Group.LANGUAGE, false, "Voices", "The spoken language.", VOICE_LANGUAGES, Collections.emptyList(),
+            VOICE_LANGUAGES.get(0), false, OptionLines.voices(VOICE_LANGUAGES), Takes.AT_THE_NEXT_START, null);
+
+    /** Whether the cutscenes go by that option. */
+    public static boolean voices(Option option) {
+        return option.equals(VOICES);
+    }
+
     /** The game's text language. While a translation pack is on, it is the pack's ({@link Translations}). */
     static final Option TEXT_LANGUAGE = keyed(Group.LANGUAGE, false, "Text", "Menus and subtitles.", LANGUAGE_KEY, text -> text, "english",
             Arrays.asList(new Value("english", "English"), new Value("japanese", "Japanese"), new Value("french", "French"), new Value("german", "German"),
@@ -287,9 +297,7 @@ public final class OptionsTable {
                 keyed(Group.BOOSTERS, false, "Item drops", "What defeated enemies leave behind.", "XRC_BOOST_DROPS", text -> text, "default",
                         Arrays.asList(new Value("default", "Normal"), new Value("common", "Always common"), new Value("rare", "Always rare")), Takes.AT_ONCE, true));
 
-        List<Value> voices = Arrays.asList(new Value("english", "English"), new Value("japanese", "Japanese"));
-        all.add(new Option(Group.LANGUAGE, false, "Voices", "The spoken language.", voices, Collections.emptyList(), voices.get(0), false, OptionLines.voices(voices),
-                Takes.AT_THE_NEXT_START, null));
+        all.add(VOICES);
         // (no Korean: this edition's Korean text is placeholders, features.odin)
         all.add(TEXT_LANGUAGE);
 
@@ -478,13 +486,14 @@ public final class OptionsTable {
     }
 
     /**
-     * Whole cutscenes are on the device: the game plays them itself (docs/upstream-touchpoints.md, "Cutscene playback"). Without
-     * this line the Runtime goes by what else is in their folder.
+     * Cutscenes are on the device: with originals alone the game plays them itself (docs/upstream-touchpoints.md, "Cutscene playback"), and
+     * with smaller ones it takes those first, and an original where there is none ("Cutscenes from MP4s"). Without this line the Runtime goes
+     * by what else is in their folder.
      */
-    public static void playWholeCutscenes(ConfigFile file) throws IOException {
+    public static void playCutscenes(ConfigFile file, boolean smaller) throws IOException {
         RuntimeConfig config = new RuntimeConfig(file.read());
         String before = config.text();
-        config.set("XRC_MOVIES", "bink");
+        config.set("XRC_MOVIES", smaller ? "mp4" : "bink");
         writeIfChanged(file, before, config);
     }
 

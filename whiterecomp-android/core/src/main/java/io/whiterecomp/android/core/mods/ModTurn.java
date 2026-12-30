@@ -29,6 +29,18 @@ public final class ModTurn {
         return null;
     }
 
+    /**
+     * Why the smaller cutscenes can't be taken from a PC now, in a sentence for the Player; null when they can. While they come, a game may be
+     * started, which only makes them wait. Nothing else of the Player's starts, as beside an import, but for the making of the Mods' set: a game
+     * needs that before it starts, and it reads and writes nothing that a cutscene touches. They share the storage's room alone, which is looked at
+     * before each cutscene, and one that finds none left is refused with what is there kept.
+     */
+    public static String whyNotReceive(Set<Work> running) {
+        String why = whyNot(new Busy(running.contains(Work.GAME), running.contains(Work.BUILD), running.contains(Work.SHADERS), running.contains(Work.UPDATE),
+                running.contains(Work.GAME_FILES), running.contains(Work.MAKING_THE_SET) || running.contains(Work.IMPORT)));
+        return why == null ? null : "The handheld can\u2019t take cutscenes now: " + why + ". Try again after that.";
+    }
+
     /** What can't run beside an import. */
     public enum Work { GAME, BUILD, SHADERS, UPDATE, GAME_FILES, MAKING_THE_SET, IMPORT }
 

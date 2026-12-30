@@ -40,7 +40,7 @@ class GameDownloadTest {
     private Path game;
     private final FakeDepot depot = new FakeDepot();
     private final ScriptedSteam steam = new ScriptedSteam();
-    private final TestDevice device = new TestDevice();
+    private DownloadDevice device;
     private final List<Stage> stages = Collections.synchronizedList(new ArrayList<>());
     private volatile long lastDone;
     private volatile long lastTotal;
@@ -57,127 +57,15 @@ class GameDownloadTest {
         }
     });
 
-    private final class TestDevice implements GameDownload.Device {
-        String record = "";
-        String checked = "";
-        long free = Long.MAX_VALUE;
-        volatile boolean gameRuns;
-        volatile boolean stopped;
-        volatile boolean metered;
-        /** Of the run that is under way. */
-        volatile MeteredQuestion question;
-        /** What happens meanwhile, whenever the download waits. */
-        volatile Runnable whileWaiting = () -> {};
-        int cutscenesTold;
-        final AtomicInteger pauses = new AtomicInteger();
-
-        @Override
-        public GameFiles.Storage storage() {
-            return new GameFiles.Storage() {
-                @Override
-                public String appFolder() {
-                    return temp.toString().replace('\\', '/');
-                }
-
-                @Override
-                public String chosenFolder() {
-                    return "";
-                }
-
-                @Override
-                public boolean allFilesAccess() {
-                    return true;
-                }
-
-                @Override
-                public boolean hasFolder(String path) {
-                    return Files.isDirectory(Path.of(path));
-                }
-
-                @Override
-                public long fileSize(String path) {
-                    return Path.of(path).toFile().isFile() ? Path.of(path).toFile().length() : -1;
-                }
-            };
-        }
-
-        @Override
-        public long freeBytes(Path folder) {
-            return free;
-        }
-
-        @Override
-        public boolean gameRuns() {
-            return gameRuns;
-        }
-
-        @Override
-        public boolean unlessGameRuns(GameDownload.Change change) throws IOException {
-            if (gameRuns) return false;
-            change.make();
-            return true;
-        }
-
-        @Override
-        public boolean stopped() {
-            return stopped || question.declined();
-        }
-
-        @Override
-        public boolean mayDownload(long left) {
-            return question.mayDownload(left);
-        }
-
-        @Override
-        public void pause(long millis) {
-            pauses.incrementAndGet();
-            whileWaiting.run();
-        }
-
-        @Override
-        public void flush() {}
-
-        @Override
-        public void cutscenesAreThere() {
-            assertFalse(gameRuns, "the game's own process writes its options now");
-            cutscenesTold++;
-        }
-
-        @Override
-        public String download() {
-            return record;
-        }
-
-        @Override
-        public void download(String text) {
-            record = text;
-        }
-
-        @Override
-        public String checked() {
-            return checked;
-        }
-
-        @Override
-        public void addChecked(String line) {
-            checked += line + "\n";
-        }
-
-        @Override
-        public void clearChecked() {
-            checked = "";
-        }
-    }
-
     @BeforeEach
     void aPlaceAndAGame() throws IOException {
         game = Files.createDirectory(temp.resolve("FINAL FANTASY XIII"));
         steam.depot = depot;
+        device = new DownloadDevice(temp);
     }
 
     private void run() throws IOException {
-        device.question = new MeteredQuestion(() -> device.metered, GameDownload.meteredYes(device));
-        GameDownload.run(device, steam, account, (stage, done, total) -> {
+        device.run(steam, account, (stage, done, total) -> {
             stages.add(stage);
             if (stage == Stage.DOWNLOADING) {
                 lastDone = done;
@@ -187,8 +75,21 @@ class GameDownloadTest {
     }
 
     private void download(boolean cutscenes) throws IOException {
-        GameDownload.begin(device, cutscenes);
+        begin(cutscenes);
         run();
+    }
+
+    private void begin(boolean cutscenes) throws IOException {
+        GameDownload.begin(device, wanted(cutscenes));
+    }
+
+    private static CutsceneChoice wanted(boolean cutscenes) {
+        return cutscenes ? CutsceneChoice.BOTH : CutsceneChoice.NONE;
+    }
+
+    /** Whether something of them was left out. */
+    private boolean leftOut() throws IOException {
+        return there(FakeDepot.MOVIE).length == DepotPlan.STAND_IN_BYTES;
     }
 
     private byte[] there(String name) throws IOException {
@@ -242,7 +143,7 @@ class GameDownloadTest {
         wholeButCutscenes();
         assertArrayEquals(Arrays.copyOf(depot.contents.get(FakeDepot.MOVIE), 4096), there(FakeDepot.MOVIE));
         assertEquals(0, device.cutscenesTold);
-        assertTrue(GameDownload.cutscenesLeftOut(game));
+        assertTrue(leftOut());
         assertEquals(lastTotal, lastDone);
     }
 
@@ -257,7 +158,7 @@ class GameDownloadTest {
         download(true);
         whole();
         assertEquals(3, depot.fetched.size());
-        assertFalse(GameDownload.cutscenesLeftOut(game));
+        assertFalse(leftOut());
     }
 
     @Test
@@ -300,14 +201,16 @@ class GameDownloadTest {
         whole();
     }
 
+    /** Nothing of a language is downloaded that wasn't asked for, and nothing of it is deleted unasked either (ticket 82). */
     @Test
-    void aDamagedCutsceneIsRepairedWithCutscenesLeftOutToo() throws IOException {
+    void aDamagedCutsceneStaysAsItIsWhereNoneAreWanted() throws IOException {
         download(true);
         damage(FakeDepot.MOVIE, 7);
+        byte[] damaged = there(FakeDepot.MOVIE);
         depot.fetched.clear();
         download(false);
-        assertEquals(1, depot.fetched.size());
-        assertArrayEquals(depot.contents.get(FakeDepot.MOVIE), there(FakeDepot.MOVIE));
+        assertTrue(depot.fetched.isEmpty());
+        assertArrayEquals(damaged, there(FakeDepot.MOVIE));
     }
 
     @Test
@@ -340,7 +243,7 @@ class GameDownloadTest {
             if (left.decrementAndGet() == 0) device.stopped = true;
             return bytes;
         };
-        GameDownload.begin(device, true);
+        begin(true);
         assertThrows(StoppedException.class, this::run);
         assertEquals(State.RUNNING, GameDownload.unfinished(device).get().state());
         int before = depot.fetched.size();
@@ -357,7 +260,7 @@ class GameDownloadTest {
             if (depot.in(FakeDepot.MOVIE, chunk)) throw new SteamException(Kind.OTHER, "test");
             return bytes;
         };
-        GameDownload.begin(device, true);
+        begin(true);
         assertThrows(SteamException.class, this::run);
         assertTrue(device.checked.contains("white_z000u_img"));
         // (a change that keeps size and time isn't seen: so nobody read the file)
@@ -375,11 +278,11 @@ class GameDownloadTest {
 
     @Test
     void aPausedDownloadWaitsForThePlayer() throws IOException {
-        GameDownload.begin(device, false);
+        begin(false);
         GameDownload.pause(device, true);
-        assertEquals(new GameDownload(false, State.PAUSED), GameDownload.unfinished(device).get());
+        assertEquals(new GameDownload(wanted(false), State.PAUSED), GameDownload.unfinished(device).get());
         GameDownload.pause(device, false);
-        assertEquals(new GameDownload(false, State.RUNNING), GameDownload.unfinished(device).get());
+        assertEquals(new GameDownload(wanted(false), State.RUNNING), GameDownload.unfinished(device).get());
         run();
         assertFalse(GameDownload.unfinished(device).isPresent());
         GameDownload.pause(device, true); // (it is over)
@@ -393,7 +296,7 @@ class GameDownloadTest {
             if (depot.in(FakeDepot.MOVIE, chunk) && movie.incrementAndGet() >= 2) throw new SteamException(Kind.OTHER, "test");
             return bytes;
         };
-        GameDownload.begin(device, true);
+        begin(true);
         assertThrows(SteamException.class, this::run);
         depot.fault = (chunk, bytes) -> bytes;
         download(false);
@@ -438,7 +341,7 @@ class GameDownloadTest {
     @Test
     void aSteamThatStaysAwayEndsItInTheEnd() throws IOException {
         steam.connectFails = Kind.NO_CONNECTION;
-        GameDownload.begin(device, true);
+        begin(true);
         SteamException e = assertThrows(SteamException.class, this::run);
         assertTrue(GameDownload.problem(e).contains("can't be reached"));
         assertTrue(GameDownload.unfinished(device).isPresent());
@@ -450,7 +353,7 @@ class GameDownloadTest {
     @Test
     void aRevokedTokenEndsItAtOnceAndAsksForANewSignIn() throws IOException {
         steam.logOnFails = Kind.SIGNED_OUT;
-        GameDownload.begin(device, true);
+        begin(true);
         assertThrows(SteamException.class, this::run);
         assertFalse(account.signedIn());
         assertFalse(stages.contains(Stage.WAITING));
@@ -459,14 +362,14 @@ class GameDownloadTest {
     @Test
     void anAccountWithoutTheDepotIsToldSo() throws IOException {
         steam.depot = null;
-        GameDownload.begin(device, true);
+        begin(true);
         assertTrue(GameDownload.problem(assertThrows(SteamException.class, this::run)).contains("doesn't have"));
     }
 
     @Test
     void withoutRoomNothingIsBegun() throws IOException {
         device.free = 200_000_000L;
-        GameDownload.begin(device, true);
+        begin(true);
         String problem = GameDownload.problem(assertThrows(IOException.class, this::run));
         assertTrue(problem.contains("0.3 GB free") && problem.contains("0.2 GB"), problem);
         assertTrue(depot.fetched.isEmpty());
@@ -479,7 +382,7 @@ class GameDownloadTest {
             if (asked.incrementAndGet() == 4) device.free = 1000;
             return bytes;
         };
-        GameDownload.begin(device, true);
+        begin(true);
         assertTrue(GameDownload.problem(assertThrows(IOException.class, this::run)).contains("no room left"));
         device.free = Long.MAX_VALUE;
         run();
@@ -522,29 +425,37 @@ class GameDownloadTest {
         whole();
     }
 
-    /** A cutscene gets into its place in one step, so a game that runs has the one or the other. */
+    /** The game has the device to itself (the smaller cutscenes' spec), and Play needn't wait for anything. */
     @Test
-    void cutscenesGoOnWhileTheGameRuns() throws IOException {
+    void nothingIsDownloadedWhileTheGameRuns() throws IOException {
         download(false);
         damage(FakeDepot.ZONE, 5);
         byte[] damaged = there(FakeDepot.ZONE);
+        depot.fetched.clear();
         theGameRunsAnd(() -> {
-            assertUntouched(FakeDepot.MOVIE, depot.contents.get(FakeDepot.MOVIE));
+            assertTrue(depot.fetched.isEmpty());
+            assertUntouched(FakeDepot.MOVIE, Arrays.copyOf(depot.contents.get(FakeDepot.MOVIE), 4096));
             assertUntouched(FakeDepot.ZONE, damaged);
             assertEquals(GameFiles.State.THERE, state());
+            assertEquals(0, device.cutscenesTold);
         });
         download(true);
+        assertTrue(stages.contains(Stage.GAME_RUNS));
         whole();
         assertEquals(1, device.cutscenesTold);
     }
 
     @Test
-    void theGameIsToldOfItsCutscenesOnceItHasEnded() throws IOException {
+    void aGameThatStartsDuringACutsceneStopsItsDownloadThere() throws IOException {
         download(false);
-        theGameRunsAnd(() -> assertEquals(0, device.cutscenesTold));
+        depot.fetched.clear();
+        depot.fault = (chunk, bytes) -> {
+            if (depot.fetched.isEmpty()) theGameRunsAnd(() -> assertTrue(depot.fetched.size() <= 3)); // (what was under way comes to its end)
+            return bytes;
+        };
         download(true);
+        assertTrue(stages.contains(Stage.GAME_RUNS));
         whole();
-        assertEquals(1, device.cutscenesTold);
     }
 
     /** Its place is empty from when it is put aside until it is whole: one step it is not. */
@@ -616,13 +527,13 @@ class GameDownloadTest {
         damage(FakeDepot.PROGRAM, 5);
         byte[] damaged = there(FakeDepot.PROGRAM);
         device.gameRuns = true;
-        depot.fault = (chunk, bytes) -> {
-            if (depot.in(FakeDepot.MOVIE, chunk)) device.gameRuns = false;
-            return bytes;
-        };
+        // (the zone comes first and can't be put aside; the next to be looked at is the cutscene, and there the game is over)
+        device.whenAsked = () -> device.gameRuns = false;
         AtomicInteger opened = new AtomicInteger();
         steam.whenDepotOpens = () -> {
-            if (opened.incrementAndGet() == 2) assertUntouched(FakeDepot.PROGRAM, damaged);
+            if (opened.incrementAndGet() != 2) return;
+            assertUntouched(FakeDepot.PROGRAM, damaged);
+            assertUntouched(FakeDepot.MOVIE, depot.contents.get(FakeDepot.MOVIE));
         };
         download(true);
         assertEquals(2, opened.get());
@@ -635,7 +546,7 @@ class GameDownloadTest {
         damage(FakeDepot.ZONE, 5);
         device.gameRuns = true;
         device.whileWaiting = () -> device.stopped = true;
-        GameDownload.begin(device, true);
+        begin(true);
         assertThrows(StoppedException.class, this::run);
         assertEquals(State.RUNNING, GameDownload.unfinished(device).get().state());
         assertEquals(steam.opened, steam.closed);
@@ -712,19 +623,19 @@ class GameDownloadTest {
         byte[] damaged = there(FakeDepot.ZONE);
         depot.fetched.clear();
         device.metered = true;
-        GameDownload.begin(device, true);
+        begin(true);
         runUntilTheNo();
-        assertEquals(new GameDownload(false, State.DONE), GameDownload.last(device).get());
+        assertEquals(new GameDownload(wanted(false), State.DONE), GameDownload.last(device).get());
         assertUntouched(FakeDepot.ZONE, damaged);
         assertEquals(GameFiles.State.THERE, state());
-        assertTrue(GameDownload.cutscenesLeftOut(game));
+        assertTrue(leftOut());
         assertTrue(depot.fetched.isEmpty());
     }
 
     @Test
     void aNoToTheFirstDownloadLeavesNoneBegun() throws IOException {
         device.metered = true;
-        GameDownload.begin(device, true);
+        begin(true);
         runUntilTheNo();
         assertFalse(GameDownload.last(device).isPresent());
         try (Stream<Path> all = Files.list(game)) {
@@ -734,12 +645,12 @@ class GameDownloadTest {
 
     @Test
     void aNoToOneThatWasPausedLeavesItPaused() throws IOException {
-        GameDownload.begin(device, false);
+        begin(false);
         GameDownload.pause(device, true); // (before it changed anything)
         GameDownload.pause(device, false);
         device.metered = true;
         runUntilTheNo();
-        assertEquals(new GameDownload(false, State.PAUSED), GameDownload.last(device).get());
+        assertEquals(new GameDownload(wanted(false), State.PAUSED), GameDownload.last(device).get());
     }
 
     /** The Wi-Fi goes away after three chunks. */
@@ -754,9 +665,9 @@ class GameDownloadTest {
     @Test
     void oneThatComesUponAMeteredConnectionPausesAndAsks() throws IOException {
         theWifiGoes();
-        GameDownload.begin(device, true);
+        begin(true);
         runUntilTheNo();
-        assertEquals(new GameDownload(true, State.PAUSED), GameDownload.last(device).get());
+        assertEquals(new GameDownload(wanted(true), State.PAUSED), GameDownload.last(device).get());
         int before = depot.fetched.size();
         assertTrue(before < CHUNKS, before + " fetched");
         // (gone on with it asks again, for the rest)
@@ -792,7 +703,7 @@ class GameDownloadTest {
             if (left.decrementAndGet() == 0) device.stopped = true;
             return bytes;
         };
-        GameDownload.begin(device, true);
+        begin(true);
         assertThrows(StoppedException.class, this::run);
         device.stopped = false;
         GameDownload.pause(device, true);
@@ -808,21 +719,21 @@ class GameDownloadTest {
     /** They are more than twice the rest: the yes was to another size. */
     @Test
     void cutscenesWantedLaterAreAskedAboutAnew() throws IOException {
-        GameDownload.begin(device, false);
+        begin(false);
         GameDownload.meteredYes(device).keepYes();
-        GameDownload.begin(device, false);
+        begin(false);
         assertTrue(GameDownload.meteredYes(device).yes());
-        GameDownload.begin(device, true);
+        begin(true);
         assertFalse(GameDownload.meteredYes(device).yes());
         GameDownload.meteredYes(device).keepYes();
-        GameDownload.begin(device, false);
+        begin(false);
         assertTrue(GameDownload.meteredYes(device).yes());
     }
 
     @Test
     void aPlaceThatIsGoneIsSaid() throws IOException {
         Files.delete(game);
-        GameDownload.begin(device, true);
+        begin(true);
         assertTrue(GameDownload.problem(assertThrows(IOException.class, this::run)).contains("can't be reached now"));
         assertFalse(Files.exists(game));
     }

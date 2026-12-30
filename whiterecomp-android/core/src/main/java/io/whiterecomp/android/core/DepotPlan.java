@@ -12,6 +12,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * What is left to download of the game, from Steam's list of its files and what is in its folder. The same plan begins a
@@ -22,19 +23,44 @@ import java.util.List;
  * A damaged file becomes its own {@code .part}, so that only its damaged chunks are fetched.
  *
  * <p>A cutscene left out becomes Upstream's stand-in for it: its first 4 KB, which the Runtime passes over
- * (docs/upstream-touchpoints.md, "Cutscene playback"). One that is whole already stays, whatever was chosen.
+ * (docs/upstream-touchpoints.md, "Cutscene playback"). One of a language that isn't wanted stays as it is where it has its size, unread, and
+ * nothing of it is downloaded: only the Player has originals deleted ({@link Wanted#leave}).
  *
  * <p>The game's program comes last, and is put aside as a {@code .part} while anything else but a cutscene is missing: it is what
  * a folder is taken for the game by (GameFiles.java), so a part of the game never looks like all of it.
+ *
+ * <p>Where smaller cutscenes are wanted, their originals come one by one by {@link #original}, and a part of one stays for that.
  *
  * @param items the files to do, in this order
  * @param total how large the game will be, and {@code need} how much of that is left to download
  */
 public record DepotPlan(List<Item> items, long total, long need) {
-    static final String CUTSCENES = "white_data/movie/";
-    static final int STAND_IN_BYTES = 4096;
-    /** A cutscene file this small is one of the game's own placeholders, and no larger than a stand-in would have to be. */
-    private static final long CUTSCENE_FROM = 1 << 20;
+    static final int STAND_IN_BYTES = Cutscenes.STAND_IN_BYTES;
+
+    /**
+     * @param leave the languages whose originals the Player has deleted, and that aren't stand-ins yet
+     * @param alone only the cutscenes are looked at, for another choice of them over a whole game; those that have their size count as whole,
+     *     unread: a repair is what reads them
+     */
+    record Wanted(CutsceneChoice cutscenes, Set<Cutscenes.Language> leave, boolean alone) {
+        private boolean looksAt(DepotFile file) {
+            return !alone || Cutscenes.is(file);
+        }
+
+        private boolean original(DepotFile file) {
+            return cutscenes.originals().contains(Cutscenes.language(file));
+        }
+
+        /** Whether a smaller one is to be made from it (CutsceneConversion). */
+        private boolean madeFrom(DepotFile file) {
+            return cutscenes.smaller() != null && Cutscenes.language(file) == SmallerCutscenes.LANGUAGE;
+        }
+
+        /** Whether what is there under the file's name stays without being read. */
+        private boolean stays(DepotFile file, long size) {
+            return Cutscenes.is(file) && size == file.size() && (original(file) ? alone : !leave.contains(Cutscenes.language(file)));
+        }
+    }
 
     /**
      * @param missing the chunks to download; none for a file that only has to get its name back
@@ -55,20 +81,25 @@ public record DepotPlan(List<Item> items, long total, long need) {
     }
 
     /** @param read told of the bytes read of files that are there, up to {@link #toRead} */
-    static DepotPlan make(List<DepotFile> files, Path folder, boolean cutscenes, Checked checked, Sha1.Read read) throws IOException {
+    static DepotPlan make(List<DepotFile> files, Path folder, Wanted wanted, Checked checked, Sha1.Read read) throws IOException {
         List<Item> items = new ArrayList<>();
         DepotFile program = null;
         boolean aside = false; // (the program has to be)
         long total = 0;
         for (DepotFile file : files) {
             Path there = path(folder, file);
-            long size = size(there);
-            boolean cutscene = cutscene(file);
             if (file.name().equalsIgnoreCase(GameFiles.PROGRAM)) program = file;
-            if (cutscene && !cutscenes && size != file.size()) {
+            if (!wanted.looksAt(file)) continue;
+            long size = size(there);
+            boolean cutscene = Cutscenes.is(file);
+            if (wanted.stays(file, size)) {
+                total += size;
+                continue;
+            }
+            if (cutscene && !wanted.original(file)) {
                 total += STAND_IN_BYTES;
                 // (a part of the whole one, from before it was left out, goes too)
-                if (size != STAND_IN_BYTES || size(part(there)) >= 0) items.add(new Item(file, file.chunks().subList(0, 1), true, false));
+                if (size != STAND_IN_BYTES || size(part(there)) >= 0 && !wanted.madeFrom(file)) items.add(new Item(file, file.chunks().subList(0, 1), true, false));
                 continue;
             }
             total += file.size();
@@ -89,20 +120,27 @@ public record DepotPlan(List<Item> items, long total, long need) {
         return new DepotPlan(items, total, items.stream().mapToLong(Item::need).sum());
     }
 
+    /** One original of a cutscene and nothing else, which stands in the place of its stand-in once it is whole. */
+    static DepotPlan original(List<DepotFile> files, Path folder, Cutscenes.Original original, Sha1.Read read) throws IOException {
+        DepotFile file = files.stream().filter(f -> f.name().equalsIgnoreCase(original.name())).findFirst()
+                .orElseThrow(() -> new GameFilesException("Steam's list of the game's files doesn't have " + original.fileName() + "."));
+        Path there = path(folder, file);
+        if (size(there) == file.size()) return new DepotPlan(Collections.emptyList(), file.size(), 0);
+        Path part = part(there);
+        Item item = new Item(file, missing(file, size(part) >= 0 ? part : null, read), false, false);
+        return new DepotPlan(Collections.singletonList(item), file.size(), item.need());
+    }
+
     /** How much {@link #make} may read, for its progress: every file that is there, or a part of it. */
-    static long toRead(List<DepotFile> files, Path folder, Checked checked) throws IOException {
+    static long toRead(List<DepotFile> files, Path folder, Wanted wanted, Checked checked) throws IOException {
         long sum = 0;
         for (DepotFile file : files) {
             Path there = path(folder, file);
+            if (!wanted.looksAt(file) || wanted.stays(file, size(there))) continue;
             if (size(there) == file.size() && !checked.has(file, there)) sum += file.size();
             sum += Math.max(0, size(part(there)));
         }
         return sum;
-    }
-
-    static boolean cutscene(DepotFile file) {
-        String name = file.name().toLowerCase(java.util.Locale.ROOT);
-        return name.startsWith(CUTSCENES) && name.endsWith(".wmp") && file.size() > CUTSCENE_FROM;
     }
 
     /** @throws IOException for a name that leads out of the folder, which nothing of Steam's should have */

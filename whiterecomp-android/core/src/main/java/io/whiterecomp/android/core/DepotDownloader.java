@@ -3,6 +3,7 @@ package io.whiterecomp.android.core;
 
 import io.whiterecomp.android.core.DepotPlan.Item;
 import io.whiterecomp.android.core.fetch.StoppedException;
+import io.whiterecomp.android.core.files.Folders;
 import io.whiterecomp.android.core.files.Sha1;
 import io.whiterecomp.android.core.steam.DepotFile;
 import io.whiterecomp.android.core.steam.DepotFile.Chunk;
@@ -17,6 +18,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -29,22 +31,30 @@ import java.util.concurrent.atomic.AtomicReference;
  * is written, and each file by its own once it is whole on the storage; only then it gets its name. Whatever ends it, the next
  * plan finds every chunk that was written.
  *
- * <p>A game that runs has its files open, so nothing is put aside, written in place or renamed then. A cutscene is the
- * exception: it takes the place of its stand-in in one step. One that is damaged isn't: it is repaired in itself, and waits too.
+ * <p>A game that runs has its files open, and the device to itself: nothing is put aside, renamed or downloaded then, cutscenes neither (the
+ * spec of the smaller cutscenes).
  */
 final class DepotDownloader {
     interface Device {
         /** -1 when it isn't known. */
         long freeBytes(Path folder);
 
+        boolean gameRuns();
+
         /** Makes the change and gives true, or false while a game runs. None starts before the change is made. */
         boolean unlessGameRuns(GameDownload.Change change) throws IOException;
+
+        /** Writes a piece into the part of a file: where nothing may change beside something else, it throws {@link GameRunsException} then. */
+        void write(GameDownload.Change change) throws IOException;
 
         /** The work has to end as soon as it can. */
         boolean stopped();
 
         /** Whether the connection there is now may be used for the {@code left} bytes still to come (MeteredQuestion). */
         boolean mayDownload(long left);
+
+        /** The file has its name now, whole. Under the same lock as that. */
+        default void placed(DepotFile file) throws IOException {}
 
         /** The game's folder is about to be changed. */
         void changesBegin() throws IOException;
@@ -82,7 +92,7 @@ final class DepotDownloader {
         this.progress = progress;
     }
 
-    /** The game runs, and all that can be done under it is done. */
+    /** The game runs: what is left waits for its end. */
     static final class GameRunsException extends IOException {}
 
     /** The connection may not be used for the rest: the Player has to be asked. */
@@ -95,7 +105,7 @@ final class DepotDownloader {
     }
 
     /**
-     * @throws GameRunsException once only what a running game keeps from being done is left
+     * @throws GameRunsException when a game runs and something is left to do
      * @throws MeteredException before anything is changed, or as soon as the connection has become one that may not be used
      */
     void run(DepotPlan plan) throws IOException {
@@ -159,7 +169,11 @@ final class DepotDownloader {
         Files.createDirectories(there.getParent());
         needRoom();
         Files.write(part, java.util.Arrays.copyOf(start, DepotPlan.STAND_IN_BYTES)); // (over what was there of the whole one)
-        Files.move(part, there, StandardCopyOption.REPLACE_EXISTING);
+        Optional<Cutscenes.Original> known = Cutscenes.named(item.file());
+        change(() -> {
+            if (known.isPresent()) CutsceneIndex.put(folder, known.get());
+            Folders.move(part, there);
+        });
         progress.at(done.addAndGet(item.need()), total);
     }
 
@@ -168,32 +182,36 @@ final class DepotDownloader {
         Path there = DepotPlan.path(folder, file);
         Path part = DepotPlan.part(there);
         Files.createDirectories(there.getParent());
-        boolean cutscene = DepotPlan.cutscene(file);
+        boolean cutscene = Cutscenes.is(file);
         if (!cutscene || item.aside()) {
             change(() -> {
                 if (!cutscene) putProgramAside(plan);
                 if (item.aside()) putAside(item);
             });
         }
-        try (FileChannel out = FileChannel.open(part, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+        device.write(() -> FileChannel.open(part, StandardOpenOption.CREATE, StandardOpenOption.WRITE).close());
+        try (FileChannel out = FileChannel.open(part, StandardOpenOption.WRITE)) {
             together(workers, item.missing(), chunk -> {
                 byte[] bytes = chunk(chunk);
                 needRoom();
                 ByteBuffer buf = ByteBuffer.wrap(bytes);
-                while (buf.hasRemaining()) out.write(buf, chunk.offset() + buf.position());
+                device.write(() -> {
+                    while (buf.hasRemaining()) out.write(buf, chunk.offset() + buf.position());
+                });
                 progress.at(done.addAndGet(bytes.length), total);
             });
-            out.truncate(file.size()); // (a damaged file can be longer than the whole one)
+            if (out.size() > file.size()) device.write(() -> out.truncate(file.size())); // (a damaged file can be longer than the whole one)
             out.force(true);
         }
         if (file.size() > 0 && !Sha1.of(part, n -> checkStopped()).equals(file.sha1())) {
-            Files.delete(part);
+            device.write(() -> Files.delete(part));
             throw new GameFilesException("A file isn't as Steam has it, though every part of it was: " + file.name() + ". The storage may be failing. Try again.");
         }
         if (isProgram(item)) device.flush(); // (it says that all the others are there)
-        GameDownload.Change named = () -> Files.move(part, there, StandardCopyOption.REPLACE_EXISTING);
-        if (cutscene) named.make();
-        else change(named);
+        change(() -> {
+            Folders.move(part, there);
+            device.placed(file);
+        });
         checked.add(file, there);
     }
 
@@ -215,7 +233,13 @@ final class DepotDownloader {
                 }
             }));
         }
-        for (Future<?> f : jobs) await(f);
+        for (Future<?> f : jobs) {
+            try {
+                await(f);
+            } catch (IOException e) { // (a defect in one: the others are waited for all the same)
+                failed.compareAndSet(null, e);
+            }
+        }
         if (failed.get() != null) throw failed.get();
     }
 
@@ -234,6 +258,7 @@ final class DepotDownloader {
     private byte[] chunk(Chunk chunk) throws IOException {
         for (int tried = 1; ; tried++) {
             checkStopped();
+            if (device.gameRuns()) throw new GameRunsException();
             checkConnection();
             SteamException wrong;
             try {

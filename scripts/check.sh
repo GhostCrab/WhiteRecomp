@@ -30,7 +30,8 @@
 #      here), the App's options have or name as left out every key Upstream's launcher writes for the game (cfg_game_lines),
 #      the core and the buttons' hook name the same operations, and the device checks' scripts run end to end against a fake device
 #      (whiterecomp-android/device-checks/test/on-device-build-test.sh for the on-device Build,
-#      device-checks/test/game-start-test.sh for starting the game in the App)
+#      device-checks/test/game-start-test.sh for starting the game in the App,
+#      device-checks/test/cutscene-test.sh for putting cutscenes on a device and off again)
 #   5. the launcher type-checked for every target it ships on (odin check: no link, so a placeholder bundle.bin does)
 #   6. the tests of the shared/ libraries (odin test)
 #   7. the Android App (whiterecomp-android/, Gradle): the core's JVM tests (PcSenderTest, which builds the Mod Sender,
@@ -41,7 +42,7 @@
 #      VIBRATE, no storage permission but All files access, one copy of the game), and the fork's C files the Build links into the game, with
 #      the tests of the Turnip hook, the buttons' hook, the Dock's and the Companion's reading of the game, compiled by the NDK (device-checks/turnip-hook-check.sh,
 #      device-checks/buttons-check.sh, device-checks/dock-check.sh, device-checks/game-state-check.sh and
-#      device-checks/prepare-check.sh, --compile-only)
+#      device-checks/prepare-check.sh and device-checks/smaller-check.sh, --compile-only)
 #   8. a release of the App could be made of this (scripts/check-release-apk.sh: its size, nothing of the debug APK or the Bundle in
 #      it), and that check refuses what it should (scripts/check-release-apk-test.sh). Not in the commit hook: it takes over a minute
 #
@@ -337,9 +338,10 @@ fi
 
 step "hooks reach the game's memory by its checked reader"
 # (a wrong address read directly ends the game, and a write could spoil a Save. Allowed: the reader itself, take(), and clearing a
-# block of our own from xrc_alloc: the names scratch and iterator; and prepare.c alone filling one with a shader, own_block)
+# block of our own from xrc_alloc: the names scratch and iterator; prepare.c alone filling one with a shader, own_block; and in smaller.c, in
+# whose mode no game runs either, ours(), which answers for the hook's own blocks alone)
 direct=$(grep -nE '\bxrc_mem\b' whiterecomp-android/game-hooks/*.c | grep -vE '^[^:]*:[0-9]+:[[:space:]]*//' |
-	grep -vE ':extern unsigned char \*xrc_mem;|^whiterecomp-android/game-hooks/prepare\.c:[0-9]+:.*memcpy\(xrc_mem \+ own_block, code, size\);|ssize_t in = write\(pipe_end\[1\], xrc_mem \+ addr, n\);|memset\(xrc_mem \+ (scratch|iterator), 0, 32\);' || true)
+	grep -vE ':extern unsigned char \*xrc_mem;|^whiterecomp-android/game-hooks/prepare\.c:[0-9]+:.*memcpy\(xrc_mem \+ own_block, code, size\);|^whiterecomp-android/game-hooks/smaller\.c:[0-9]+:[[:space:]]*return xrc_mem \+ own_block;|ssize_t in = write\(pipe_end\[1\], xrc_mem \+ addr, n\);|memset\(xrc_mem \+ (scratch|iterator), 0, 32\);' || true)
 if [[ -n "$direct" ]]; then
 	echo "the game's memory used directly (use game_state.c's take, word or follow; CODING_STANDARDS.md):"; printf '%s\n' "$direct"; flunk
 else
@@ -393,7 +395,7 @@ if [[ $staged == 1 ]] && ! grep -qE '^whiterecomp-android/(device-checks|game-ho
 elif [[ $staged == 1 && "$(cat "$fake_tests_passed" 2> /dev/null)" == "$fake_tests_key" ]]; then
 	printf '\n== the device checks against a fake device: skipped (they passed on these same files)\n'
 else
-	step "the device checks on-device-build.sh and game-start-check.sh against a fake device"
+	step "the device checks on-device-build.sh, game-start-check.sh and cutscene.sh against a fake device"
 	if ! java_ok; then
 		flunk
 	else # (side by side: each test has its own fake device and folder)
@@ -401,8 +403,10 @@ else
 		fake_ok=1
 		bash whiterecomp-android/device-checks/test/on-device-build-test.sh > "$outs/build" 2>&1 & build_test=$!
 		bash whiterecomp-android/device-checks/test/game-start-test.sh > "$outs/start" 2>&1 & start_test=$!
+		bash whiterecomp-android/device-checks/test/cutscene-test.sh > "$outs/cutscene" 2>&1 & cutscene_test=$!
 		if wait $build_test; then echo "on-device-build ok"; else cat "$outs/build"; fake_ok=0; fi
 		if wait $start_test; then echo "game-start ok"; else cat "$outs/start"; fake_ok=0; fi
+		if wait $cutscene_test; then echo "cutscene ok"; else cat "$outs/cutscene"; fake_ok=0; fi
 		rm -rf "$outs"
 		if [[ $fake_ok == 1 ]]; then echo "$fake_tests_key" > "$fake_tests_passed"; else flunk; rm -f "$fake_tests_passed"; fi
 	fi
@@ -458,6 +462,7 @@ else
 			bash whiterecomp-android/device-checks/dock-check.sh --compile-only || flunk
 			bash whiterecomp-android/device-checks/game-state-check.sh --compile-only || flunk
 			bash whiterecomp-android/device-checks/prepare-check.sh --compile-only || flunk
+			bash whiterecomp-android/device-checks/smaller-check.sh --compile-only || flunk
 			[[ $fail != "$failed_before" ]] || echo "$app_key" > "$app_passed"
 		else
 			flunk

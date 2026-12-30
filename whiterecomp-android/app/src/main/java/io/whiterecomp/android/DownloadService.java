@@ -9,6 +9,9 @@ import android.content.Intent;
 import android.os.SystemClock;
 import android.util.Log;
 import io.whiterecomp.android.core.mods.ModTurn;
+import io.whiterecomp.android.core.CutsceneChoice;
+import io.whiterecomp.android.core.CutsceneConversion;
+import io.whiterecomp.android.core.CutscenesPage;
 import io.whiterecomp.android.core.GameDownload;
 import io.whiterecomp.android.core.GameDownload.Stage;
 import io.whiterecomp.android.core.GameFiles;
@@ -23,9 +26,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.io.File;
+import java.nio.file.Paths;
+import java.util.Optional;
 
 /**
- * Downloads the game from Steam, or repairs it (the core's GameDownload), with the App out of sight and the screen off
+ * Downloads the game from Steam, repairs it, or goes over to another choice of cutscenes (the core's GameDownload), with the App out of sight and the screen off
  * (WorkService). The pages read how far it is from {@link #status}. Whatever ends it, the download's record stays, and the
  * Launcher goes on with it the next time it is in front, unless the Player paused it or was told of a problem. While a game runs, it
  * waits with everything that would change files under it (GameProcess), and before a metered connection it waits for the Player (Metered).
@@ -57,9 +62,31 @@ public final class DownloadService extends WorkService {
         return new Records(context.getFilesDir());
     }
 
-    /** The Player wants the game with or without its cutscenes, or wants it repaired. */
-    static void begin(Context context, boolean cutscenes) {
+    /** The Player wants the game with those cutscenes, or wants it repaired. */
+    static void begin(Context context, CutsceneChoice cutscenes) {
         act(context, () -> GameDownload.begin(records(context), cutscenes));
+    }
+
+    /** The Player wants other cutscenes, and has said yes to what that deletes and downloads (DeviceCutscenes.ask). */
+    static void change(Context context, CutscenesPage.Change change) {
+        act(context, () -> GameDownload.change(records(context), change.choice(), change.delete(), change.thenAsk()));
+    }
+
+    /**
+     * The Player goes on from setup's Download step, over whatever is there of the game. Smaller cutscenes come after setup's shaders
+     * (ConversionService), and a question about a metered connection counts them too.
+     */
+    static void beginInSetup(Context context, CutscenesPage.Change change) {
+        act(context, () -> {
+            GameDownload.Records records = records(context);
+            Optional<GameDownload> unfinished = GameDownload.unfinished(records);
+            CutsceneConversion.beginInSetup(ConversionService.records(context), change.choice(), true);
+            // (originals that are there and aren't wanted go, also those that no download of the App's brought)
+            if (change.delete().isEmpty() && !unfinished.isPresent()) GameDownload.begin(records, change.choice());
+            else if (change.delete().isEmpty() && change.choice().equals(unfinished.get().cutscenes())) GameDownload.pause(records, false);
+            else GameDownload.change(records, change.choice(), change.delete(), change.thenAsk());
+            CutsceneConversion.forgetUnwanted(ConversionService.records(context), records);
+        });
     }
 
     /** The Player goes on with it, or tries again. */
@@ -78,7 +105,7 @@ public final class DownloadService extends WorkService {
             return;
         }
         try {
-            if (GameMove.unfinished(new MoveRecord(context)).isPresent()) {
+            if (MoveService.status().running() || GameMove.unfinished(new MoveRecord(context)).isPresent()) {
                 status = Status.ended("The game's files are being moved to another place. Try again when that is over.", false);
                 return;
             }
@@ -98,15 +125,22 @@ public final class DownloadService extends WorkService {
     private static void run(Context context) {
         status = new Status(true, null, 0, 0, "", false);
         context.getSystemService(NotificationManager.class).cancel(PAUSED_BY_ANDROID);
-        context.startForegroundService(new Intent(context, DownloadService.class));
+        try {
+            context.startForegroundService(new Intent(context, DownloadService.class));
+        } catch (IllegalStateException e) { // (the Player left the App in this very moment: Android starts nothing then)
+            Log.w(LauncherActivity.TAG, "the download begins when the App is in front again", e);
+            status = IDLE;
+        }
     }
 
     /** Goes on with a download that was cut short. Not with one that the Player paused, or was told of a problem with. */
     static void continueUnfinished(Context context) {
-        if (status.running() || ImportService.holds(ModTurn.Work.GAME_FILES) || !Steam.account(context).signedIn()) return;
+        if (status.running() || ImportService.holds(ModTurn.Work.GAME_FILES)) return;
+        // (what the Player had deleted goes without Steam too. Not again and again, where that has said already that it needs a sign-in)
+        if (!Steam.account(context).signedIn() && (GameDownload.deleting(records(context)).isEmpty() || !status.problem().isEmpty())) return;
         if (!status.problem().isEmpty() && !status.signedOut()) return; // (whoever is signed in again wants it to go on)
         try {
-            if (GameMove.unfinished(new MoveRecord(context)).isPresent()) return;
+            if (MoveService.status().running() || GameMove.unfinished(new MoveRecord(context)).isPresent()) return;
         } catch (IOException e) {
             return;
         }
@@ -156,7 +190,7 @@ public final class DownloadService extends WorkService {
 
     private Status download() {
         long began = SystemClock.elapsedRealtime();
-        MeteredQuestion metered = Metered.begin(this, Metered.What.GAME, GameDownload.meteredYes(records(this)));
+        MeteredQuestion metered = Metered.begin(this, Metered.What.GAME, CutsceneConversion.meteredYes(ConversionService.records(this), records(this)));
         Device device = new Device(metered);
         try {
             if (paused) throw new StoppedException(); // (before it had even begun)
@@ -166,8 +200,12 @@ public final class DownloadService extends WorkService {
         } catch (StoppedException e) {
             if (!paused && !metered.declined()) return IDLE; // (Android's doing: it goes on by itself)
             try {
-                if (metered.declined()) GameDownload.decline(device);
-                else GameDownload.pause(device, true);
+                if (metered.declined()) {
+                    GameDownload.decline(device);
+                    CutsceneConversion.forgetUnwanted(ConversionService.records(this), device);
+                } else {
+                    GameDownload.pause(device, true);
+                }
             } catch (IOException wrong) {
                 Log.w(LauncherActivity.TAG, "the pause can't be kept", wrong);
             }
@@ -199,7 +237,7 @@ public final class DownloadService extends WorkService {
 
     @Override
     String text(int percent) {
-        return status.stage() == Stage.GAME_RUNS ? "Waits until the game has ended" : super.text(percent);
+        return status.stage() == Stage.GAME_RUNS ? "Waits until the game has ended" : status.stage() == Stage.DELETING ? "Deleting cutscenes" : super.text(percent);
     }
 
     /** {@code files/game-download.txt} and, while one isn't over, the list of files found whole. */
@@ -241,10 +279,12 @@ public final class DownloadService extends WorkService {
     private final class Device extends Records implements GameDownload.Device {
         private final DeviceStorage storage = new DeviceStorage(DownloadService.this);
         private final MeteredQuestion metered;
+        private final long after; // (what comes from Steam once this is over: originals of smaller cutscenes)
 
         Device(MeteredQuestion metered) {
             super(getFilesDir());
             this.metered = metered;
+            after = CutsceneConversion.toCome(ConversionService.records(DownloadService.this), this, Paths.get(GameFiles.look(storage).folder()));
         }
 
         @Override
@@ -274,7 +314,7 @@ public final class DownloadService extends WorkService {
 
         @Override
         public boolean mayDownload(long left) {
-            return metered.mayDownload(left);
+            return metered.mayDownload(left + after);
         }
 
         @Override
@@ -288,8 +328,13 @@ public final class DownloadService extends WorkService {
         }
 
         @Override
-        public void cutscenesAreThere() throws IOException {
-            OptionsTable.playWholeCutscenes(new RuntimeConfigFile(getExternalFilesDir(null), () -> false));
+        public void cutscenesAreThere(boolean smaller) throws IOException {
+            OptionsTable.playCutscenes(new RuntimeConfigFile(getExternalFilesDir(null), () -> false), smaller);
+        }
+
+        @Override
+        public void smallerIsDamaged() throws IOException {
+            CutsceneConversion.repair(ConversionService.records(DownloadService.this), this);
         }
     }
 }

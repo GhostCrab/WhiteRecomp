@@ -116,6 +116,7 @@ final class BuildPlanner {
                         + ",--wrap=xrc_vk_window_lost,--wrap=xrc_vk_window_new,--wrap=xrc_bench_time,--wrap=xrc_bench_on,--wrap=AAudioStreamBuilder_setDataCallback,--wrap=xrc_exit_now"
                         + " -Wl,--wrap=xrc_translation_of"
                         + " -Wl,--wrap=d3_be_init,--wrap=dlsym,--wrap=host_steam_cloud_sync"
+                        + " -Wl,--wrap=xrc_bink_attach"
                         + " -Wl,--threads=1"));
         if (options.linkTime()) link.addAll(words("-flto=thin " + level + " -Wl,--thinlto-jobs=" + jobs));
         List<String> libraries = join(Arrays.asList(sysroot + "/builtins/libclang_rt.builtins-aarch64-android.a"), words("-landroid -llog -laaudio -lmediandk -lm -ldl -lc"));

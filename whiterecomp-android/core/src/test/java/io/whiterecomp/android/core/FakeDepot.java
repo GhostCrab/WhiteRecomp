@@ -21,6 +21,7 @@ final class FakeDepot implements SteamPort.Depot {
     static final String PROGRAM = GameFiles.PROGRAM;
     static final String ZONE = "white_data/zone/white_z000u_img.win32.bin";
     static final String MOVIE = "white_data/movie/z000_us.win32.wmp";
+    static final String JAPANESE_MOVIE = "white_data/movie/z000.win32.wmp";
 
     interface Fault {
         /** What comes in place of the chunk; the chunk itself for no fault. */
@@ -30,27 +31,60 @@ final class FakeDepot implements SteamPort.Depot {
     final Map<String, byte[]> contents = new LinkedHashMap<>();
     final List<String> fetched = Collections.synchronizedList(new ArrayList<>());
     volatile Fault fault = (chunk, whole) -> whole;
-    private final Map<String, byte[]> chunks = new HashMap<>();
+    /** Where each chunk is: a copy of its own would keep every file twice. */
+    private final Map<String, Place> chunks = new HashMap<>();
+
+    private record Place(byte[] file, int at, int length) {
+        byte[] bytes() {
+            return Arrays.copyOfRange(file, at, at + length);
+        }
+    }
+
     private final List<DepotFile> files = new ArrayList<>();
 
     /** The program comes first in Steam's list, as it may. */
     FakeDepot() {
         add(PROGRAM, 300_000, 1);
         add(ZONE, 3 * CHUNK + 1234, 2);
-        add(MOVIE, 2 * CHUNK + 99, 3);
+        add(MOVIE, MadeUpCutscenes.file(3, CHUNK, CHUNK + 83)); // (3 chunks)
         add("white_data/movie/z000_1_us.win32.wmp", 16, 4); // (the game's own placeholder)
         add("steam_appid.txt", 6, 5);
         add("empty.txt", 0, 6);
     }
 
+    /** The same cutscene with the other voices: 2 chunks. */
+    FakeDepot withJapanese() {
+        add(JAPANESE_MOVIE, MadeUpCutscenes.file(8, CHUNK + 1000));
+        return this;
+    }
+
+    /** Every English original, 1 chunk and a little more each, but for z000's 3: real ones have as few as 44. */
+    FakeDepot withEnglish() {
+        for (Cutscenes.Original original : Cutscenes.ALL) {
+            if (original.language() == Cutscenes.Language.ENGLISH && !contents.containsKey(original.name())) add(original.name(), MadeUpCutscenes.file(9 + files.size(), CHUNK + 1000));
+        }
+        return this;
+    }
+
+    /** Those originals alone, beside z000's English one. */
+    FakeDepot with(Cutscenes.Original... originals) {
+        for (Cutscenes.Original original : originals) add(original.name(), MadeUpCutscenes.file(9 + files.size(), CHUNK + 1000));
+        return this;
+    }
+
     private void add(String name, int size, int seed) {
         byte[] bytes = new byte[size];
         new Random(seed).nextBytes(bytes);
+        add(name, bytes);
+    }
+
+    private void add(String name, byte[] bytes) {
+        int size = bytes.length;
         contents.put(name, bytes);
         List<Chunk> parts = new ArrayList<>();
         for (int at = 0; at < size; at += CHUNK) {
             byte[] part = Arrays.copyOfRange(bytes, at, Math.min(size, at + CHUNK));
-            chunks.put(Sha1.of(part), part);
+            chunks.put(Sha1.of(part), new Place(bytes, at, part.length));
             parts.add(new Chunk(Sha1.of(part), at, part.length));
         }
         files.add(new DepotFile(name, size, size == 0 ? "" : Sha1.of(bytes), parts));
@@ -68,7 +102,7 @@ final class FakeDepot implements SteamPort.Depot {
 
     @Override
     public byte[] chunk(Chunk chunk) throws SteamException {
-        byte[] bytes = fault.of(chunk, chunks.get(chunk.sha1()));
+        byte[] bytes = fault.of(chunk, chunks.get(chunk.sha1()).bytes());
         fetched.add(chunk.sha1());
         return bytes;
     }

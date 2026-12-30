@@ -9,14 +9,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.whiterecomp.android.core.StorageChoice.Kind;
 import io.whiterecomp.android.core.StorageChoice.Place;
 import io.whiterecomp.android.core.StorageChoice.Room;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class StorageChoiceTest {
     private static final long GB = 1_000_000_000L;
     private static final String PICKER = "com.android.externalstorage.documents";
+
+    private static final Cutscenes NOTHING = Cutscenes.look(null);
 
     private final FakeStorage device = new FakeStorage();
 
@@ -64,7 +69,7 @@ class StorageChoiceTest {
         assertEquals(List.of(), StorageChoice.places(device));
     }
 
-    // ---- room: 19.5 GB for the game, 42.7 GB for its cutscenes, 1.2 GB for the Build, 256 MB to spare
+    // ---- room: 19.5 GB for the game, 21.4 GB for its cutscenes in one language, 1.2 GB for the Build, 256 MB to spare
 
     @Test
     void theBuildsRoomCountsWhereItSharesTheStorage() {
@@ -75,10 +80,45 @@ class StorageChoiceTest {
         assertEquals(Room.WITHOUT_CUTSCENES, place(Kind.CARD).room());
         device.free.put("/storage/emulated/0", 21 * GB);
         assertEquals(Room.WITHOUT_CUTSCENES, place(Kind.APP).room());
-        device.free.put("/storage/emulated/0", 63 * GB);
+        device.free.put("/storage/emulated/0", 29 * GB);
         assertEquals(Room.WITHOUT_CUTSCENES, place(Kind.APP).room());
-        device.free.put("/storage/emulated/0", 64 * GB);
+        device.free.put("/storage/emulated/0", 42 * GB); // (smaller ones, with the largest original beside them while they are made)
+        assertEquals(Room.WITH_SMALLER, place(Kind.APP).room());
+        device.free.put("/storage/emulated/0", 43 * GB);
         assertEquals(Room.WITH_CUTSCENES, place(Kind.APP).room());
+    }
+
+    @Test
+    void aChoiceOfCutscenesThatDoesNotFitIsSaid() {
+        String app = place(Kind.APP).folder();
+        CutsceneChoice english = CutsceneChoice.original(Cutscenes.Language.ENGLISH);
+        device.free.put("/storage/emulated/0", 42 * GB);
+        assertEquals("The game takes 43 GB more in its place with this choice, what the Build needs there included. There are 42 GB free.",
+                StorageChoice.tooLittle(device, app, english, 0, NOTHING).get());
+        assertEquals(Optional.empty(), StorageChoice.tooLittle(device, app, CutsceneChoice.NONE, 0, NOTHING));
+        assertEquals(Optional.empty(), StorageChoice.tooLittle(device, app, english, GB, NOTHING)); // (a part of it is there)
+        device.free.put("/storage/emulated/0", 43 * GB);
+        assertEquals(Optional.empty(), StorageChoice.tooLittle(device, app, english, 0, NOTHING));
+        assertTrue(StorageChoice.tooLittle(device, app, CutsceneChoice.BOTH, 0, NOTHING).isPresent());
+        device.free.clear();
+        assertEquals(Optional.empty(), StorageChoice.tooLittle(device, app, english, 0, NOTHING));
+    }
+
+    /** Whatever is there of them already: what is asked for is enough, with the game's 19.5 GB and what the download leaves free. */
+    @Test
+    void smallerCutscenesAreCountedWithTheLargestOriginalBesideThem(@TempDir Path game) throws IOException {
+        String card = FakeStorage.CARD + "/FINAL FANTASY XIII";
+        CutsceneChoice smaller = CutsceneChoice.NONE.made(SmallerLevel.GOOD);
+        long needed = 19_500_000_000L + CutsceneConversion.neededWithDownload(NOTHING, SmallerLevel.GOOD);
+        device.free.put(FakeStorage.CARD, needed);
+        assertEquals(Optional.empty(), StorageChoice.tooLittle(device, card, smaller, 0, NOTHING));
+        device.free.put(FakeStorage.CARD, needed - 1);
+        assertTrue(StorageChoice.tooLittle(device, card, smaller, 0, NOTHING).isPresent());
+        // (over a game of 19.5 GB that has all originals, only the first file's smaller ones need room)
+        MadeUpCutscenes.originals(game, Cutscenes.Language.ENGLISH);
+        Cutscenes originals = Cutscenes.look(game);
+        device.free.put(FakeStorage.CARD, CutsceneConversion.needed(originals, SmallerLevel.GOOD));
+        assertEquals(Optional.empty(), StorageChoice.tooLittle(device, card, smaller, 19_500_000_000L + Cutscenes.bytes(Cutscenes.Language.ENGLISH), originals));
     }
 
     @Test
@@ -101,8 +141,10 @@ class StorageChoiceTest {
         assertEquals("113 GB free", place(Kind.APP).free());
         device.allFilesAccess = true;
         assertEquals("Stays when WhiteRecomp is uninstalled.", place(Kind.CARD).note());
-        device.free.put(FakeStorage.CARD, 30 * GB);
+        device.free.put(FakeStorage.CARD, 28 * GB);
         assertEquals("Stays when WhiteRecomp is uninstalled. Room for the game, but not for its cutscenes.", place(Kind.CARD).note());
+        device.free.put(FakeStorage.CARD, 40 * GB);
+        assertEquals("Stays when WhiteRecomp is uninstalled. Room for the game with smaller cutscenes, but not with the original ones.", place(Kind.CARD).note());
         device.free.put(FakeStorage.CARD, 9_460_000_000L);
         assertEquals("Stays when WhiteRecomp is uninstalled. Too little room for the game.", place(Kind.CARD).note());
         assertEquals("9.4 GB free", place(Kind.CARD).free()); // (rounded down: never more than there is)

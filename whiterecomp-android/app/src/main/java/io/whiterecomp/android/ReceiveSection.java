@@ -9,13 +9,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import io.whiterecomp.android.core.Mod;
 import io.whiterecomp.android.core.ModImport;
+import io.whiterecomp.android.core.PcCutscenes;
 import io.whiterecomp.android.core.PcInbox;
 import io.whiterecomp.android.core.PcReceiver;
 import java.io.IOException;
 import java.util.List;
 
 /**
- * "Receive from a PC", a page of the Mods tab: this device's address and a code to type into the Mod Sender on the PC, and how far what
+ * "Receive from a PC", a page of the Mods tab and of the Cutscenes tab: this device's address and a code to type into the Mod Sender on the PC, and how far what
  * it sends is. The App listens while this page is seen or a transfer runs (PcLink), and the screen stays on while it waits.
  */
 final class ReceiveSection implements ModSection {
@@ -23,13 +24,15 @@ final class ReceiveSection implements ModSection {
     private static final String NEW_CODE = "New code", DELETE = "Delete what arrived";
 
     private final Activity activity;
+    private final boolean cutscenes; // (the tab it is opened from: it waits for both kinds)
     private LinearLayout content;
     private String shown = ""; // (what the page was drawn for: it is drawn anew when that changes)
     private ProgressMeter meter;
-    private volatile long arrived; // (bytes of Mods that came and aren't added; read on a thread of its own)
+    private volatile long arrived; // (bytes that came and aren't in use; read on a thread of its own)
 
-    ReceiveSection(Activity activity) {
+    ReceiveSection(Activity activity, boolean cutscenes) {
         this.activity = activity;
+        this.cutscenes = cutscenes;
     }
 
     @Override
@@ -89,7 +92,7 @@ final class ReceiveSection implements ModSection {
     private void look() {
         new Thread(() -> {
             try {
-                arrived = PcInbox.bytes(DeviceMods.folders(activity));
+                arrived = PcInbox.bytes(DeviceMods.folders(activity)) + PcCutscenes.bytes(DeviceMods.game(activity));
             } catch (IOException e) {
                 Log.w(LauncherActivity.TAG, "what a PC sent can't be read", e);
             }
@@ -115,7 +118,8 @@ final class ReceiveSection implements ModSection {
         content.removeAllViews();
         meter = null;
         Ui.below(content, Ui.heading(activity, NAME), 0);
-        Ui.below(content, Ui.body(activity, "For the mods made on your PC: HD Textures, HD Models+ and Body Sculpting."), 6);
+        Ui.below(content, Ui.body(activity, cutscenes ? "For the English cutscenes that your PC makes smaller."
+                : "For the mods made on your PC: HD Textures, HD Models+ and Body Sculpting."), 6);
         View control = null;
         if (transferring) {
             LinearLayout box = Ui.below(content, Ui.inset(activity), 12);
@@ -153,7 +157,7 @@ final class ReceiveSection implements ModSection {
             Ui.below(content, control, 12);
             control.setTag(NEW_CODE);
             if (arrived > 0) {
-                if (status.said().isEmpty()) Ui.below(content, Ui.body(activity, ModImport.size(arrived) + " have arrived and aren't added yet. Send again from the PC, and it goes on from there."), 14); // (else that says it)
+                if (status.said().isEmpty()) Ui.below(content, Ui.body(activity, ModImport.size(arrived) + " have arrived and aren't whole or added yet. Send again from the PC, and it goes on from there."), 14); // (else that says it)
                 View delete = Ui.below(content, Ui.control(activity, 0, DELETE + " (frees " + ModImport.size(arrived) + ")", Ui.Kind.TONAL,
                         this::askDelete), 8);
                 delete.setTag(DELETE);
@@ -191,18 +195,23 @@ final class ReceiveSection implements ModSection {
 
     private void progress(ImportService.Status now) {
         meter.show("Receiving " + ImportService.adding(), now.total() > 0 ? now.percent() + " %" : "", now.done(), now.total());
-        String line = ImportService.waitsForBattery() ? "Paused: the battery is low. It goes on once a charger is plugged in."
-                : ModImport.size(now.done()) + " of " + ModImport.size(now.total()) + ". It goes on with the screen off, too.";
+        PcReceiver receiver = PcLink.listen(activity);
+        String playing = " You can play meanwhile: it waits then. It goes on with the screen off, too.";
+        String line = receiver != null && receiver.waitsForReturn() ? "The connection to the PC broke off. It goes on by itself once the PC is back. If the PC asks for the code: " + receiver.code()
+                : ImportService.waitsForBattery() ? "Paused: the battery is low. It goes on once a charger is plugged in."
+                : ImportService.takesCutscenes() && now.total() == 0 ? "Your PC is making the next one." + playing
+                : ModImport.size(now.done()) + " of " + ModImport.size(now.total()) + (ImportService.takesCutscenes() ? "." + playing : ". It goes on with the screen off, too.");
         if (!line.contentEquals(meter.line.getText())) meter.line.setText(line);
     }
 
     private void askDelete() {
-        ConfirmDialog.showUnasked(activity, "Delete what arrived?", "It is what a PC sent of mods that aren't added yet. Sending them again "
+        ConfirmDialog.showUnasked(activity, "Delete what arrived?", "It is what a PC sent that isn't whole or added yet. Sending it again "
                 + "then starts from the beginning.", "Delete", "Cancel", () -> {
                     if (ImportService.running()) return;
                     new Thread(() -> {
                         try {
                             PcInbox.discard(DeviceMods.folders(activity));
+                            PcCutscenes.discard(DeviceMods.game(activity));
                             arrived = 0;
                         } catch (IOException e) {
                             Log.w(LauncherActivity.TAG, "what a PC sent can't be deleted", e);

@@ -7,6 +7,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import io.whiterecomp.android.core.mods.ModTurn;
+import io.whiterecomp.android.core.CutscenesPage;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameMove;
 import io.whiterecomp.android.core.StorageChoice;
@@ -91,7 +92,7 @@ final class StoragePane implements TabbedPage.Content {
             case PLACE_GONE: return "The game's place can't be reached now: " + game.folder() + ". Put its card back in, or choose another place.";
             case MISSING: return "The game goes here: " + game.folder();
             case THERE: return "The game is here: " + game.folder();
-            default: return "It takes about 19 GB, and 43 GB more with its cutscenes.";
+            default: return CutscenesPage.spaceOfTheGame();
         }
     }
 

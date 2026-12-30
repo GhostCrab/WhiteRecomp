@@ -136,10 +136,13 @@ device_agreed() { # the Nova or the Thor Max, which are free to use (CLAUDE.md),
 	echo "adb $1 refused: $model is neither the Nova nor the Thor Max. Ask the owner first, then set DEVICE_OK=1" >&2
 	return 1
 }
+# (the built-in controller's name to the kernel: the Thor Max's and the Nova's first one, and the one that the Nova gives since a restart
+# in December 2026, with the same numbers for its buttons and axes)
+PAD_NAME='Name=.(Xbox Wireless|Retroid Pocket) Controller'
 nova_only() { # for a check that presses or looks at fixed places: ends the script on any other device
 	local size
 	size=$(adb shell "wm size; cat /proc/bus/input/devices" | tr -d '\r')
-	[[ "$size" == *960x1280* || "$size" == *1280x960* ]] && contains "$size" 'Name="Xbox Wireless Controller"' && return 0
+	[[ "$size" == *960x1280* || "$size" == *1280x960* ]] && grep -qE "$PAD_NAME" <<<"$size" && return 0
 	echo "this check knows only the Nova: its 1280x960 screen"
 	exit 1
 }
@@ -313,7 +316,8 @@ wait_for_log() { # wait_for_log <text> [<seconds, default 10>]
 	return 1
 }
 unlocked() {
-	contains "$(adb shell dumpsys window)" "isKeyguardShowing=false" && return 0
+	# (searched on the device: over 64 KB of it in a here-string had Git Bash stand still, twice in one run on a locked Thor Max)
+	[[ "$(adb shell "dumpsys window | grep -cF isKeyguardShowing=false" < /dev/null | tr -d '\r')" == [1-9]* ]] && return 0
 	echo "      (the device's lock screen is up: unlock it and rerun)"
 	return 1
 }
@@ -541,8 +545,8 @@ hook_test_passes() { # hook_test_passes FOLDER/PROGRAM [CASE]: it ends in "ok"; 
 	out=$(adb shell "cd ${1%/*} && ./${1##*/} ${2:-} 2>&1" | tr -d '\r' || true)
 	[[ "$(tail -1 <<<"$out")" == ok ]] || { grep -v '^whiterecomp: ' <<<"$out" | indent; return 1; }
 }
-on_pad() { # on_pad COMMANDS: on the device, with $e its built-in controller, which has the same name on the Nova and the Thor Max
-	adb shell "e=/dev/input/\$(grep -A4 'Name=\"Xbox Wireless Controller\"' /proc/bus/input/devices | grep -o 'event[0-9]*' | head -1); test -c \$e && { $1 }"
+on_pad() { # on_pad COMMANDS: on the device, with $e its built-in controller
+	adb shell "e=/dev/input/\$(grep -A4 -E '$PAD_NAME' /proc/bus/input/devices | grep -o 'event[0-9]*' | head -1); test -c \$e && { $1 }"
 }
 pad_events() { # pad_events CODE:DOWN|SECONDS...: buttons of the built-in controller put down (1) and let go (0), by their
 	# numbers in Linux's input-event-codes.h (310 is LB), and waits between them

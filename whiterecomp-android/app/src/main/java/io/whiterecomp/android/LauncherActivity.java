@@ -48,8 +48,8 @@ import java.util.function.Consumer;
  * The Launcher: the App's icon opens this, in the main process. It shows one page at a time: Home (HomePage), Settings
  * and Builds (TabbedPage), or the guided setup (SetupPage). Which page that is, Home's state and setup's step are the core's
  * decisions (LauncherPage.java, Home.java, SetupFlow.java), looked up again whenever the Launcher comes forward. Files that
- * are being moved to another place, or downloaded, and a Build, go on then too, if something had cut that short (MoveService, DownloadService,
- * BuildService). Setup's Prepare step starts its work when the page shows it, and the Build after it (PrepareService, BuildService). A download that
+ * are being moved to another place, or downloaded, cutscenes that are made smaller, and a Build, go on then too, if something had cut that short
+ * (MoveService, DownloadService, ConversionService, BuildService). Setup's Prepare step starts its work when the page shows it, and the Build after it (PrepareService, BuildService). A download that
  * comes upon a metered connection has its question asked here, whatever the page (Metered). Now and then it asks the fork's releases for a
  * newer App (Updates).
  *
@@ -89,6 +89,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private UpdatesPane updates;
     private ModAdding adding;
     private ModsPane mods;
+    private CutscenesPane cutscenes;
     private SavesPane saves;
     private BuildPane build;
     private Home home; // (what Home shows, or showed last)
@@ -140,6 +141,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         places = new PlacePicker(this, storage, saved, this::lookAnew);
         download = new DownloadPane(this, storage, this::lookAnew);
         steam = new SteamPane(this, storage, download, this::lookAnew);
+        cutscenes = new CutscenesPane(this, storage, download, this::lookAnew, this::open);
         updates = new UpdatesPane(this);
         adding = new ModAdding(this, () -> mods.changed());
         saves = new SavesPane(this, saved, this::lookAnew);
@@ -199,9 +201,12 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         BuildService.takeNoticeAway(this);
         ShaderService.takeNoticeAway(this);
         ImportService.takeNoticeAway(this);
+        ConversionService.takeNoticeAway(this);
         if (!ShaderService.running()) ShaderFiles.restoreLog(this); // (of a preparing that the App didn't see the end of)
         boolean moving = MoveService.continueUnfinished(this);
         DownloadService.continueUnfinished(this);
+        ConversionService.continueUnfinished(this);
+        DeviceCutscenes.completeIndexes(getApplicationContext());
         Updates.checkNowAndThen(this, this::newerAppFound);
         boolean building = BuildService.continueUnfinished(this);
         lookAgain();
@@ -307,15 +312,17 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         handler.postDelayed(look, millis);
     }
 
-    /** Home says that a Build runs, or that shaders are being prepared, until it doesn't. */
+    /** Home says that a Build runs, that shaders are being prepared, or how many cutscenes are ready, until it doesn't. */
     private void followTheBuild() {
-        if ((building || ShaderService.running()) && inFront) lookIn(2000);
+        boolean cutscenes = ConversionService.status().running() || !home.cutscenes().isEmpty() && DownloadService.status().running();
+        if ((building || ShaderService.running() || cutscenes) && inFront) lookIn(2000);
     }
 
     /** The game's place is another, or a move of its files, setup's Prepare step or a Build began or ended: the page is drawn anew, whichever it is. */
     private void lookAnew() {
         if (inFront) {
             DownloadService.continueUnfinished(this); // (signed in again, or the move is over)
+            ConversionService.continueUnfinished(this);
             BuildService.continueUnfinished(this); // (what it needs is there now)
         }
         home = lookAtDevice();
@@ -330,12 +337,17 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         building = BuildService.running(this);
         lastGame = LastGame.look(traces(), looksLeft > 0);
         goOnFromTheBuild();
-        Home found = Home.look(storage, folder, folder.lastBuild(), BuildService.now(this), building, lastGame).with(SaveSync.of(this).need());
+        Home found = Home.look(storage, folder, folder.lastBuild(), BuildService.now(this), building, lastGame).with(SaveSync.of(this).need())
+                .withCutscenes(DeviceCutscenes.line());
+        DeviceCutscenes.lookAside(this, () -> handler.post(() -> {
+            if (inFront) lookAgain();
+        }));
         if (ShaderService.running()) return found.shadersBeingPrepared();
         // (Play's look is begun here, so that it has seldom anything left to do when Play is pressed)
         boolean waits = ShaderFiles.waiting();
         ShaderFiles.lookAside(this, verdict -> handler.post(() -> {
             if (inFront && ShaderFiles.waiting() != waits) lookAgain();
+            if (inFront) ConversionService.continueUnfinished(this); // (it may have waited for this look)
         }));
         return found.next() == Home.Action.PLAY && waits ? found.shadersWait() : found;
     }
@@ -406,11 +418,13 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     private List<TabbedPage.Tab> settings() {
         return List.of(
-                new TabbedPage.Tab("Options", new OptionsPane(this, OptionsPane.table(this), runtimeConfig())),
+                new TabbedPage.Tab("Options", new OptionsPane(this, OptionsPane.table(this), runtimeConfig(), this::open)),
                 // (its place in the list: LauncherPage.STORAGE)
                 new TabbedPage.Tab("Storage", new StoragePane(this, storage, places, this::lookAnew)),
                 // (its place in the list: LauncherPage.STEAM)
                 new TabbedPage.Tab("Steam", steam),
+                // (its place in the list: LauncherPage.CUTSCENES)
+                new TabbedPage.Tab("Cutscenes", cutscenes),
                 // (its place in the list: LauncherPage.SAVES)
                 new TabbedPage.Tab("Saves", saves),
                 // (its place in the list: LauncherPage.UPDATES)
@@ -470,30 +484,31 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     // ---- setup
 
     private SetupPage setupPage(boolean wide) {
-        SetupFlow.Results now = setupResults();
+        SetupFlow.Results now = setupResults(this, ShaderFiles.look(this) == ShaderTurn.Verdict.PREPARE);
         // (nobody has to know about it: it begins by itself. Only from the screen, which Android lets start such work)
         if (SetupFlow.buildsByItself(now) && inFront) BuildService.beginInSetup(this);
         SetupFlow.Step step = SetupFlow.now(now);
         if (step == SetupFlow.Step.SHADERS && inFront && !ShaderService.running() && !ShaderService.status().endedShort()) ShaderService.run(this);
+        if (inFront) ConversionService.continueUnfinished(this); // (begun beside the shaders, while the App is in front, it goes on after them by itself)
         return new SetupPage(this, step, wide, new StoragePane(this, storage, places, this::lookAnew), steam, download, new PreparePane(this::lookAnew), build,
                 then -> DeviceFacts.look(this, storage, then), this, this::lookAnew);
     }
 
-    private SetupFlow.Results setupResults() {
-        boolean library = GameLibrary.find(new AppFolder(getFilesDir())).isPresent();
-        return new SetupFlow.Results(welcomedMark().exists(), GameFiles.look(storage), Steam.account(this).signedIn(), PrepareService.step(this).done(), library,
-                library && ShaderFiles.look(this) == ShaderTurn.Verdict.PREPARE);
+    static SetupFlow.Results setupResults(Context c, boolean shadersDue) {
+        boolean library = GameLibrary.find(new AppFolder(c.getFilesDir())).isPresent();
+        return new SetupFlow.Results(welcomedMark(c).exists(), GameFiles.look(new DeviceStorage(c)), Steam.account(c).signedIn(), PrepareService.step(c).done(), library,
+                library && shadersDue);
     }
 
-    private File welcomedMark() {
-        return new File(getFilesDir(), "setup-welcomed.txt");
+    private static File welcomedMark(Context c) {
+        return new File(c.getFilesDir(), "setup-welcomed.txt");
     }
 
     @Override
     public void welcomed() {
         Notifications.ask(this); // (setup goes on beside the question, whatever the answer)
         try {
-            DeviceStorage.write(welcomedMark(), "The Player has read what setup needs.\n");
+            DeviceStorage.write(welcomedMark(this), "The Player has read what setup needs.\n");
         } catch (IOException e) {
             Log.w(TAG, "setup can't be begun", e);
         }
@@ -563,6 +578,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
                 return;
             }
             GameProcess.starts();
+            CutsceneConverter.end(this); // (what it was making is made again after the game: ConversionService)
             if (GameFiles.look(storage).state() != GameFiles.State.THERE) { // (a repair put the game aside since Play was pressed: DownloadService)
                 GameProcess.startsNot();
                 goHome();

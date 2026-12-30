@@ -3,24 +3,18 @@
 // made-up folders of a launcher, over this computer's loopback. On a PC without that compiler the tests are skipped.
 package io.whiterecomp.android.core;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
-
+import io.whiterecomp.android.core.ModSender.Ran;
 import io.whiterecomp.android.core.OptionsTableTest.FakeConfig;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -37,13 +31,7 @@ abstract class PcSenderRig {
 
     @BeforeAll
     static void build() throws Exception {
-        String windows = System.getenv("WINDIR");
-        assumeTrue(windows != null && Files.exists(Paths.get(windows, "Microsoft.NET/Framework64/v4.0.30319/csc.exe")), "no C# compiler here");
-        Path script = Paths.get(System.getProperty("modSender"), "build.cmd");
-        Process build = new ProcessBuilder("cmd", "/c", script.toString(), built.toString()).redirectErrorStream(true).start();
-        String said = new String(build.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        assertEquals(0, build.waitFor(), said);
-        program = built.resolve("WhiteRecompModSender.exe");
+        program = ModSender.build(built);
     }
 
     private final ModsTest.FakeStore store = new ModsTest.FakeStore();
@@ -71,6 +59,16 @@ abstract class PcSenderRig {
         @Override
         public String begin(List<String> mods) {
             return null;
+        }
+
+        @Override
+        public PcCutscenes.Device cutscenes() {
+            return null; // (PcSenderCutscenesTest's)
+        }
+
+        @Override
+        public String beginCutscenes() {
+            return "Not here.";
         }
 
         @Override
@@ -148,43 +146,18 @@ abstract class PcSenderRig {
         PcReceiver.beatMs = 5_000;
     }
 
-    /**
-     * Windows may hold a program's file for a moment after the program ended, and JUnit, which then can't delete the temporary folder,
-     * fails the test that passed (CI, 2026-12-25). So what was run is deleted here first, as soon as Windows lets go of it.
-     */
-    private static void deleteOnceFree(Path exe) throws Exception {
-        long end = System.currentTimeMillis() + 30_000;
-        while (true) {
-            try {
-                Files.deleteIfExists(exe);
-                return;
-            } catch (AccessDeniedException held) {
-                if (System.currentTimeMillis() > end) throw held;
-                Thread.sleep(20);
-            }
-        }
-    }
-
     @AfterEach
     void theCopyThatWasRunIsGone() throws Exception {
-        deleteOnceFree(dir.resolve("copy/sender.exe"));
+        ModSender.deleteOnceFree(dir.resolve("copy/sender.exe"));
     }
 
     @AfterAll
     static void theProgramThatWasRunIsGone() throws Exception {
-        if (program != null) deleteOnceFree(program);
+        if (program != null) ModSender.deleteOnceFree(program);
     }
 
-    record Ran(int code, String said) {}
-
     Process start(Path exe, Map<String, String> environment, String... args) throws IOException {
-        List<String> command = new ArrayList<>();
-        command.add(exe.toString());
-        command.addAll(Arrays.asList(args));
-        ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
-        builder.environment().remove("RECOMPLAUNCHER_DATA");
-        builder.environment().putAll(environment);
-        return builder.start();
+        return ModSender.start(exe, environment, args);
     }
 
     Ran run(String... args) throws Exception {
@@ -192,10 +165,7 @@ abstract class PcSenderRig {
     }
 
     Ran run(Path exe, Map<String, String> environment, String... args) throws Exception {
-        Process process = start(exe, environment, args);
-        String said = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        assertTrue(process.waitFor(60, TimeUnit.SECONDS), said);
-        return new Ran(process.exitValue(), said);
+        return ModSender.run(exe, environment, args);
     }
 
     String[] send(String... more) {

@@ -42,6 +42,17 @@ class GameLibraryTest {
     }
 
     @Test
+    void onlyABuildWithTheHookMakesCutscenesSmaller() throws Exception {
+        java.nio.file.Path library = scratch.resolve("libmain.so");
+        String pinned = io.whiterecomp.android.core.upstream.UpstreamRelease.PINNED.tag();
+        java.nio.file.Files.writeString(library, "...shaders: not the pinned release...");
+        assertFalse(GameLibrary.makesSmaller(library, pinned));
+        java.nio.file.Files.writeString(library, "...shaders: not the pinned release\0not the pinned release's decoder\0...");
+        assertTrue(GameLibrary.makesSmaller(library, pinned));
+        assertFalse(GameLibrary.makesSmaller(library, "v0.0.0"));
+    }
+
+    @Test
     void noGameLibraryMeansNothingToStart() {
         assertEquals(Optional.empty(), GameLibrary.find(new FakeFolder()));
     }

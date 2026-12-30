@@ -19,6 +19,7 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -27,7 +28,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * What has arrived of one Mod that a PC sends, until it is all there and added like a folder that the Player picked. It lies beside the
+ * What has arrived of one Mod that a PC sends, until it is all there and added like a folder that the Player picked; and of the smaller
+ * cutscenes, each of which is taken as soon as it is whole (PcCutscenes). It lies beside the
  * Mods' places, on the storage where the next one goes:
  *
  * <pre>
@@ -57,6 +59,25 @@ public final class PcInbox {
     /** The one on another storage than the game's, where HD Textures have no room there. */
     static PcInbox on(Path storage, PcMod mod) {
         return new PcInbox(storage.resolve(NAME).resolve(mod.inbox));
+    }
+
+    /** The one of the smaller cutscenes, in the game's movie folder: taking one is a rename there, whatever storage the App's own folder is on. */
+    static PcInbox cutscenes(Path game) {
+        return new PcInbox(game.resolve(Cutscenes.FOLDER).resolve(NAME).resolve("cutscenes"));
+    }
+
+    /** The names of the files that are whole: in place, noted, and of the size that was noted. */
+    List<String> whole() throws IOException {
+        List<String> whole = new ArrayList<>();
+        Map<String, String> recorded = recorded();
+        if (!Files.isDirectory(files)) return whole;
+        for (Path file : Folders.walk(files)) {
+            if (!Files.isRegularFile(file)) continue;
+            String name = files.relativize(file).toString().replace('\\', '/');
+            String noted = recorded.get(low(name));
+            if (noted != null && noted.endsWith(" " + Files.size(file)) && !noted.startsWith("- ")) whole.add(name);
+        }
+        return whole;
     }
 
     /** The bytes of a Mod that are here, whole files and parts. */
@@ -110,6 +131,7 @@ public final class PcInbox {
             }
         }
         keep(wanted);
+        keepParts(offered);
         return have;
     }
 
@@ -123,6 +145,16 @@ public final class PcInbox {
                 return FileVisitResult.CONTINUE;
             }
         });
+    }
+
+    /** So does a part of a content that isn't offered any more: nothing would ever ask for it again. */
+    private void keepParts(List<Offered> offered) throws IOException {
+        if (!Files.isDirectory(parts)) return;
+        Set<String> sums = new HashSet<>();
+        for (Offered file : offered) sums.add(file.sum());
+        for (Path part : Folders.walk(parts)) {
+            if (Files.isRegularFile(part) && !sums.contains(part.getFileName().toString())) Folders.deleteFile(part);
+        }
     }
 
     private Map<String, String> recorded() throws IOException {
@@ -255,7 +287,7 @@ public final class PcInbox {
         }
     }
 
-    private static String sum(Path file) throws IOException {
+    static String sum(Path file) throws IOException {
         MessageDigest sha = sha();
         try (InputStream in = Files.newInputStream(file)) {
             byte[] piece = new byte[1 << 16];

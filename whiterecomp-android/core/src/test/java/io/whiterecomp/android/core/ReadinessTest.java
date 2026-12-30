@@ -113,7 +113,7 @@ class ReadinessTest {
         Readiness full = look(NOVA);
         assertEquals(Level.SUPPORTED, full.level());
         assertEquals("App storage: 13 GB free", check(full, "Free space").value());
-        assertEquals("Free up some: the game needs about 19 GB, or 62 GB with its cutscenes, and its Build 1.2 GB.", check(full, "Free space").problem());
+        assertEquals("Free up some: the game needs about 19 GB, or 28 GB with smaller cutscenes and 40 GB with the original ones, and its Build 1.2 GB.", check(full, "Free space").problem());
     }
 
     @Test

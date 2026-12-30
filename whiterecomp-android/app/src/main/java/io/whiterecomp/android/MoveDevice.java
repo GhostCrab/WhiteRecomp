@@ -61,7 +61,7 @@ final class MoveDevice implements GameMove.Device {
 
     @Override
     public boolean gameRuns() {
-        return GameProcess.running(context) || ShaderService.running(); // (the preparing of shaders reads the game's files too)
+        return GameProcess.running(context) || ShaderService.running() || CutsceneConverter.works(context); // (which both use the game's files too)
     }
 
     @Override

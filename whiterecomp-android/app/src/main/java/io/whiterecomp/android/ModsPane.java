@@ -139,7 +139,7 @@ final class ModsPane implements TabbedPage.Content {
             for (Mod mod : mods.in(group)) row(mod);
             if (group == Mod.Group.PC) {
                 Ui.below(pane, named(ReceiveSection.NAME, Ui.leads(Ui.row(activity, ReceiveSection.NAME, "Brings these over your network.", "",
-                        () -> open(new ReceiveSection(activity))), R.drawable.ic_chevron)), 8);
+                        () -> open(new ReceiveSection(activity, false))), R.drawable.ic_chevron)), 8);
             }
         }
         Ui.chain(controls);
@@ -149,7 +149,7 @@ final class ModsPane implements TabbedPage.Content {
     /** "Receive from a PC", opened from that Mod's page, to which B goes back then. */
     private void receiveFrom(Mod mod) {
         int list = listScroll;
-        open(new ReceiveSection(activity));
+        open(new ReceiveSection(activity, false));
         listScroll = list;
         receivesFor = mod;
     }
@@ -215,7 +215,7 @@ final class ModsPane implements TabbedPage.Content {
     static String inTheWay(RuntimeConfigFile file) {
         if (file.gameRuns()) return "Not changed: the game is running. Close it first.";
         if (ModService.status().running()) return "Not changed: your mods are being made ready. Wait for that to end.";
-        if (ImportService.running()) return "Not changed: a mod is being added. Wait for it to finish.";
+        if (ImportService.changesMods()) return "Not changed: a mod is being added. Wait for it to finish.";
         return null;
     }
 
@@ -260,7 +260,7 @@ final class ModsPane implements TabbedPage.Content {
 
     private static void show(ProgressMeter meter, ImportService.Status now) {
         String mod = ImportService.adding();
-        meter.show(ImportService.removing() ? "Removing a mod" : "Adding " + mod, now.total() > 0 ? now.percent() + " %" : "", now.done(), now.total());
+        meter.show(ImportService.removing() ? "Removing a mod" : (ImportService.takesCutscenes() ? "Receiving " : "Adding ") + mod, now.total() > 0 ? now.percent() + " %" : "", now.done(), now.total());
         String line = ImportService.waitsForBattery() ? "Paused: the battery is low. It goes on once a charger is plugged in."
                 : ImportService.removing() || now.total() == 0 ? "" : ModImport.size(now.done()) + " of " + ModImport.size(now.total()) + ". It goes on with the screen off, too.";
         if (!line.contentEquals(meter.line.getText())) meter.line.setText(line);

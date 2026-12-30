@@ -352,6 +352,17 @@ class OptionsTableTest {
     }
 
     @Test
+    void withSmallerCutscenesTheirPlayerComesFirst() throws IOException {
+        FakeConfig config = new FakeConfig("# mine\nXRC_MOVIES=bink\n");
+        OptionsTable.playCutscenes(config, true);
+        assertEquals("# mine\nXRC_MOVIES=mp4\n", config.text);
+        OptionsTable.playCutscenes(config, true);
+        assertEquals(1, config.writes);
+        OptionsTable.playCutscenes(config, false);
+        assertEquals("# mine\nXRC_MOVIES=bink\n", config.text);
+    }
+
+    @Test
     void playKeepsWhatIsChosen() throws IOException {
         FakeConfig config = new FakeConfig("XRC_VK_DRIVER=system\r\nXRC_FXAA=\r\nXRC_GAME_ARGS=-MSAA=8\r\nXRC_VK_ANISO=0\r\nXRC_RESOLUTION=1280x720\r\nXRC_VK_PLIST_SEED=\r\n");
         table.prepareForPlay(config);

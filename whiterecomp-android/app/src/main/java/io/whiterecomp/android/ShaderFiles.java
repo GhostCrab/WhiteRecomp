@@ -46,6 +46,7 @@ final class ShaderFiles {
     private static String turnipIs;
     private static boolean takenOver; // (on the looks' thread)
     private static volatile boolean logged; // (a look of this process has been logged)
+    private static volatile boolean due = true; // (some are to be prepared or skipped first, for all that this process knows)
     private static final ExecutorService LOOKS = Executors.newSingleThreadExecutor(work -> new Thread(work, "shader-look"));
     private static volatile ShaderTurn.Verdict known = ShaderTurn.Verdict.NOTHING; // (what the last look found)
     private static String starter; // (the starter list's length, said once in a process: an update of the App starts a new one)
@@ -299,9 +300,11 @@ final class ShaderFiles {
                 Optional<ShaderTurn.Verdict> found = verdict(c);
                 looked = found.isPresent();
                 verdict = found.orElse(verdict);
+                if (looked) due = verdict == ShaderTurn.Verdict.PREPARE;
             }
         } catch (IOException | RuntimeException e) {
             Log.w(LauncherActivity.TAG, "shaders: whether some are missing can't be told", e);
+            due = false; // (as setup goes on then)
         }
         long took = SystemClock.elapsedRealtime() - began;
         // (the first of a process, one that finds something new and a slow one are logged: what Play waits for)
@@ -335,6 +338,14 @@ final class ShaderFiles {
         return known != ShaderTurn.Verdict.NOTHING;
     }
 
+    /**
+     * Whether shaders are still to be prepared or skipped, by the last look: for the cutscenes that come after them, which ask often. True until
+     * this process has looked once, so that nothing begins before them by mistake; a look with something in the way tells nothing, and isn't one.
+     */
+    static boolean due() {
+        return due;
+    }
+
     /** Stops a preparing and doesn't offer this state again, also while something else is in the way of preparing. What is made stays. */
     static void skip(Context c) {
         ShaderService.stopAndWait(c);
@@ -343,6 +354,7 @@ final class ShaderFiles {
             if (turn == null) return;
             turn.skip();
             known = ShaderTurn.Verdict.SKIPPED;
+            due = false;
         } catch (IOException | RuntimeException e) {
             Log.w(LauncherActivity.TAG, "shaders: the skip can't be noted", e);
         }

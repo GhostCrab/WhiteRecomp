@@ -14,8 +14,8 @@ import java.util.Optional;
 
 /**
  * The one text file the Player shares about a problem: the App's version, what the device can do (Readiness.java), the last
- * Build's log, the log of the last game that ended badly (BadGame.java), how many shader combinations the last game knew (ShaderCount.java) and its own
- * log, {@code ff13.log}.
+ * Build's log, the log of the last game that ended badly (BadGame.java), how many shader combinations the last game knew (ShaderCount.java), how many
+ * cutscenes there are of each kind, and its own log, {@code ff13.log}.
  *
  * <p>Only these are ever read for it: no save, none of the records and copies that the saves' sync keeps, and neither the
  * Steam account's file nor the Updates tab's. The account's name and token and the GitHub token are asked for to take them out of the
@@ -25,8 +25,9 @@ import java.util.Optional;
  * @param app the App's version
  * @param device the device's maker's name for it, and its Android
  * @param shaders what ShaderCount says of the last game
+ * @param cutscenes how many there are of each kind (Cutscenes.sentence)
  */
-public record LogReport(String app, String device, Readiness readiness, LogText.File buildLog, Optional<BadGame> badGame, String shaders, LogText.File gameLog) {
+public record LogReport(String app, String device, Readiness readiness, LogText.File buildLog, Optional<BadGame> badGame, String shaders, String cutscenes, LogText.File gameLog) {
     /** What the Runtime writes in the App's folder on shared storage, over again with each game. */
     public static final String GAME_LOG = "ff13.log";
 
@@ -54,6 +55,7 @@ public record LogReport(String app, String device, Readiness readiness, LogText.
             lines(s, bad.log());
         });
         heading(s, "Shaders").append('\n').append(shaders).append('\n');
+        heading(s, "Cutscenes").append('\n').append(cutscenes).append('\n');
         log(s, "The last game's log, " + GAME_LOG, gameLog, zone, badGame.filter(bad -> bad.isStill(gameLog)).isPresent());
         return LogText.withoutPrivate(s.toString(), secrets(account, updates));
     }

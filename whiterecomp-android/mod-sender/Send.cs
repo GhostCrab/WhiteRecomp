@@ -15,9 +15,20 @@ using System.Threading.Tasks;
 namespace ModSender
 {
     /// Why it didn't go, in words for the Player.
-    sealed class SendFailed : Exception
+    class SendFailed : Exception
     {
         public SendFailed(string words) : base(words) { }
+    }
+
+    /// The connection is gone, or there never was one: another may do (Making.cs).
+    sealed class BrokeOff : SendFailed
+    {
+        public BrokeOff(string words) : base(words) { }
+    }
+
+    sealed class WrongCode : SendFailed
+    {
+        public WrongCode(string words) : base(words) { }
     }
 
     static class Find
@@ -71,7 +82,7 @@ namespace ModSender
                     if (await Task.WhenAny(connect, Task.Delay(1500)) != connect) return null;
                     await connect;
                     NetworkStream stream = client.GetStream();
-                    byte[] hello = Transfer.Hello(Transfer.Random32());
+                    byte[] hello = Transfer.Hello(Transfer.Random32(), Transfer.Mods);
                     await stream.WriteAsync(hello, 0, hello.Length);
                     byte[] answer = new byte[4];
                     Task<int> read = stream.ReadAsync(answer, 0, 4);
@@ -86,17 +97,23 @@ namespace ModSender
         }
     }
 
-    /// One transfer. Say is told what goes on; At how far it is, in bytes.
+    /// One transfer, of Mods or of cutscenes. Say is told what goes on; At how far it is, in bytes. A thread of its own reads what the App
+    /// says, so that its signs of life are heard while a piece waits to go out.
     sealed class Transfer
     {
-        const int Offer = 1, Plan = 2, Refuse = 3, FileStart = 4, Data = 5, FileOk = 6, ModDone = 7, Result = 8, Working = 9, Bye = 10;
-        const int Piece = 1 << 18;
+        const int Offer = 1, Plan = 2, Refuse = 3, FileStart = 4, Data = 5, FileOk = 6, ModDone = 7, Result = 8, Working = 9, Bye = 10, Needs = 11, Here = 12;
+        public const int Mods = 1, Cutscenes = 2;
+        /// The frames that may wait here for being asked for: the App has never more than one or two on their way.
+        const int MostWaiting = 8;
+        const int PieceBytes = 1 << 18;
 
         public Action<string> Say = delegate { };
         public Action<long, long> At = delegate { };
         volatile bool cancelled;
         /// The seconds after which a transfer is given up in which nothing could be written and nothing came (the tests take less).
         public int SilenceSeconds = 60;
+        /// How long it sends nothing before it says that it is there, which also tells it of a connection that is gone.
+        public int BeatMs = 5000;
         volatile bool silent;
         long lastHeard; // (when last a piece went out or something came in, by the clock below)
         readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
@@ -105,12 +122,34 @@ namespace ModSender
         Stream stream;
         HMACSHA256 sends, hears;
         long sent, heard;
+        readonly Queue<KeyValuePair<int, byte[]>> came = new Queue<KeyValuePair<int, byte[]>>(); // (what the App said and nobody asked for yet; guards itself)
+        bool readerOver;
+        volatile string waits = "";
+        Timer closes; // (after Cancel)
+        long lastSent; // (by the clock)
 
+        /// From any thread. The App is told, unless nothing can be written now: then the connection just ends.
         public void Cancel()
         {
             cancelled = true;
-            TcpClient open = client;
-            if (open != null) open.Close();
+            closes = new Timer(delegate
+            {
+                TcpClient open = client;
+                if (open != null) open.Close();
+            }, null, 1500, 1500);
+        }
+
+        void EndIfCancelled()
+        {
+            if (!cancelled) return;
+            Write(Bye, new byte[0], 0);
+            throw new SendFailed(""); // (Guarded has the words)
+        }
+
+        /// What the handheld waits for, in words that go on "The handheld waits: "; empty when it doesn't.
+        public string WaitsFor
+        {
+            get { return waits; }
         }
 
         public static byte[] Random32()
@@ -120,12 +159,12 @@ namespace ModSender
             return random;
         }
 
-        public static byte[] Hello(byte[] nonce)
+        public static byte[] Hello(byte[] nonce, int kind)
         {
             byte[] hello = new byte[38];
             Encoding.ASCII.GetBytes("WRPC").CopyTo(hello, 0);
             hello[4] = 1; // (version)
-            hello[5] = 1; // (kind: Mods)
+            hello[5] = (byte)kind;
             nonce.CopyTo(hello, 6);
             return hello;
         }
@@ -161,7 +200,7 @@ namespace ModSender
                     client.Close();
                     if (port != 0 || at >= Find.Port + Find.Ports - 1)
                     {
-                        throw new SendFailed("No handheld answers at that address. Is \"Receive from a PC\" open there, and both on one network?");
+                        throw new BrokeOff("No handheld answers at that address. Is \"Receive from a PC\" open there, and both on one network?");
                     }
                 }
             }
@@ -170,42 +209,60 @@ namespace ModSender
         /// Sends the ticked Mods. Gives what the App said of each; throws SendFailed when it didn't come to that.
         public List<string> Send(string address, string code, List<Mod> mods, out bool allAdded)
         {
-            allAdded = false;
-            try
+            bool all = false;
+            List<string> words = Guarded(delegate
             {
                 long total = 0;
                 foreach (Mod mod in mods) total += mod.Bytes;
                 Sums(mods, total);
-                Say("Connecting...");
-                client = Connect(address);
-                client.NoDelay = true;
-                stream = client.GetStream();
-                Shake(Normal(code));
+                Open(address, code, Mods);
                 // (the handheld may wait for a charger before it reads on: longer than that the transfer is begun again)
                 client.ReceiveTimeout = client.SendTimeout = 10 * 60 * 1000;
-                return Run(mods, total, out allAdded);
+                Follow();
+                return Run(mods, total, out all);
+            });
+            allAdded = all;
+            return words;
+        }
+
+        void Open(string address, string code, int kind)
+        {
+            Say("Connecting...");
+            client = Connect(address);
+            client.NoDelay = true;
+            stream = client.GetStream();
+            Shake(Normal(code), kind);
+        }
+
+        List<string> Guarded(Func<List<string>> transfer)
+        {
+            try
+            {
+                return transfer();
             }
             catch (SendFailed)
             {
                 if (cancelled) throw new SendFailed("Cancelled. Send again, and it goes on from there.");
-                if (silent) throw new SendFailed(Silent);
+                if (silent) throw new BrokeOff(Silent);
                 throw;
             }
             catch (Exception e)
             {
-                if (silent) throw new SendFailed(Silent);
+                if (silent) throw new BrokeOff(Silent);
                 if (cancelled) throw new SendFailed("Cancelled. Send again, and it goes on from there.");
                 if (e is IOException || e is SocketException || e is ObjectDisposedException || e is InvalidOperationException)
                 {
                     // (the handheld may have said why before it closed)
                     string why = LastWords();
-                    throw new SendFailed(why ?? "The connection broke off. Send again, and it goes on from there.");
+                    if (why != null) throw new SendFailed(why);
+                    throw new BrokeOff("The connection broke off. Send again, and it goes on from there.");
                 }
                 throw;
             }
             finally
             {
                 if (watch != null) watch.Dispose();
+                if (closes != null) closes.Dispose();
                 if (client != null) client.Close();
             }
         }
@@ -223,33 +280,63 @@ namespace ModSender
         {
             Heard();
             TcpClient watched = client;
-            int waiting = 0;
             watch = new Timer(delegate
             {
-                try
-                {
-                    int now = watched.Available;
-                    if (now > waiting) Heard();
-                    waiting = now;
-                    if (clock.ElapsedMilliseconds - Interlocked.Read(ref lastHeard) < SilenceSeconds * 1000L) return;
-                    silent = true;
-                    watched.Close();
-                }
-                catch (SocketException) { }
-                catch (ObjectDisposedException) { }
-                catch (NullReferenceException) { } // (closed while it looked)
+                if (clock.ElapsedMilliseconds - Interlocked.Read(ref lastHeard) < SilenceSeconds * 1000L) return;
+                silent = true;
+                watched.Close();
             }, null, 1000, 1000);
         }
 
-        /// What the handheld said meanwhile is read: its signs of life, and why it ends the transfer.
+        /// Reads what the App says until the connection ends. What it waits for is shown at once; all else waits for Expect.
+        void Follow()
+        {
+            new Thread(delegate()
+            {
+                try
+                {
+                    while (true)
+                    {
+                        int type;
+                        byte[] payload = Read(out type);
+                        if (type == Working) Waits(Encoding.UTF8.GetString(payload));
+                        else lock (came)
+                        {
+                            if (came.Count >= MostWaiting) throw new SendFailed(SomethingElse);
+                            came.Enqueue(new KeyValuePair<int, byte[]>(type, payload));
+                            Monitor.PulseAll(came);
+                        }
+                    }
+                }
+                catch (SendFailed e) // (a changed frame, or too many: nothing after it is believed)
+                {
+                    lock (came) came.Enqueue(new KeyValuePair<int, byte[]>(Refuse, Encoding.UTF8.GetBytes(e.Message)));
+                    client.Close(); // (a piece may stand on its way out, and nobody reads it)
+                }
+                catch (Exception) { } // (closed, by whichever side: who waits for an answer is told so)
+                lock (came)
+                {
+                    readerOver = true;
+                    Monitor.PulseAll(came);
+                }
+            }) { IsBackground = true }.Start();
+        }
+
+        void Waits(string why)
+        {
+            if (why == waits) return;
+            waits = why;
+            Say(why.Length == 0 ? "Sending..." : "The handheld waits: " + why + ".");
+        }
+
+        /// Between two pieces: whether the Player ends the transfer, or the handheld does, which has said why.
         void Listen()
         {
-            while (((NetworkStream)stream).DataAvailable)
+            EndIfCancelled();
+            lock (came)
             {
-                int type;
-                byte[] payload = Read(out type);
-                if (type == Refuse) throw new SendFailed(Encoding.UTF8.GetString(payload));
-                if (type != Working) throw new SendFailed("The handheld answered with something else. Update this program and WhiteRecomp.");
+                foreach (KeyValuePair<int, byte[]> said in came) if (said.Key == Refuse) throw new SendFailed(Encoding.UTF8.GetString(said.Value));
+                if (came.Count > 0) throw new SendFailed(SomethingElse);
             }
         }
 
@@ -257,7 +344,7 @@ namespace ModSender
         {
             Say("Reading the files on this PC...");
             long done = 0;
-            byte[] piece = new byte[Piece];
+            byte[] piece = new byte[PieceBytes];
             foreach (Mod mod in mods)
             {
                 foreach (ModFile file in mod.Files)
@@ -291,10 +378,10 @@ namespace ModSender
             }
         }
 
-        void Shake(string code)
+        void Shake(string code, int kind)
         {
             client.ReceiveTimeout = client.SendTimeout = 30 * 1000;
-            byte[] mine = Random32(), hello = Hello(mine);
+            byte[] mine = Random32(), hello = Hello(mine, kind);
             stream.Write(hello, 0, hello.Length);
             byte[] answer = new byte[38];
             Fill(answer, 0, 6);
@@ -304,7 +391,7 @@ namespace ModSender
             {
                 throw new SendFailed(answer[5] == 1
                     ? "This program and WhiteRecomp on the handheld don't fit each other. Update both."
-                    : "WhiteRecomp on the handheld can't receive mods this way. Update it.");
+                    : "WhiteRecomp on the handheld can't receive " + (kind == Mods ? "mods" : "cutscenes") + " this way. Update it.");
             }
             Fill(answer, 6, 32);
             byte[] salt = new byte[64], theirs = new byte[32];
@@ -322,7 +409,7 @@ namespace ModSender
             Fill(ok, 0, 1);
             if (ok[0] != 0)
             {
-                throw new SendFailed(ok[0] == 2
+                throw new WrongCode(ok[0] == 2
                     ? "Too many wrong codes. The handheld stopped listening: press New code there."
                     : "That code isn't the one on the handheld.");
             }
@@ -386,6 +473,7 @@ namespace ModSender
             stream.Write(head.ToArray(), 0, 5);
             stream.Write(payload, 0, length);
             stream.Write(sum, 0, sum.Length);
+            lastSent = clock.ElapsedMilliseconds;
             Heard();
         }
 
@@ -405,32 +493,37 @@ namespace ModSender
 
         byte[] Expect(int wanted)
         {
-            while (true)
+            lock (came)
             {
-                int type;
-                byte[] payload = Read(out type);
-                if (type == Working) continue;
-                if (type == Refuse) throw new SendFailed(Encoding.UTF8.GetString(payload));
-                if (type != wanted) throw new SendFailed("The handheld answered with something else. Update this program and WhiteRecomp.");
-                return payload;
+                while (came.Count == 0)
+                {
+                    if (readerOver) throw new IOException("closed");
+                    EndIfCancelled();
+                    Monitor.Wait(came, 200);
+                }
+                KeyValuePair<int, byte[]> said = came.Dequeue();
+                if (said.Key == Refuse) throw new SendFailed(Encoding.UTF8.GetString(said.Value));
+                if (said.Key != wanted) throw new SendFailed(SomethingElse);
+                return said.Value;
             }
         }
+
+        const string SomethingElse = "The handheld answered with something else. Update this program and WhiteRecomp.";
 
         /// What the handheld said last, when writing to it failed; null when nothing can be read.
         string LastWords()
         {
             if (hears == null) return null;
-            try
+            long until = clock.ElapsedMilliseconds + 3000;
+            lock (came)
             {
-                client.ReceiveTimeout = 3000;
                 while (true)
                 {
-                    int type;
-                    byte[] payload = Read(out type);
-                    if (type == Refuse) return Encoding.UTF8.GetString(payload);
+                    foreach (KeyValuePair<int, byte[]> said in came) if (said.Key == Refuse) return Encoding.UTF8.GetString(said.Value);
+                    int left = (int)(until - clock.ElapsedMilliseconds);
+                    if (readerOver || left <= 0 || !Monitor.Wait(came, left)) return null;
                 }
             }
-            catch (Exception) { return null; }
         }
 
         List<string> Run(List<Mod> mods, long total, out bool allAdded)
@@ -462,7 +555,7 @@ namespace ModSender
 
             List<string> words = new List<string>();
             allAdded = true;
-            byte[] piece = new byte[Piece];
+            byte[] piece = new byte[PieceBytes];
             int at = 0;
             foreach (Mod mod in mods)
             {
@@ -506,6 +599,209 @@ namespace ModSender
             }
             Write(Bye, new byte[0], 0);
             return words;
+        }
+
+        // ---- cutscenes
+
+        /// Sends of these what the handheld needs, each summed just before it goes. Gives what is to be told; throws SendFailed when it didn't
+        /// come to an end. (What the PC still has to make can come in further offers: PcWire.java)
+        public List<string> SendCutscenes(string address, string code, List<Mod> files, out bool allTaken)
+        {
+            bool all = false;
+            List<string> words = Guarded(delegate
+            {
+                Open(address, code, Cutscenes);
+                // (while a game runs there the transfer stands, for hours: Watch sees to a connection that is gone)
+                client.ReceiveTimeout = client.SendTimeout = 0;
+                Follow();
+                Watch();
+                return Send(files, out all);
+            });
+            allTaken = all;
+            return words;
+        }
+
+        /// Sends what is ready, and what is made meanwhile, until all of it is. Throws BrokeOff when another connection may go on with it.
+        public void SendCutscenes(string address, string code, Making making)
+        {
+            Guarded(delegate
+            {
+                Open(address, code, Cutscenes);
+                client.ReceiveTimeout = client.SendTimeout = 0;
+                Follow();
+                Watch();
+                string quality;
+                HashSet<string> needed = Needed(out quality);
+                making.Needs(needed, quality);
+                while (!making.Finished)
+                {
+                    Listen();
+                    if (clock.ElapsedMilliseconds - lastSent > BeatMs) Write(Working, new byte[0], 0);
+                    Piece piece = making.Next();
+                    if (piece == null) continue;
+                    Mod one = new Mod { Id = piece.File.Id, Label = piece.File.Label, Index = piece.File.Index, IndexName = piece.File.IndexName };
+                    one.Files.Add(piece.Mp4);
+                    List<string> not = new List<string>();
+                    Offered(new List<Mod> { one }, piece.Word, new List<string>(), not);
+                    making.Answered(piece, not.Count == 0 ? null : not[0]);
+                }
+                Write(Bye, new byte[0], 0);
+                return null;
+            });
+        }
+
+        /// The App's first words: what it needs, each "NAME PLACE PICTURES", and in which quality.
+        HashSet<string> Needed(out string quality)
+        {
+            HashSet<string> needed = new HashSet<string>();
+            quality = "";
+            foreach (string line in Encoding.UTF8.GetString(Expect(Needs)).Split('\n'))
+            {
+                if (line.StartsWith("need ", StringComparison.Ordinal)) needed.Add(line.Substring(5));
+                if (line.StartsWith("quality ", StringComparison.Ordinal)) quality = line.Substring(8);
+            }
+            return needed;
+        }
+
+        List<string> Send(List<Mod> files, out bool all)
+        {
+            string quality;
+            HashSet<string> needed = Needed(out quality);
+            List<Mod> offered = new List<Mod>();
+            int there = 0, foreign = 0;
+            foreach (Mod file in files)
+            {
+                Mod part = new Mod { Id = file.Id, Label = file.Label, Index = file.Index, IndexName = file.IndexName };
+                foreach (ModFile cutscene in file.Files)
+                {
+                    if (needed.Contains(cutscene.Name + " " + cutscene.Place + " " + cutscene.Frames)) part.Files.Add(cutscene);
+                    else if (Known(needed, cutscene.Name)) foreign++;
+                    else there++;
+                }
+                if (part.Files.Count > 0) offered.Add(part);
+            }
+            List<string> words = new List<string>();
+            all = foreign == 0;
+            if (foreign > 0) words.Add("Not sent: " + foreign + " that are of another edition of the game than the one on the handheld.");
+            if (there > 0) words.Add(there == 1 ? "1 cutscene was on the handheld already." : there + " cutscenes were on the handheld already.");
+            List<string> not = new List<string>();
+            if (offered.Count > 0) Offered(offered, "found", words, not);
+            foreach (string why in not) words.Add("Not taken: " + why + ".");
+            all &= not.Count == 0;
+            if (offered.Count == 0 && foreign == 0) words.Add("The handheld needs nothing of this.");
+            Write(Bye, new byte[0], 0);
+            return words;
+        }
+
+        static bool Known(HashSet<string> needed, string name)
+        {
+            foreach (string one in needed) if (one.StartsWith(name + " ", StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        static void Named(List<byte> to, string text)
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(text);
+            Big(to, bytes.Length, 2);
+            to.AddRange(bytes);
+        }
+
+        /// Offers these and sends each. quality: the App's word for theirs. not: gets why one wasn't taken, in the App's words
+        void Offered(List<Mod> files, string quality, List<string> words, List<string> not)
+        {
+            List<byte> offer = new List<byte>();
+            offer.Add((byte)quality.Length);
+            offer.AddRange(Encoding.ASCII.GetBytes(quality));
+            offer.Add((byte)files.Count);
+            long total = 0, done = 0;
+            foreach (Mod file in files)
+            {
+                Named(offer, file.IndexName);
+                Named(offer, file.Index);
+                offer.Add((byte)file.Files.Count);
+                foreach (ModFile cutscene in file.Files)
+                {
+                    Named(offer, cutscene.Name);
+                    Big(offer, cutscene.Size, 8);
+                    total += cutscene.Size;
+                }
+            }
+            Write(Offer, offer.ToArray(), offer.Count);
+            int index = 0, taken = 0, count = 0;
+            foreach (Mod file in files) count += file.Files.Count;
+            byte[] piece = new byte[PieceBytes];
+            foreach (Mod file in files)
+            {
+                foreach (ModFile cutscene in file.Files)
+                {
+                    // (one that is being read is shown as sent: that takes a moment)
+                    for (int tries = 0; ; tries++)
+                    {
+                        Say("Sending cutscene " + (index + 1) + " of " + count + ", from " + file.Label + "...");
+                        byte[] sum = Sum(cutscene, file.Label, piece);
+                        List<byte> start = new List<byte>(36);
+                        Big(start, index, 4);
+                        start.AddRange(sum);
+                        Write(FileStart, start.ToArray(), 36);
+                        long have = Big(Expect(Here), 0, 8);
+                        if (have < 0 || have > cutscene.Size) throw new SendFailed(SomethingElse);
+                        At(done + have, total);
+                        using (Stream input = OpenHere(cutscene, file.Label))
+                        {
+                            input.Seek(have, SeekOrigin.Begin);
+                            for (long at = have; at < cutscene.Size; )
+                            {
+                                int n = ReadHere(input, piece, (int)Math.Min(piece.Length, cutscene.Size - at), file.Label);
+                                if (n <= 0) throw new SendFailed(file.Label + " changed while it was sent. Send again.");
+                                Write(Data, piece, n);
+                                Listen();
+                                At(done + (at += n), total);
+                            }
+                        }
+                        byte[] answer = Expect(FileOk);
+                        if (answer[0] == 1) { taken++; break; }
+                        if (answer[0] == 2) { not.Add(Encoding.UTF8.GetString(answer, 1, answer.Length - 1)); break; }
+                        if (tries > 0) throw new SendFailed(file.Label + " arrives changed again and again. Did it change on the PC? Send again.");
+                    }
+                    done += cutscene.Size;
+                    index++;
+                }
+            }
+            if (taken > 0) words.Add(taken == 1 ? "1 cutscene is on the handheld now." : taken + " cutscenes are on the handheld now.");
+        }
+
+        // (a file on this PC that can't be read mustn't pass for a connection that broke off)
+        static Stream OpenHere(ModFile file, string label)
+        {
+            try { return file.Open(); }
+            catch (IOException e) { throw new SendFailed(label + " can\u2019t be read on this PC: " + e.Message); }
+            catch (UnauthorizedAccessException e) { throw new SendFailed(label + " can\u2019t be read on this PC: " + e.Message); }
+        }
+
+        static int ReadHere(Stream input, byte[] into, int count, string label)
+        {
+            try { return input.Read(into, 0, count); }
+            catch (IOException e) { throw new SendFailed(label + " can\u2019t be read on this PC: " + e.Message); }
+        }
+
+        /// (read whole before it goes, with a sign of life every few seconds)
+        byte[] Sum(ModFile file, string label, byte[] piece)
+        {
+            using (SHA256 sha = new SHA256Cng())
+            using (Stream input = OpenHere(file, label))
+            {
+                long size = 0;
+                for (int n; (n = ReadHere(input, piece, piece.Length, label)) > 0; )
+                {
+                    Listen();
+                    if (clock.ElapsedMilliseconds - lastSent > BeatMs) Write(Working, new byte[0], 0);
+                    sha.TransformBlock(piece, 0, n, null, 0);
+                    size += n;
+                }
+                sha.TransformFinalBlock(piece, 0, 0);
+                if (size != file.Size) throw new SendFailed(label + " changed while it was read. Send again.");
+                return sha.Hash;
+            }
         }
     }
 }
