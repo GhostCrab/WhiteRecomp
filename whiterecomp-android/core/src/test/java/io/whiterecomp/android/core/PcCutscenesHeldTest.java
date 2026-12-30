@@ -51,10 +51,10 @@ class PcCutscenesHeldTest extends PcCutscenesRig {
     void aPcThatDoesNotComeBackIsGivenUp() throws Exception {
         PcReceiver.returnMs = 300;
         brokeOffOutOfSight();
-        until(() -> !receiver.listening());
+        until(() -> !receiver.transferring()); // (over last: it stops listening before the App is told)
         assertEquals(1, world.ended.size());
         assertTrue(world.ended.get(0).contains("broke off"), world.ended.toString());
-        assertFalse(receiver.transferring());
+        assertFalse(receiver.listening());
     }
 
     @Test
