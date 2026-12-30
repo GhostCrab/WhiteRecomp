@@ -5,7 +5,7 @@
 # fake Build folder, and a fake aapt2 printing a manifest tree. So a bug in the script's own logic (the push plan,
 # the stand-ins, the library copy, the log judgement) fails here in seconds rather than minutes into a device run.
 # scripts/check.sh runs it. With no argument it runs its parts side by side; --files (1 and 2), --log (3 and 4),
-# --manifest (5), --driver (6 and 7), --copy, --replaced and --opening (8), --refused_turnip or --refused_system (9), --device (10 and 13), --screens (11) or --sync (12) runs one alone. It checks:
+# --manifest (5), --driver (6 and 7), --copy, --replaced and --opening (8), --refused_turnip or --refused_system (9), --device (10, 13 and 14), --screens (11) or --sync (12) runs one alone. It checks:
 #   1. a full run passes every check: the game folder holds the plan (a movie outside WHOLE_MOVIES cut to 4 KB, the
 #      16-byte placeholder as it is, no MP4), the library copied in, ff13.cfg written, the game on Turnip because the
 #      App adds that line, started by Home's Play button, the icon going back to the running game
@@ -26,6 +26,7 @@
 #  12. with the App's automatic Sync on, or when the device doesn't say, the App isn't opened, unless SYNC_OK=1 says the owner agreed; and
 #      saves-state.sh tells a changed Save from the same one
 #  13. while a game runs, nothing is installed and the game goes on
+#  14. adb uninstall, and rm -r of what isn't a check's own, are refused, unless DELETE_OK=1 says the owner agreed
 # What it can't fake: adb's own behaviour (making folders under Android/data; --sync is faked as cp -u, a copy only
 # over an older file), Android's choice between bringing a task forward and starting an Activity (stubs/am follows its
 # rule for the two intents adb.sh sends), the Runtime's real log and the screen: the device check itself proves those, on the handheld.
@@ -295,6 +296,19 @@ out=$(GAME_RUNS=1 run --no-push)
 expect "$out" "not installed: a game is running there, or the device doesn't answer"
 refuse "$out" "PASSED|$broken"
 [[ "$(cat "$FAKE_ROOT/game.running" 2> /dev/null)" == "$before" ]] || { echo "FAIL  the game that ran doesn't any more"; failed=1; }
+echo "== 14. what may be the owner's"
+local command app=/sdcard/Android/data/io.whiterecomp.android/files run="run-as io.whiterecomp.android"
+on_the_device() { (. device-checks/adb.sh; adb shell "$1") 2>&1 | grep -o '^adb refused' || echo let through; }
+for command in "pm uninstall x" "rm -rf $app" "cd $app && rm -r 'cdrive'" "rm -f -R /data/local/tmp/*" "rm -rf /data/local/tmp/a /sdcard/b" \
+	"rm -rf /data/local/tmp/../x" "$run sh -c 'rm -rf files'" "find $app -exec rm -r {} +"; do
+	expect "$command: $(on_the_device "$command")" "$command: adb refused"
+done
+expect "$( (. device-checks/adb.sh; adb uninstall io.whiterecomp.android.test) 2>&1)" "adb refused: uninstall. That may be the owner's: ask, then set DELETE_OK=1"
+[[ -d "$FAKE_ROOT$app" ]] || { echo "FAIL  the App's folder is gone"; failed=1; }
+for command in "mkdir -p /data/local/tmp/a; rm -rf /data/local/tmp/a 2> /dev/null" "rm -f $app/none" "$run sh -c 'cd files && rm -rf build/obj'"; do
+	expect "$command: $(on_the_device "$command")" "$command: let through"
+done
+expect "$(DELETE_OK=1 on_the_device "rm -rf /sdcard/none")" "let through"
 }
 part_sync() {
 game_on_device

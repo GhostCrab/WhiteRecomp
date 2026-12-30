@@ -9,9 +9,9 @@ Tickets under `.scratch/<feature>/issues/` are worked one per session in a fixed
       - **A request of the owner's that comes in while you build** goes into this ticket when it belongs to its screen or module: build it. Otherwise write it up at once as a ticket of its own, or as an item of the later ticket it belongs to, with what you found out, and put its questions to the owner in the same message.
       - **The owner sees a changed screen first.** As soon as a screen the Player meets works on a device, send the owner a screenshot with its wording and buttons, before the reviews. Go on with the rest while they look.
    2. Get the tests of what changed passing: `./gradlew -q :core:test :app:assembleDebug` from `whiterecomp-android/`, and a hook's own `--hook` test. Then stage everything for the review. `scripts/check.sh --staged` runs once, by the commit hook in item 5, after the review's fixes. CI runs the rest (lint, the APK, the hooks' compile checks): the full script is for a change that `--staged` skips and CI can't show.
-      - **On the device, try the change and stop**. Use what the ticket built, by hand or with `play.sh`, for about five minutes in all.
+      - **On the device, try the change and stop**. Use `play.sh` and `pages.sh`, and your hands beyond them, for about five minutes: no new script for a try.
       - **A cost in frames is measured once per spec,** when its other tickets are closed, on what is merged, at the most demanding setting: that covers the lighter ones. Again only when the result could change a decision. `display-cost.sh` for what can be switched in a running game (4 minutes), `frames-check.sh` for two Builds (8).
-      - **The device check scripts are for a release, a new Upstream release, or when the owner asks** (`whiterecomp-android/device-checks/run.sh`). When a ticket changes what a script presses or reads, update the script and say in Comments that it hasn't been run. Write a new script only for what `run.sh` should cover from then on.
+      - **The device check scripts are for a release, a new Upstream release, or when the owner asks** (`whiterecomp-android/device-checks/run.sh`). When a ticket changes what a script presses or reads, update the script and say in Comments that it hasn't been run. A new script is only for what `run.sh` should cover.
    3. Run the `mattpocock-skills:code-review` skill (its agents need the owner's budget, `scripts/run-budget.py`; one at a time) against `git diff --cached HEAD`, with the ticket as its spec:
       - Give the Spec reviewer the Comments of the resolved tickets this one builds on, as decisions already made.
       - Tell both reviewers that the ticket's Comments and Status are written after the review, and to read each changed file as staged (`git show :path`): the working tree moves on while they read.
@@ -45,7 +45,7 @@ A run over a spec (`/implement-spec`): the orchestrator hands out steps, merges 
 - **The orchestrator writes `<run folder>/progress.md`,** outside the repo, and asks for `/clear` after every second ticket.
 - **The owner sets the budget first** (`scripts/run-budget.py`). A usage limit ends the run with a note, and the owner starts it again.
 - **Review,** in place of step 2.3: one question, a named list of at most ten files, Sonnet, 25 calls, no tests. The questions: can a Player lose something; does it do what the ticket says. A security review where a port opens, once.
-- **A merge** is `git merge --no-commit`, then `git commit`: the hook tests the result.
+- **A merge** is `scripts/merge-ticket.sh BRANCH`: the hook tests the result.
 - **On a handheld,** `device-checks/saves-state.sh compare` before and after. A difference that isn't yours is the owner's: stop, and tell them. While automatic Sync is on, the real App stays closed. Made-up data goes into the test App (`-PtestApp`), never with the game.
 - **These wait for the owner,** and the run goes on with the rest: the backlog, publishing, Upstream, whatever reaches Steam or could lose Saves or game files, the PC's setup, and a handheld's restart, sign-in, purchase, Nexus download or uninstall.
 - "It can't be done" names the routes tried.

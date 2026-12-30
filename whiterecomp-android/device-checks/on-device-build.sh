@@ -197,7 +197,7 @@ main() {
 	check "the Runtime hands each frame to xrc_android_frame, from another file (game-hooks/frames.c, dock.c)" test \
 		"$(dev "grep -lE '^void xrc_android_frame\(void\) \{' bundle/runtime/*.c; grep -lE '^[[:space:]]+xrc_android_frame\(\);' bundle/runtime/*.c" | paste -sd' ')" \
 		== "bundle/runtime/xrc_android.c bundle/runtime/vk_d3d9.c"
-	check "the device unpacks the kit" contains "$(dev "rm -rf kit && unzip -q kit.zip -d kit && chmod 755 kit/bin/* && kit/bin/clang --version")" "clang version"
+	check "the device unpacks the kit" contains "$(dev "rm -rf $DIR/kit && unzip -q kit.zip -d kit && chmod 755 kit/bin/* && kit/bin/clang --version")" "clang version"
 
 	echo "== the device before the Build"
 	setting() { adb shell settings get system "$1" | tr -d '\r'; }
