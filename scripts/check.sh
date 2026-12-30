@@ -2,6 +2,8 @@
 # The fork's one check command: run locally, by the pre-commit hook and by CI (.github/workflows/checks.yml).
 #
 #   scripts/check.sh            everything (what CI runs)
+#   scripts/check.sh --part PART   one of the four parts of that, which CI runs on a machine each: repo (steps 1 to 6 but for the fake
+#                               device), device (step 4's scripts against a fake device), app (7) or release (8)
 #   scripts/check.sh --staged   what the staged change needs (the pre-commit hook): forbidden files, the doc
 #                               guards, the files a release's APK may hold, the on-device Build's flags, the options' keys and the operations' names always; the linters only when staged files
 #                               touch a workflow or a shell script, the fake-device tests only when they touch
@@ -70,8 +72,14 @@ if [[ "${1:-}" == "--message" ]]; then
 	[[ $grown -le 0 ]] || { echo "a retro may not make it longer (the owner, 2026-12-29): take out as many words"; exit 1; }
 	exit 0
 fi
-staged=0
-[[ "${1:-}" == "--staged" ]] && staged=1
+staged=0 part=""
+case "$*" in
+	"") ;;
+	--staged) staged=1 ;;
+	"--part repo" | "--part device" | "--part app" | "--part release") part=$2 ;;
+	*) sed -n 's/^#   \(scripts\/check\)/\1/p' "$0"; exit 2 ;;
+esac
+runs() { [[ -z "$part" || "$part" == "$1" ]]; } # runs PART: whether that part was asked for
 ODIN=${ODIN:-odin}
 # Tests that fail upstream too: reported, not fatal. iv_i18n: static_load_points_into_the_text expects a removed key's
 # German text back after only its English text is set again (upstream bug; launcher_src/ is mirrored, not ours to fix)
@@ -200,6 +208,7 @@ word_limits() {
 }
 comment_words() { awk '/^## /{on = /^## Comments/} on && !/^## /{n += NF} END{print n + 0}'; }
 
+if runs repo; then # (as far as "the on-device Build's flags", not indented)
 begin forbidden_files
 begin apk_files
 begin word_limits
@@ -379,6 +388,7 @@ fi
 
 step "the on-device Build's flags match Upstream's"
 bash whiterecomp-android/device-checks/on-device-build.sh --flags-only | tail -n +2 || flunk
+fi # (runs repo)
 
 java_major=$("${JAVA_HOME:-/nonexistent}/bin/java" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1)
 java_ok() { # JAVA_HOME is a JDK 17 or newer; says so when not
@@ -390,7 +400,9 @@ java_ok() { # JAVA_HOME is a JDK 17 or newer; says so when not
 fake_tests_passed=$(git rev-parse --git-path fake-device-tests-passed)
 fake_tests_key=$(git ls-files -z --cached --others --exclude-standard -- whiterecomp-android/device-checks whiterecomp-android/game-hooks \
 	whiterecomp-android/app/build.gradle launcher_src scripts/check.sh | xargs -0 sha1sum 2> /dev/null | sha1sum | cut -d' ' -f1)
-if [[ $staged == 1 ]] && ! grep -qE '^whiterecomp-android/(device-checks|game-hooks)/|^launcher_src/' <<<"$staged_files"; then
+if ! runs device; then
+	:
+elif [[ $staged == 1 ]] && ! grep -qE '^whiterecomp-android/(device-checks|game-hooks)/|^launcher_src/' <<<"$staged_files"; then
 	printf '\n== the device checks against a fake device: skipped (no staged change under device-checks/, game-hooks/ or launcher_src/)\n'
 elif [[ $staged == 1 && "$(cat "$fake_tests_passed" 2> /dev/null)" == "$fake_tests_key" ]]; then
 	printf '\n== the device checks against a fake device: skipped (they passed on these same files)\n'
@@ -412,7 +424,9 @@ else
 	fi
 fi
 
-if [[ $staged == 1 ]] && ! grep -q '^launcher_src/' <<<"$staged_files"; then
+if ! runs repo; then
+	:
+elif [[ $staged == 1 ]] && ! grep -q '^launcher_src/' <<<"$staged_files"; then
 	printf '\n== odin check and tests: skipped (no staged change under launcher_src/)\n'
 else
 	# bundle.odin #loads bundle.bin, which only ff13decomp2's build makes (gitignored)
@@ -440,7 +454,9 @@ gradle_files=$(grep -E '^whiterecomp-android/' <<<"$staged_files" | grep -vE '^w
 app_passed=$(git rev-parse --git-path app-build-passed)
 app_key=$(git ls-files -z --cached --others --exclude-standard -- whiterecomp-android ':!whiterecomp-android/**/*.md' ':!whiterecomp-android/device-checks/test' scripts/check.sh \
 	| xargs -0 sha1sum 2> /dev/null | sha1sum | cut -d' ' -f1)
-if [[ $staged == 1 && -z "$gradle_files" ]]; then
+if ! runs app; then
+	:
+elif [[ $staged == 1 && -z "$gradle_files" ]]; then
 	printf '\n== the App (Gradle): skipped (no staged change Gradle builds)\n'
 elif [[ $staged == 1 && "$(cat "$app_passed" 2> /dev/null)" == "$app_key" ]]; then
 	printf '\n== the App (Gradle): skipped (it passed on these same files)\n'
@@ -470,7 +486,9 @@ else
 	fi
 fi
 
-if [[ $staged == 1 ]]; then
+if ! runs release; then
+	:
+elif [[ $staged == 1 ]]; then
 	printf '\n== the App as a release: skipped in the commit hook (CI runs it)\n'
 else
 	step "the App as a release: size, nothing of the debug APK or the Bundle"
@@ -487,7 +505,7 @@ fi
 if [[ $fail -ne 0 ]]; then
 	printf '\nCHECK FAILED in:\n%s' "$failed_steps"; exit 1
 fi
-printf '\nCHECK PASSED\n'
+printf '\nCHECK PASSED%s\n' "${part:+ (the part $part)}"
 
 # (last, where a commit's output is read: CI failed five runs in a row, tickets 04 to 08, with nobody looking)
 if [[ $staged == 1 ]]; then

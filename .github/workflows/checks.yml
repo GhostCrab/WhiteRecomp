@@ -15,15 +15,21 @@ env:
   SHELLCHECK_VERSION: 0.12.0
   SHELLCHECK_SHA256: 42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507 # (shellcheck-v0.12.0.zip)
 jobs:
-  check:
+  check: # (a machine for each part, side by side: one after the other they took 15 minutes)
+    name: ${{ matrix.part }}
+    strategy:
+      fail-fast: false # (a red part doesn't hide what the others would say)
+      matrix:
+        part: [repo, device, app, release] # (scripts/check.sh --part)
     runs-on: windows-latest # (MSVC for odin test's link; iv_system/platform's tests are Windows-only)
-    timeout-minutes: 30 # (a run takes 5 to 10; one whose fake-device test hung stood there for almost four hours)
+    timeout-minutes: 30 # (a part takes up to 8; one whose fake-device test hung stood there for almost four hours)
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v5
       - name: Odin
+        if: matrix.part == 'repo'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -33,6 +39,7 @@ jobs:
           touch "$RUNNER_TEMP/odin/dist/vendor/stb/lib/stb_truetype.a" "$RUNNER_TEMP/odin/dist/vendor/stb/lib/stb_rect_pack.a"
           "$RUNNER_TEMP/odin/dist/odin.exe" version
       - name: Linters
+        if: matrix.part == 'repo'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -44,9 +51,23 @@ jobs:
           for z in "$a" "$s"; do 7z x -y -bd -o"$RUNNER_TEMP/lint" "$RUNNER_TEMP/$z" > /dev/null; done
           "$RUNNER_TEMP/lint/actionlint.exe" -version
           "$RUNNER_TEMP/lint/shellcheck.exe" --version
+      # What Gradle downloads and makes of it, kept between runs. A cache is never written over: a new key, by the files that name
+      # what is downloaded, makes a new one
+      - name: Gradle's downloads
+        if: matrix.part == 'app' || matrix.part == 'release'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ matrix.part }}-${{ hashFiles('whiterecomp-android/**/*.gradle', 'whiterecomp-android/gradle.properties', 'whiterecomp-android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ matrix.part }}-
       - name: Checks
         # (the App's Gradle build: the runner's JDK 17 and its preinstalled Android SDK, ANDROID_HOME; Gradle fetches
         # the NDK version app/build.gradle pins when the image lacks it)
         run: |
           JAVA_HOME="$JAVA_HOME_17_X64" ODIN="$RUNNER_TEMP/odin/dist/odin.exe" \
-            ACTIONLINT="$RUNNER_TEMP/lint/actionlint.exe" SHELLCHECK="$RUNNER_TEMP/lint/shellcheck.exe" bash scripts/check.sh
+            ACTIONLINT="$RUNNER_TEMP/lint/actionlint.exe" SHELLCHECK="$RUNNER_TEMP/lint/shellcheck.exe" bash scripts/check.sh --part ${{ matrix.part }}
+      - name: Gradle's daemon ended # (Windows can't pack the files that it holds open)
+        if: matrix.part == 'app' || matrix.part == 'release'
+        run: cd whiterecomp-android && JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --stop
