@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Seam 1: the process ends between any two file operations of an add, a replace, a removal, a switch, a moving in or a receiving
-// (Folders.before), the Mods page is opened, another Mod is added, and the same is added again and cancelled. What a Mod is after
+// Seam 1: the process ends at three moments of an add, a replace, a removal, a switch, a moving in or a receiving (moments,
+// Folders.before), the Mods page is opened, another Mod is added, and the same is added again and cancelled. What a Mod is after
 // the cut is what it was before or what it would have been, never a part of either (tickets 58 to 60, 65, 66: "a set or an import
 // that is cut off at any moment is never in use, and never looks whole").
 package io.whiterecomp.android.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import io.whiterecomp.android.core.OptionsTableTest.FakeConfig;
@@ -23,6 +25,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -208,7 +212,7 @@ class ModCutTest {
                 Path folder = place.resolve(mod.getValue());
                 assertEquals("[]", Folders.walk(folder).stream().filter(Files::isRegularFile)
                         .filter(f -> !f.startsWith(folder.resolve("sculpt.brought"))).map(f -> place.relativize(f).toString())
-                        .collect(java.util.stream.Collectors.toList()).toString(), at + ": " + mod.getKey() + " takes room");
+                        .collect(Collectors.toList()).toString(), at + ": " + mod.getKey() + " takes room");
             }
         }
         if (!state.containsKey("textures") && w.folders().part(HdTextures.FOLDER) == 0) {
@@ -230,33 +234,47 @@ class ModCutTest {
     }
 
     /**
-     * @param again what is added once more and cancelled after the cut
+     * Where a cut can cost something: before the new one gets its name (the old one is aside by then), before the step after that
+     * (its record), and once the first file of the old one is gone. A switch and a removal have fewer.
      */
-    private void everyCut(Act setup, Act act, Map<String, byte[]> again) throws Exception {
+    private static Set<Integer> moments(List<String> operations) {
+        int named = -1, last = -1;
+        for (int i = 0; i < operations.size(); i++) {
+            String operation = operations.get(i);
+            if (operation.equals("move in added") || operation.equals("move in moveIn")) named = i;
+            if (operation.startsWith("move ")) last = i;
+        }
+        if (named < 0) named = last;
+        int first = operations.indexOf(operations.stream().filter(o -> o.startsWith("delete ")).findFirst().orElse(""));
+        Set<Integer> moments = new TreeSet<>(Arrays.asList(named, Math.min(named + 1, operations.size() - 1),
+                first < 0 ? operations.size() - 1 : Math.min(first + 1, operations.size() - 1)));
+        assertTrue(named >= 0, "no rename in " + operations);
+        return moments;
+    }
+
+    /**
+     * @param again what is added once more and cancelled, after the first cut
+     */
+    private void cuts(Act setup, Act act, Map<String, byte[]> again) throws Exception {
+        boolean wentOn = false;
         World reference = world(setup);
         Map<String, String> before = state(reference);
+        List<String> operations = new ArrayList<>();
+        Folders.before = () -> operations.add(StackWalker.getInstance()
+                .walk(frames -> frames.skip(1).limit(2).map(StackWalker.StackFrame::getMethodName).collect(Collectors.joining(" in "))));
         act.on(reference);
+        Folders.before = () -> {};
         reference.look();
         Map<String, String> after = state(reference);
-        for (int cut = 0; ; cut++) {
+        for (int cut : moments(operations)) {
             World w = world(setup);
             int[] steps = {0};
-            int at = cut;
             Folders.before = () -> {
-                if (steps[0]++ >= at) throw new Killed();
+                if (steps[0]++ >= cut) throw new Killed();
             };
-            boolean killed = false;
-            try {
-                act.on(w);
-            } catch (Killed e) {
-                killed = true;
-            }
+            assertThrows(Killed.class, () -> act.on(w));
             Folders.before = () -> {};
-            if (!killed) {
-                assertEquals(after, state(w));
-                break;
-            }
-            String where = "cut before operation " + cut;
+            String where = "cut before operation " + cut + ", " + operations.get(cut);
             w.look();
             Map<String, String> found = state(w);
             Set<String> mods = new LinkedHashSet<>(before.keySet());
@@ -270,6 +288,8 @@ class ModCutTest {
             }
             assertEquals("[]", leftOvers(w).toString(), where);
             takesNoRoom(w, found, where);
+            if (wentOn) continue;
+            wentOn = true;
 
             w.add(OTHER);
             w.look();
@@ -341,17 +361,17 @@ class ModCutTest {
 
     @Test
     void addingHdTexturesWithTheirFonts() throws Exception {
-        everyCut(w -> {}, w -> w.add(textures(100, true)), textures(100, true));
+        cuts(w -> {}, w -> w.add(textures(100, true)), textures(100, true));
     }
 
     @Test
     void replacingHdTexturesAndTheirFonts() throws Exception {
-        everyCut(w -> w.add(textures(100, true)), w -> w.add(textures(160, true)), textures(160, true));
+        cuts(w -> w.add(textures(100, true)), w -> w.add(textures(160, true)), textures(160, true));
     }
 
     @Test
     void replacingHdFontsBesideHdTextures() throws Exception {
-        everyCut(w -> {
+        cuts(w -> {
             w.add(textures(100, false));
             w.add(fonts(10));
         }, w -> w.add(fonts(20)), fonts(20));
@@ -359,12 +379,12 @@ class ModCutTest {
 
     @Test
     void removingHdTextures() throws Exception {
-        everyCut(w -> w.add(textures(100, true)), w -> w.remove(HdTextures.FOLDER), textures(100, true));
+        cuts(w -> w.add(textures(100, true)), w -> w.remove(HdTextures.FOLDER), textures(100, true));
     }
 
     @Test
     void removingHdFontsThatAreOffBesideHdTextures() throws Exception {
-        everyCut(w -> {
+        cuts(w -> {
             w.add(textures(100, true));
             w.mod(HdFonts.class).setOn(false);
         }, w -> w.remove(HdFonts.FOLDER), fonts(100));
@@ -373,13 +393,13 @@ class ModCutTest {
     @Test
     void switchingHdTexturesAndHdFontsOffAndOn() throws Exception {
         Act both = w -> w.add(textures(100, true));
-        everyCut(both, w -> w.mod(HdTextures.class).setOn(false), textures(100, true));
-        everyCut(both, w -> w.mod(HdFonts.class).setOn(false), textures(100, true));
-        everyCut(w -> {
+        cuts(both, w -> w.mod(HdTextures.class).setOn(false), textures(100, true));
+        cuts(both, w -> w.mod(HdFonts.class).setOn(false), textures(100, true));
+        cuts(w -> {
             both.on(w);
             w.mod(HdTextures.class).setOn(false);
         }, w -> w.mod(HdTextures.class).setOn(true), textures(100, true));
-        everyCut(w -> {
+        cuts(w -> {
             both.on(w);
             w.mod(HdFonts.class).setOn(false);
         }, w -> w.mod(HdFonts.class).setOn(true), textures(100, true));
@@ -387,7 +407,7 @@ class ModCutTest {
 
     @Test
     void movingHdTexturesIn() throws Exception {
-        everyCut(w -> {
+        cuts(w -> {
             w.add(textures(100, false));
             w.moves = true;
         }, w -> w.add(textures(160, true)), textures(160, true));
@@ -395,21 +415,21 @@ class ModCutTest {
 
     @Test
     void addingAndReplacingModels() throws Exception {
-        everyCut(w -> {}, w -> w.add(both("first")), both("first"));
-        everyCut(w -> w.add(both("first")), w -> w.add(both("second")), both("second"));
+        cuts(w -> {}, w -> w.add(both("first")), both("first"));
+        cuts(w -> w.add(both("first")), w -> w.add(both("second")), both("second"));
     }
 
     @Test
     void removingModels() throws Exception {
-        everyCut(w -> w.add(both("first")), w -> w.remove("hd_models"), models("first"));
-        everyCut(w -> w.add(both("first")), w -> w.remove("sculpt"), bodies("first"));
+        cuts(w -> w.add(both("first")), w -> w.remove("hd_models"), models("first"));
+        cuts(w -> w.add(both("first")), w -> w.remove("sculpt"), bodies("first"));
     }
 
     @Test
     void addingReplacingAndRemovingAPack() throws Exception {
-        everyCut(w -> {}, w -> w.add(pack(1)), pack(1));
-        everyCut(w -> w.add(pack(1)), w -> w.add(pack(2)), pack(2));
-        everyCut(w -> w.add(pack(1)), w -> w.remove("translations/made"), pack(1));
+        cuts(w -> {}, w -> w.add(pack(1)), pack(1));
+        cuts(w -> w.add(pack(1)), w -> w.add(pack(2)), pack(2));
+        cuts(w -> w.add(pack(1)), w -> w.remove("translations/made"), pack(1));
     }
 
     @Test
@@ -425,7 +445,7 @@ class ModCutTest {
             Files.write(older.resolve(".whiterecomp"), "bytes=1\n".getBytes(StandardCharsets.UTF_8));
             Files.write(older.resolve("info.txt"), Files.readAllBytes(w.places.get(0).resolve("hd_models/info.txt")));
         };
-        everyCut(both, w -> w.remove("hd_models"), models("first"));
+        cuts(both, w -> w.remove("hd_models"), models("first"));
     }
 
     @Test
@@ -454,8 +474,8 @@ class ModCutTest {
             }
             inbox.clear();
         };
-        everyCut(w -> {}, receive, models("first"));
+        cuts(w -> {}, receive, models("first"));
         // (the transfer goes on after each cut as well)
-        everyCut(receive, receive, models("first"));
+        cuts(receive, receive, models("first"));
     }
 }

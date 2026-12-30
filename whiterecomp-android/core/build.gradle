@@ -41,6 +41,22 @@ test {
             exceptionFormat 'full'
         }
     }
+
+    // (the owner's limits, 2026-12-29: 10 s for a class, 120 s for all. CI's machine is slower: there they are only told)
+    maxParallelForks = 4
+    def slow = Collections.synchronizedList([])
+    long began = 0
+    doFirst { began = System.currentTimeMillis() }
+    afterSuite { suite, result ->
+        long ms = result.endTime - result.startTime
+        if (suite.className != null && ms > 10_000) slow << "${suite.className} took ${ms.intdiv(1000)} s, over the 10 s a test class may take"
+    }
+    doLast {
+        long s = (System.currentTimeMillis() - began).intdiv(1000)
+        if (s > 120) slow << "the core's tests took $s s, over the 120 s they may take together"
+        if (slow && System.getenv('CI')) logger.warn(slow.join('\n'))
+        else if (slow) throw new GradleException(slow.join('\n') + '\nTrim or split them (CODING_STANDARDS.md, "A test earns its time").')
+    }
 }
 
 // (PcSenderTest builds the PC's program, mod-sender/, and sends with it: it runs again when that changed)

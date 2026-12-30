@@ -6,7 +6,7 @@
 #                               guards, the files a release's APK may hold, the on-device Build's flags, the options' keys and the operations' names always; the linters only when staged files
 #                               touch a workflow or a shell script, the fake-device tests only when they touch
 #                               device-checks/, game-hooks/ or launcher_src/, the Odin checks only when they touch launcher_src/,
-#                               the App's Gradle build only when they touch what Gradle builds (whiterecomp-android/,
+#                               the App's core tests and compiling (lint, the APK and the hooks' compile checks are CI's) only when they touch what Gradle builds (whiterecomp-android/,
 #                               but not its device-checks/ or Markdown). Fake-device tests and a Gradle build that already passed
 #                               on the very same files are not run again (the last pass is kept in .git). It ends with a warning when the last
 #                               finished CI run on main failed (gh, when it is there and online)
@@ -14,7 +14,7 @@
 # Steps:
 #   1. no forbidden files in git's index (scripts/check-no-sources.sh), and that check refuses what it should (scripts/check-no-sources-test.sh); with --staged also that the commit names GitHub's private
 #      address (scripts/check-author.sh; .githooks/pre-push looks at every commit that is pushed), and the App's assets and resources are
-#      files that a release's APK may hold (scripts/check-release-apk.sh --sources)
+#      files that a release's APK may hold (scripts/check-release-apk.sh --sources); and with --staged the size of the change
 #   2. relative links in the agent docs resolve, backticked paths they name exist, and every agent doc is UTF-8
 #   3. the fork's workflows and shell scripts linted: actionlint (with shellcheck on their run: blocks) on the
 #      fork-owned workflows (macos-launcher.yml is Upstream's, mirrored), shellcheck on scripts/, .githooks/ and the
@@ -42,7 +42,7 @@
 #   8. a release of the App could be made of this (scripts/check-release-apk.sh: its size, nothing of the debug APK or the Bundle in
 #      it), and that check refuses what it should (scripts/check-release-apk-test.sh). Not in the commit hook: it takes over a minute
 #
-# Env: ODIN (default: odin on PATH; use Odin dev-2026-12, the commit macos-launcher.yml pins as ODIN_COMMIT).
+# Env: SIZE_OK=1 lets a change over the size limits pass: the owner's word, for one commit. ODIN (default: odin on PATH; use Odin dev-2026-12, the commit macos-launcher.yml pins as ODIN_COMMIT).
 # Linux targets need Odin's stb libraries to exist (vendor/stb/lib/stb_truetype.a, stb_rect_pack.a); a check never
 # links them, so CI puts empty placeholders there. Locally they are skipped when missing.
 # ACTIONLINT and SHELLCHECK (default: on PATH, else .tools/lint/, where scripts/fetch-linters.sh puts the versions
@@ -137,6 +137,27 @@ apk_files() {
 	echo "ok"
 }
 
+# The owner's limits (2026-12-29, after a run that added 17,545 lines): 3,000 added lines against main, and no more growth in
+# tests than in what they test (up to 100 lines of it pass: a mended bug's own test). Upstream's mirrored files don't count.
+size_of_change() {
+	local base other added tests product
+	base=$(git merge-base HEAD main 2> /dev/null) || { echo "skipped: no main here"; return 0; }
+	# (main being merged into a branch: what came with it is not the branch's)
+	if other=$(git rev-parse -q --verify MERGE_HEAD) && other=$(git merge-base "$other" main) && git merge-base --is-ancestor "$base" "$other"; then base=$other; fi
+	read -r added tests product < <(git diff --cached --numstat -M "$base" -- . ':!launcher_src' ':!README.md' ':!recomplauncher.json' \
+		':!THIRD_PARTY_LICENSES.txt' ':!.github/workflows/macos-launcher.yml' | awk -F'\t' '
+		$1 == "-" { next }
+		{ added += $1 }
+		$3 ~ /\/src\/test\/|device-checks\/test\/|-test\.sh$/ { tests += $1 - $2; next }
+		$3 ~ /\.(java|c|h|cs|sh|py|gradle|xml|yml)$/ { product += $1 - $2 }
+		END { print added + 0, tests + 0, product + 0 }')
+	echo "$added lines added against main; tests grew by $tests, code by $product"
+	if [[ $added -gt 3000 || ( $tests -gt 100 && $tests -gt $product ) ]]; then
+		if [[ "${SIZE_OK:-}" == 1 ]]; then echo "over the limits, let through by SIZE_OK=1"; return 0; fi
+		echo "over the limits (3,000 added lines; no more test than code): make it smaller, or ask the owner, whose word SIZE_OK=1 is"; return 1
+	fi
+}
+
 begin forbidden_files
 begin apk_files
 begin links_resolve
@@ -146,6 +167,8 @@ judge forbidden_files
 if [[ $staged == 1 ]]; then
 	step "the commit's address is GitHub's private one"
 	bash scripts/check-author.sh || flunk
+	step "the size of the change (the owner's limits)"
+	size_of_change || flunk
 fi
 step "a release's APK may hold the App's assets and resources"
 judge apk_files
@@ -373,11 +396,13 @@ if [[ $staged == 1 && -z "$gradle_files" ]]; then
 elif [[ $staged == 1 && "$(cat "$app_passed" 2> /dev/null)" == "$app_key" ]]; then
 	printf '\n== the App (Gradle): skipped (it passed on these same files)\n'
 else
-	step "the App: core tests, lint and debug APK (Gradle)"
+	step "the App: core tests$([[ $staged == 1 ]] && echo " and compiling" || echo ", lint and debug APK") (Gradle)"
 	failed_before=$fail
 	rm -f "$app_passed"
 	if ! java_ok; then
 		flunk
+	elif [[ $staged == 1 ]]; then
+		if (cd whiterecomp-android && ./gradlew --quiet :core:test :pc:classes :app:compileDebugJavaWithJavac); then echo "$app_key" > "$app_passed"; else flunk; fi
 	else
 		# (the manifest check only on a fresh APK: after a failed build it would judge an old one; the hook's compile
 		# after it too, since Gradle fetches the NDK)
