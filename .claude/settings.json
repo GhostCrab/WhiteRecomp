@@ -1,5 +1,19 @@
 {
   "env": {
     "CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR": "1"
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Agent|SendMessage|CronCreate",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/scripts/run-budget.py\" hook",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
   }
 }

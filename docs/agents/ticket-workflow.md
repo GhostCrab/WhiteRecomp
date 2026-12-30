@@ -12,7 +12,7 @@ Tickets under `.scratch/<feature>/issues/` are worked one per session in a fixed
       - **On the device, try the change and stop** (the owner, ticket 13: a ticket took 20 minutes to build and an hour to test). Use what the ticket built, by hand or with `play.sh` (its header has steps for starting with other options, for the Dock's options and for the log), for about five minutes in all.
       - **A cost in frames is measured once per spec,** when its other tickets are closed, on what is merged, at the most demanding setting: that covers the lighter ones. Again only when the result could change a decision. `display-cost.sh` for what can be switched in a running game (4 minutes), `frames-check.sh` for two Builds (8).
       - **The device check scripts are for a release, a new Upstream release, or when the owner asks** (`whiterecomp-android/device-checks/run.sh`). When a ticket changes what a script presses or reads, update the script and say in Comments that it hasn't been run. Write a new script only for what `run.sh` should cover from then on.
-   3. Run the `mattpocock-skills:code-review` skill against `git diff --cached HEAD`, with the ticket as its spec:
+   3. Run the `mattpocock-skills:code-review` skill (its agents need the owner's budget, `scripts/run-budget.py`; one at a time) against `git diff --cached HEAD`, with the ticket as its spec:
       - Give the Spec reviewer the "Open decisions settled" sections of the resolved tickets this one builds on, as decisions already made.
       - Tell both reviewers that the ticket's Comments and Status are written after the review, and to read each changed file as staged (`git show :path`): the working tree moves on while they read.
    4. Append a `## Comments` entry to the ticket listing:
@@ -41,9 +41,9 @@ Commit directly on `main`, one commit per step, unless the owner names another b
 A run over a spec (`/implement-spec`): the orchestrator hands out steps, merges and pushes.
 
 - **One builder at a time.** Two only where the tickets share no file, each in its own worktree (`scripts/worktree.sh`), heavy jobs through `scripts/pc-lock.sh`.
-- **An agent does one step:** code with tests, or the device try, or mends. It commits and ends. Its brief names the ticket and the files to read. A fresh agent takes the next step.
+- **An agent does one step:** code with tests, or the device try, or mends. It commits and ends. Its brief names its files. A fresh one goes on.
 - **The orchestrator writes `<run folder>/progress.md`,** outside the repo, and asks for `/clear` after every second ticket.
-- **A usage limit ends the run with a note.** The owner starts it again.
+- **The owner sets the budget first** (`scripts/run-budget.py`). A usage limit ends the run with a note, and the owner starts it again.
 - **Review,** in place of step 2.3: one question, a named list of at most ten files, Sonnet, 25 calls, no tests. The questions: can a Player lose something; does it do what the ticket says. A security review where a port opens, once.
 - **A merge** is `git merge --no-commit`, then `git commit`: the hook tests the result.
 - **On a handheld,** `device-checks/saves-state.sh compare` before and after. A difference that isn't yours is the owner's: stop, and tell them. While automatic Sync is on, the real App stays closed. Made-up data goes into the test App (`-PtestApp`), never with the game.

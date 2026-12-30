@@ -41,3 +41,5 @@ bink2w32.dll
 /.tools/
 # this PC's Claude Code settings (tool paths)
 /.claude/settings.local.json
+# the owner's budget for agents (scripts/run-budget.py)
+/.claude/run-budget.json
