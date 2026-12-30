@@ -9,7 +9,7 @@ Tickets under `.scratch/<feature>/issues/` are worked one per session in a fixed
       - **A request of the owner's that comes in while you build** goes into this ticket when it belongs to its screen or module: build it. Otherwise write it up at once as a ticket of its own, or as an item of the later ticket it belongs to, with what you found out, and put its questions to the owner in the same message.
       - **The owner sees a changed screen first.** As soon as a screen the Player meets works on a device, send the owner a screenshot with its wording and buttons, before the reviews. Go on with the rest while they look.
    2. Get the tests of what changed passing: `./gradlew -q :core:test :app:assembleDebug` from `whiterecomp-android/`, and a hook's own `--hook` test. Then stage everything for the review. `scripts/check.sh --staged` runs once, by the commit hook in item 5, after the review's fixes. CI runs the rest (lint, the APK, the hooks' compile checks): the full script is for a change that `--staged` skips and CI can't show.
-      - **On the device, try the change and stop** (the owner, ticket 13: a ticket took 20 minutes to build and an hour to test). Use what the ticket built, by hand or with `play.sh` (its header has steps for starting with other options, for the Dock's options and for the log), for about five minutes in all.
+      - **On the device, try the change and stop**. Use what the ticket built, by hand or with `play.sh`, for about five minutes in all.
       - **A cost in frames is measured once per spec,** when its other tickets are closed, on what is merged, at the most demanding setting: that covers the lighter ones. Again only when the result could change a decision. `display-cost.sh` for what can be switched in a running game (4 minutes), `frames-check.sh` for two Builds (8).
       - **The device check scripts are for a release, a new Upstream release, or when the owner asks** (`whiterecomp-android/device-checks/run.sh`). When a ticket changes what a script presses or reads, update the script and say in Comments that it hasn't been run. Write a new script only for what `run.sh` should cover from then on.
    3. Run the `mattpocock-skills:code-review` skill (its agents need the owner's budget, `scripts/run-budget.py`; one at a time) against `git diff --cached HEAD`, with the ticket as its spec:
@@ -28,7 +28,7 @@ Tickets under `.scratch/<feature>/issues/` are worked one per session in a fixed
    - Settle the rest yourself.
    - Write each answer over its line under "To decide", within the 150 words.
    - Commit when the frontier is empty. With no owner decisions open, say so and move on.
-4. **Retro.** Prompt the owner to run `/retro`. Apply the changes they accept, then commit.
+4. **Retro.** Prompt the owner to run `/retro`. Apply the changes they accept, in a commit whose message begins with "Retro": it takes out as many words of steering text as it adds (the hook counts). A rule on testing, cost or scope: the owner decides.
 5. **Next.**
    - When the ticket just resolved was the last open one under its spec, set the spec's `Status:` to `resolved`.
    - State whether the work is ready to release, from what the Comments have under "Open".

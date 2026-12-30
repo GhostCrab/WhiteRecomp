@@ -43,3 +43,5 @@ bink2w32.dll
 /.claude/settings.local.json
 # the owner's budget for agents (scripts/run-budget.py)
 /.claude/run-budget.json
+# Python's own cache (scripts/run-budget.py)
+__pycache__/

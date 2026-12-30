@@ -10,6 +10,8 @@
 #                               but not its device-checks/ or Markdown). Fake-device tests and a Gradle build that already passed
 #                               on the very same files are not run again (the last pass is kept in .git). It ends with a warning when the last
 #                               finished CI run on main failed (gh, when it is there and online)
+#   scripts/check.sh --message FILE   the commit-msg hook: a commit whose message begins with "Retro" (or "<Word> retro") takes out
+#                               at least as many words of steering text as it puts in: the agent docs, the ledgers and the App's README
 #
 # Steps:
 #   1. no forbidden files in git's index (scripts/check-no-sources.sh), and that check refuses what it should (scripts/check-no-sources-test.sh); with --staged also that the commit names GitHub's private
@@ -55,6 +57,18 @@
 # Enable the hook once per clone: git config core.hooksPath .githooks
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
+if [[ "${1:-}" == "--message" ]]; then
+	subject=$(awk '!/^#/ && NF { print; exit }' "$2")
+	grep -qE '^([A-Za-z]+ )?[Rr]etro\b' <<<"$subject" || exit 0
+	grown=$(git diff --cached --no-renames --no-ext-diff -U0 HEAD -- CLAUDE.md CODING_STANDARDS.md GLOSSARY.md docs whiterecomp-android/README.md | awk '
+		/^@@/ { hunk = 1; next }
+		/^diff --git/ { hunk = 0 }
+		hunk { n = split(substr($0, 2), words); grown += /^\+/ ? n : /^-/ ? -n : 0 }
+		END { print grown + 0 }')
+	echo "the retro's steering text: $grown words more than before"
+	[[ $grown -le 0 ]] || { echo "a retro may not make it longer (the owner, 2026-12-29): take out as many words"; exit 1; }
+	exit 0
+fi
 staged=0
 [[ "${1:-}" == "--staged" ]] && staged=1
 ODIN=${ODIN:-odin}
@@ -220,7 +234,7 @@ else
 		# (-P SCRIPTDIR/..: the device checks source device-checks/adb.sh from whiterecomp-android/)
 		lint_ok=1
 		"$ACTIONLINT" -shellcheck "$(command -v "$SHELLCHECK")" .github/workflows/checks.yml .github/workflows/toolchain-kit.yml .github/workflows/app-release.yml || lint_ok=0
-		"$SHELLCHECK" --severity=warning -x -P SCRIPTDIR/.. scripts/*.sh .githooks/pre-commit .githooks/pre-push whiterecomp-android/device-checks/*.sh \
+		"$SHELLCHECK" --severity=warning -x -P SCRIPTDIR/.. scripts/*.sh .githooks/commit-msg .githooks/pre-commit .githooks/pre-push whiterecomp-android/device-checks/*.sh \
 			whiterecomp-android/device-checks/test/*.sh whiterecomp-android/device-checks/test/stubs/* || lint_ok=0
 		if [[ $lint_ok == 1 ]]; then echo "ok"; else flunk; fi
 	fi
