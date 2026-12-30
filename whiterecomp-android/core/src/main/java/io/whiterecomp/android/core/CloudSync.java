@@ -28,7 +28,7 @@ import java.util.TreeSet;
 
 /**
  * Keeps the game's own save folder in step with Steam Cloud, both ways. The automatic one ({@link #sync}) is off until the Player
- * switches it on. While it is off, only what the Player does on the Saves page connects to Steam's cloud: opening it ({@link #look}, which
+ * switches it on, on the Saves page or with a yes to setup's question (SavesInSetup). While it is off, only what the Player does on the Saves page connects to Steam's cloud: opening it ({@link #look}, which
  * replaces nothing), and a press there ({@link #syncNow}, {@link #send}, {@link #get}, {@link #settle}). Both kinds share one record of what was
  * last in step, whatever the switch says. Nothing else in the App asks for a cloud.
  *
@@ -278,12 +278,55 @@ public final class CloudSync implements RandomizerMod.Guard {
 
     /** For the account that is signed in now. Nothing is synced by this alone. */
     public void switchOn() throws IOException {
-        if (account.signedIn()) change(r -> r.switchOn(account.name()));
+        if (account.signedIn()) switchOn(SavesInSetup.Question.SWITCHED, false);
+    }
+
+    private void switchOn(SavesInSetup.Question by, boolean due) throws IOException {
+        change(r -> {
+            r.switchOn(account.name());
+            r.inSetup(by);
+            if (due) r.due(true);
+        });
     }
 
     public void switchOff() throws IOException {
-        change(SaveSyncRecord::switchOff);
+        change(r -> {
+            r.switchOff();
+            r.inSetup(SavesInSetup.Question.SWITCHED);
+        });
         cutShort();
+    }
+
+    // ---- setup's question about it (SavesInSetup)
+
+    /** The Player's yes. Until a sync has gone through there is one to make up for. */
+    void switchOnInSetup() throws IOException {
+        if (account.signedIn()) switchOn(SavesInSetup.Question.YES, true);
+    }
+
+    boolean maySwitchOn() {
+        return account.signedIn() && !on();
+    }
+
+    SavesInSetup.Question inSetup() {
+        return record().inSetup();
+    }
+
+    void inSetup(SavesInSetup.Question now) throws IOException {
+        change(r -> {
+            r.begin(account.name());
+            r.inSetup(now);
+        });
+    }
+
+    /** Whether that sync went through and found no Save, neither here nor on Steam. */
+    boolean noneAnywhere(Result last) {
+        try {
+            List<SaveState> all = last.state() == State.DONE && last.problem().isEmpty() ? states() : null;
+            return all != null && all.isEmpty();
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     /** Whether the automatic Sync pauses though it is on: the Randomizer is. What the Player presses works all the same. */

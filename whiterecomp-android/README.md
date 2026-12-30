@@ -28,7 +28,7 @@ How a part works is told by its class's header. Where to begin:
 | Cutscenes | `Cutscenes`, `CutscenesPage`, `CutsceneConversion`, `PcCutscenes` | `CutscenesPane`, `ConversionService`, `SmallerService` |
 | Mods | `Mods`, `mods/ModFiles`, `Randomizer` | `ModsPane`, `ModSection` |
 | Shaders | `ShaderPack`, `ShaderTurn`, `ShaderList` | `Shaders` |
-| Saves | `CloudSync`, `SaveBackups` | `SavesPane`, `SaveSync` |
+| Saves | `CloudSync`, `SaveBackups`, `SavesInSetup` | `SavesPane`, `SaveSync` |
 | Dock, second screen | `Dock`, `Companion` | `DockDrawer` |
 
 ## Building

@@ -20,7 +20,9 @@ import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.GameMove;
 import io.whiterecomp.android.core.MeteredQuestion;
 import io.whiterecomp.android.core.OptionsTable;
+import io.whiterecomp.android.core.SavesInSetup;
 import io.whiterecomp.android.core.StorageChoice;
+import io.whiterecomp.android.core.build.BuildHistory;
 import io.whiterecomp.android.core.fetch.StoppedException;
 import io.whiterecomp.android.core.steam.SteamException;
 import java.io.IOException;
@@ -247,9 +249,20 @@ public final class DownloadService extends WorkService {
         if (another) fetched = false;
         else if (stage == Stage.DOWNLOADING && !fetched) { // (a piece has come: the first word of it is said before the connection is looked at)
             fetched = true;
+            askAboutSaves(); // (before the Build, whose end is a sign of a setup that was finished)
             BuildService.besideTheDownload(this);
         }
         if (!stop && (another || stage == Stage.DOWNLOADING)) update(stage == Stage.DOWNLOADING ? percent(done, total) : 0);
+    }
+
+    /** Setup's question about the Saves is due (the core's SavesInSetup): also with the App out of sight, for when it comes back. */
+    private void askAboutSaves() {
+        try {
+            boolean builtBefore = BuildService.history(this).entries().stream().anyMatch(b -> b.result() == BuildHistory.Result.DONE);
+            new SavesInSetup(SaveSync.of(this)).downloadFetches(LauncherActivity.setupResults(this, false), builtBefore);
+        } catch (IOException e) {
+            Log.w(LauncherActivity.TAG, "setup's question about the saves can't be kept", e);
+        }
     }
 
     @Override

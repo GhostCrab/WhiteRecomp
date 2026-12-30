@@ -17,6 +17,7 @@ import java.util.function.Consumer;
 /**
  * The guided setup, at the step the core says is due (SetupFlow.java): the steps in a list at the left on a wide screen, or one
  * line above on a narrow one, and the step itself in a card. While the game downloads that is the Build, which runs beside it.
+ * Above that one is the question about the Saves, once there is one (SavesInSetupPart).
  */
 final class SetupPage implements Page {
     interface Actions {
@@ -31,6 +32,7 @@ final class SetupPage implements Page {
     private final View view;
     private View firstFocus;
     private final SteamPane steam; // (null but at its step)
+    private final SavesInSetupPart saves;
 
     /**
      * @param results what the steps have brought about, from which the core tells which one is shown and which are marked
@@ -45,17 +47,22 @@ final class SetupPage implements Page {
         LinearLayout column = Ui.column(a);
         LinearLayout header = Ui.below(column, Ui.headerWithBack(a, "Set up", actions::goHome), 0);
         firstFocus = header.getChildAt(0);
+        saves = new SavesInSetupPart(a);
         LinearLayout card = Ui.card(a);
         if (wide) {
             LinearLayout row = new LinearLayout(a);
             row.addView(steps(a, results), new LinearLayout.LayoutParams(Ui.dp(a, 176), ViewGroup.LayoutParams.WRAP_CONTENT));
             LinearLayout.LayoutParams rest = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
             rest.leftMargin = Ui.dp(a, 16);
-            row.addView(card, rest);
+            LinearLayout cards = Ui.column(a);
+            Ui.below(cards, saves.view(), 0);
+            Ui.below(cards, card, 0);
+            row.addView(cards, rest);
             Ui.below(column, row, 12);
         } else {
             Ui.below(column, Ui.section(a, "Step " + (now.ordinal() + 1) + " of " + Step.values().length + ": " + now.label + (besideDownload ? ", beside the download" : "")), 12);
-            Ui.below(column, card, 8);
+            Ui.below(column, saves.view(), 8);
+            Ui.below(column, card, 0);
         }
         switch (now) {
             case WELCOME: welcome(card, readiness, actions); break;
@@ -108,6 +115,11 @@ final class SetupPage implements Page {
                 break;
         }
         view = Ui.page(a, column);
+    }
+
+    /** Twice a second while the Launcher is in front. */
+    void lookAtSaves() {
+        saves.look();
     }
 
     private void welcome(LinearLayout card, Consumer<Consumer<Readiness>> readiness, Actions actions) {
@@ -171,7 +183,8 @@ final class SetupPage implements Page {
 
     @Override
     public View firstFocus() {
-        return firstFocus;
+        // (the step's own control can be far below: the page would open there, with the question out of sight)
+        return saves.first() != null ? saves.first() : firstFocus;
     }
 
     @Override

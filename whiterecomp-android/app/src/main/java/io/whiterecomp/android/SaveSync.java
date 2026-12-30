@@ -28,9 +28,9 @@ import java.util.function.Function;
 /**
  * The App's one CloudSync, in the Launcher's process, and the thread it works on. Every sync goes through {@link #run}: before a
  * game (LauncherActivity), once it has ended, when it writes a save and when the device is online again (SaveSyncService). The core
- * refuses all of those until the Player has switched the automatic sync on. The others are the Player's own, from the Saves tab alone, whatever
+ * refuses all of those until the Player has switched the automatic sync on; a yes to setup's question does, and has one run at once (SavesInSetupPart). The others are the Player's own, from the Saves tab alone, whatever
  * the switch says: opening it ({@link #look}), its buttons ({@link #now}, {@link #send}, {@link #get}), and what they decide about a Conflict
- * ({@link #settle}, also asked before a game).
+ * ({@link #settle}, also asked before a game and in setup).
  */
 final class SaveSync {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(work -> new Thread(work, "save-sync"));
@@ -55,6 +55,16 @@ final class SaveSync {
 
     static synchronized boolean running() {
         return asked > 0;
+    }
+
+    /** Whether one is under way or waits for its turn that is more than a look. */
+    static synchronized boolean moves() {
+        return moving > 0;
+    }
+
+    /** How the last one went that wasn't a look; null when there was none since the App was opened. */
+    static synchronized Result last() {
+        return last;
     }
 
     /** What the Player reads while one runs. */

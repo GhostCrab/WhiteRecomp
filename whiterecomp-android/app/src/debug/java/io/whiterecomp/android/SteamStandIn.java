@@ -158,6 +158,7 @@ final class SteamStandIn implements SteamPort {
             List<CloudFile> files = new ArrayList<>();
             try (DirectoryStream<Path> all = Files.newDirectoryStream(folder)) {
                 for (Path p : all) {
+                    if (Files.isDirectory(p)) continue; // (the game to download)
                     byte[] bytes = Files.readAllBytes(p);
                     files.add(new CloudFile(p.getFileName().toString(), bytes.length, Sha1.of(bytes), Files.getLastModifiedTime(p).toMillis()));
                 }

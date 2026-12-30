@@ -20,6 +20,7 @@ import java.util.TreeSet;
  * device=123
  * on=1
  * due=1
+ * setup=NO, where setup's question about the Saves stands (SavesInSetup)
  * last=1766491200123
  * synced.ff13-00.dat=SHA-1
  * conflict.ff13-00.dat=SHA-1 SIZE TIME, of the one on Steam
@@ -94,6 +95,14 @@ final class SaveSyncRecord {
 
     void switchOff() {
         set("on", false);
+    }
+
+    SavesInSetup.Question inSetup() {
+        return SavesInSetup.Question.kept(values.get("setup"));
+    }
+
+    void inSetup(SavesInSetup.Question now) {
+        values.put("setup", now.name());
     }
 
     /** This device's number for Steam. */

@@ -232,6 +232,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private void askAboutMetered() {
         metered.look();
         lookAtDownload();
+        if (page instanceof SetupPage) ((SetupPage) page).lookAtSaves();
         handler.postDelayed(lookAtMetered, 500);
     }
 
