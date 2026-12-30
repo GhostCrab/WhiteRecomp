@@ -37,25 +37,36 @@ final class ProgressMeter {
         words.addView(right, rest); // (the two stand on one baseline, as Android aligns a row of texts)
         Ui.below(column, words, gapDp);
 
-        bar = new ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal);
+        bar = addBar(column, 8);
+        line = Ui.below(column, Ui.body(c, ""), 8);
+    }
+
+    /** The bar alone, for the Launcher's own at its top (DownloadBarView). */
+    static ProgressBar addBar(LinearLayout column, int gapDp) {
+        Context c = column.getContext();
+        ProgressBar bar = new ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal);
         bar.setProgressDrawable(shape(c));
         bar.setPadding(0, 0, 0, 0);
         bar.setMax(STEPS);
         LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 10));
-        at.topMargin = Ui.dp(c, 8);
+        at.topMargin = Ui.dp(c, gapDp);
         column.addView(bar, at);
-        line = Ui.below(column, Ui.body(c, ""), 8);
+        return bar;
+    }
+
+    static void fill(ProgressBar bar, long done, long of) {
+        bar.setProgress(of <= 0 ? 0 : (int) (done * STEPS / of));
     }
 
     /** @param of 0 before anything can be said */
     void show(String atLeft, String atRight, long done, long of) {
         set(left, atLeft);
         set(right, atRight);
-        bar.setProgress(of <= 0 ? 0 : (int) (done * STEPS / of));
+        fill(bar, done, of);
     }
 
     // (only a new text: see Ui.keepUpToDate)
-    private static void set(TextView view, String text) {
+    static void set(TextView view, String text) {
         if (!text.contentEquals(view.getText())) view.setText(text);
     }
 

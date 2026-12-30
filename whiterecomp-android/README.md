@@ -21,7 +21,7 @@ How a part works is told by its class's header. Where to begin:
 |---|---|---|
 | Home, Play, a game that ended badly | `LastGame`, `GameRun` | `GameActivity`, `GameProcess` |
 | Setup, storage | `SetupFlow`, `StorageChoice`, `GameMove` | `SetupPage`, `StoragePane` |
-| Steam sign-in, download | `SteamSignIn`, `GameDownload` | `SteamPane`, `DownloadService` |
+| Steam sign-in, download | `SteamSignIn`, `GameDownload`, `DownloadBar` | `SteamPane`, `DownloadService`, `DownloadBarView` |
 | Prepare, Build | `Prepare`, `GameBuild` | `PrepareService`, `BuildService` |
 | Updates, logs | `UpdateCheck`, `LogReport` | `UpdatesPane`, `HelpPane` |
 | Options, buttons | `OptionsTable`, `ButtonMap` | `OptionsPane`, `ButtonsPane` |

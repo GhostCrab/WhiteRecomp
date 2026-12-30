@@ -50,8 +50,11 @@ final class HomePage implements Page {
     private final View log; // (null when there is nothing to read)
     private View firstFocus;
 
-    /** @param newerApp there is a newer WhiteRecomp to install */
-    HomePage(Activity a, Home home, boolean newerApp, Actions actions) {
+    /**
+     * @param newerApp there is a newer WhiteRecomp to install
+     * @param above what the download's bar takes of the screen's height, in dp
+     */
+    HomePage(Activity a, Home home, boolean newerApp, int above, Actions actions) {
         LinearLayout column = Ui.column(a);
 
         LinearLayout header = Ui.below(column, Ui.header(a, "WhiteRecomp"), 0);
@@ -71,7 +74,7 @@ final class HomePage implements Page {
         boolean hasLog = !home.log().isEmpty();
         boolean needed = home.saves() != SyncNeed.NOTHING;
         boolean missing = !home.cutscenes().isEmpty();
-        Ui.below(card, banner(a, REST_OF_HOME + (hasLog ? Ui.LOG_HEIGHT + LOG_GAP : 0) + (needed ? SAVES_LINE : 0) + (missing ? CUTSCENES_LINE : 0)), 0);
+        Ui.below(card, banner(a, REST_OF_HOME + above + (hasLog ? Ui.LOG_HEIGHT + LOG_GAP : 0) + (needed ? SAVES_LINE : 0) + (missing ? CUTSCENES_LINE : 0)), 0);
         Ui.below(card, Ui.heading(a, "FINAL FANTASY XIII"), 14);
         Ui.below(card, Ui.body(a, home.line()), 4);
         nextButton = Ui.control(a, icon(home.next()), home.next().label, Ui.Kind.PRIMARY, () -> actions.next(home.next()));

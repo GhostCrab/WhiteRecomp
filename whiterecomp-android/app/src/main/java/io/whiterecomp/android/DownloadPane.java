@@ -11,6 +11,7 @@ import io.whiterecomp.android.core.CutsceneChoice;
 import io.whiterecomp.android.core.Cutscenes;
 import io.whiterecomp.android.core.Cutscenes.Language;
 import io.whiterecomp.android.core.CutscenesPage;
+import io.whiterecomp.android.core.DownloadSpeed;
 import io.whiterecomp.android.core.GameDownload;
 import io.whiterecomp.android.core.GameDownload.Stage;
 import io.whiterecomp.android.core.GameFiles;
@@ -29,9 +30,7 @@ final class DownloadPane {
     private final Runnable changed;
     private CutscenesPage.Pick picked; // (in setup; null until the Player picked)
     private View first;
-    private long speedFrom;
-    private long speedFromBytes = -1;
-    private long shownRate;
+    private final DownloadSpeed speed = new DownloadSpeed();
 
     /** @param changed called when a download began or ended, for the page to be drawn anew */
     DownloadPane(Activity activity, DeviceStorage storage, Runnable changed) {
@@ -167,11 +166,17 @@ final class DownloadPane {
 
     /** Gives its heading. */
     private View unfinishedWords(LinearLayout pane, DownloadService.Status now, boolean there) {
-        String what = cutscenesAlone() ? "The change of the cutscenes " : there ? "The repair " : "The download ";
+        String what = cutscenesAlone() ? "The change of the cutscenes " : onlyCutscenesLeft() ? "The download of the cutscenes " : there ? "The repair " : "The download ";
         View heading = Ui.below(pane, Ui.heading(activity, what + (now.problem().isEmpty() ? "is paused" : "stopped")), 0);
         if (!now.problem().isEmpty()) Ui.below(pane, Ui.warning(activity, now.problem()), 6);
-        Ui.below(pane, Ui.body(activity, there ? "It goes on where it was." : "What is downloaded already stays."), 6);
+        Ui.below(pane, Ui.body(activity, onlyCutscenesLeft() ? "It goes on where it was. " + SKIPPED : there ? "It goes on where it was." : "What is downloaded already stays."), 6);
         return heading;
+    }
+
+    private static final String SKIPPED = "The game doesn't need them: one that isn't there yet is skipped.";
+
+    private boolean onlyCutscenesLeft() {
+        return GameDownload.onlyCutscenesLeft(DownloadService.records(activity));
     }
 
     private boolean cutscenesAlone() {
@@ -179,11 +184,11 @@ final class DownloadPane {
     }
 
     private void showRunning(LinearLayout pane, boolean there) {
-        Ui.below(pane, Ui.heading(activity, cutscenesAlone() ? "Changing the cutscenes" : there ? "Checking and repairing the game" : "Downloading the game"), 0);
+        Ui.below(pane, Ui.heading(activity, cutscenesAlone() ? "Changing the cutscenes" : onlyCutscenesLeft() ? "Downloading the cutscenes" : there ? "Checking and repairing the game" : "Downloading the game"), 0);
         TextView progress = Ui.below(pane, Ui.text(activity, "", 15, R.color.text, 600), 10);
-        speedFromBytes = -1;
+        speed.forget();
         Ui.keepUpToDate(progress, this::line, changed);
-        Ui.below(pane, Ui.body(activity, "You can use other apps meanwhile, and the screen can go off."), 6);
+        Ui.below(pane, Ui.body(activity, "You can use other apps meanwhile, and the screen can go off." + (onlyCutscenesLeft() ? " " + SKIPPED + " The download waits while you play." : "")), 6);
         add(pane, Ui.control(activity, 0, "Pause", Ui.Kind.TONAL, () -> DownloadService.pause(activity)), 14);
     }
 
@@ -202,21 +207,10 @@ final class DownloadPane {
         return "Downloading: " + far + rate(now);
     }
 
-    /** Over the last 5 s or more, in the megabytes that arrive on the storage; and how long the rest takes at that. */
+    /** In the megabytes that arrive on the storage; and how long the rest takes at that. */
     private String rate(DownloadService.Status now) {
-        long time = SystemClock.elapsedRealtime();
-        if (speedFromBytes < 0 || now.done() < speedFromBytes) {
-            speedFromBytes = now.done();
-            speedFrom = time;
-            shownRate = 0;
-        } else if (time - speedFrom >= 5000) {
-            shownRate = (now.done() - speedFromBytes) * 1000 / (time - speedFrom);
-            speedFromBytes = now.done();
-            speedFrom = time;
-        }
-        if (shownRate < 100_000) return "";
-        long minutes = (now.total() - now.done()) / shownRate / 60 + 1;
-        return "\n" + shownRate / 1_000_000 + " MB/s, about " + (minutes < 60 ? minutes + " min" : minutes / 60 + " h " + minutes % 60 + " min") + " left";
+        speed.at(SystemClock.elapsedRealtime(), now.done());
+        return speed.speed().isEmpty() ? "" : "\n" + speed.speed() + ", " + speed.left(now.total() - now.done());
     }
 
     private void add(LinearLayout pane, View control, int gap) {

@@ -26,7 +26,7 @@ import java.util.function.Consumer;
 
 /**
  * Adds a Mod that the Player picked, or removes one (the core's ModImport), going on with the App out of sight and the screen off
- * (WorkService). A transfer from a PC (PcLink) is one of its runs too: the PC's thread does the work, and the service stands by it. While it runs, no game, Build, preparing of shaders, update, download or move starts: each of them asks {@link #running}
+ * (WorkService). A transfer from a PC (PcLink) is one of its runs too: the PC's thread does the work, and the service stands by it. While it runs, no game, Build, preparing of shaders, update, download (but one of cutscenes alone, beside a Mod) or move starts: each of them asks {@link #running}
  * or {@link #toldToWait}. The Mods page reads how far it is from {@link #status}; with the App out of sight a notification says how an
  * import ended. Cut off, it leaves nothing that looks like the Mod, and the Player adds it again.
  *
@@ -200,7 +200,9 @@ public final class ImportService extends WorkService {
 
     /** The same for the smaller cutscenes. */
     static synchronized String receiveCutscenes(Context c, CountDownLatch over) {
-        String why = ModTurn.whyNotReceive(DeviceMods.running(c, running()));
+        java.util.Set<ModTurn.Work> now = DeviceMods.running(c, running());
+        if (DownloadService.status().running()) now.add(ModTurn.Work.GAME_FILES); // (also one of cutscenes alone)
+        String why = ModTurn.whyNotReceive(now);
         if (why != null) return why;
         start("cutscenes", true);
         return follow(c, over);

@@ -96,7 +96,7 @@ final class DeviceMods {
         if (BuildService.running(c) || PrepareService.status().running()) running.add(ModTurn.Work.BUILD);
         if (ShaderService.running()) running.add(ModTurn.Work.SHADERS);
         if (Updates.status().stage() == Updates.Stage.INSTALLING) running.add(ModTurn.Work.UPDATE);
-        if (MoveService.status().running() || DownloadService.status().running()) running.add(ModTurn.Work.GAME_FILES);
+        if (MoveService.status().running() || DownloadService.changesTheGame(c)) running.add(ModTurn.Work.GAME_FILES);
         if (ModService.status().running()) running.add(ModTurn.Work.MAKING_THE_SET);
         if (importing) running.add(ModTurn.Work.IMPORT);
         return running;

@@ -164,6 +164,49 @@ class SetupWithCutscenesTest extends InEachLanguage {
         }
     }
 
+    /** Setup goes on, and Home says Play, while the originals still come; what stops them holds up neither. */
+    @Test
+    void withOriginalsTheGameIsSetUpAndPlayableWhileTheyCome() throws IOException {
+        World w = new World().press(ORIGINAL);
+        List<Step> steps = new ArrayList<>();
+        DEPOT.fault = (chunk, bytes) -> {
+            if (chunk.offset() > 0 && GameFiles.look(w.files.storage()).state() == GameFiles.State.THERE) w.files.stopped = true;
+            return bytes;
+        };
+        try {
+            assertThrows(StoppedException.class, w::download);
+        } finally {
+            DEPOT.fault = (chunk, bytes) -> bytes;
+            w.files.stopped = false;
+        }
+        GameDownload.pause(w.files, true);
+        assertTrue(GameDownload.onlyCutscenesLeft(w.files));
+        assertTrue(w.count().missing() > 0);
+        steps.add(SetupFlow.now(w.results()));
+        w.library = true;
+        steps.add(SetupFlow.now(w.results()));
+        w.shadersDue = false;
+        steps.add(SetupFlow.now(w.results()));
+        assertEquals(List.of(Step.PREPARE, Step.SHADERS, Step.DONE), steps);
+        GameLibrary.PrivateFolder library = new GameLibrary.PrivateFolder() {
+            @Override
+            public String absolutePath(String relativePath) {
+                return relativePath;
+            }
+
+            @Override
+            public long fileSize(String relativePath) {
+                return 1;
+            }
+        };
+        Home home = Home.look(w.files.storage(), library, Optional.empty(), null, false, LastGame.NOTHING);
+        assertEquals(Home.Action.PLAY, home.next());
+        assertTrue(w.line().endsWith("The download of the others is paused."), w.line());
+        GameDownload.pause(w.files, false);
+        w.download();
+        assertEquals(0, w.count().missing());
+    }
+
     // ---- another choice before the download is over
 
     @Test

@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 /**
@@ -26,6 +27,8 @@ import java.util.stream.Collectors;
  * the device was closed, unless the Player paused it. A connection that is lost is waited for, and so is the end of a game that
  * runs: nothing is downloaded, and no file changes, meanwhile. Before anything is downloaded over a
  * metered connection, the Player is asked (MeteredQuestion), once Steam has said how much it is.
+ *
+ * <p>The cutscenes come after everything else, and the game can be played while they do ({@link #onlyCutscenesLeft}).
  *
  * <p>Another choice of cutscenes over a whole game is one too ({@link #change}): what the Player has deleted of them goes first, originals and
  * smaller ones, without Steam, and it is only asked when something has to come from it. Where originals are wanted in place of smaller ones, those
@@ -152,7 +155,7 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
      */
     public static void change(Records records, CutsceneChoice cutscenes, Set<Language> delete, Language thenAsk) throws IOException {
         boolean alone = !unfinished(records).isPresent() || !extra(records, ALONE).isEmpty();
-        begin(records, cutscenes, delete, (alone ? ALONE + "\n" : "") + (thenAsk == null ? "" : askLater(thenAsk)));
+        begin(records, cutscenes, delete, (alone ? ALONE + "\n" + ONLY_CUTSCENES + "\n" : "") + (thenAsk == null ? "" : askLater(thenAsk)));
     }
 
     private static String askLater(Language language) {
@@ -193,7 +196,7 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         if (now.isPresent()) {
             CutsceneChoice before = now.get().cutscenes();
             boolean moreThanBefore = !before.originals().containsAll(cutscenes.originals()) || !before.made().keySet().containsAll(cutscenes.made().keySet()); // (the yes was to less)
-            kept = extra(records, NOTHING_CHANGED) + (moreThanBefore ? "" : extra(records, METERED_YES));
+            kept = extra(records, NOTHING_CHANGED) + (moreThanBefore ? "" : extra(records, METERED_YES)) + (more.contains(ONLY_CUTSCENES) ? "" : extra(records, ONLY_CUTSCENES));
         } else {
             records.clearChecked();
             kept = NOTHING_CHANGED + chosen(records) + "\n";
@@ -204,6 +207,28 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
     /** Whether it is about the cutscenes alone, over a game that is whole. */
     public static boolean ofCutscenesAlone(Records records) {
         return unfinished(records).isPresent() && !extra(records, ALONE).isEmpty();
+    }
+
+    /**
+     * Whether it isn't over and only cutscenes are still to come, so that it is in nobody's way: the game can be played, and whatever reads its other
+     * files needn't wait. Kept over a pause and a restart, and put right by each look at the files. False until the first one, for a repair of a game whose download is over.
+     */
+    public static boolean onlyCutscenesLeft(Records records) {
+        return unfinished(records).isPresent() && !extra(records, ONLY_CUTSCENES).isEmpty();
+    }
+
+    /** How much of all that is wanted is there, in bytes. */
+    public record Far(long done, long total) {}
+
+    /** As it was when it last ended, or when the files were last looked at; empty before that, and once it is done. */
+    public static Optional<Far> far(Records records) {
+        String[] far = value(records.download(), FAR).split(" ");
+        if (far.length != 2 || !unfinished(records).isPresent()) return Optional.empty();
+        try {
+            return Optional.of(new Far(Long.parseLong(far[0]), Long.parseLong(far[1])));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
     }
 
     /** The languages whose cutscenes are still to be deleted, which takes no sign-in. */
@@ -259,7 +284,7 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         };
     }
 
-    // ---- the record: the choice and the state, and up to five lines more
+    // ---- the record: the choice and the state, and up to seven lines more
 
     private static final String CUTSCENES = "cutscenes=";
     /** Begun, and nothing changed yet: the choice there was before, which a no to a metered connection goes back to. */
@@ -268,6 +293,8 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
     private static final String METERED_YES = "metered=yes";
     private static final String DELETE = "delete=";
     private static final String ALONE = "cutscenes alone=yes";
+    private static final String ONLY_CUTSCENES = "only cutscenes left=yes";
+    private static final String FAR = "far=";
     /** Stays once it is done, until the Player has answered. */
     private static final String ASK = "then ask about=";
 
@@ -277,7 +304,25 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
 
     /** What goes along with it to its end. */
     private static String extras(Records records) {
-        return extra(records, METERED_YES) + extra(records, DELETE) + extra(records, ALONE) + extra(records, ASK);
+        return extra(records, DELETE) + extrasButDelete(records);
+    }
+
+    private static String extrasButDelete(Records records) {
+        return extra(records, METERED_YES) + extra(records, ALONE) + extra(records, ASK) + extra(records, ONLY_CUTSCENES) + extra(records, FAR);
+    }
+
+    /** Writes one of those lines anew, only where it changes; empty takes it away. */
+    private static void rewrite(Records records, String start, String line) throws IOException {
+        Optional<GameDownload> now = unfinished(records);
+        if (now.isPresent() && !extra(records, start).equals(line)) now.get().keep(records, (extra(records, NOTHING_CHANGED) + extras(records)).replace(extra(records, start), "") + line);
+    }
+
+    private static void onlyCutscenesLeft(Records records, boolean only) throws IOException {
+        rewrite(records, ONLY_CUTSCENES, only ? ONLY_CUTSCENES + "\n" : "");
+    }
+
+    private static void far(Records records, long done, long total) throws IOException {
+        rewrite(records, FAR, FAR + done + " " + total + "\n");
     }
 
     /** The whole line that starts so; empty when there is none. */
@@ -311,10 +356,34 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
      * @throws IOException for the storage, with a sentence for the Player where there is one (GameFilesException)
      */
     public static void run(Device device, SteamPort steam, SteamAccount account, Progress progress) throws IOException {
+        long[] far = {0, 0};
+        try {
+            run(device, steam, account, progress, far);
+        } catch (IOException e) {
+            try {
+                if (far[1] > 0) far(device, far[0], far[1]);
+            } catch (IOException full) {
+                e.addSuppressed(full); // (it is only for the Player to see)
+            }
+            throw e;
+        }
+    }
+
+    private static void run(Device device, SteamPort steam, SteamAccount account, Progress told, long[] far) throws IOException {
+        Progress progress = (stage, done, total) -> {
+            if (stage == Stage.DOWNLOADING) {
+                synchronized (far) {
+                    far[0] = total == far[1] ? Math.max(far[0], done) : done;
+                    far[1] = total;
+                }
+            }
+            told.at(stage, done, total);
+        };
         GameDownload wish = unfinished(device).orElseThrow(StoppedException::new);
+        Told game = new Told(device);
         boolean more = wish.delete(device, progress);
         wish.checkSmaller(device, progress);
-        if (more) DepotRounds.run(files(device), progress, shown -> wish.once(device, steam, account, shown));
+        if (more) DepotRounds.run(files(device), progress, shown -> wish.once(device, steam, account, shown, game));
         Path folder = folder(device);
         // (originals that were there already, or that got their place just before an end)
         for (Cutscenes.Original file : Cutscenes.ALL) {
@@ -323,9 +392,28 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         // (stand-ins that were there already may be of an App that wrote no index)
         while (!device.unlessGameRuns(() -> CutsceneIndex.completeAll(folder))) waitForTheGamesEnd(device, progress);
         Cutscenes there = Cutscenes.look(folder);
-        if (!there.present().isEmpty() || there.anySmaller()) tellTheGame(device, progress, there.anySmaller());
+        if (!there.present().isEmpty() || there.anySmaller()) {
+            while (!device.unlessGameRuns(() -> game.plays(there.anySmaller()))) waitForTheGamesEnd(device, progress);
+        }
         device.clearChecked(); // (the next repair reads everything)
         new GameDownload(wish.cutscenes(), State.DONE).keep(device, extra(device, ASK));
+    }
+
+    /** What the game was told of its cutscenes in this run: once is enough, unless it is something else. */
+    private static final class Told {
+        private final Device device;
+        private Boolean smaller;
+
+        Told(Device device) {
+            this.device = device;
+        }
+
+        /** Not while a game runs, as {@link Device#cutscenesAreThere}. */
+        void plays(boolean smaller) throws IOException {
+            if (this.smaller != null && this.smaller == smaller) return;
+            device.cutscenesAreThere(smaller);
+            this.smaller = smaller;
+        }
     }
 
     /** That it plays the cutscenes that are there. (the game's own process writes its options while it runs) */
@@ -414,7 +502,7 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
             // (what a PC had sent of one that isn't whole, unless it may be one of the other language's, which is wanted)
             while (!cutscenes.wantsSmaller() && !device.unlessGameRuns(() -> PcCutscenes.discard(folder))) waitForTheGamesEnd(device, progress);
             device.flush();
-            keep(device, extra(device, METERED_YES) + extra(device, ALONE) + extra(device, ASK));
+            keep(device, extrasButDelete(device));
         }
         return !alone || !cutscenes.originals().stream().allMatch(Cutscenes.look(folder)::complete);
     }
@@ -434,7 +522,7 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         DepotRounds.waitForTheGamesEnd(files(device), progress);
     }
 
-    private void once(Device device, SteamPort steam, SteamAccount account, Progress progress) throws IOException {
+    private void once(Device device, SteamPort steam, SteamAccount account, Progress progress, Told game) throws IOException {
         if (device.stopped()) throw new StoppedException();
         Path folder = folder(device);
         progress.at(Stage.CONNECTING, 0, 0);
@@ -451,23 +539,57 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
                 read[0] += n;
                 progress.at(Stage.CHECKING, Math.min(read[0], toRead), toRead);
             });
-            new DepotDownloader(depot, folder, files(device, file -> {
-                Optional<Cutscenes.Original> original = Cutscenes.named(file);
-                if (original.isPresent()) originalIsThere(folder, original.get());
-            }), checked, (done, total) -> progress.at(Stage.DOWNLOADING, done, total)).run(plan);
+            onlyCutscenesLeft(device, plan.cutscenesAlone());
+            far(device, plan.total() - plan.need(), plan.total());
+            AtomicLong there = new AtomicLong();
+            new DepotDownloader(depot, folder, files(device, new Placed() {
+                /** (an App before this told the game at the very end alone, and may have been cut short with some of them there. Under a game this waits for the next one) */
+                @Override
+                public void begins() throws IOException {
+                    Cutscenes now = Cutscenes.look(folder);
+                    if (!now.present().isEmpty()) device.unlessGameRuns(() -> game.plays(now.anySmaller()));
+                }
+
+                /** (beside a stand-in the game plays whole ones only when told, and it can be played before the last is there) */
+                @Override
+                public void placing(DepotFile file) throws IOException {
+                    if (Cutscenes.is(file)) game.plays(Cutscenes.look(folder).anySmaller());
+                }
+
+                @Override
+                public void placed(DepotFile file) throws IOException {
+                    boolean program = file.name().equalsIgnoreCase(GameFiles.PROGRAM);
+                    if (program && plan.bringsCutscenes()) onlyCutscenesLeft(device, true);
+                    if (program || Cutscenes.is(file)) far(device, there.get(), plan.total()); // (for an end that nothing announces)
+                    Optional<Cutscenes.Original> original = Cutscenes.named(file);
+                    if (original.isPresent()) originalIsThere(folder, original.get());
+                }
+            }), checked, (done, total) -> {
+                there.accumulateAndGet(done, Math::max);
+                progress.at(Stage.DOWNLOADING, done, total);
+            }).run(plan);
         }
     }
 
     private interface Placed {
-        void placed(DepotFile file) throws IOException;
+        default void begins() throws IOException {}
+
+        default void placing(DepotFile file) throws IOException {}
+
+        default void placed(DepotFile file) throws IOException {}
     }
 
     private static DepotDownloader.Device files(Device device) {
-        return files(device, file -> {});
+        return files(device, new Placed() {});
     }
 
     private static DepotDownloader.Device files(Device device, Placed placed) {
         return new DepotDownloader.Device() {
+            @Override
+            public void placing(DepotFile file) throws IOException {
+                placed.placing(file);
+            }
+
             @Override
             public void placed(DepotFile file) throws IOException {
                 placed.placed(file);
@@ -506,6 +628,7 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
             @Override
             public void changesBegin() throws IOException {
                 GameDownload.changesBegin(device);
+                placed.begins();
             }
 
             @Override

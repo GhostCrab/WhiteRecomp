@@ -622,14 +622,18 @@ class CutscenesPageTest extends InEachLanguage {
                 CutscenesPage.inSetup(nothing, smaller, language).withTheGame());
     }
 
+    private static final String LAST = " The cutscenes come last: once the rest is here, setup goes on to the Build, and you can play after it. The download waits while you play, and a "
+            + "cutscene that isn't there yet is skipped.";
+
     @Test
     void setupAsksTheSameAndNamesTheWholeDownload() {
         Cutscenes nothing = Cutscenes.look(game);
         CutscenesPage page = CutscenesPage.inSetup(nothing, OWN, language);
         assertEquals(in("The game's own, in English. To download: 21 GB. Space: 21 GB."), page.choices().get(0).note());
         assertEquals(change(CutsceneChoice.BOTH), page.second().get().change());
-        assertEquals("With the game's other files that makes 40 GB to download, and as much space.", page.withTheGame());
-        assertEquals("With the game's other files that makes 19 GB to download, and as much space.",
+        assertEquals("With the game's other files that makes 40 GB to download, and as much space." + LAST, page.withTheGame());
+        assertEquals("With the game's other files that makes 19 GB to download, and as much space. You can still have the cutscenes later, on the Cutscenes page: from Steam, or from a "
+                + "PC that has the game, where WhiteRecomp Mod Sender makes them smaller and sends them here.",
                 CutscenesPage.inSetup(nothing, CutsceneChoice.NONE, language).withTheGame());
         assertEquals("With the game's other files that makes 40 GB to download, and about 27 GB of space in the end. The cutscenes come last, once the game is Built and its shaders are "
                 + "prepared: making them smaller takes about 2 hours on top of their download. You can play by then: it waits meanwhile, and a cutscene that isn't there yet is skipped.",
@@ -643,7 +647,7 @@ class CutscenesPageTest extends InEachLanguage {
         assertEquals("About 19 GB for the game. Its cutscenes take about 8.3 GB more made smaller, or 21 GB as they are, in one language. The Build needs 1.2 GB of the device's own storage as well.",
                 CutscenesPage.spaceAtFirst());
         assertEquals("About 19 GB for the game. Its cutscenes take about 8.3 GB more made smaller, or 21 GB as they are, in one language.", CutscenesPage.spaceOfTheGame());
-        assertTrue(CutscenesPage.timeAtFirst().endsWith("Then you can play. Smaller cutscenes come after that: half an hour to download, and about 2 hours to make."), CutscenesPage.timeAtFirst());
+        assertTrue(CutscenesPage.timeAtFirst().endsWith("Then you can play. The cutscenes don't hold that up: they take another half hour to download, after the rest of the game, and smaller ones about 2 hours more to make."), CutscenesPage.timeAtFirst());
     }
 
     /** The game's folder has cutscenes already, and lacks the rest. */

@@ -36,7 +36,8 @@ import java.util.Optional;
  * Launcher goes on with it the next time it is in front, unless the Player paused it or was told of a problem. While a game runs, it
  * waits with everything that would change files under it (GameProcess), and before a metered connection it waits for the Player (Metered).
  *
- * <p>It and a move of the game's files (MoveService) never run at the same time.
+ * <p>Once only cutscenes are left, shaders are prepared and Mods are added beside it ({@link #changesTheGame}). It and a move of the game's files
+ * (MoveService) never run at the same time.
  */
 public final class DownloadService extends WorkService {
     private static final String PAUSE = "pause";
@@ -61,6 +62,16 @@ public final class DownloadService extends WorkService {
 
     static GameDownload.Records records(Context context) {
         return new Records(context.getFilesDir());
+    }
+
+    /** Whether it runs and more than cutscenes is still to come: what reads the game's other files waits for that, and for no cutscene. */
+    static boolean changesTheGame(Context context) {
+        return status.running() && !GameDownload.onlyCutscenesLeft(records(context));
+    }
+
+    /** A Mod that is being added holds up all but the cutscenes; cutscenes that a PC sends hold up those too. */
+    private static boolean waitsForImport(Context context) {
+        return ImportService.holds(ModTurn.Work.GAME_FILES) && (ImportService.takesCutscenes() || !GameDownload.onlyCutscenesLeft(records(context)));
     }
 
     /** The Player wants the game with those cutscenes, or wants it repaired. */
@@ -101,7 +112,7 @@ public final class DownloadService extends WorkService {
 
     private static void act(Context context, Change change) {
         if (status.running()) return;
-        if (ImportService.holds(ModTurn.Work.GAME_FILES)) {
+        if (waitsForImport(context)) {
             status = Status.ended("A mod is being added. Try again when that is over.", false);
             return;
         }
@@ -136,7 +147,7 @@ public final class DownloadService extends WorkService {
 
     /** Goes on with a download that was cut short. Not with one that the Player paused, or was told of a problem with. */
     static void continueUnfinished(Context context) {
-        if (status.running() || ImportService.holds(ModTurn.Work.GAME_FILES)) return;
+        if (status.running() || waitsForImport(context)) return;
         // (what the Player had deleted goes without Steam too. Not again and again, where that has said already that it needs a sign-in)
         if (!Steam.account(context).signedIn() && (GameDownload.deleting(records(context)).isEmpty() || !status.problem().isEmpty())) return;
         if (!status.problem().isEmpty() && !status.signedOut()) return; // (whoever is signed in again wants it to go on)
@@ -300,12 +311,17 @@ public final class DownloadService extends WorkService {
 
         @Override
         public boolean gameRuns() {
-            return GameProcess.runsOrStarts(DownloadService.this) || ShaderService.running();
+            return GameProcess.runsOrStarts(DownloadService.this) || shadersNeedTheGame();
+        }
+
+        /** Its process reads every file of the game but the cutscenes, each of which takes its stand-in's place in one step. */
+        private boolean shadersNeedTheGame() {
+            return ShaderService.running() && !GameDownload.onlyCutscenesLeft(this);
         }
 
         @Override
         public boolean unlessGameRuns(GameDownload.Change change) throws IOException {
-            return !ShaderService.running() && GameProcess.unlessRuns(DownloadService.this, change);
+            return !shadersNeedTheGame() && GameProcess.unlessRuns(DownloadService.this, change);
         }
 
         @Override

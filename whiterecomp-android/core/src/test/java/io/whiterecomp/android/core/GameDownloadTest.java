@@ -173,7 +173,8 @@ class GameDownloadTest {
     @Test
     void theFolderNeverLooksLikeTheGameBeforeItIsWhole() throws IOException {
         depot.fault = (chunk, bytes) -> {
-            assertEquals(GameFiles.State.MISSING, state());
+            // (the cutscenes come last, and the game can be played then: CutscenesLastTest)
+            assertEquals(depot.in(FakeDepot.MOVIE, chunk) && chunk.offset() > 0 ? GameFiles.State.THERE : GameFiles.State.MISSING, state());
             return bytes;
         };
         download(true);
@@ -257,7 +258,7 @@ class GameDownloadTest {
     @Test
     void aFileFoundWholeIsNotReadAgainWhenGoingOn() throws IOException {
         depot.fault = (chunk, bytes) -> {
-            if (depot.in(FakeDepot.MOVIE, chunk)) throw new SteamException(Kind.OTHER, "test");
+            if (depot.in(FakeDepot.MOVIE, chunk) && chunk.offset() > 0) throw new SteamException(Kind.OTHER, "test");
             return bytes;
         };
         begin(true);
@@ -519,21 +520,21 @@ class GameDownloadTest {
         assertEquals(2, looks.get()); // (no connection is kept while it waits: a new one after the game)
     }
 
-    /** The zone had to wait and the cutscene hadn't: the program says that all is there, so its turn doesn't come then. */
+    /** The zone had to wait and what comes after it hadn't: the program says that all is there, so its turn doesn't come then, nor that of the cutscenes. */
     @Test
-    void aGameThatEndsDuringACutsceneDoesNotGetItsProgramBeforeTheRest() throws IOException {
+    void aGameThatEndsHalfWayDoesNotGetItsProgramBeforeTheRest() throws IOException {
         download(false);
         damage(FakeDepot.ZONE, 5);
         damage(FakeDepot.PROGRAM, 5);
         byte[] damaged = there(FakeDepot.PROGRAM);
         device.gameRuns = true;
-        // (the zone comes first and can't be put aside; the next to be looked at is the cutscene, and there the game is over)
+        // (the zone comes first and can't be put aside; when the next one is looked at the game is over)
         device.whenAsked = () -> device.gameRuns = false;
         AtomicInteger opened = new AtomicInteger();
         steam.whenDepotOpens = () -> {
             if (opened.incrementAndGet() != 2) return;
             assertUntouched(FakeDepot.PROGRAM, damaged);
-            assertUntouched(FakeDepot.MOVIE, depot.contents.get(FakeDepot.MOVIE));
+            assertUntouched(FakeDepot.MOVIE, Arrays.copyOf(depot.contents.get(FakeDepot.MOVIE), 4096));
         };
         download(true);
         assertEquals(2, opened.get());

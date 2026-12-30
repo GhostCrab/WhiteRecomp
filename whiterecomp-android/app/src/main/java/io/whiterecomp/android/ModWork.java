@@ -54,7 +54,7 @@ final class ModWork {
     static String whyNot(Context c) {
         return ModTurn.whyNot(new ModTurn.Busy(GameProcess.runsOrStarts(c), BuildService.running(c) || PrepareService.status().running(),
                 ShaderService.running(), Updates.status().stage() == Updates.Stage.INSTALLING,
-                MoveService.status().running() || DownloadService.status().running(), ImportService.changesMods()));
+                MoveService.status().running() || DownloadService.changesTheGame(c), ImportService.changesMods()));
     }
 
     /**

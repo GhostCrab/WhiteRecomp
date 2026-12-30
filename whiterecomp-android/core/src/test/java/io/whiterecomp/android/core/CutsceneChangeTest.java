@@ -404,7 +404,7 @@ class CutsceneChangeTest {
     void aChoiceChangedAmidTheFirstDownloadChangesNothingElse() throws IOException {
         World w = new World();
         w.depot.fault = (chunk, bytes) -> {
-            if (w.depot.in(FakeDepot.JAPANESE_MOVIE, chunk)) w.device.stopped = true;
+            if (w.depot.in(FakeDepot.JAPANESE_MOVIE, chunk) && chunk.offset() > 0) w.device.stopped = true; // (its stand-in has come long before)
             return bytes;
         };
         GameDownload.begin(w.device, CutsceneChoice.BOTH);

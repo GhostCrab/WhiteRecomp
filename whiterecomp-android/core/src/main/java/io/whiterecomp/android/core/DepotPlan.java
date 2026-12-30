@@ -26,8 +26,11 @@ import java.util.Set;
  * (docs/upstream-touchpoints.md, "Cutscene playback"). One of a language that isn't wanted stays as it is where it has its size, unread, and
  * nothing of it is downloaded: only the Player has originals deleted ({@link Wanted#leave}).
  *
- * <p>The game's program comes last, and is put aside as a {@code .part} while anything else but a cutscene is missing: it is what
- * a folder is taken for the game by (GameFiles.java), so a part of the game never looks like all of it.
+ * <p>The cutscenes that are wanted come last, after all the rest and the game's program, so that the game can be played while they are fetched.
+ * Until one is there whole it has its stand-in, made before anything else ({@link Kind#START}).
+ *
+ * <p>The game's program comes after everything but them, and is put aside as a {@code .part} while anything else but a cutscene is missing: it is
+ * what a folder is taken for the game by (GameFiles.java), so a part of the game never looks like all of it.
  *
  * <p>Where smaller cutscenes are wanted, their originals come one by one by {@link #original}, and a part of one stays for that.
  *
@@ -62,15 +65,33 @@ public record DepotPlan(List<Item> items, long total, long need) {
         }
     }
 
+    enum Kind {
+        /** The file, or what is missing of it. */
+        WHOLE,
+        /** Only the first 4 KB are wanted. */
+        STAND_IN,
+        /** The stand-in of a cutscene that is wanted, and its first chunk in its {@code .part}: the rest is another item. */
+        START
+    }
+
     /**
      * @param missing the chunks to download; none for a file that only has to get its name back
-     * @param standIn only the first 4 KB are wanted
      * @param aside what is under the file's name now has to become its {@code .part} first
      */
-    record Item(DepotFile file, List<Chunk> missing, boolean standIn, boolean aside) {
+    record Item(DepotFile file, List<Chunk> missing, Kind kind, boolean aside) {
         long need() {
-            return standIn ? STAND_IN_BYTES : missing.stream().mapToLong(Chunk::size).sum();
+            return kind == Kind.STAND_IN ? STAND_IN_BYTES : missing.stream().mapToLong(Chunk::size).sum();
         }
+    }
+
+    /** Whether something is left to do, and all of it is about cutscenes: the game can be played meanwhile. */
+    boolean cutscenesAlone() {
+        return !items.isEmpty() && items.stream().allMatch(item -> Cutscenes.is(item.file()));
+    }
+
+    /** Whether a cutscene is to come whole. */
+    boolean bringsCutscenes() {
+        return items.stream().anyMatch(item -> item.kind() == Kind.WHOLE && Cutscenes.is(item.file()));
     }
 
     /** The files found whole since the download began, so that going on with it doesn't read 62 GB again. */
@@ -83,6 +104,7 @@ public record DepotPlan(List<Item> items, long total, long need) {
     /** @param read told of the bytes read of files that are there, up to {@link #toRead} */
     static DepotPlan make(List<DepotFile> files, Path folder, Wanted wanted, Checked checked, Sha1.Read read) throws IOException {
         List<Item> items = new ArrayList<>();
+        List<Item> cutscenes = new ArrayList<>();
         DepotFile program = null;
         boolean aside = false; // (the program has to be)
         long total = 0;
@@ -99,7 +121,7 @@ public record DepotPlan(List<Item> items, long total, long need) {
             if (cutscene && !wanted.original(file)) {
                 total += STAND_IN_BYTES;
                 // (a part of the whole one, from before it was left out, goes too)
-                if (size != STAND_IN_BYTES || size(part(there)) >= 0 && !wanted.madeFrom(file)) items.add(new Item(file, file.chunks().subList(0, 1), true, false));
+                if (size != STAND_IN_BYTES || size(part(there)) >= 0 && !wanted.madeFrom(file)) items.add(new Item(file, file.chunks().subList(0, 1), Kind.STAND_IN, false));
                 continue;
             }
             total += file.size();
@@ -107,16 +129,27 @@ public record DepotPlan(List<Item> items, long total, long need) {
             Path part = part(there);
             boolean hasPart = size(part) >= 0;
             boolean fromItself = !hasPart && size > 0 && !(cutscene && size == STAND_IN_BYTES);
-            items.add(new Item(file, missing(file, hasPart ? part : fromItself ? there : null, read), false, fromItself));
-            if (!cutscene) aside = true;
+            List<Chunk> missing = missing(file, hasPart ? part : fromItself ? there : null, read);
+            if (!cutscene) {
+                items.add(new Item(file, missing, Kind.WHOLE, fromItself));
+                aside = true;
+                continue;
+            }
+            if (size != STAND_IN_BYTES) {
+                int first = !missing.isEmpty() && missing.get(0).offset() == 0 ? 1 : 0;
+                items.add(new Item(file, missing.subList(0, first), Kind.START, fromItself));
+                missing = missing.subList(first, missing.size());
+            }
+            cutscenes.add(new Item(file, missing, Kind.WHOLE, false));
         }
         if (program == null) throw new GameFilesException("Steam's list of the game's files doesn't have its program.");
         DepotFile last = program;
         List<Item> ofProgram = new ArrayList<>(items);
         ofProgram.removeIf(i -> i.file() != last);
         items.removeAll(ofProgram);
-        if (ofProgram.isEmpty() && aside) ofProgram.add(new Item(program, Collections.emptyList(), false, true));
+        if (ofProgram.isEmpty() && aside) ofProgram.add(new Item(program, Collections.emptyList(), Kind.WHOLE, true));
         items.addAll(ofProgram);
+        items.addAll(cutscenes);
         return new DepotPlan(items, total, items.stream().mapToLong(Item::need).sum());
     }
 
@@ -127,7 +160,7 @@ public record DepotPlan(List<Item> items, long total, long need) {
         Path there = path(folder, file);
         if (size(there) == file.size()) return new DepotPlan(Collections.emptyList(), file.size(), 0);
         Path part = part(there);
-        Item item = new Item(file, missing(file, size(part) >= 0 ? part : null, read), false, false);
+        Item item = new Item(file, missing(file, size(part) >= 0 ? part : null, read), Kind.WHOLE, false);
         return new DepotPlan(Collections.singletonList(item), file.size(), item.need());
     }
 

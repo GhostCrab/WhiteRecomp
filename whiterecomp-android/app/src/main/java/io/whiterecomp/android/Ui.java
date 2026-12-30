@@ -508,8 +508,13 @@ final class Ui {
     }
 
     private static void pad(Activity a, View page, int left, int top, int right, int bottom) {
-        int free = a.getResources().getDisplayMetrics().widthPixels - left - right - dp(a, PAGE_WIDTH);
-        int side = Math.max(dp(a, 20), free / 2);
+        int side = side(a, left, right);
         page.setPadding(left + side, top + dp(a, 8), right + side, bottom + dp(a, 20));
+    }
+
+    /** What a page leaves free at each side, between those insets. */
+    static int side(Context c, int left, int right) {
+        int free = c.getResources().getDisplayMetrics().widthPixels - left - right - dp(c, PAGE_WIDTH);
+        return Math.max(dp(c, 20), free / 2);
     }
 }

@@ -20,6 +20,7 @@ import io.whiterecomp.android.core.CloudSync;
 import io.whiterecomp.android.core.CloudSync.Result;
 import io.whiterecomp.android.core.Conflict;
 import io.whiterecomp.android.core.ConflictQuestions;
+import io.whiterecomp.android.core.DownloadBar;
 import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.GameRun;
@@ -50,6 +51,7 @@ import java.util.function.Consumer;
  * decisions (LauncherPage.java, Home.java, SetupFlow.java), looked up again whenever the Launcher comes forward. Files that
  * are being moved to another place, or downloaded, cutscenes that are made smaller, and a Build, go on then too, if something had cut that short
  * (MoveService, DownloadService, ConversionService, BuildService). Setup's Prepare step starts its work when the page shows it, and the Build after it (PrepareService, BuildService). A download that
+ * isn't over has a bar above Home and setup (DownloadBarView), and one that
  * comes upon a metered connection has its question asked here, whatever the page (Metered). Now and then it asks the fork's releases for a
  * newer App (Updates).
  *
@@ -94,6 +96,8 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private BuildPane build;
     private Home home; // (what Home shows, or showed last)
     private Page page;
+    private DownloadBarView window; // (the page, and the download's bar above it)
+    private SetupFlow.Step setupStep = SetupFlow.Step.WELCOME; // (the one that setup's page shows, or showed last)
 
     /** How often to look again for how the game ended, 500 ms apart: a crash report takes Android a few seconds. */
     private static final int LOOKS = 20;
@@ -147,6 +151,8 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         saves = new SavesPane(this, saved, this::lookAnew);
         build = new BuildPane(this, () -> home, new PreparePane(this::lookAnew), this::lookAnew);
         metered = new Metered.Asking(this);
+        window = new DownloadBarView(this, () -> open(LauncherPage.STEAM));
+        setContentView(window.window());
         modsAtPlay = new ModsAtPlay(this);
         if (saved == null) {
             goBackToRunningGame();
@@ -225,7 +231,14 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     /** Twice a second while the Launcher is in front: a download can come upon a metered connection at any time, and leave it. */
     private void askAboutMetered() {
         metered.look();
+        lookAtDownload();
         handler.postDelayed(lookAtMetered, 500);
+    }
+
+    /** The bar is brought up to date. Once only cutscenes are left the game is there, and setup and Home go on. */
+    private void lookAtDownload() {
+        if (window.look(DownloadBar.isOn(shown.kind(), setupStep), page.firstFocus()) && shown.kind() == LauncherPage.Kind.HOME) show(shown);
+        if (home.next() == Home.Action.DOWNLOAD && DownloadService.status().running() && GameFiles.look(storage).state() == GameFiles.State.THERE) lookAgain();
     }
 
     /** Every second while the Launcher is in front: the screen stays on while the Build or the shaders are at work (the core's ScreenOn). */
@@ -398,7 +411,8 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         boolean wide = getResources().getConfiguration().screenWidthDp >= TabbedPage.SIDEBAR_FROM_DP;
         switch (next.kind()) {
             case HOME: {
-                HomePage homePage = new HomePage(this, home, Updates.status().found() != null, this);
+                window.look(true, null); // (Home's picture leaves room for it)
+                HomePage homePage = new HomePage(this, home, Updates.status().found() != null, window.isShown() ? DownloadBarView.HEIGHT : 0, this);
                 if (page instanceof HomePage) homePage.startAsOn((HomePage) page);
                 if (from == LauncherPage.Kind.BUILDS) homePage.startOnBuilds();
                 if (from == LauncherPage.Kind.SETTINGS) homePage.startOnSettings();
@@ -412,8 +426,8 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         }
         View start = page.firstFocus();
         start.setFocusedByDefault(true); // (where the first press of the D-pad goes after a touch)
-        setContentView(page.view());
-        start.requestFocus(); // (takes nothing in touch mode, where Android shows no focus)
+        window.look(DownloadBar.isOn(next.kind(), setupStep), null);
+        window.put(page.view(), start);
     }
 
     private List<TabbedPage.Tab> settings() {
@@ -488,6 +502,7 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
         // (nobody has to know about it: it begins by itself. Only from the screen, which Android lets start such work)
         if (SetupFlow.buildsByItself(now) && inFront) BuildService.beginInSetup(this);
         SetupFlow.Step step = SetupFlow.now(now);
+        setupStep = step;
         if (step == SetupFlow.Step.SHADERS && inFront && !ShaderService.running() && !ShaderService.status().endedShort()) ShaderService.run(this);
         if (inFront) ConversionService.continueUnfinished(this); // (begun beside the shaders, while the App is in front, it goes on after them by itself)
         return new SetupPage(this, step, wide, new StoragePane(this, storage, places, this::lookAnew), steam, download, new PreparePane(this::lookAnew), build,

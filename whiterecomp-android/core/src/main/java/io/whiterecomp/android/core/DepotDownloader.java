@@ -2,6 +2,7 @@
 package io.whiterecomp.android.core;
 
 import io.whiterecomp.android.core.DepotPlan.Item;
+import io.whiterecomp.android.core.DepotPlan.Kind;
 import io.whiterecomp.android.core.fetch.StoppedException;
 import io.whiterecomp.android.core.files.Folders;
 import io.whiterecomp.android.core.files.Sha1;
@@ -9,6 +10,7 @@ import io.whiterecomp.android.core.steam.DepotFile;
 import io.whiterecomp.android.core.steam.DepotFile.Chunk;
 import io.whiterecomp.android.core.steam.SteamException;
 import io.whiterecomp.android.core.steam.SteamPort;
+import java.io.DataInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -27,7 +29,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Carries out a DepotPlan: the stand-ins first, then one file after the other, always eight chunks at a time. Each chunk is checked by its SHA-1 before it
+ * Carries out a DepotPlan: the stand-ins first, then one file after the other in its order, always eight chunks at a time. Each chunk is checked by its SHA-1 before it
  * is written, and each file by its own once it is whole on the storage; only then it gets its name. Whatever ends it, the next
  * plan finds every chunk that was written.
  *
@@ -52,6 +54,9 @@ final class DepotDownloader {
 
         /** Whether the connection there is now may be used for the {@code left} bytes still to come (MeteredQuestion). */
         boolean mayDownload(long left);
+
+        /** The file is about to get its name, whole. Under the same lock as that. */
+        default void placing(DepotFile file) throws IOException {}
 
         /** The file has its name now, whole. Under the same lock as that. */
         default void placed(DepotFile file) throws IOException {}
@@ -125,12 +130,13 @@ final class DepotDownloader {
         try {
             // (a chunk for each stand-in, of which it keeps 4 KB: one after the other, 36 of them took over half a minute)
             together(workers, plan.items(), item -> {
-                if (item.standIn()) standIn(item);
+                if (item.kind() == Kind.STAND_IN) standIn(item);
+                if (item.kind() == Kind.START) start(item);
             });
             for (Item item : plan.items()) {
                 checkStopped();
-                if (item.standIn()) continue;
-                if (gameRan && isProgram(item)) break; // (it comes last, and says that all the others are there)
+                if (item.kind() != Kind.WHOLE) continue;
+                if (gameRan && isProgram(item)) break; // (it says that all before it are there, and the cutscenes come after it)
                 try {
                     fetch(plan, item, workers);
                 } catch (GameRunsException e) {
@@ -177,15 +183,41 @@ final class DepotDownloader {
         progress.at(done.addAndGet(item.need()), total);
     }
 
+    /** The stand-in of a cutscene that comes whole later. Its first chunk is kept in the part, so that it isn't fetched twice. */
+    private void start(Item item) throws IOException {
+        Path there = DepotPlan.path(folder, item.file());
+        Path part = DepotPlan.part(there);
+        Path made = there.resolveSibling(there.getFileName() + ".start"); // (one left by a cut is written over: without its stand-in, a cutscene comes here again)
+        byte[] first = item.missing().isEmpty() ? null : chunk(item.missing().get(0));
+        Files.createDirectories(there.getParent());
+        needRoom();
+        Optional<Cutscenes.Original> known = Cutscenes.named(item.file());
+        change(() -> {
+            if (item.aside()) putAside(item);
+            if (first != null) {
+                try (FileChannel out = FileChannel.open(part, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+                    for (ByteBuffer buf = ByteBuffer.wrap(first); buf.hasRemaining(); ) out.write(buf, buf.position());
+                }
+            }
+            byte[] head = new byte[DepotPlan.STAND_IN_BYTES]; // (a cutscene is larger than that)
+            try (DataInputStream in = new DataInputStream(Files.newInputStream(part))) {
+                in.readFully(head);
+            }
+            Files.write(made, head);
+            if (known.isPresent()) CutsceneIndex.put(folder, known.get());
+            Folders.move(made, there);
+        });
+        progress.at(done.addAndGet(item.need()), total);
+    }
+
     private void fetch(DepotPlan plan, Item item, ExecutorService workers) throws IOException {
         DepotFile file = item.file();
         Path there = DepotPlan.path(folder, file);
         Path part = DepotPlan.part(there);
         Files.createDirectories(there.getParent());
-        boolean cutscene = Cutscenes.is(file);
-        if (!cutscene || item.aside()) {
+        if (!Cutscenes.is(file)) {
             change(() -> {
-                if (!cutscene) putProgramAside(plan);
+                putProgramAside(plan);
                 if (item.aside()) putAside(item);
             });
         }
@@ -209,6 +241,7 @@ final class DepotDownloader {
         }
         if (isProgram(item)) device.flush(); // (it says that all the others are there)
         change(() -> {
+            device.placing(file);
             Folders.move(part, there);
             device.placed(file);
         });
