@@ -15,7 +15,8 @@
 #   1. no forbidden files in git's index (scripts/check-no-sources.sh), and that check refuses what it should (scripts/check-no-sources-test.sh); with --staged also that the commit names GitHub's private
 #      address (scripts/check-author.sh; .githooks/pre-push looks at every commit that is pushed), and the App's assets and resources are
 #      files that a release's APK may hold (scripts/check-release-apk.sh --sources); and with --staged the size of the change
-#   2. relative links in the agent docs resolve, backticked paths they name exist, and every agent doc is UTF-8
+#   2. relative links in the agent docs resolve, backticked paths they name exist, every agent doc is UTF-8, and none has grown past its
+#      limit in words; with --staged also no ticket's Comments
 #   3. the fork's workflows and shell scripts linted: actionlint (with shellcheck on their run: blocks) on the
 #      fork-owned workflows (macos-launcher.yml is Upstream's, mirrored), shellcheck on scripts/, .githooks/ and the
 #      App's device checks (their test and its stubs too)
@@ -158,8 +159,35 @@ size_of_change() {
 	fi
 }
 
+# The owner's limits in words (2026-12-29: the retros of five days had added 6,880 words to what every agent reads). The two ledgers have none yet.
+word_limits() {
+	local limit doc words had over=""
+	while read -r limit doc; do
+		words=$(wc -w < "$doc")
+		[[ $words -le $limit ]] || over+="$doc: $words words, limit $limit"$'\n'
+	done <<-EOF
+		1500 whiterecomp-android/README.md
+		1350 CODING_STANDARDS.md
+		1450 docs/agents/ticket-workflow.md
+		950 CLAUDE.md
+	EOF
+	# (a ticket's Comments: those of before the limit stay as they are, but don't grow)
+	if [[ $staged == 1 ]]; then
+		while IFS= read -r doc; do
+			words=$(git show ":$doc" | comment_words)
+			[[ $words -gt 150 ]] || continue
+			had=$(git show "HEAD:$doc" 2> /dev/null | comment_words)
+			[[ $words -le $had ]] || over+="$doc: $words words of Comments, limit 150"$'\n'
+		done < <(git diff --cached --name-only --diff-filter=d -- '.scratch/*/issues/*.md')
+	fi
+	if [[ -n "$over" ]]; then echo "too long: take out more than you put in"; printf '%s' "$over"; return 1; fi
+	echo "ok"
+}
+comment_words() { awk '/^## /{on = /^## Comments/} on && !/^## /{n += NF} END{print n + 0}'; }
+
 begin forbidden_files
 begin apk_files
+begin word_limits
 begin links_resolve
 begin paths_exist
 step "no forbidden files"
@@ -176,6 +204,9 @@ step "relative links in agent docs resolve"
 judge links_resolve
 step "paths named in agent docs exist"
 judge paths_exist
+
+step "agent docs and tickets within their limits in words"
+judge word_limits
 
 if [[ $staged == 1 ]] && ! grep -qE '^\.github/workflows/|^\.githooks/|\.sh$|device-checks/test/stubs/' <<<"$staged_files"; then
 	printf '\n== linters: skipped (no staged workflow or shell script)\n'
