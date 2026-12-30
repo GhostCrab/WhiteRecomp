@@ -56,6 +56,11 @@ final class MadeUpCutscenes {
         }
     }
 
+    /** The index beside each stand-in, as CutsceneIndex writes it, but for the wait until it is on the storage. */
+    static void indexes(Path game) throws IOException {
+        for (Cutscenes.Original original : Cutscenes.ALL) Files.write(CutsceneIndex.path(original.in(game)), CutsceneIndex.text(original).getBytes(StandardCharsets.US_ASCII));
+    }
+
     /** The stand-ins of these languages, as a download makes them. */
     static void standIns(Path game, Cutscenes.Language... languages) throws IOException {
         for (Cutscenes.Language language : languages) {

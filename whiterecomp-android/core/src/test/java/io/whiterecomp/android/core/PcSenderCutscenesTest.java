@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.whiterecomp.android.core.CutsceneIndex.Scene;
 import io.whiterecomp.android.core.Cutscenes.Language;
 import io.whiterecomp.android.core.Cutscenes.Original;
 import io.whiterecomp.android.core.Cutscenes.State;
@@ -220,7 +219,7 @@ class PcSenderCutscenesTest {
     /** Longer than it waits for a handheld that says nothing. */
     @Test
     void aGameOnTheHandheldIsWaitedForAndSaidSo() throws Exception {
-        PcReceiver.beatMs = 300;
+        PcReceiver.beatMs = 200;
         boolean[] played = {false};
         long[] began = {0};
         handheld.onReceiving = () -> {
@@ -231,10 +230,10 @@ class PcSenderCutscenesTest {
             }
         };
         handheld.onPause = () -> {
-            if (System.currentTimeMillis() - began[0] > 5_000) handheld.plays = false;
+            if (System.currentTimeMillis() - began[0] > 1_800) handheld.plays = false;
         };
 
-        ModSender.Ran ran = run(send("--silence", "2"));
+        ModSender.Ran ran = run(send("--silence", "1"));
 
         assertEquals(0, ran.code(), ran.said());
         assertTrue(ran.said().contains("The handheld waits: the game is running. It goes on by itself after it."), ran.said());

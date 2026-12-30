@@ -112,6 +112,8 @@ namespace ModSender
         volatile bool cancelled;
         /// The seconds after which a transfer is given up in which nothing could be written and nothing came (the tests take less).
         public int SilenceSeconds = 60;
+        /// How long it sends nothing before it says that it is there, which also tells it of a connection that is gone.
+        public int BeatMs = 5000;
         volatile bool silent;
         long lastHeard; // (when last a piece went out or something came in, by the clock below)
         readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
@@ -634,7 +636,7 @@ namespace ModSender
                 while (!making.Finished)
                 {
                     Listen();
-                    if (clock.ElapsedMilliseconds - lastSent > 5000) Write(Working, new byte[0], 0);
+                    if (clock.ElapsedMilliseconds - lastSent > BeatMs) Write(Working, new byte[0], 0);
                     Piece piece = making.Next();
                     if (piece == null) continue;
                     Mod one = new Mod { Id = piece.File.Id, Label = piece.File.Label, Index = piece.File.Index, IndexName = piece.File.IndexName };
@@ -792,7 +794,7 @@ namespace ModSender
                 for (int n; (n = ReadHere(input, piece, piece.Length, label)) > 0; )
                 {
                     Listen();
-                    if (clock.ElapsedMilliseconds - lastSent > 5000) Write(Working, new byte[0], 0);
+                    if (clock.ElapsedMilliseconds - lastSent > BeatMs) Write(Working, new byte[0], 0);
                     sha.TransformBlock(piece, 0, n, null, 0);
                     size += n;
                 }

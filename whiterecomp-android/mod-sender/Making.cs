@@ -34,7 +34,7 @@ namespace ModSender
     sealed class Making
     {
         const long Margin = 200000000;
-        const int MostReady = 2, AgainMs = 5000;
+        const int MostReady = 2;
 
         /// What goes on, and how far it is in words.
         public Action<string, string> Say = delegate { };
@@ -45,6 +45,8 @@ namespace ModSender
         /// The one to make the next cutscene in; null for the handheld's.
         public Func<Quality> Picked = () => null;
         public int SilenceSeconds = 60;
+        /// How long it waits before it calls again, and how often it sees whether the connection is still there.
+        public int AgainMs = 5000;
         /// (the tests say how much space there is)
         public long Free = -1;
 
@@ -128,7 +130,7 @@ namespace ModSender
         /// One connection, from its beginning to its end. False when it broke off and is to be made again.
         bool Sent(string address, string code)
         {
-            Transfer open = new Transfer { SilenceSeconds = SilenceSeconds };
+            Transfer open = new Transfer { SilenceSeconds = SilenceSeconds, BeatMs = AgainMs };
             open.Say = delegate
             {
                 lock (gate) handheldWaits = open.WaitsFor;

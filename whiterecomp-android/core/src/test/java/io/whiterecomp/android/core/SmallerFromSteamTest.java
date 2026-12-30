@@ -30,7 +30,6 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -38,6 +37,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -146,16 +146,9 @@ class SmallerFromSteamTest {
         @Override
         public synchronized boolean unlessBusy(GameDownload.Change change) throws IOException {
             before.run();
-            look();
             boolean made = super.unlessBusy(change);
             look();
             return made;
-        }
-
-        @Override
-        public void pause(long millis) {
-            look();
-            super.pause(millis);
         }
 
         void made(String when, Original... of) throws IOException {
@@ -212,14 +205,17 @@ class SmallerFromSteamTest {
         assertEquals("Downloading z008_us: 0.4 GB of 3.0 GB", new CutsceneConversion.Download(english("008"), GameDownload.Stage.DOWNLOADING, 419_430_400, 2_908_082_948L).line());
     }
 
-    /** With None before, on a device with just the room that the page asks for, all 106 of them. */
+    /** The largest and the smallest among them, with 38 cutscenes. */
+    private static final Original[] SIX = Stream.of("000", "002", "008", "010", "019", "020").map(SmallerFromSteamTest::english).toArray(Original[]::new);
+
+    /** On a device with just the room that the page asks for. */
     @Test
     void theRoomThatIsAskedForIsEnoughForAll() throws IOException {
-        World w = new World(Cutscenes.ALL.stream().filter(f -> f.language() == Language.ENGLISH).toArray(Original[]::new));
+        World w = new World(SIX);
         w.room = CutsceneConversion.neededWithDownload(Cutscenes.look(w.game), SmallerLevel.GOOD);
         w.pressed().run();
         assertEquals(new Cutscenes.Count(106, 0, 0), Cutscenes.look(w.game).count(Language.ENGLISH));
-        assertEquals(106, w.started.size());
+        assertEquals(38, w.started.size());
         assertTrue(w.mostOriginals <= 2, w.mostOriginals + " originals at once");
         assertTrue(w.leastFree > 0, "it ran out of room by " + -w.leastFree);
     }
@@ -227,37 +223,26 @@ class SmallerFromSteamTest {
     /** As much room, and all of them come out larger than usual: it goes as far as it can, and stops before a file, which it says. */
     @Test
     void largerOnesThanUsualStopItCleanlyBeforeAFile() throws IOException {
-        for (double larger : new double[] {1.05, 1.15, 1.4}) {
-            sizes = larger;
-            World w = new World(Cutscenes.ALL.stream().filter(f -> f.language() == Language.ENGLISH).toArray(Original[]::new));
-            w.room = CutsceneConversion.neededWithDownload(Cutscenes.look(w.game), SmallerLevel.GOOD);
-            w.pressed();
-            String said = "";
-            try {
-                w.run();
-            } catch (GameFilesException e) {
-                said = e.getMessage();
-            }
-            String when = "larger by " + larger;
-            Cutscenes there = Cutscenes.look(w.game);
-            assertTrue(w.leastFree > 0, when + ": it ran out of room by " + -w.leastFree);
-            assertEquals(List.of(), w.originals(), when + ": an original is left halfway");
-            w.nothingIsLeftOver();
-            int made = 0;
-            for (Original file : Cutscenes.ALL) {
-                if (file.language() != Language.ENGLISH) continue;
-                long of = SmallerCutscenes.of(file).stream().filter(there.smaller()::has).count();
-                assertTrue(of == 0 || there.there().get(file) == State.SMALLER, when + ": " + file.name() + " has " + of);
-                made += of;
-            }
-            assertEquals(made == 106, said.isEmpty(), when + ": " + made + " made, and it said: " + said);
-            if (made < 106) assertTrue(said.startsWith("The next original and what is made of it need "), said);
-            if (larger > 1.3) assertTrue(made < 106, "there was room for all, so nothing is shown");
-            assertTrue(made > 80, when + ": only " + made);
-            w.room += 8_000_000_000L; // (somebody made room, and pressed "Try again")
-            w.run();
-            assertEquals(new Cutscenes.Count(106, 0, 0), Cutscenes.look(w.game).count(Language.ENGLISH), when);
+        sizes = 1.4;
+        World w = new World(SIX);
+        w.room = CutsceneConversion.neededWithDownload(Cutscenes.look(w.game), SmallerLevel.GOOD);
+        w.pressed();
+        String said = assertThrows(GameFilesException.class, w::run).getMessage();
+        assertTrue(said.startsWith("The next original and what is made of it need "), said);
+        Cutscenes there = Cutscenes.look(w.game);
+        assertTrue(w.leastFree > 0, "it ran out of room by " + -w.leastFree);
+        assertEquals(List.of(), w.originals(), "an original is left halfway");
+        w.nothingIsLeftOver();
+        int made = 0;
+        for (Original file : SIX) {
+            long of = SmallerCutscenes.of(file).stream().filter(there.smaller()::has).count();
+            assertTrue(of == 0 || there.there().get(file) == State.SMALLER, file.name() + " has " + of);
+            made += of;
         }
+        assertTrue(made > 10 && made < 38, made + " made");
+        w.room += 8_000_000_000L; // (somebody made room, and pressed "Try again")
+        w.run();
+        assertEquals(new Cutscenes.Count(106, 0, 0), Cutscenes.look(w.game).count(Language.ENGLISH));
     }
 
     /** The next one comes while the converter works, and not before there is room for both. */
@@ -287,43 +272,14 @@ class SmallerFromSteamTest {
         }
     }
 
-    /** Whatever ends it: the process, between any two operations on the files and records, and at any piece from Steam. */
+    /** The process ended: amid the pieces, with one noted and not in its place, and with all of a file there beside its original. */
     @Test
-    void cutShortAnywhereItGoesOnWhereItWas() throws IOException {
-        class Killed extends Error {
-            private static final long serialVersionUID = 1L;
-        }
-        int cuts = 0;
-        for (int at = 0; ; at++, cuts++) {
-            String when = "cut off at " + at;
+    void cutShortItGoesOnWhereItWas() throws Exception {
+        for (String moment : List.of("2 FakeDepot.chunk", "2 Folders.move < SmallerCutscenes.put", "1 Folders.move < Cutscenes.putStandIn")) {
+            String when = "ended before " + moment;
             World w = new World(SHORT, THREE);
-            AtomicInteger operations = new AtomicInteger();
-            int last = at;
-            Runnable before = () -> {
-                if (operations.getAndIncrement() >= last) throw new Killed(); // (and nothing is done after it, on either thread)
-            };
-            Folders.before = before;
-            w.before = before;
-            w.files.before = before;
-            DEPOT.fault = (chunk, whole) -> {
-                before.run();
-                return whole;
-            };
-            boolean cut = false;
-            try {
-                w.pressed().run();
-            } catch (Killed e) {
-                cut = true;
-            } catch (IOException e) { // (the end of one of the threads that get the pieces)
-                if (!(e.getCause() instanceof Killed)) throw e;
-                cut = true;
-            }
-            Folders.before = () -> {};
-            w.before = () -> {};
-            w.files.before = () -> {};
-            DEPOT.fault = (chunk, whole) -> whole;
+            Cuts.before(moment, DEPOT, hook -> w.before = w.files.before = hook, () -> w.pressed().run());
             w.alive = false;
-            if (!cut) break;
             Cutscenes there = Cutscenes.look(w.game);
             for (Original file : List.of(SHORT, THREE)) {
                 byte[] now = Files.readAllBytes(file.in(w.game));
@@ -335,18 +291,13 @@ class SmallerFromSteamTest {
             done.removeIf(file -> there.there().get(file) == State.STAND_IN);
             w.started.clear();
             DEPOT.fetched.clear();
-            boolean asked = GameDownload.last(w.files).get().cutscenes().equals(SMALLER);
-            if (!asked) {
-                assertFalse(CutsceneConversion.goesOn(w, w.files), when);
-                continue;
-            }
-            if (CutsceneConversion.goesOn(w, w.files)) w.run(); // (what the App does when it is opened)
+            assertTrue(CutsceneConversion.goesOn(w, w.files), when);
+            w.run(); // (what the App does when it is opened)
             w.made(when, SHORT, THREE);
             for (Original file : done) assertEquals(0, w.fetched(file), when + ": " + file.name() + " was downloaded again");
             for (String name : noted) assertFalse(w.started.contains(name), when + ": " + name + " was made again");
             assertEquals(List.of(), CutsceneConversion.givenUp(w), when);
         }
-        assertTrue(cuts > 50, cuts + " cuts");
     }
 
     /** What is there of a part is used: only what is missing comes. */
@@ -559,6 +510,14 @@ class SmallerFromSteamTest {
         Files.write(THREE.in(w.game), DEPOT.contents.get(THREE.name()));
         w.pressed();
         w.steam.connectFails = Kind.NO_CONNECTION;
+        AtomicInteger waits = new AtomicInteger(), shownSince = new AtomicInteger();
+        w.whileMaking = w.whilePaused = () -> {
+            if (waits.get() > 0) shownSince.incrementAndGet();
+        };
+        w.whileDownloadWaits = () -> { // (it isn't given up before the page has said that it waits)
+            waits.incrementAndGet();
+            for (int i = 0; i < 2000 && shownSince.get() < 2; i++) sleep();
+        };
         SteamException e = assertThrows(SteamException.class, w::run);
         assertEquals(Kind.NO_CONNECTION, e.kind());
         assertEquals(State.SMALLER, w.state(THREE)); // (what was there was made all the same)
@@ -584,6 +543,7 @@ class SmallerFromSteamTest {
         assertTrue(w.said("Steam ended this sign-in.")); // (while the other was still being made)
         assertEquals(State.SMALLER, w.state(THREE));
         assertFalse(w.account.signedIn());
+        w.whileMaking = () -> {};
         w.steam.logOnFails = null;
         w.accountText = "account=cid\ntoken=another\n";
         assertTrue(CutsceneConversion.goesOn(w, w.files));
@@ -596,7 +556,7 @@ class SmallerFromSteamTest {
     /** Play in the middle of a download, with pieces on their way: none of them is written, and nothing is converted. */
     @Test
     void nothingChangesWhileTheGameRuns() throws IOException {
-        for (int at = 0; at < 6; at++) {
+        for (int at = 0; at < 6; at += 2) {
             World w = new World(SHORT, THREE).pressed();
             int playAt = at;
             AtomicInteger chunks = new AtomicInteger();

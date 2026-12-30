@@ -6,16 +6,19 @@
 #                               guards, the files a release's APK may hold, the on-device Build's flags, the options' keys and the operations' names always; the linters only when staged files
 #                               touch a workflow or a shell script, the fake-device tests only when they touch
 #                               device-checks/, game-hooks/ or launcher_src/, the Odin checks only when they touch launcher_src/,
-#                               the App's Gradle build only when they touch what Gradle builds (whiterecomp-android/,
+#                               the App's core tests and compiling (lint, the APK and the hooks' compile checks are CI's) only when they touch what Gradle builds (whiterecomp-android/,
 #                               but not its device-checks/ or Markdown). Fake-device tests and a Gradle build that already passed
 #                               on the very same files are not run again (the last pass is kept in .git). It ends with a warning when the last
 #                               finished CI run on main failed (gh, when it is there and online)
+#   scripts/check.sh --message FILE   the commit-msg hook: a commit whose message begins with "Retro" (or "<Word> retro") takes out
+#                               at least as many words of steering text as it puts in: the agent docs, the ledgers and the App's README
 #
 # Steps:
 #   1. no forbidden files in git's index (scripts/check-no-sources.sh), and that check refuses what it should (scripts/check-no-sources-test.sh); with --staged also that the commit names GitHub's private
 #      address (scripts/check-author.sh; .githooks/pre-push looks at every commit that is pushed), and the App's assets and resources are
-#      files that a release's APK may hold (scripts/check-release-apk.sh --sources)
-#   2. relative links in the agent docs resolve, backticked paths they name exist, and every agent doc is UTF-8
+#      files that a release's APK may hold (scripts/check-release-apk.sh --sources); and with --staged the size of the change
+#   2. relative links in the agent docs resolve, backticked paths they name exist, every agent doc is UTF-8, and none has grown past its
+#      limit in words; with --staged also no ticket's Comments
 #   3. the fork's workflows and shell scripts linted: actionlint (with shellcheck on their run: blocks) on the
 #      fork-owned workflows (macos-launcher.yml is Upstream's, mirrored), shellcheck on scripts/, .githooks/ and the
 #      App's device checks (their test and its stubs too)
@@ -43,7 +46,7 @@
 #   8. a release of the App could be made of this (scripts/check-release-apk.sh: its size, nothing of the debug APK or the Bundle in
 #      it), and that check refuses what it should (scripts/check-release-apk-test.sh). Not in the commit hook: it takes over a minute
 #
-# Env: ODIN (default: odin on PATH; use Odin dev-2026-12, the commit macos-launcher.yml pins as ODIN_COMMIT).
+# Env: SIZE_OK=1 lets a change over the size limits pass: the owner's word, for one commit. ODIN (default: odin on PATH; use Odin dev-2026-12, the commit macos-launcher.yml pins as ODIN_COMMIT).
 # Linux targets need Odin's stb libraries to exist (vendor/stb/lib/stb_truetype.a, stb_rect_pack.a); a check never
 # links them, so CI puts empty placeholders there. Locally they are skipped when missing.
 # ACTIONLINT and SHELLCHECK (default: on PATH, else .tools/lint/, where scripts/fetch-linters.sh puts the versions
@@ -55,6 +58,18 @@
 # Enable the hook once per clone: git config core.hooksPath .githooks
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
+if [[ "${1:-}" == "--message" ]]; then
+	subject=$(awk '!/^#/ && NF { print; exit }' "$2")
+	grep -qE '^([A-Za-z]+ )?[Rr]etro\b' <<<"$subject" || exit 0
+	grown=$(git diff --cached --no-renames --no-ext-diff -U0 HEAD -- CLAUDE.md CODING_STANDARDS.md GLOSSARY.md docs whiterecomp-android/README.md | awk '
+		/^@@/ { hunk = 1; next }
+		/^diff --git/ { hunk = 0 }
+		hunk { n = split(substr($0, 2), words); grown += /^\+/ ? n : /^-/ ? -n : 0 }
+		END { print grown + 0 }')
+	echo "the retro's steering text: $grown words more than before"
+	[[ $grown -le 0 ]] || { echo "a retro may not make it longer (the owner, 2026-12-29): take out as many words"; exit 1; }
+	exit 0
+fi
 staged=0
 [[ "${1:-}" == "--staged" ]] && staged=1
 ODIN=${ODIN:-odin}
@@ -138,8 +153,56 @@ apk_files() {
 	echo "ok"
 }
 
+# The owner's limits (2026-12-29, after a run that added 17,545 lines): 3,000 added lines against main, and no more growth in
+# tests than in what they test (up to 100 lines of it pass: a mended bug's own test). Upstream's mirrored files don't count.
+size_of_change() {
+	local base other added tests product
+	base=$(git merge-base HEAD main 2> /dev/null) || { echo "skipped: no main here"; return 0; }
+	# (main being merged into a branch: what came with it is not the branch's)
+	if other=$(git rev-parse -q --verify MERGE_HEAD) && other=$(git merge-base "$other" main) && git merge-base --is-ancestor "$base" "$other"; then base=$other; fi
+	read -r added tests product < <(git diff --cached --numstat -M "$base" -- . ':!launcher_src' ':!README.md' ':!recomplauncher.json' \
+		':!THIRD_PARTY_LICENSES.txt' ':!.github/workflows/macos-launcher.yml' | awk -F'\t' '
+		$1 == "-" { next }
+		{ added += $1 }
+		$3 ~ /\/src\/test\/|device-checks\/test\/|-test\.sh$/ { tests += $1 - $2; next }
+		$3 ~ /\.(java|c|h|cs|sh|py|gradle|xml|yml)$/ { product += $1 - $2 }
+		END { print added + 0, tests + 0, product + 0 }')
+	echo "$added lines added against main; tests grew by $tests, code by $product"
+	if [[ $added -gt 3000 || ( $tests -gt 100 && $tests -gt $product ) ]]; then
+		if [[ "${SIZE_OK:-}" == 1 ]]; then echo "over the limits, let through by SIZE_OK=1"; return 0; fi
+		echo "over the limits (3,000 added lines; no more test than code): make it smaller, or ask the owner, whose word SIZE_OK=1 is"; return 1
+	fi
+}
+
+# The owner's limits in words (2026-12-29: the retros of five days had added 6,880 words to what every agent reads). The two ledgers have none yet.
+word_limits() {
+	local limit doc words had over=""
+	while read -r limit doc; do
+		words=$(wc -w < "$doc")
+		[[ $words -le $limit ]] || over+="$doc: $words words, limit $limit"$'\n'
+	done <<-EOF
+		1500 whiterecomp-android/README.md
+		1350 CODING_STANDARDS.md
+		1450 docs/agents/ticket-workflow.md
+		950 CLAUDE.md
+	EOF
+	# (a ticket's Comments: those of before the limit stay as they are, but don't grow)
+	if [[ $staged == 1 ]]; then
+		while IFS= read -r doc; do
+			words=$(git show ":$doc" | comment_words)
+			[[ $words -gt 150 ]] || continue
+			had=$(git show "HEAD:$doc" 2> /dev/null | comment_words)
+			[[ $words -le $had ]] || over+="$doc: $words words of Comments, limit 150"$'\n'
+		done < <(git diff --cached --name-only --diff-filter=d -- '.scratch/*/issues/*.md')
+	fi
+	if [[ -n "$over" ]]; then echo "too long: take out more than you put in"; printf '%s' "$over"; return 1; fi
+	echo "ok"
+}
+comment_words() { awk '/^## /{on = /^## Comments/} on && !/^## /{n += NF} END{print n + 0}'; }
+
 begin forbidden_files
 begin apk_files
+begin word_limits
 begin links_resolve
 begin paths_exist
 step "no forbidden files"
@@ -147,6 +210,8 @@ judge forbidden_files
 if [[ $staged == 1 ]]; then
 	step "the commit's address is GitHub's private one"
 	bash scripts/check-author.sh || flunk
+	step "the size of the change (the owner's limits)"
+	size_of_change || flunk
 fi
 step "a release's APK may hold the App's assets and resources"
 judge apk_files
@@ -154,6 +219,9 @@ step "relative links in agent docs resolve"
 judge links_resolve
 step "paths named in agent docs exist"
 judge paths_exist
+
+step "agent docs and tickets within their limits in words"
+judge word_limits
 
 if [[ $staged == 1 ]] && ! grep -qE '^\.github/workflows/|^\.githooks/|\.sh$|device-checks/test/stubs/' <<<"$staged_files"; then
 	printf '\n== linters: skipped (no staged workflow or shell script)\n'
@@ -167,7 +235,7 @@ else
 		# (-P SCRIPTDIR/..: the device checks source device-checks/adb.sh from whiterecomp-android/)
 		lint_ok=1
 		"$ACTIONLINT" -shellcheck "$(command -v "$SHELLCHECK")" .github/workflows/checks.yml .github/workflows/toolchain-kit.yml .github/workflows/app-release.yml || lint_ok=0
-		"$SHELLCHECK" --severity=warning -x -P SCRIPTDIR/.. scripts/*.sh .githooks/pre-commit .githooks/pre-push whiterecomp-android/device-checks/*.sh \
+		"$SHELLCHECK" --severity=warning -x -P SCRIPTDIR/.. scripts/*.sh .githooks/commit-msg .githooks/pre-commit .githooks/pre-push whiterecomp-android/device-checks/*.sh \
 			whiterecomp-android/device-checks/test/*.sh whiterecomp-android/device-checks/test/stubs/* || lint_ok=0
 		if [[ $lint_ok == 1 ]]; then echo "ok"; else flunk; fi
 	fi
@@ -377,11 +445,13 @@ if [[ $staged == 1 && -z "$gradle_files" ]]; then
 elif [[ $staged == 1 && "$(cat "$app_passed" 2> /dev/null)" == "$app_key" ]]; then
 	printf '\n== the App (Gradle): skipped (it passed on these same files)\n'
 else
-	step "the App: core tests, lint and debug APK (Gradle)"
+	step "the App: core tests$([[ $staged == 1 ]] && echo " and compiling" || echo ", lint and debug APK") (Gradle)"
 	failed_before=$fail
 	rm -f "$app_passed"
 	if ! java_ok; then
 		flunk
+	elif [[ $staged == 1 ]]; then
+		if (cd whiterecomp-android && ./gradlew --quiet :core:test :pc:classes :app:compileDebugJavaWithJavac); then echo "$app_key" > "$app_passed"; else flunk; fi
 	else
 		# (the manifest check only on a fresh APK: after a failed build it would judge an old one; the hook's compile
 		# after it too, since Gradle fetches the NDK)

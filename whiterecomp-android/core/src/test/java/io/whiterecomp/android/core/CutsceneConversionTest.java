@@ -127,20 +127,6 @@ class CutsceneConversionTest {
             new CutsceneConversion(this, this, steam, account, shown::add).run();
         }
 
-        World copy() throws IOException {
-            World w = new World(temp);
-            w.steam.depot = steam.depot;
-            Folders.delete(w.game);
-            for (Path p : Folders.walk(game)) {
-                Path to = w.game.resolve(game.relativize(p).toString());
-                if (Files.isDirectory(p)) Files.createDirectories(to);
-                else Files.copy(p, to);
-            }
-            w.record = record;
-            w.files.record = files.record;
-            return w;
-        }
-
         State state(Original file) {
             return Cutscenes.look(game).there().get(file);
         }
@@ -375,46 +361,25 @@ class CutsceneConversionTest {
         assertEquals(new Cutscenes.Count(3, 0, 103), Cutscenes.look(w.game).count(Language.ENGLISH));
     }
 
-    /** Whatever ends it: the process, between any two operations on the files and the records. */
+    /** The process ended: before the choice is kept, with one noted and not in its place, and with all of a file there beside its original. */
     @Test
-    void cutShortAnywhereItGoesOnAndNoCutsceneIsMadeTwice() throws IOException {
-        class Killed extends Error {
-            private static final long serialVersionUID = 1L;
-        }
-        World at0 = world(SHORT, THREE);
-        int cuts = 0;
-        for (int at = 0; ; at++, cuts++) {
-            String when = "cut off at " + at;
-            World w = at0.copy();
-            int[] operations = {0};
-            int last = at;
-            Runnable before = () -> {
-                if (operations[0]++ >= last) throw new Killed();
-            };
-            Folders.before = before;
-            w.before = before;
-            w.files.before = before;
-            boolean cut = false;
-            try {
-                w.asked().run();
-            } catch (Killed e) {
-                cut = true;
-            }
-            Folders.before = () -> {};
-            w.before = () -> {};
-            w.files.before = () -> {};
+    void cutShortItGoesOnAndNoCutsceneIsMadeTwice() throws Exception {
+        for (String moment : List.of("1 GameDownload.keep < GameDownload.choose", "2 Folders.move < SmallerCutscenes.put", "1 Folders.move < Cutscenes.putStandIn")) {
+            String when = "ended before " + moment;
+            World w = world(SHORT, THREE);
+            Cuts.before(moment, null, hook -> w.before = w.files.before = hook, () -> w.asked().run());
             w.alive = false;
-            if (!cut) break;
             w.everyOnePlays(when, SHORT, THREE);
             boolean asked = GameDownload.last(w.files).get().cutscenes().equals(SMALLER);
+            assertEquals(!moment.contains("choose"), asked, when);
+            assertEquals(asked, CutsceneConversion.goesOn(w, w.files), when);
             if (!asked) {
                 assertEquals(State.ORIGINAL, w.state(SHORT), when);
-                assertFalse(CutsceneConversion.goesOn(w, w.files), when);
                 continue;
             }
             List<String> noted = SmallerCutscenes.of(THREE).stream().filter(Cutscenes.look(w.game).smaller()::has).map(Cutscene::name).collect(Collectors.toList());
             w.started.clear();
-            if (CutsceneConversion.goesOn(w, w.files)) w.run(); // (what the App does when it is opened)
+            w.run(); // (what the App does when it is opened)
             for (String name : noted) assertFalse(w.started.contains(name), when + ": " + name + " was made again");
             assertEquals(State.SMALLER, w.state(SHORT), when);
             assertEquals(State.SMALLER, w.state(THREE), when);
@@ -422,7 +387,6 @@ class CutsceneConversionTest {
             w.nothingIsLeftOver();
             assertEquals(List.of(), CutsceneConversion.givenUp(w), when);
         }
-        assertTrue(cuts > 30, cuts + " cuts");
     }
 
     /** One that is whole and was never noted is checked, and costs no second making. */

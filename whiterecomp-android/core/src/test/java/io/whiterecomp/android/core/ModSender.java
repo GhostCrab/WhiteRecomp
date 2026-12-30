@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -23,25 +24,46 @@ final class ModSender {
 
     record Ran(int code, String said) {}
 
+    private static final Map<String, byte[]> BUILT = new HashMap<>();
+
+    private interface Compiler {
+        void into(Path file) throws Exception;
+    }
+
+    /** Compiled once in each of the tests' processes: the compiler takes longer than most tests. */
+    private static synchronized Path once(String name, Path file, Compiler compiler) throws Exception {
+        if (!BUILT.containsKey(name)) {
+            compiler.into(file);
+            BUILT.put(name, Files.readAllBytes(file));
+        }
+        return Files.write(file, BUILT.get(name));
+    }
+
     /** The tests that need it are skipped on a PC without that compiler. */
     static Path build(Path into) throws Exception {
         String windows = System.getenv("WINDIR");
         assumeTrue(windows != null && Files.exists(Paths.get(windows, "Microsoft.NET/Framework64/v4.0.30319/csc.exe")), "no C# compiler here");
+        return once("sender", into.resolve("WhiteRecompModSender.exe"), exe -> buildNow(into));
+    }
+
+    private static void buildNow(Path into) throws Exception {
         Path script = Paths.get(System.getProperty("modSender"), "build.cmd");
         Process build = new ProcessBuilder("cmd", "/c", script.toString(), into.toString()).redirectErrorStream(true).start();
         String said = new String(build.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertEquals(0, build.waitFor(), said);
-        return into.resolve("WhiteRecompModSender.exe");
     }
 
     /** One of the tests' own programs, from the resources of mod-sender. */
     static Path compile(String source, Path into) throws Exception {
+        return once(source, into, exe -> compileNow(source, exe));
+    }
+
+    private static void compileNow(String source, Path into) throws Exception {
         Path csc = Paths.get(System.getenv("WINDIR"), "Microsoft.NET/Framework64/v4.0.30319/csc.exe");
         Path from = Paths.get(ModSender.class.getResource("/mod-sender/" + source).toURI());
         Process build = new ProcessBuilder(csc.toString(), "/nologo", "/warnaserror", "/target:exe", "/out:" + into, from.toString()).redirectErrorStream(true).start();
         String said = new String(build.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertEquals(0, build.waitFor(), said);
-        return into;
     }
 
     static Process start(Path exe, Map<String, String> environment, String... args) throws IOException {

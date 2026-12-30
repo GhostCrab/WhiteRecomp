@@ -18,6 +18,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,13 +81,21 @@ public final class SmallerCutscenes {
 
     private final Path game;
     private final Map<String, Checked> noted;
+    /** Those of them that lay in their place, in the size that was noted, when it was looked. */
+    private final Map<String, Checked> there = new HashMap<>();
 
     private SmallerCutscenes(Path game, Map<String, Checked> noted) {
         this.game = game;
         this.noted = noted;
+        for (Original file : noted.isEmpty() ? Collections.<Original>emptyList() : Cutscenes.ALL) {
+            for (Cutscene cutscene : file.language() == LANGUAGE ? of(file) : Collections.<Cutscene>emptyList()) {
+                Checked found = noted.get(cutscene.name());
+                if (found != null && cutscene.in(game).toFile().length() == found.bytes()) there.put(cutscene.name(), found);
+            }
+        }
     }
 
-    /** What is there; null for no game. A record that can't be read says nothing. */
+    /** What is there now, which this then stands for: no file is looked at again. Null for no game. A record that can't be read says nothing. */
     static SmallerCutscenes look(Path game) {
         try {
             return new SmallerCutscenes(game, game == null ? Collections.emptyMap() : read(game));
@@ -105,8 +114,18 @@ public final class SmallerCutscenes {
 
     /** Whether it is there, checked and noted. */
     boolean has(Cutscene cutscene) {
-        Checked found = noted.get(cutscene.name());
-        return found != null && cutscene.in(game).toFile().length() == found.bytes();
+        return there.containsKey(cutscene.name());
+    }
+
+    /** The same cutscenes, each as large and in the same quality. */
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof SmallerCutscenes && there.equals(((SmallerCutscenes) other).there);
+    }
+
+    @Override
+    public int hashCode() {
+        return there.hashCode();
     }
 
     /** The same in the quality that is wanted. One that the App didn't make has none that it knows, and is as good as any. */
@@ -267,7 +286,7 @@ public final class SmallerCutscenes {
 
     /** Whether one that is noted isn't there any more as it was when it was checked: gone, of another size, or with another content. */
     boolean damaged(Cutscene cutscene, Sha1.Read read) throws IOException {
-        return !has(cutscene) || !sha256(cutscene.in(game), read).equals(noted.get(cutscene.name()).sha256());
+        return cutscene.in(game).toFile().length() != noted.get(cutscene.name()).bytes() || !sha256(cutscene.in(game), read).equals(noted.get(cutscene.name()).sha256());
     }
 
     // ---- the record: a line for each, "name bytes sha256 quality"

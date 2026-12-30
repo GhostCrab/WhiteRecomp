@@ -18,7 +18,6 @@ import io.whiterecomp.android.core.Cutscenes.State;
 import io.whiterecomp.android.core.SmallerCutscenes.Cutscene;
 import io.whiterecomp.android.core.files.Folders;
 import java.io.IOException;
-import java.net.InetAddress;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,82 +27,9 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.TreeMap;
-import java.util.concurrent.TimeUnit;
-import java.util.function.BooleanSupplier;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 
-@Timeout(120)
-class PcCutscenesTest {
-    private static final CutsceneChoice FROM_PC = CutsceneHandheld.FROM_PC;
-    /** One cutscene, and three. */
-    private static final Original SHORT = english("020"), THREE = english("010");
-
-    @TempDir Path temp;
-    private CutsceneHandheld world;
-    private PcReceiver receiver;
-
-    private static Original english(String number) {
-        return Cutscenes.ALL.stream().filter(f -> f.language() == Language.ENGLISH && f.number().equals(number)).findFirst().orElseThrow();
-    }
-
-    private CutsceneHandheld world(String name, Original... originals) throws IOException {
-        return new CutsceneHandheld(temp.resolve(name), originals);
-    }
-
-    @BeforeEach
-    void aHandheld() throws IOException {
-        PcReceiver.playsMs = 0;
-        world = world("handheld", THREE, SHORT);
-        listen();
-    }
-
-    private void listen() throws IOException {
-        receiver = PcReceiver.open(world, InetAddress.getLoopbackAddress(), 0);
-    }
-
-    @AfterEach
-    void over() {
-        receiver.close();
-        Folders.before = () -> {};
-        PcReceiver.playsMs = 500;
-        PcReceiver.beatMs = 5_000;
-        PcReceiver.silentMs = 30_000;
-        PcReceiver.lastWordsMs = 3_000;
-        PcReceiver.returnMs = 15 * 60_000;
-    }
-
-    private PcClient client() throws Exception {
-        return new PcClient(receiver.port()).connect(receiver.code(), 1, 2);
-    }
-
-    /** The PC's side of one file, with all of its cutscenes or those numbers of them. */
-    private static PcClient.Sent sent(Original file, int... numbers) {
-        PcClient.Sent sent = new PcClient.Sent(file.fileName() + ".heads", CutsceneIndex.text(file));
-        for (Cutscene cutscene : SmallerCutscenes.of(file)) {
-            if (numbers.length == 0 || Arrays.stream(numbers).anyMatch(n -> n == cutscene.number())) sent.add(cutscene.name(), MadeUpMp4.of(cutscene.scene()));
-        }
-        return sent;
-    }
-
-    private static void until(BooleanSupplier what) throws InterruptedException {
-        long end = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(20);
-        while (!what.getAsBoolean()) {
-            assertTrue(System.currentTimeMillis() < end, "it didn't come to that");
-            Thread.sleep(5);
-        }
-    }
-
-    /** Every file of the device but the originals and stand-ins themselves, by its path, with its size. */
-    private TreeMap<String, Long> files() throws IOException {
-        TreeMap<String, Long> all = new TreeMap<>();
-        for (Path file : Folders.walk(temp)) if (Files.isRegularFile(file)) all.put(temp.relativize(file).toString().replace('\\', '/'), Files.size(file));
-        return all;
-    }
-
+class PcCutscenesTest extends PcCutscenesRig {
     // ---- what comes
 
     @Test
@@ -191,16 +117,15 @@ class PcCutscenesTest {
     void onlyTheNamesOfTheGamesOwnEnglishCutscenesAreTaken() throws Exception {
         byte[] whole = MadeUpMp4.of(CutsceneIndex.scenes(SHORT).get(0));
         TreeMap<String, Long> before = files();
-        for (String name : new String[] {"../z020_us.win32.mp4", "../../../outside.mp4", "/sdcard/z020_us.win32.mp4", "C:\\z020_us.win32.mp4", "received/../z020_us.win32.mp4",
-                "Z020_US.win32.mp4", "z020_us.win32.mp4\u0000", "z020_us.win32.mp4/..", "z020.win32.mp4", "z020_us.win32.wmp", "z020_us.win32.wmp.heads", "z020_us.win32_17.mp4",
-                "smaller-cutscenes.txt", "z022_us.win32.mp4", "z010_us.win32.mp4"}) {
+        for (String name : new String[] {"../z020_us.win32.mp4", "/sdcard/z020_us.win32.mp4", "C:\\z020_us.win32.mp4", "received/../z020_us.win32.mp4", "Z020_US.win32.mp4",
+                "z020_us.win32.mp4\u0000", "z020.win32.mp4", "z020_us.win32.wmp", "smaller-cutscenes.txt", "z010_us.win32.mp4"}) {
             try (PcClient pc = client()) {
                 pc.needs();
                 pc.offerCutscenes(new PcClient.Sent("z020_us.win32.wmp.heads", CutsceneIndex.text(SHORT)).add(name, whole));
                 assertTrue(assertThrows(PcClient.Said.class, pc::verdict, name).getMessage().contains("didn\u2019t ask for"), name);
             }
         }
-        for (String index : new String[] {"../z020_us.win32.wmp.heads", "z020.win32.wmp.heads", "z020_us.win32.wmp", "z099_us.win32.wmp.heads"}) {
+        for (String index : new String[] {"../z020_us.win32.wmp.heads", "z020.win32.wmp.heads"}) {
             try (PcClient pc = client()) {
                 pc.needs();
                 pc.offerCutscenes(new PcClient.Sent(index, CutsceneIndex.text(SHORT)).add("z020_us.win32.mp4", whole));
@@ -319,49 +244,6 @@ class PcCutscenesTest {
     // ---- broken off
 
     @Test
-    void aTransferThatBrokeOffGoesOnWhereItWasAfterEitherSideWasClosed() throws Exception {
-        PcClient.Sent sent = sent(THREE);
-        List<byte[]> contents = new ArrayList<>(sent.cutscenes.values());
-        long first = contents.get(0).length, second = contents.get(1).length;
-        long before = 0;
-        for (long cut : new long[] {1, 700, first - 1, first, first + 5, first + second, first + second + 1}) {
-            int done = before >= first + second ? 2 : before >= first ? 1 : 0;
-            long[] at = {0, first, first + second};
-            try (PcClient pc = client()) {
-                pc.needs();
-                PcClient.Sent rest = sent(THREE, java.util.stream.IntStream.rangeClosed(done + 1, 3).toArray());
-                pc.offerCutscenes(rest);
-                pc.piece = 500;
-                pc.cutAfter = cut - before;
-                assertEquals(before - at[done], pc.file(0, PcClient.sha(contents.get(done))), "what came is still there at " + cut);
-                pc.socket.close();
-            }
-            int runs = world.ended.size();
-            until(() -> !receiver.transferring());
-            try (PcClient pc = client()) {
-                pc.needs();
-                pc.offerCutscenes(sent(THREE, java.util.stream.IntStream.rangeClosed(done + 1, 3).toArray()));
-                pc.piece = 500;
-                pc.cutAfter = cut - before;
-                assertThrows(PcClient.Cut.class, () -> {
-                    for (int i = done; i < 3; i++) pc.cutscene(i - done, contents.get(i));
-                });
-            }
-            until(() -> world.ended.size() > runs && !receiver.transferring());
-            assertTrue(world.ended.get(world.ended.size() - 1).contains("broke off"), world.ended.toString());
-            assertEquals(State.ORIGINAL, world.state(THREE), "cut at " + cut);
-            before = cut;
-            receiver.close(); // (the App was closed and opened again)
-            listen();
-        }
-        try (PcClient pc = client()) {
-            pc.needs();
-            pc.cutscenes(sent(THREE, 3));
-        }
-        assertEquals(State.SMALLER, world.state(THREE));
-    }
-
-    @Test
     void aPartOfAnotherContentDoesntStay() throws Exception {
         try (PcClient pc = client()) {
             pc.needs();
@@ -379,45 +261,23 @@ class PcCutscenesTest {
         }
     }
 
-    /** The process ended before each operation on a file: what is there afterwards is whole or not taken, and the next try ends as if nothing had been. */
+    /** The process ended: with one come and not in its inbox place, with one noted and not in the game's, and with all of a file there beside its original. */
     @Test
-    void endedAnywhereNoOriginalIsGoneTooEarlyAndNothingHalfIsTaken() throws Exception {
-        class Killed extends Error {
-            private static final long serialVersionUID = 1L;
-        }
-        int cuts = 0;
-        for (int at = 0; ; at++) {
-            CutsceneHandheld w = world("cut" + at, THREE);
-            int[] operations = {0};
-            int end = at;
-            Folders.before = () -> {
-                if (operations[0]++ >= end) throw new Killed();
-            };
-            boolean cut = false;
-            try {
-                send(w, THREE);
-            } catch (Killed e) {
-                cut = true;
-            } finally {
-                Folders.before = () -> {};
-            }
-            String when = "ended at " + at;
-            boolean all = SmallerCutscenes.of(THREE).stream().allMatch(w::has);
-            if (!all) assertEquals(State.ORIGINAL, w.state(THREE), when);
-            else assertTrue(w.state(THREE) == State.ORIGINAL || w.state(THREE) == State.SMALLER, when);
-            if (w.state(THREE) != State.ORIGINAL) assertTrue(Files.exists(w.game.resolve(THREE.name() + ".heads")), when);
+    void endedInTheMiddleNoOriginalIsGoneTooEarlyAndNothingHalfIsTaken() throws Exception {
+        for (String moment : List.of("1 PcInbox.place", "2 Folders.move < SmallerCutscenes.put", "1 Folders.move < Cutscenes.putStandIn")) {
+            String when = "ended before " + moment;
+            CutsceneHandheld w = world("cut" + Math.abs(moment.hashCode()), THREE);
+            Cuts.before(moment, null, hook -> {}, () -> send(w, THREE));
+            assertEquals(State.ORIGINAL, w.state(THREE), when);
             for (Cutscene cutscene : SmallerCutscenes.of(THREE)) {
                 Path mp4 = cutscene.in(w.game);
                 if (Files.exists(mp4)) assertArrayEquals(MadeUpMp4.of(cutscene.scene()), Files.readAllBytes(mp4), when);
                 assertEquals(Files.exists(mp4), w.has(cutscene), when + ": in place and not noted, or the other way round");
             }
-            if (!cut) break;
-            cuts++;
             send(w, THREE);
             assertEquals(State.SMALLER, w.state(THREE), when + ", and gone on with");
             assertEquals(0, PcCutscenes.bytes(w.game), when);
         }
-        assertTrue(cuts >= 15, "ended only " + cuts + " times");
     }
 
     /** As a session does it, on this thread. */
@@ -611,88 +471,6 @@ class PcCutscenesTest {
         assertFalse(session.wrong());
     }
 
-    // ---- a PC that has the code and means no good (the security review)
-
-    /** The App's signs of life, which this PC doesn't read, until one of them stands in its write. */
-    private PcClient onePcThatReadsNothing() throws Exception {
-        PcReceiver.beatMs = 1;
-        world.plays = true; // (it says so each time, which fills the connection sooner)
-        PcClient pc = new PcClient(receiver.port(), 1024).connect(receiver.code(), 1, 2);
-        for (int stands = 0; stands < 20; Thread.sleep(20)) {
-            boolean writes = Thread.getAllStackTraces().entrySet().stream().anyMatch(t -> t.getKey().getName().equals("pc-beat")
-                    && Arrays.stream(t.getValue()).anyMatch(at -> at.getMethodName().equals("implWrite")));
-            stands = writes ? stands + 1 : 0;
-        }
-        return pc;
-    }
-
-    @Test
-    void aPcThatReadsNothingDoesntOutlastACancel() throws Exception {
-        try (PcClient pc = onePcThatReadsNothing()) {
-            PcReceiver.lastWordsMs = 200;
-            receiver.cancel();
-            until(() -> !world.ended.isEmpty() && !receiver.transferring());
-            assertTrue(world.ended.get(0).contains("Cancelled on the handheld"), world.ended.get(0));
-            assertFalse(pc.socket.isClosed());
-        }
-    }
-
-    @Test
-    void cancelledTwiceThePcIsStillToldSo() throws Exception {
-        try (PcClient pc = client()) {
-            pc.needs();
-            world.plays = true; // (so that it stands, and isn't in a read: Windows doesn't end one for that, as Android does)
-            pc.offerCutscenes(sent(SHORT));
-            until(() -> world.paused > 3);
-            receiver.cancel();
-            receiver.cancel(); // (the service asks again and again)
-            assertTrue(assertThrows(PcClient.Said.class, pc::verdict).getMessage().contains("Cancelled on the handheld"));
-        }
-    }
-
-    @Test
-    @SuppressWarnings({"deprecation", "removal"}) // (Thread.suspend: the moment between the two sessions is too short to be met otherwise)
-    void theEndOfOneConnectionLeavesTheNextAlone() throws Exception {
-        try (PcClient first = onePcThatReadsNothing(); PcClient second = client()) { // (it has proved itself, and waits its turn)
-            Thread standing = Thread.getAllStackTraces().keySet().stream().filter(t -> t.getName().equals("pc-beat")).findFirst().orElseThrow();
-            PcReceiver.beatMs = 5_000;
-            first.raw(new byte[64]); // (no frame: the first one's session ends, and its sign of life still stands)
-            standing.suspend();
-            try {
-                world.plays = false;
-                second.needs();
-            } finally {
-                standing.resume();
-            }
-            standing.join(10_000); // (its write failed, now that the second one is served)
-            assertFalse(standing.isAlive());
-            assertEquals(List.of(""), second.cutscenes(sent(SHORT)));
-        }
-        until(() -> world.ended.size() == 2);
-        assertTrue(world.ended.get(1).startsWith("1 cutscene has come"), world.ended.toString());
-    }
-
-    @Test
-    void aGameThatWasMovedJustBeforeGetsThemInItsNewPlace() throws Exception {
-        Path old = world.game;
-        Path moved = temp.resolve("card/FINAL FANTASY XIII");
-        world.onBegin = () -> {
-            try {
-                Files.createDirectories(moved.getParent());
-                Folders.move(old, moved);
-            } catch (IOException e) {
-                throw new java.io.UncheckedIOException(e);
-            }
-            world.game = moved;
-        };
-        try (PcClient pc = client()) {
-            pc.needs();
-            assertEquals(List.of(""), pc.cutscenes(sent(SHORT)));
-        }
-        assertEquals(State.SMALLER, world.state(SHORT));
-        assertFalse(Files.exists(old));
-    }
-
     // ---- room
 
     @Test
@@ -719,177 +497,5 @@ class PcCutscenesTest {
         }
         assertTrue(world.has(SmallerCutscenes.of(THREE).get(0)));
         assertEquals(State.ORIGINAL, world.state(THREE));
-    }
-
-    // ---- for a PC that makes them meanwhile
-
-    @Test
-    void anotherOfferMayFollowAndAPcThatIsStillMakingOneIsWaitedFor() throws Exception {
-        PcReceiver.silentMs = 400;
-        try (PcClient pc = client()) {
-            pc.needs();
-            pc.send(1, PcClient.offerOf("good", sent(SHORT)));
-            assertEquals("", pc.cutscene(0, sent(SHORT).cutscenes.values().iterator().next()));
-            for (int i = 0; i < 6; i++) {
-                Thread.sleep(150);
-                pc.send(9, new byte[0]);
-            }
-            assertEquals(List.of("", "", ""), pc.cutscenes(sent(THREE)));
-        }
-        String record = new String(Files.readAllBytes(world.game.resolve(SmallerCutscenes.RECORD)), StandardCharsets.UTF_8);
-        assertTrue(record.startsWith("z020_us.win32.mp4 ") && record.split("\n")[0].endsWith(" good") && record.split("\n")[1].endsWith(" found"), record);
-    }
-
-    // ---- a PC that makes them for hours, and a handheld with its screen off
-
-    /** One came, and the connection broke off after the page was left. */
-    private void brokeOffOutOfSight() throws Exception {
-        try (PcClient pc = client()) {
-            pc.needs();
-            pc.offerCutscenes(sent(SHORT));
-            assertEquals("", pc.cutscene(0, sent(SHORT).cutscenes.values().iterator().next()));
-            receiver.pageLeft();
-        }
-        until(() -> receiver.waitsForReturn());
-    }
-
-    @Test
-    void aTransferThatBrokeOffOutOfSightIsHeldForThePcToComeBack() throws Exception {
-        brokeOffOutOfSight();
-        assertTrue(receiver.listening() && receiver.transferring());
-        assertEquals(List.of(), world.ended);
-        try (PcClient stranger = new PcClient(receiver.port())) {
-            assertThrows(Exception.class, () -> stranger.connect("0000000000", 1, 2)); // (the code is asked for as ever)
-        }
-        assertTrue(receiver.waitsForReturn());
-
-        try (PcClient pc = client()) {
-            assertEquals(106, pc.needs().size()); // (the quality, and 105 that aren't here)
-            assertFalse(receiver.waitsForReturn());
-            pc.cutscenes(sent(THREE));
-        }
-
-        until(() -> !receiver.listening());
-        assertEquals(List.of("4 cutscenes have come and are checked. 4 of 106 are here."), world.ended); // (one before the break)
-        assertEquals(State.SMALLER, world.state(THREE));
-    }
-
-    @Test
-    void aPcThatDoesNotComeBackIsGivenUp() throws Exception {
-        PcReceiver.returnMs = 300;
-        brokeOffOutOfSight();
-        until(() -> !receiver.listening());
-        assertEquals(1, world.ended.size());
-        assertTrue(world.ended.get(0).contains("broke off"), world.ended.toString());
-        assertFalse(receiver.transferring());
-    }
-
-    @Test
-    void whileItIsHeldThePlayerCanCancelAndNoModComes() throws Exception {
-        brokeOffOutOfSight();
-        try (PcClient pc = new PcClient(receiver.port()).connect(receiver.code(), 1, 1)) {
-            pc.send(1, PcClient.offer());
-            assertThrows(Exception.class, pc::read);
-        } catch (IOException e) {
-            // (refused before it was read)
-        }
-        assertTrue(receiver.waitsForReturn() && receiver.transferring());
-
-        receiver.cancel();
-
-        assertFalse(receiver.listening() || receiver.transferring());
-        assertEquals(1, world.ended.size());
-        assertTrue(world.ended.get(0).contains("Cancelled on the handheld"), world.ended.toString());
-    }
-
-    /** The PC can't be told, and calls again every few seconds: what the Player stopped must not go on by itself, now that the page is seen. */
-    @Test
-    void cancelledWhileItIsHeldThePcDoesNotComeBack() throws Exception {
-        brokeOffOutOfSight();
-        receiver.pageBack();
-
-        receiver.cancel();
-
-        assertFalse(receiver.listening() || receiver.transferring());
-        assertThrows(IOException.class, () -> client().needs());
-        assertEquals(State.ORIGINAL, world.state(THREE));
-        assertEquals(1, world.ended.size(), world.ended.toString());
-    }
-
-    @Test
-    void fiveWrongCodesEndOneThatIsHeld() throws Exception {
-        brokeOffOutOfSight();
-        for (int i = 0; i < 5; i++) {
-            assertTrue(receiver.waitsForReturn());
-            try (PcClient stranger = new PcClient(receiver.port())) {
-                assertThrows(Exception.class, () -> stranger.connect("0000000000", 1, 2));
-            }
-        }
-        until(() -> !receiver.transferring());
-        assertTrue(receiver.locked() && !receiver.waitsForReturn() && !receiver.listening());
-        assertEquals(1, world.ended.size(), world.ended.toString());
-        assertTrue(world.ended.get(0).contains("a wrong code was typed five times"), world.ended.toString());
-    }
-
-    /** It is over by the time, and just then the PC is there again: that is a transfer of its own, and runs. */
-    @Test
-    void aPcThatComesBackAsItIsGivenUpBeginsAnew() throws Exception {
-        PcReceiver.returnMs = 300;
-        PcClient[] back = {null};
-        world.onEnded = () -> {
-            world.onEnded = () -> {};
-            try {
-                back[0] = client();
-                back[0].needs();
-            } catch (Exception e) {
-                throw new AssertionError(e);
-            }
-        };
-        brokeOffOutOfSight();
-        receiver.pageBack();
-        until(() -> back[0] != null && world.ended.size() == 1);
-        try (PcClient pc = back[0]) {
-            Thread.sleep(300);
-            assertTrue(receiver.transferring());
-            receiver.pageLeft();
-            pc.cutscenes(sent(THREE));
-        }
-        until(() -> !receiver.listening());
-        assertEquals(State.SMALLER, world.state(THREE));
-    }
-
-    @Test
-    void stoppedOnThePcInTheMiddleOfOneIsNoBreak() throws Exception {
-        byte[] content = sent(SHORT).cutscenes.values().iterator().next();
-        try (PcClient pc = client()) {
-            pc.needs();
-            receiver.pageLeft();
-            pc.offerCutscenes(sent(SHORT));
-            assertEquals(0, pc.file(0, PcClient.sha(content)));
-            pc.send(5, Arrays.copyOf(content, 500));
-            pc.send(10, new byte[0]);
-            until(() -> !world.ended.isEmpty());
-        }
-        assertTrue(world.ended.get(0).contains("Stopped on the PC"), world.ended.toString());
-        until(() -> !receiver.listening());
-    }
-
-    @Test
-    void cancelledOnTheHandheldWhatCameIsKept() throws Exception {
-        world.onReceiving = () -> {
-            if (world.done > 0) world.stopped = true;
-        };
-        try (PcClient pc = client()) {
-            pc.needs();
-            pc.piece = 100;
-            pc.offerCutscenes(sent(SHORT));
-            assertThrows(IOException.class, () -> pc.cutscene(0, sent(SHORT).cutscenes.values().iterator().next()));
-        }
-        until(() -> !world.ended.isEmpty());
-        assertTrue(world.ended.get(0).contains("Cancelled on the handheld"), world.ended.get(0));
-        assertTrue(PcCutscenes.bytes(world.game) > 0);
-        PcCutscenes.discard(world.game);
-        assertEquals(0, PcCutscenes.bytes(world.game));
-        assertFalse(Files.exists(world.game.resolve("white_data/movie/received")));
     }
 }

@@ -5,6 +5,9 @@
 #   - adb():          Git Bash rewrites /data/... and /sdcard/... arguments into Windows paths; adb gets them untouched
 #   - device_agreed(): every adb call goes through it: on any device but the Nova and the Thor Max it is refused until DEVICE_OK=1 says that
 #                     the owner agreed (a rule that was only written down was once overlooked: ticket 24)
+#   - may_delete():   so does this: "uninstall", and "rm -r" of anything but a scratch folder in /data/local/tmp or what a Build remakes in the
+#                     App's private folder, are refused until DELETE_OK=1 says that the owner agreed. A test App with unknown contents was
+#                     once uninstalled (the cutscenes run)
 #   - no_real_sync(), app_sync(): the App isn't opened while its automatic Sync is on: the owner once switched it on in the middle of a run,
 #                     and the next start of the App by an agent would have reached their real Steam Cloud
 #   - contains():     adb's output is captured before grep reads it; under pipefail, grep -q stopping at its first match
@@ -92,7 +95,31 @@ device_env=$(dirname "${BASH_SOURCE[0]}")/device.env
 if [[ -z "${ANDROID_SERIAL:-}" && -f "$device_env" ]]; then set -a; . "$device_env"; set +a; fi
 
 # (`command` so an ADB of plain "adb" runs the program, not this function)
-adb() { device_agreed "$1" && MSYS_NO_PATHCONV=1 command "$ADB" "$@"; }
+adb() { may_delete "$*" && device_agreed "$1" && MSYS_NO_PATHCONV=1 command "$ADB" "$@"; }
+may_delete() { # may_delete COMMAND: it uninstalls nothing, and each "rm -r" in it names only what is a check's own. What it can't read it refuses
+	local part word words found recursive removes targets
+	[[ "${DELETE_OK:-}" != 1 && "$1" =~ (^|[^[:alnum:]_])(uninstall|rm)([^[:alnum:]_]|$) ]] || return 0
+	while read -ra words; do
+		removes=0 recursive=0 targets=()
+		for word in "${words[@]}"; do
+			if [[ "$word" == uninstall ]]; then found="uninstall"; break 2; fi
+			if [[ "$word" == rm || "$word" == */rm ]]; then removes=1
+			elif [[ $removes == 0 ]]; then continue
+			elif [[ "$word" == --recursive || "$word" =~ ^-[a-zA-Z]*[rR] ]]; then recursive=1
+			elif [[ "$word" != -* && "$word" != [0-9]\>* && "$word" != \>* && "$word" != /dev/null ]]; then targets+=("$word"); fi
+		done
+		[[ $recursive == 1 ]] || continue
+		[[ ${#targets[@]} -gt 0 ]] || { found="rm -r of something it doesn't name"; break; }
+		for part in "${targets[@]}"; do
+			[[ "$part" != *..* && "$part" =~ ^/data/local/tmp/[A-Za-z0-9_-][A-Za-z0-9_./-]*$ ]] && continue
+			[[ "$1" == *"run-as $PKG "* && "$part" =~ ^(files/game|files/build|files/shaders|build|build/obj)$ ]] && continue
+			found="rm -r $part"; break 2
+		done
+	done <<<"$(tr -d "\"'\\\\" <<<"$1" | tr ';&|(){}`' '\n')"
+	[[ -n "${found:-}" ]] || return 0
+	echo "adb refused: $found. That may be the owner's: ask, then set DELETE_OK=1" >&2
+	return 1
+}
 agreed="" # (set once the device has been looked at)
 device_agreed() { # the Nova or the Thor Max, which are free to use (CLAUDE.md), or DEVICE_OK=1: the owner agreed to this device in this session
 	local model connected

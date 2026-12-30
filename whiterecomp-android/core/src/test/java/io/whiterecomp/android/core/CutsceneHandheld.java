@@ -38,7 +38,7 @@ final class CutsceneHandheld implements PcReceiver.Host, ModImport.Device, PcCut
         for (Original original : originals) MadeUpCutscenes.original(original.in(game));
         Files.createDirectories(game.resolve(GameFiles.PROGRAM).getParent());
         Files.write(game.resolve(GameFiles.PROGRAM), new byte[9]);
-        CutsceneIndex.completeAll(game);
+        MadeUpCutscenes.indexes(game);
         wants(FROM_PC);
     }
 

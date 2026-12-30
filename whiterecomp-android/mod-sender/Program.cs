@@ -19,6 +19,7 @@
 //   --try              the same, and starts them to see whether they will do
 //   --free BYTES       takes this for the space that this PC has (the tests)
 //   --silence SECONDS  gives a handheld up that was silent this long (60 without it)
+//   --again MS         with --make: finds a break after this long, and calls again after as long (5000 without it)
 //
 // Exit code 0: done, and every Mod sent was added. 1: not. 2: the arguments can't be read.
 using System;
@@ -37,7 +38,7 @@ namespace ModSender
         static int Main(string[] args)
         {
             string data = null, to = null, code = null, words = null, among = null, game = null, files = null, quality = null, converter = null, ffmpeg = null;
-            int silence = 0;
+            int silence = 0, again = 0;
             long free = -1;
             bool list = false, find = false, cutscenes = false, make = false, anew = false, tools = false, tries = false;
             for (int i = 0; i < args.Length; i++)
@@ -64,6 +65,7 @@ namespace ModSender
                 else if (args[i] == "--code" && i + 1 < args.Length) code = args[++i];
                 else if (args[i] == "--mods" && i + 1 < args.Length) words = args[++i];
                 else if (args[i] == "--silence" && i + 1 < args.Length && Int32.TryParse(args[i + 1], out silence) && silence > 0) i++;
+                else if (args[i] == "--again" && i + 1 < args.Length && Int32.TryParse(args[i + 1], out again) && again > 0) i++;
                 else return Usage();
             }
             string folder = data != null ? Launcher.Resolve(data) : Launcher.Find();
@@ -121,7 +123,7 @@ namespace ModSender
                 Console.WriteLine("Nothing to send there.");
                 return 1;
             }
-            if (make) return Make(Tools.Look(folder, game, converter, ffmpeg), mods, anew, Quality.Of(quality ?? ""), to, code, silence, free);
+            if (make) return Make(Tools.Look(folder, game, converter, ffmpeg), mods, anew, Quality.Of(quality ?? ""), to, code, silence, again, free);
             Transfer transfer = new Transfer { Say = Console.WriteLine };
             if (silence > 0) transfer.SilenceSeconds = silence;
             try
@@ -138,7 +140,7 @@ namespace ModSender
             }
         }
 
-        static int Make(Tools tools, List<Mod> files, bool anew, Quality quality, string to, string code, int silence, long free)
+        static int Make(Tools tools, List<Mod> files, bool anew, Quality quality, string to, string code, int silence, int again, long free)
         {
             tools.Try();
             if (!tools.Ready)
@@ -150,6 +152,7 @@ namespace ModSender
             Making making = new Making(tools, files) { Say = (words, far) => Console.WriteLine(words + " " + far), Free = free, Picked = () => quality };
             making.Told = wanted => Console.WriteLine("Quality: " + (quality ?? wanted ?? Quality.Good).Label);
             if (silence > 0) making.SilenceSeconds = silence;
+            if (again > 0) making.AgainMs = again;
             new Thread(delegate()
             {
                 for (string line; (line = Console.In.ReadLine()) != null; ) if (line == "stop") making.Stop();

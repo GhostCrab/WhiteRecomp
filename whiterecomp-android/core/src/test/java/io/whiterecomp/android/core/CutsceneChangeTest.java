@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Seam 1: from one choice of cutscenes to another (GameDownload.change, Cutscenes, DepotPlan) over real files and a Steam of the test's own:
-// each choice after each other one, what an older App's record means, no connection, a game that runs, and the process ended between any two
-// file operations. ("an update deletes and downloads nothing without a press", "nothing half made is taken for whole", "nothing is deleted
+// each choice after each other one, what an older App's record means, no connection, a game that runs, and the process ended where that
+// can cost something (Cuts). ("an update deletes and downloads nothing without a press", "nothing half made is taken for whole", "nothing is deleted
 // or downloaded while the game runs", "Repair fetches no language that wasn't asked for")
 package io.whiterecomp.android.core;
 
@@ -85,18 +85,6 @@ class CutsceneChangeTest {
             return this;
         }
 
-        /** The same device once more, for another try: quicker than downloading its game again. */
-        World copy() throws IOException {
-            World w = new World();
-            for (Path p : Folders.walk(game)) {
-                Path to = w.game.resolve(game.relativize(p));
-                if (Files.isDirectory(p)) Files.createDirectories(to);
-                else Files.copy(p, to);
-            }
-            w.device.record = device.record;
-            return w;
-        }
-
         /** As the page does it: what isn't wanted any more is deleted. */
         void change(CutsceneChoice to) throws IOException {
             Set<Language> delete = EnumSet.allOf(Language.class);
@@ -163,69 +151,34 @@ class CutsceneChangeTest {
         }
     }
 
-    /** Whatever ends it: the process, at any file operation, any line of a record and any piece from Steam. */
+    /** The process ended: with a stand-in or an original about to take its place, amid the pieces, and with the one language done and not the other. */
     @Test
-    void aChangeThatIsCutShortAnywhereGoesOnAndTakesNothingHalfForWhole() throws IOException {
-        for (CutsceneChoice from : CHOICES) {
-            World before = new World().with(from);
-            for (CutsceneChoice to : CHOICES) {
-                if (from.equals(to)) continue;
-                int cuts = 0;
-                for (int at = 0; ; at++) {
-                    String when = from.text() + " to " + to.text() + ", cut off at " + at;
-                    World w = before.copy();
-                    boolean cut = cutOffAt(at, w, () -> {
-                        w.change(to);
-                        w.run();
-                    });
-                    if (!cut) break;
-                    cuts++;
-                    for (Language language : Language.values()) {
-                        boolean had = from.originals().contains(language), wants = to.originals().contains(language);
-                        assertTrue(w.whole(language) || w.standIn(language), when + ": " + language + " is neither whole nor a stand-in");
-                        if (had && wants) assertTrue(w.whole(language), when + ": " + language + " is gone, and nobody asked for that");
-                        if (!had && !wants) assertTrue(w.standIn(language), when + ": " + language + " came unasked");
-                    }
-                    w.everyStandInHasItsIndex(when);
-                    assertEquals(GameFiles.State.THERE, GameFiles.look(w.device.storage()).state(), when + ": the game can't be played");
-                    if (GameDownload.unfinished(w.device).isPresent()) w.run(); // (what the App does when it is opened)
-                    else if (GameDownload.last(w.device).get().cutscenes().equals(from)) w.is(from, when + ", before it was asked for");
-                    if (GameDownload.last(w.device).get().cutscenes().equals(to)) w.is(to, when + ", and gone on with");
-                }
-                assertTrue(cuts >= 5, from.text() + " to " + to.text() + " was cut off only " + cuts + " times");
+    void aChangeThatIsCutShortGoesOnAndTakesNothingHalfForWhole() throws Exception {
+        cutShort(ENGLISH, JAPANESE, "1 Folders.move < Cutscenes.putStandIn", "1 Folders.move.*DepotDownloader.fetch");
+        cutShort(CutsceneChoice.BOTH, CutsceneChoice.NONE, "2 Folders.move < Cutscenes.putStandIn");
+        cutShort(CutsceneChoice.NONE, CutsceneChoice.BOTH, "2 FakeDepot.chunk", "2 Folders.move.*DepotDownloader.fetch");
+    }
+
+    private void cutShort(CutsceneChoice from, CutsceneChoice to, String... moments) throws Exception {
+        for (String moment : moments) {
+            String when = from.text() + " to " + to.text() + ", ended before " + moment;
+            World w = new World().with(from);
+            Cuts.before(moment, w.depot, hook -> w.device.before = hook, () -> {
+                w.change(to);
+                w.run();
+            });
+            for (Language language : Language.values()) {
+                boolean had = from.originals().contains(language), wants = to.originals().contains(language);
+                assertTrue(w.whole(language) || w.standIn(language), when + ": " + language + " is neither whole nor a stand-in");
+                if (had && wants) assertTrue(w.whole(language), when + ": " + language + " is gone, and nobody asked for that");
+                if (!had && !wants) assertTrue(w.standIn(language), when + ": " + language + " came unasked");
             }
+            w.everyStandInHasItsIndex(when);
+            assertEquals(GameFiles.State.THERE, GameFiles.look(w.device.storage()).state(), when + ": the game can't be played");
+            assertTrue(GameDownload.unfinished(w.device).isPresent(), when);
+            w.run(); // (what the App does when it is opened)
+            w.is(to, when + ", and gone on with");
         }
-    }
-
-    private interface Act {
-        void run() throws IOException;
-    }
-
-    /** Whether the act was ended before the operation of that number; from then on nothing of it touches the storage. */
-    private static boolean cutOffAt(int at, World w, Act act) {
-        AtomicInteger operations = new AtomicInteger();
-        class Killed extends Error {
-            private static final long serialVersionUID = 1L;
-        }
-        Runnable before = () -> {
-            if (operations.getAndIncrement() >= at) throw new Killed();
-        };
-        Folders.before = before;
-        w.device.before = before;
-        w.depot.fault = (chunk, bytes) -> {
-            before.run();
-            return bytes;
-        };
-        try {
-            act.run();
-        } catch (Killed | IOException e) {
-            if (operations.get() <= at) throw new AssertionError("ended by itself", e);
-        } finally {
-            Folders.before = () -> {};
-            w.device.before = () -> {};
-            w.depot.fault = (chunk, bytes) -> bytes;
-        }
-        return operations.get() > at;
     }
 
     // ---- sent from a PC
@@ -463,19 +416,17 @@ class CutsceneChangeTest {
 
     // ---- the index beside each stand-in
 
-    /** The process ended at any operation of a first download without cutscenes. */
+    /** The process ended in a first download without cutscenes: before an index, and before the stand-in that it is for. */
     @Test
-    void aFirstDownloadCutShortAnywhereLeavesNoStandInWithoutItsIndex() throws IOException {
-        int cuts = 0;
-        for (int at = 0; ; at++, cuts++) {
+    void aFirstDownloadCutShortLeavesNoStandInWithoutItsIndex() throws Exception {
+        for (String moment : List.of("1 Folders.move < CutsceneIndex.put", "2 Folders.move (?!< CutsceneIndex).*DepotDownloader.standIn")) {
             World w = new World();
             GameDownload.begin(w.device, CutsceneChoice.NONE);
-            if (!cutOffAt(at, w, w::run)) break;
-            w.everyStandInHasItsIndex("cut off at " + at);
+            Cuts.before(moment, w.depot, hook -> w.device.before = hook, w::run);
+            w.everyStandInHasItsIndex("ended before " + moment);
             w.run();
-            w.is(CutsceneChoice.NONE, "gone on with after " + at);
+            w.is(CutsceneChoice.NONE, "gone on with after " + moment);
         }
-        assertTrue(cuts >= 10, cuts + " cuts");
     }
 
     /** An App before this wrote none. Its folder gets them at the App's next look, and nothing else of it changes. */

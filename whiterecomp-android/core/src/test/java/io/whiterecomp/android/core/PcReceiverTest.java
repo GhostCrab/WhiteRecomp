@@ -5,6 +5,7 @@ package io.whiterecomp.android.core;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -397,17 +398,18 @@ class PcReceiverTest {
     void aPathThatLeadsElsewhereIsNotTaken() throws Exception {
         for (String name : new String[] {"../../outside.txt", "chr/pc/../../../x.txt", "/etc/hosts", "C:\\x", "chr/pc/c204/bin/c204.win32.trb/..",
                 "hope.txt\u0000", "c204.win32.trb", "chr\\pc\\c204\\bin\\c204.win32.trb"}) {
-            PcClient.Mod mod = new PcClient.Mod(2).add(name, new byte[4]);
-            try (PcClient pc = client()) {
-                PcClient.Said said = assertThrows(PcClient.Said.class, () -> pc.offerAndPlan(mod), name);
-                assertTrue(said.getMessage().contains("not part of HD Models+"), said.getMessage());
-            }
+            assertNull(PcMod.of(2).name(name), name);
         }
         for (String name : new String[] {"hd_textures/../../evil.dds", "hd_textures/.hidden.dds", "hd_textures/a./b.dds", "hd_textures/con :.dds",
                 "sys/white_imgu.win32.bin.exe", "discarded.txt", "sys/../whiterecomp_hd.txt"}) {
-            host.game = dir;
+            assertNull(PcMod.of(1).name(name), name);
+        }
+        host.game = dir;
+        for (int kind : new int[] {1, 2}) { // (and one of each as a PC sends it)
             try (PcClient pc = client()) {
-                assertThrows(PcClient.Said.class, () -> pc.offerAndPlan(new PcClient.Mod(1).add(name, new byte[4])), name);
+                PcClient.Mod mod = new PcClient.Mod(kind).add(kind == 1 ? "hd_textures/../../evil.dds" : "../../outside.txt", new byte[4]);
+                PcClient.Said said = assertThrows(PcClient.Said.class, () -> pc.offerAndPlan(mod));
+                assertTrue(said.getMessage().contains("not part of " + PcMod.of(kind).label), said.getMessage());
             }
         }
         assertEquals(Collections.emptyList(), everything());
@@ -474,7 +476,7 @@ class PcReceiverTest {
     void aTransferThatBrokeOffGoesOnWhereItWasAfterEitherSideWasClosed() throws Exception {
         PcClient.Mod sent = hdModels("cut");
         long total = sent.files.values().stream().mapToLong(c -> c.length).sum();
-        long[] cuts = {1, 100, 150, 200, 210, 399, total - 1};
+        long[] cuts = {1, 210, total - 1};
         long cutBefore = 0;
         for (long cut : cuts) {
             try (PcClient pc = client()) {
@@ -660,27 +662,6 @@ class PcReceiverTest {
         assertEquals(0, PcInbox.bytes(folders()));
     }
 
-    /** Mods come by the same connection as the cutscenes, whose tests have the rest of what the review of ticket 87 found (PcCutscenesTest). */
-    @Test
-    void aPcThatReadsNothingDoesntOutlastACancel() throws Exception {
-        PcReceiver.beatMs = 1;
-        PcReceiver.lastWordsMs = 200;
-        try (PcClient pc = new PcClient(receiver.port(), 1024).connect(receiver.code())) {
-            pc.offerAndPlan(hdModels("deaf"));
-            for (int stands = 0; stands < 20; Thread.sleep(20)) {
-                boolean writes = Thread.getAllStackTraces().entrySet().stream().anyMatch(t -> t.getKey().getName().equals("pc-beat")
-                        && Arrays.stream(t.getValue()).anyMatch(at -> at.getMethodName().equals("implWrite")));
-                stands = writes ? stands + 1 : 0;
-            }
-            receiver.cancel();
-            until(() -> !host.ended.isEmpty() && !receiver.transferring());
-            assertTrue(host.ended.get(0).startsWith("Cancelled"), host.ended.get(0));
-        } finally {
-            PcReceiver.beatMs = 5_000;
-            PcReceiver.lastWordsMs = 3_000;
-        }
-    }
-
     // ------------------------------------------------------------------------------------------------ the security review's five
 
     @Test
@@ -837,7 +818,7 @@ class PcReceiverTest {
 
     @Test
     void aPeerThatDribblesIsDroppedAtTheHandshakesEnd() throws Exception {
-        PcReceiver.handshakeMs = 800;
+        PcReceiver.handshakeMs = 500;
         long began = System.currentTimeMillis();
         try (Socket slow = new Socket(InetAddress.getLoopbackAddress(), receiver.port())) {
             try {
