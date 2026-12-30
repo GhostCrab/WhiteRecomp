@@ -6,7 +6,7 @@ Tickets under `.scratch/<feature>/issues/` are worked one per session in a fixed
 2. **Implement.** The owner runs `/implement <ticket path>`.
    1. Read the ticket and the files it names; grep for the rest. Build it test-first: the ticket's acceptance list is the agreed set of seams. When a better approach than the ones the ticket names turns up, say so and why before building it, then go on without waiting, unless it changes what a Player meets.
       - **What only play shows is the owner's.** On a device, the agent starts the game, loads a test save, works its menus and runs fixed checks. An acceptance item that needs more (reaching a place, winning a battle, earning something) moves to ticket 09, the owner's list, when the ticket is started.
-      - **A request of the owner's that comes in while you build** goes into this ticket when it belongs to its screen or module: build it. Otherwise write it up at once as a ticket of its own, or as an item of the later ticket it belongs to, with what you found out, and put its questions to the owner in the same message.
+      - **A wish that comes up in the middle** becomes a ticket and a question to the owner, never work. A correction to what this ticket asks for is part of it.
       - **The owner sees a changed screen first.** As soon as a screen the Player meets works on a device, send the owner a screenshot with its wording and buttons, before the reviews. Go on with the rest while they look.
    2. Get the tests of what changed passing: `./gradlew -q :core:test :app:assembleDebug` from `whiterecomp-android/`, and a hook's own `--hook` test. Then stage everything for the review. `scripts/check.sh --staged` runs once, by the commit hook in item 5, after the review's fixes. CI runs the rest (lint, the APK, the hooks' compile checks): the full script is for a change that `--staged` skips and CI can't show.
       - **On the device, try the change and stop**. Use `play.sh` and `pages.sh`, and your hands beyond them, for about five minutes: no new script for a try.
@@ -42,6 +42,7 @@ A run over a spec (`/implement-spec`): the orchestrator hands out steps, merges 
 
 - **One builder at a time.** Two only where the tickets share no file, each in its own worktree (`scripts/worktree.sh`), heavy jobs through `scripts/pc-lock.sh`.
 - **An agent does one step:** code with tests, or the device try, or mends. It commits and ends. Its brief names its files. A fresh one goes on.
+- **The run stops for the owner** after the first ticket that a Player can use.
 - **The orchestrator writes `<run folder>/progress.md`,** outside the repo, and asks for `/clear` after every second ticket.
 - **The owner sets the budget first** (`scripts/run-budget.py`). A usage limit ends the run with a note, and the owner starts it again.
 - **Review,** in place of step 2.3: one question, a named list of at most ten files, Sonnet, 25 calls, no tests. The questions: can a Player lose something; does it do what the ticket says. A security review where a port opens, once.
