@@ -33,7 +33,7 @@ Seen on the Nova in the test App: each way from one choice to another, also in t
 
 **Mended before the merge:** None, then Smaller before its deletion was over, lost the English originals (`originalsThatSmallerOnesAreWantedOfStay`).
 
-**Left, stopped by the owner on 2026-12-29:** the run over all cutscenes with its figures (`.tmp/run-86.sh` in worktree ticket-86), three large files in play, the owner's look at both levels.
+**Left, stopped by the owner on 2026-12-29:** the run over all cutscenes with its figures (`worktrees/ticket-86/run-86.sh` in the run's folder), three large files in play, the owner's look at both levels.
 
 **Open (owner):** the new words.
 

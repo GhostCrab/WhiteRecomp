@@ -37,7 +37,7 @@ Seen on the Nova over Wi-Fi: four cutscenes made on the PC and sent, with the ha
 
 **Without a test:** a converter that stands still for 10 minutes, the PC staying awake, a mapped network drive, the last catch of the making thread.
 
-**Left:** the time for all (`.tmp/all-88.sh`); the owner's own try.
+**Left:** the time for all (`worktrees/ticket-88/all-88.sh`); the owner's try.
 
 **Open (owner):** should "I'll send them from my PC" ask for the quality?
 
