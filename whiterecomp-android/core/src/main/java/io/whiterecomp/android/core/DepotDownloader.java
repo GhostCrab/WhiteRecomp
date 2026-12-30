@@ -41,6 +41,11 @@ final class DepotDownloader {
         /** -1 when it isn't known. */
         long freeBytes(Path folder);
 
+        /** GameDownload.Device's. */
+        default long bytesForTheBuild() {
+            return 0;
+        }
+
         boolean gameRuns();
 
         /** Makes the change and gives true, or false while a game runs. None starts before the change is made. */
@@ -118,9 +123,10 @@ final class DepotDownloader {
         done.set(plan.total() - plan.need());
         progress.at(done.get(), total);
         long free = device.freeBytes(folder);
-        long wanted = plan.need() + StorageChoice.MARGIN_BYTES;
+        long build = plan.need() == 0 ? 0 : device.bytesForTheBuild();
+        long wanted = plan.need() + StorageChoice.MARGIN_BYTES + build;
         if (free >= 0 && plan.need() > 0 && free < wanted) throw new GameFilesException("The rest of the download needs " + StorageChoice.sizeRoundedUp(wanted)
-                + " free in the game's place, and there are " + StorageChoice.size(free) + ". Make some room and try again.");
+                + " free in the game's place" + (build > 0 ? ", what the Build needs there included" : "") + ", and there are " + StorageChoice.size(free) + ". Make some room and try again.");
         if (plan.need() > 0) checkConnection();
         device.changesBegin();
         // (first, so that from here on the folder doesn't look like the whole game. With a game running, each file asks for it again)

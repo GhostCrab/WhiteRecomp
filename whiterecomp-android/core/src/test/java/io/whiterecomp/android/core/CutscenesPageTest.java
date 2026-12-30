@@ -622,7 +622,7 @@ class CutscenesPageTest extends InEachLanguage {
                 CutscenesPage.inSetup(nothing, smaller, language).withTheGame());
     }
 
-    private static final String LAST = " The cutscenes come last: once the rest is here, setup goes on to the Build, and you can play after it. The download waits while you play, and a "
+    private static final String LAST = " The cutscenes come last: the Build runs while the rest arrives, the shaders follow, and then you can play. The download waits while you play, and a "
             + "cutscene that isn't there yet is skipped.";
 
     @Test
@@ -647,6 +647,7 @@ class CutscenesPageTest extends InEachLanguage {
         assertEquals("About 19 GB for the game. Its cutscenes take about 8.3 GB more made smaller, or 21 GB as they are, in one language. The Build needs 1.2 GB of the device's own storage as well.",
                 CutscenesPage.spaceAtFirst());
         assertEquals("About 19 GB for the game. Its cutscenes take about 8.3 GB more made smaller, or 21 GB as they are, in one language.", CutscenesPage.spaceOfTheGame());
+        assertTrue(CutscenesPage.timeAtFirst().startsWith("About 25 minutes to download at 100 Mbit/s. The Build runs meanwhile, "), CutscenesPage.timeAtFirst());
         assertTrue(CutscenesPage.timeAtFirst().endsWith("Then you can play. The cutscenes don't hold that up: they take another half hour to download, after the rest of the game, and smaller ones about 2 hours more to make."), CutscenesPage.timeAtFirst());
     }
 

@@ -110,7 +110,8 @@ final class BuildPane {
             meter.show(now.percent() + " %", now.timeLeft(), now.percent(), 100);
             return now.work();
         }, changed);
-        Ui.below(pane, Ui.body(activity, "You can use other apps meanwhile, and the screen can go off. The shaders follow once WhiteRecomp is open."), 12);
+        Ui.below(pane, Ui.body(activity, "You can use other apps meanwhile, and the screen can go off. The shaders follow once "
+                + (gameThere() ? "" : "the game's files are here and ") + "WhiteRecomp is open."), 12);
         View cancel = Ui.below(pane, Ui.control(activity, 0, "Cancel", Ui.Kind.TONAL, () -> BuildService.cancel(activity)), 14);
         ScrollView box = Ui.log(activity, "", "The Build's log");
         TextView log = (TextView) box.getChildAt(0);
@@ -151,11 +152,15 @@ final class BuildPane {
             Ui.below(pane, Ui.body(activity, record.map(r -> "Release " + r.upstreamTag() + (r.options() == null ? "" : ", " + r.options().words()) + ".")
                     .orElse("It wasn't Built by this WhiteRecomp.")), 6);
         }
-        boolean gameThere = home.get().next() == Home.Action.PLAY || home.get().next() == Home.Action.BUILD;
+        boolean gameThere = gameThere();
         if (!gameThere) Ui.below(pane, Ui.body(activity, "The game's own files aren't here yet: Home has the next step for them. The Build doesn't have to wait for that."), 6);
         Ui.below(pane, Ui.body(activity, (built ? "A new Build" : "The Build") + " takes about 6 minutes on a Snapdragon 8 Gen 2. "
                 + "You can use other apps meanwhile, and the screen can go off. Shaders that are missing are prepared after it."), 6);
         return begin(pane, built ? "Build again" : "Build", gameThere && (!built || !outOfDate.isEmpty()));
+    }
+
+    private boolean gameThere() {
+        return home.get().next() == Home.Action.PLAY || home.get().next() == Home.Action.BUILD;
     }
 
     private View begin(LinearLayout pane, String label, boolean primary) {

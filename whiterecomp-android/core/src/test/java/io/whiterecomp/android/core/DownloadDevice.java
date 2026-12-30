@@ -23,6 +23,7 @@ final class DownloadDevice implements GameDownload.Device {
     String record = "";
     String checked = "";
     long free = Long.MAX_VALUE;
+    long forTheBuild;
     volatile boolean gameRuns;
     volatile boolean stopped;
     volatile boolean metered;
@@ -83,6 +84,11 @@ final class DownloadDevice implements GameDownload.Device {
     @Override
     public long freeBytes(Path folder) {
         return free;
+    }
+
+    @Override
+    public long bytesForTheBuild() {
+        return forTheBuild;
     }
 
     @Override

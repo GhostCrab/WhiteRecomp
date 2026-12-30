@@ -130,8 +130,12 @@ public final class StorageChoice {
     }
 
     private static long needed(Device device, String folder) {
-        // (the Build works in the App's private folder, which shares its space with the device's own shared storage)
-        return GAME_BYTES + MARGIN_BYTES + (folder.startsWith(device.sharedStorage() + "/") ? buildBytes(device) : 0);
+        return GAME_BYTES + MARGIN_BYTES + buildBytesIn(device, folder);
+    }
+
+    /** What a Build still needs of the storage that {@code folder} is on: it works in the App's private folder, which shares its space with the device's own shared storage. */
+    public static long buildBytesIn(Device device, String folder) {
+        return folder.startsWith(device.sharedStorage() + "/") ? buildBytes(device) : 0;
     }
 
     /** Whether the game without its cutscenes still fits into {@code folder}, where {@code there} bytes of it are already. */

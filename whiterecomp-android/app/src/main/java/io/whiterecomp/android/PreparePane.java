@@ -39,7 +39,7 @@ final class PreparePane {
                 + "You can use other apps meanwhile. The Build begins by itself after that."), 6);
         TextView progress = Ui.below(card, Ui.text(c, "", 15, R.color.text, 600), 14);
         if (now.running()) Ui.keepUpToDate(progress, PreparePane::line, changed);
-        else progress.setText("It goes on when WhiteRecomp is open."); // (Android ended it with the App out of sight: the page starts it again in front)
+        else progress.setText(BuildService.prepareWaits(c) ? "It begins with the game's download." : "It goes on when WhiteRecomp is open."); // (Android ended it with the App out of sight: the page starts it again in front)
         return null;
     }
 

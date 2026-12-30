@@ -103,6 +103,11 @@ public final class Prepare {
         return parts.stream().mapToLong(p -> p.asset().size()).sum();
     }
 
+    /** Those of them that aren't done yet, whole. */
+    public long bytesToCome() {
+        return parts.stream().filter(p -> !done(p)).mapToLong(p -> p.asset().size()).sum();
+    }
+
     /** What is there afterwards, for good. */
     public long unpackedBytes() {
         return parts.stream().mapToLong(Part::unpackedBytes).sum();

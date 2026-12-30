@@ -16,9 +16,11 @@ import io.whiterecomp.android.core.CutscenesPage;
 import io.whiterecomp.android.core.GameDownload;
 import io.whiterecomp.android.core.GameDownload.Stage;
 import io.whiterecomp.android.core.GameFiles;
+import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.GameMove;
 import io.whiterecomp.android.core.MeteredQuestion;
 import io.whiterecomp.android.core.OptionsTable;
+import io.whiterecomp.android.core.StorageChoice;
 import io.whiterecomp.android.core.fetch.StoppedException;
 import io.whiterecomp.android.core.steam.SteamException;
 import java.io.IOException;
@@ -36,7 +38,7 @@ import java.util.Optional;
  * Launcher goes on with it the next time it is in front, unless the Player paused it or was told of a problem. While a game runs, it
  * waits with everything that would change files under it (GameProcess), and before a metered connection it waits for the Player (Metered).
  *
- * <p>Once only cutscenes are left, shaders are prepared and Mods are added beside it ({@link #changesTheGame}). It and a move of the game's files
+ * <p>In setup it has Prepare and the Build begin beside it as soon as it fetches (BuildService.besideTheDownload). Neither ends the other. Once only cutscenes are left, shaders are prepared and Mods are added beside it ({@link #changesTheGame}). It and a move of the game's files
  * (MoveService) never run at the same time.
  */
 public final class DownloadService extends WorkService {
@@ -160,6 +162,7 @@ public final class DownloadService extends WorkService {
     }
 
     private volatile boolean paused;
+    private boolean fetched; // (something, since it last began to)
 
     public DownloadService() {
         super("download", "Downloading the game", 4, "Downloading FINAL FANTASY XIII");
@@ -202,7 +205,9 @@ public final class DownloadService extends WorkService {
 
     private Status download() {
         long began = SystemClock.elapsedRealtime();
-        MeteredQuestion metered = Metered.begin(this, Metered.What.GAME, CutsceneConversion.meteredYes(ConversionService.records(this), records(this)));
+        MeteredQuestion.Kept yes = CutsceneConversion.meteredYes(ConversionService.records(this), records(this));
+        if (PrepareService.bytesBesideTheDownload(this) > 0) yes = MeteredQuestion.yesToBoth(yes, PrepareService.step(this).meteredYes());
+        MeteredQuestion metered = Metered.begin(this, Metered.What.GAME, yes);
         Device device = new Device(metered);
         try {
             if (paused) throw new StoppedException(); // (before it had even begun)
@@ -239,6 +244,11 @@ public final class DownloadService extends WorkService {
         if (another) Log.i(LauncherActivity.TAG, "the game's download: " + stage + ", " + done + " of " + total);
         status = new Status(true, stage, done, total, "", false);
         if (another) keepAwake(stage != Stage.GAME_RUNS && stage != Stage.METERED); // (a game can be left lying for hours, and so can a question)
+        if (another) fetched = false;
+        else if (stage == Stage.DOWNLOADING && !fetched) { // (a piece has come: the first word of it is said before the connection is looked at)
+            fetched = true;
+            BuildService.besideTheDownload(this);
+        }
         if (!stop && (another || stage == Stage.DOWNLOADING)) update(stage == Stage.DOWNLOADING ? percent(done, total) : 0);
     }
 
@@ -310,6 +320,11 @@ public final class DownloadService extends WorkService {
         }
 
         @Override
+        public long bytesForTheBuild() {
+            return GameLibrary.find(new AppFolder(getFilesDir())).isPresent() ? 0 : StorageChoice.buildBytesIn(storage, GameFiles.look(storage).folder());
+        }
+
+        @Override
         public boolean gameRuns() {
             return GameProcess.runsOrStarts(DownloadService.this) || shadersNeedTheGame();
         }
@@ -331,7 +346,8 @@ public final class DownloadService extends WorkService {
 
         @Override
         public boolean mayDownload(long left) {
-            return metered.mayDownload(left + after);
+            // (asked for every piece: what is there of the Build's files is only looked at where it can matter)
+            return metered.mayDownload(left + after + (Metered.now(DownloadService.this) ? PrepareService.bytesBesideTheDownload(DownloadService.this) : 0));
         }
 
         @Override

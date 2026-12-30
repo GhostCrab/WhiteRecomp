@@ -376,6 +376,20 @@ class GameDownloadTest {
         assertTrue(depot.fetched.isEmpty());
     }
 
+    /** Setup's Build runs meanwhile, on the same storage. */
+    @Test
+    void whatTheBuildNeedsIsCountedBeforeAnythingBegins() throws IOException {
+        device.free = 1_000_000_000L;
+        device.forTheBuild = 1_200_000_000L;
+        begin(true);
+        String problem = GameDownload.problem(assertThrows(IOException.class, this::run));
+        assertTrue(problem.contains("1.5 GB free in the game's place, what the Build needs there included"), problem);
+        assertTrue(depot.fetched.isEmpty());
+        device.forTheBuild = 0;
+        run();
+        whole();
+    }
+
     @Test
     void roomThatRunsOutMeanwhileStopsItWithWhatItHas() throws IOException {
         AtomicInteger asked = new AtomicInteger();

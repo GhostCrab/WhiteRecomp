@@ -129,6 +129,8 @@ class StorageChoiceTest {
         device.preparedBytes = 848_000_000L; // (these are there already, and don't have to fit again)
         assertTrue(StorageChoice.roomForBuild(device));
         assertEquals("0.4 GB", StorageChoice.sizeRoundedUp(StorageChoice.buildBytes(device)));
+        assertEquals(352_000_000L, StorageChoice.buildBytesIn(device, place(Kind.APP).folder()));
+        assertEquals(0, StorageChoice.buildBytesIn(device, FakeStorage.CARD + "/FINAL FANTASY XIII"));
     }
 
     // ---- what is said

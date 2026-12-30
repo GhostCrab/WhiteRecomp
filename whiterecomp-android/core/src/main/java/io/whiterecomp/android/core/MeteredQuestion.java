@@ -10,6 +10,8 @@ import java.util.OptionalLong;
  * download waits: for a yes, which holds for that download from then on, for a no, which ends the run, or for another connection,
  * which takes the question back. So a download that slips from Wi-Fi onto a metered connection asks too.
  *
+ * <p>Beside the game's first download, what the Build needs is fetched too (SetupFlow): the game's question is then for both ({@link #yesToBoth}).
+ *
  * <p>The game's download and repair (GameDownload), Prepare and an update of the App ask. The saves' sync doesn't: it is small.
  */
 public final class MeteredQuestion {
@@ -24,6 +26,22 @@ public final class MeteredQuestion {
         boolean yes();
 
         void keepYes() throws IOException;
+    }
+
+    /** The yes to the question of one download that is for another one too, whose own question it answers. */
+    public static Kept yesToBoth(Kept asked, Kept other) {
+        return new Kept() {
+            @Override
+            public boolean yes() {
+                return asked.yes();
+            }
+
+            @Override
+            public void keepYes() throws IOException {
+                other.keepYes();
+                asked.keepYes();
+            }
+        };
     }
 
     /** What a page says of a download that asks. */
@@ -49,7 +67,9 @@ public final class MeteredQuestion {
      */
     public synchronized boolean mayDownload(long bytes) {
         if (no) return false;
-        boolean may = yes || !connection.metered();
+        boolean metered = connection.metered();
+        if (metered && !yes) yes = kept.yes(); // (said to another question meanwhile)
+        boolean may = yes || !metered;
         left = may ? NOT_ASKED : bytes;
         return may;
     }
@@ -79,7 +99,21 @@ public final class MeteredQuestion {
         return no;
     }
 
+    /** Whether it asks on a metered connection, or will. */
+    public synchronized boolean unanswered() {
+        return !yes && !no;
+    }
+
     // ---- for the Player
+
+    /**
+     * The title of the question about the game's download.
+     *
+     * @param forTheBuild how much of what is to come is what the Build needs
+     */
+    public static String ofTheGame(long forTheBuild) {
+        return "Download the game" + (forTheBuild > 0 ? " and what its Build needs" : "") + " over this connection?";
+    }
 
     /** What the question says below its title. */
     public static String text(long bytes) {

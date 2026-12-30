@@ -17,6 +17,7 @@ import android.util.Log;
 import io.whiterecomp.android.core.mods.ModTurn;
 import io.whiterecomp.android.core.BuildOptions;
 import io.whiterecomp.android.core.BuildRecord;
+import io.whiterecomp.android.core.SetupFlow;
 import io.whiterecomp.android.core.ShaderTurn;
 import io.whiterecomp.android.core.build.BuildHistory;
 import io.whiterecomp.android.core.build.BuildNotice;
@@ -102,11 +103,21 @@ public final class BuildService extends WorkService {
         }
         GameBuild.want(files(context));
         if (PrepareService.step(context).done()) start(context);
-        else PrepareService.run(context);
+        else if (!prepareWaits(context)) PrepareService.run(context);
+    }
+
+    /** Whether the game's download, whose question about a metered connection is for both, has to fetch something first: it then has this go on ({@link #besideTheDownload}). */
+    static boolean prepareWaits(Context context) {
+        return SetupFlow.prepareWaits(LauncherActivity.setupResults(context, false));
+    }
+
+    /** The game's download has begun to fetch: on the way to the first game library, the Build and what it needs come beside it. From any thread. */
+    static void besideTheDownload(Context context) {
+        if (SetupFlow.buildsByItself(LauncherActivity.setupResults(context, false))) beginInSetup(context);
     }
 
     /**
-     * Setup's Prepare step is due, and the Build follows it as after a press (the core's SetupFlow.buildsByItself): both are begun,
+     * Setup's Prepare step is due, also beside the game's download, and the Build follows it as after a press (the core's SetupFlow.buildsByItself): both are begun,
      * unless something is wrong that the Player was told about.
      */
     static synchronized void beginInSetup(Context context) {
@@ -139,6 +150,7 @@ public final class BuildService extends WorkService {
             takenUp++;
             start(context);
         } else {
+            if (prepareWaits(context)) return false;
             PrepareService.runUnlessToldWhyNot(context);
         }
         return true;

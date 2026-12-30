@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Seam 1: setup's step from what is on the device, for each step, for coming back, and for a step undone later; and when the Build begins by itself.
+// Seam 1: setup's step from what is on the device, for each step, for coming back, and for a step undone later; when the Build begins by itself, and what is shown
+// while it runs beside the download, whichever is over first.
 package io.whiterecomp.android.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.whiterecomp.android.core.GameDownload.Stage;
+import io.whiterecomp.android.core.SetupFlow.Download;
 import io.whiterecomp.android.core.SetupFlow.Step;
+import java.nio.file.Path;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class SetupFlowTest {
@@ -19,8 +24,15 @@ class SetupFlowTest {
     private boolean library;
     private boolean shadersDue;
 
+    private Download download = Download.NONE;
+    private boolean building;
+
+    private SetupFlow.Results results() {
+        return new SetupFlow.Results(welcomed, GameFiles.look(storage), signedIn, prepared, library, shadersDue, download, building);
+    }
+
     private Step now() {
-        return SetupFlow.now(new SetupFlow.Results(welcomed, GameFiles.look(storage), signedIn, prepared, library, shadersDue));
+        return SetupFlow.now(results());
     }
 
     @Test
@@ -41,7 +53,7 @@ class SetupFlowTest {
     }
 
     private boolean buildsByItself() {
-        return SetupFlow.buildsByItself(new SetupFlow.Results(welcomed, GameFiles.look(storage), signedIn, prepared, library, shadersDue));
+        return SetupFlow.buildsByItself(results());
     }
 
     @Test
@@ -75,7 +87,7 @@ class SetupFlowTest {
     }
 
     private boolean cutscenesBegin(boolean shadersRun) {
-        return SetupFlow.cutscenesBegin(new SetupFlow.Results(welcomed, GameFiles.look(storage), signedIn, prepared, library, shadersDue), shadersRun);
+        return SetupFlow.cutscenesBegin(results(), shadersRun);
     }
 
     /** They are no step: setup is done when they begin. */
@@ -149,6 +161,103 @@ class SetupFlowTest {
         assertEquals(Step.STORAGE, now()); // (the card is out)
         storage.appFolder = null;
         assertEquals(Step.STORAGE, now());
+    }
+
+    // ---- the Build beside the download
+
+    /** Setup's Download step was gone on from, and the connection is no question any more. */
+    private void downloading() {
+        storage.folders.add(GAME_FOLDER);
+        signedIn = true;
+        download = Download.RUNS;
+    }
+
+    private void shows(Step card, Set<Step> marked) {
+        assertEquals(card, SetupFlow.card(results()));
+        assertEquals(marked, SetupFlow.marked(results()));
+    }
+
+    @Test
+    void prepareBeginsOnceTheDownloadHasBegun() {
+        downloading();
+        download = Download.BEGINS;
+        assertFalse(buildsByItself()); // (the Player may still be asked about the connection)
+        assertTrue(SetupFlow.prepareWaits(results()));
+        shows(Step.DOWNLOAD, Set.of(Step.DOWNLOAD));
+        download = Download.RUNS;
+        assertTrue(buildsByItself());
+        assertFalse(SetupFlow.prepareWaits(results()));
+        building = true;
+        shows(Step.PREPARE, Set.of(Step.DOWNLOAD, Step.PREPARE));
+        prepared = true;
+        assertFalse(buildsByItself());
+        shows(Step.BUILD, Set.of(Step.DOWNLOAD, Step.BUILD));
+        assertTrue(SetupFlow.done(results(), Step.PREPARE));
+        assertFalse(SetupFlow.done(results(), Step.DOWNLOAD));
+    }
+
+    @Test
+    void theBuildDoneFirstWaitsForTheGameAndTheShadersFollow() {
+        downloading();
+        library = prepared = shadersDue = true;
+        shows(Step.DOWNLOAD, Set.of(Step.DOWNLOAD));
+        assertTrue(SetupFlow.done(results(), Step.BUILD));
+        assertFalse(buildsByItself());
+        storage.gameIn(GAME_FOLDER); // (its cutscenes may still be coming)
+        shows(Step.SHADERS, Set.of(Step.SHADERS));
+    }
+
+    @Test
+    void theGameThereFirstShowsTheBuildAlone() {
+        downloading();
+        building = prepared = true;
+        storage.gameIn(GAME_FOLDER);
+        shows(Step.BUILD, Set.of(Step.BUILD));
+        assertTrue(SetupFlow.done(results(), Step.DOWNLOAD));
+    }
+
+    /** A download that is paused or has stopped is told by the bar above the Build. One that failed or was cancelled is shown while the download needs nobody. */
+    @Test
+    void whatNeedsThePlayerIsShownOnceNothingElseIsAtWork() {
+        downloading();
+        building = prepared = true;
+        download = Download.STOPPED;
+        shows(Step.BUILD, Set.of(Step.DOWNLOAD, Step.BUILD));
+        building = false; // (failed or cancelled)
+        shows(Step.DOWNLOAD, Set.of(Step.DOWNLOAD));
+        download = Download.RUNS;
+        shows(Step.BUILD, Set.of(Step.DOWNLOAD, Step.BUILD));
+        assertFalse(buildsByItself());
+    }
+
+    /** As after the game's files were deleted, or for a Build from the Builds page. */
+    @Test
+    void withAGameLibraryOrWithoutADownloadTheDownloadStepIsShownAsEver() {
+        downloading();
+        library = building = true;
+        shows(Step.DOWNLOAD, Set.of(Step.DOWNLOAD));
+        assertFalse(buildsByItself());
+        download = Download.BEGINS;
+        assertFalse(SetupFlow.prepareWaits(results())); // (that one has a question of its own)
+        library = false;
+        download = Download.NONE;
+        shows(Step.DOWNLOAD, Set.of(Step.DOWNLOAD));
+        download = Download.STOPPED;
+        building = false;
+        assertFalse(buildsByItself());
+    }
+
+    @Test
+    void aDownloadHasBegunOnceItFetches() {
+        DownloadDevice device = new DownloadDevice(Path.of("."));
+        assertEquals(Download.NONE, Download.of(device, false, null));
+        device.record = "cutscenes=no\nstate=RUNNING\n";
+        for (Stage stage : new Stage[] {null, Stage.CONNECTING, Stage.CHECKING, Stage.METERED, Stage.WAITING}) assertEquals(Download.BEGINS, Download.of(device, true, stage));
+        assertEquals(Download.RUNS, Download.of(device, true, Stage.DOWNLOADING));
+        assertEquals(Download.STOPPED, Download.of(device, false, null));
+        device.record += "far=5 10\n"; // (gone on with after a restart: what it had begun beside it doesn't wait for Steam)
+        assertEquals(Download.RUNS, Download.of(device, true, Stage.WAITING));
+        assertEquals(Download.BEGINS, Download.of(device, true, Stage.CHECKING));
     }
 
     @Test

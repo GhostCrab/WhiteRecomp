@@ -16,7 +16,7 @@ import java.util.function.Consumer;
 
 /**
  * The guided setup, at the step the core says is due (SetupFlow.java): the steps in a list at the left on a wide screen, or one
- * line above on a narrow one, and the step itself in a card.
+ * line above on a narrow one, and the step itself in a card. While the game downloads that is the Build, which runs beside it.
  */
 final class SetupPage implements Page {
     interface Actions {
@@ -33,11 +33,14 @@ final class SetupPage implements Page {
     private final SteamPane steam; // (null but at its step)
 
     /**
+     * @param results what the steps have brought about, from which the core tells which one is shown and which are marked
      * @param storage the Storage step's content; {@code steam}, {@code download}, {@code prepare} and {@code build} are those of their steps
      * @param readiness asked for at the Welcome step, which shows the rest once it is told
      */
-    SetupPage(Activity a, Step now, boolean wide, StoragePane storage, SteamPane steam, DownloadPane download, PreparePane prepare, BuildPane build,
+    SetupPage(Activity a, SetupFlow.Results results, boolean wide, StoragePane storage, SteamPane steam, DownloadPane download, PreparePane prepare, BuildPane build,
             Consumer<Consumer<Readiness>> readiness, Actions actions, Runnable changed) {
+        Step now = SetupFlow.card(results);
+        boolean besideDownload = SetupFlow.marked(results).size() > 1;
         this.steam = now == Step.STEAM ? steam : null;
         LinearLayout column = Ui.column(a);
         LinearLayout header = Ui.below(column, Ui.headerWithBack(a, "Set up", actions::goHome), 0);
@@ -45,13 +48,13 @@ final class SetupPage implements Page {
         LinearLayout card = Ui.card(a);
         if (wide) {
             LinearLayout row = new LinearLayout(a);
-            row.addView(steps(a, now), new LinearLayout.LayoutParams(Ui.dp(a, 176), ViewGroup.LayoutParams.WRAP_CONTENT));
+            row.addView(steps(a, results), new LinearLayout.LayoutParams(Ui.dp(a, 176), ViewGroup.LayoutParams.WRAP_CONTENT));
             LinearLayout.LayoutParams rest = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
             rest.leftMargin = Ui.dp(a, 16);
             row.addView(card, rest);
             Ui.below(column, row, 12);
         } else {
-            Ui.below(column, Ui.section(a, "Step " + (now.ordinal() + 1) + " of " + Step.values().length + ": " + now.label), 12);
+            Ui.below(column, Ui.section(a, "Step " + (now.ordinal() + 1) + " of " + Step.values().length + ": " + now.label + (besideDownload ? ", beside the download" : "")), 12);
             Ui.below(column, card, 8);
         }
         switch (now) {
@@ -68,6 +71,10 @@ final class SetupPage implements Page {
                 break;
             }
             case DOWNLOAD: {
+                if (results.library() && results.download() != SetupFlow.Download.NONE) {
+                    TextView built = Ui.below(card, Ui.body(a, "The game is Built. Setup waits for its files now, and the shaders follow by themselves."), 0);
+                    built.setPadding(0, 0, 0, Ui.dp(a, 14)); // (the step's own heading comes next)
+                }
                 View first = download.showInSetup(card);
                 if (!DownloadService.status().running()) changePlace(card, actions);
                 if (first != null) firstFocus = first;
@@ -141,12 +148,12 @@ final class SetupPage implements Page {
         firstFocus = Ui.below(card, Ui.control(card.getContext(), 0, label, Ui.Kind.PRIMARY, onPress), 18);
     }
 
-    /** Every step by name: those done with a tick, the one due marked. Nothing in it can be pressed. */
-    private static View steps(Context c, Step now) {
+    /** Every step by name: those done with a tick, the one due marked, and the one beside it. Nothing in it can be pressed. */
+    private static View steps(Context c, SetupFlow.Results results) {
         LinearLayout list = Ui.column(c);
         for (Step step : Step.values()) {
-            boolean done = step.ordinal() < now.ordinal();
-            boolean due = step == now;
+            boolean done = SetupFlow.done(results, step);
+            boolean due = SetupFlow.marked(results).contains(step);
             TextView t = Ui.text(c, (done ? "\u2713  " : "") + step.label, 15, due ? R.color.ice : done ? R.color.text : R.color.text_quiet, due ? 700 : 500);
             t.setGravity(Gravity.CENTER_VERTICAL);
             t.setMinHeight(Ui.dp(c, 40));

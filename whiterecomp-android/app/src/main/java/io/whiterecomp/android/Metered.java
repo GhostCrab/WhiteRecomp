@@ -8,6 +8,7 @@ import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.os.SystemClock;
 import android.util.Log;
+import io.whiterecomp.android.core.GameDownload;
 import io.whiterecomp.android.core.MeteredQuestion;
 import java.io.IOException;
 import java.util.EnumMap;
@@ -21,7 +22,8 @@ import java.util.OptionalLong;
  */
 final class Metered {
     enum What {
-        GAME("Download the game over this connection?"),
+        /** Also for what the Build needs, where that is fetched beside it (PrepareService.bytesBesideTheDownload). */
+        GAME(MeteredQuestion.ofTheGame(0)),
         CUTSCENES("Download the cutscenes over this connection?"),
         PREPARE("Download what the Build needs over this connection?"),
         UPDATE("Download the new WhiteRecomp over this connection?");
@@ -58,6 +60,19 @@ final class Metered {
     // (a question is only looked at without this class's lock: it takes the lock itself, to look at the connection)
     private static synchronized MeteredQuestion underWay(What what) {
         return UNDER_WAY.get(what);
+    }
+
+    /** A no to that download's open question. False when there is none. */
+    static boolean decline(What what) {
+        MeteredQuestion question = underWay(what);
+        if (question != null) question.no();
+        return question != null && question.declined();
+    }
+
+    /** Whether the game's download comes upon this connection in a moment too: its question is for both. */
+    private static boolean gameAsksNext() {
+        MeteredQuestion game = underWay(What.GAME);
+        return game != null && game.unanswered() && DownloadService.status().stage() == GameDownload.Stage.DOWNLOADING;
     }
 
     static boolean asks(What what) {
@@ -97,7 +112,7 @@ final class Metered {
             for (What what : What.values()) {
                 MeteredQuestion question = underWay(what);
                 OptionalLong left = question == null ? OptionalLong.empty() : question.open();
-                if (!left.isPresent()) continue;
+                if (!left.isPresent() || what == What.PREPARE && gameAsksNext()) continue;
                 ask(what, question, left.getAsLong());
                 return;
             }
@@ -106,10 +121,14 @@ final class Metered {
         private void ask(What what, MeteredQuestion question, long left) {
             Log.i(LauncherActivity.TAG, "asks about a metered connection: " + what + ", " + left + " bytes");
             shown = question;
-            dialog = ConfirmDialog.showUnasked(activity, what.question, MeteredQuestion.text(left), "Download", "Not now", () -> {
+            String title = what == What.GAME ? MeteredQuestion.ofTheGame(PrepareService.bytesBesideTheDownload(activity)) : what.question;
+            dialog = ConfirmDialog.showUnasked(activity, title, MeteredQuestion.text(left), "Download", "Not now", () -> {
                 Log.i(LauncherActivity.TAG, "metered connection: yes");
                 try {
                     question.yes();
+                    MeteredQuestion prepare = underWay(What.PREPARE);
+                    // (its yes is kept already: taken now, its own question doesn't come up until Prepare looks again)
+                    if (what == What.GAME && prepare != null && PrepareService.bytesBesideTheDownload(activity) > 0) prepare.yes();
                 } catch (IOException e) {
                     Log.w(LauncherActivity.TAG, "the yes can't be kept", e);
                 }
@@ -117,6 +136,7 @@ final class Metered {
             dialog.setOnCancelListener(d -> {
                 Log.i(LauncherActivity.TAG, "metered connection: no");
                 question.no();
+                if (what == What.GAME) PrepareService.declineWithTheGame(activity);
             });
         }
 

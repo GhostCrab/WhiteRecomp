@@ -315,6 +315,7 @@ class PrepareTest {
         shown = (stage, d, total) -> {
             if (d >= upstream.size()) throw new StoppedException();
         };
+        assertEquals(upstream.size() + kit.size(), prepare().bytesToCome());
         assertThrows(StoppedException.class, this::run);
         List<Long> askedFor = new ArrayList<>();
         github.mayDownload = left -> {
@@ -324,6 +325,7 @@ class PrepareTest {
         shown = (stage, d, total) -> {};
         run();
         assertEquals(kit.size(), askedFor.get(0));
+        assertEquals(0, prepare().bytesToCome());
     }
 
     @Test

@@ -104,7 +104,7 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
                     + " on top of their download. You can play by then: it waits meanwhile, and a cutscene that isn't there yet is skipped.";
         }
         return makes + StorageChoice.sizeRoundedUp(download) + " to download, and " + (there == 0 ? "as much" : StorageChoice.sizeRoundedUp(download + there) + " of") + " space."
-                + (missing(chosen) > 0 ? " The cutscenes come last: once the rest is here, setup goes on to the Build, and you can play after it. The download waits while you play, and a cutscene that isn't there yet is skipped." : "")
+                + (missing(chosen) > 0 ? " The cutscenes come last: the Build runs while the rest arrives, the shaders follow, and then you can play. The download waits while you play, and a cutscene that isn't there yet is skipped." : "")
                 + (chosen.none() ? " You can still have the cutscenes later, on the Cutscenes page: from Steam, or from a PC that has the game, where WhiteRecomp Mod Sender makes them smaller and sends them here." : "")
                 + (chosen.fromPc() ? " The cutscenes from your PC take about " + size(chosen.sent().stream().mapToLong(CutscenesPage::sentBytes).sum()) + " more." : "");
     }
@@ -122,7 +122,7 @@ public record CutscenesPage(Cutscenes there, CutsceneChoice chosen, Language spo
 
     /** The same of the time: the download at 100 Mbit/s, and the rest as it was on a Snapdragon 8 Gen 2. */
     public static String timeAtFirst() {
-        return "About 25 minutes to download at 100 Mbit/s. The Build takes about 6 minutes on a Snapdragon 8 Gen 2, and the shaders after it "
+        return "About 25 minutes to download at 100 Mbit/s. The Build runs meanwhile, about 6 minutes on a Snapdragon 8 Gen 2, and the shaders after both take "
                 + "about 10 minutes and 500 MB. Then you can play. The cutscenes don't hold that up: they take another half hour to download, after the rest of the game, and smaller ones about "
                 + time(framesOfAll()) + " more to make.";
     }

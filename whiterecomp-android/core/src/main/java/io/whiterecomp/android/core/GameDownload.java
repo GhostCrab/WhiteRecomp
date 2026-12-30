@@ -91,6 +91,11 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         /** -1 when it isn't known. */
         long freeBytes(Path folder);
 
+        /** What setup's Build, which runs meanwhile, still needs of the same storage; 0 when none is to come or it goes elsewhere. */
+        default long bytesForTheBuild() {
+            return 0;
+        }
+
         /** Also true from the moment Play starts one. */
         boolean gameRuns();
 
@@ -598,6 +603,11 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
             @Override
             public long freeBytes(Path folder) {
                 return device.freeBytes(folder);
+            }
+
+            @Override
+            public long bytesForTheBuild() {
+                return device.bytesForTheBuild();
             }
 
             @Override

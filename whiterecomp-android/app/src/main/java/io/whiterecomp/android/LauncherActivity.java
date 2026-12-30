@@ -50,7 +50,7 @@ import java.util.function.Consumer;
  * and Builds (TabbedPage), or the guided setup (SetupPage). Which page that is, Home's state and setup's step are the core's
  * decisions (LauncherPage.java, Home.java, SetupFlow.java), looked up again whenever the Launcher comes forward. Files that
  * are being moved to another place, or downloaded, cutscenes that are made smaller, and a Build, go on then too, if something had cut that short
- * (MoveService, DownloadService, ConversionService, BuildService). Setup's Prepare step starts its work when the page shows it, and the Build after it (PrepareService, BuildService). A download that
+ * (MoveService, DownloadService, ConversionService, BuildService). Setup's Prepare step starts its work when the page shows it, or as soon as the game's download fetches something, and the Build after it (PrepareService, BuildService). A download that
  * isn't over has a bar above Home and setup (DownloadBarView), and one that
  * comes upon a metered connection has its question asked here, whatever the page (Metered). Now and then it asks the fork's releases for a
  * newer App (Updates).
@@ -237,8 +237,16 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
 
     /** The bar is brought up to date. Once only cutscenes are left the game is there, and setup and Home go on. */
     private void lookAtDownload() {
-        if (window.look(DownloadBar.isOn(shown.kind(), setupStep), page.firstFocus()) && shown.kind() == LauncherPage.Kind.HOME) show(shown);
+        boolean cameOrWent = window.look(DownloadBar.isOn(shown.kind(), setupStep), page.firstFocus());
+        if (cameOrWent && shown.redrawnWhenTheDeviceChanged() || setupGoesOn()) show(shown);
         if (home.next() == Home.Action.DOWNLOAD && DownloadService.status().running() && GameFiles.look(storage).state() == GameFiles.State.THERE) lookAgain();
+    }
+
+    /** Beside a download, setup shows another step: the Build began or ended, or the download was paused with nothing else at work. */
+    private boolean setupGoesOn() {
+        boolean downloads = DownloadService.status().running() || window.isShown();
+        boolean beside = setupStep == SetupFlow.Step.DOWNLOAD || setupStep == SetupFlow.Step.PREPARE || setupStep == SetupFlow.Step.BUILD;
+        return shown.kind() == LauncherPage.Kind.SETUP && downloads && beside && SetupFlow.card(setupResults(this, false)) != setupStep;
     }
 
     /** Every second while the Launcher is in front: the screen stays on while the Build or the shaders are at work (the core's ScreenOn). */
@@ -500,19 +508,24 @@ public final class LauncherActivity extends Activity implements HomePage.Actions
     private SetupPage setupPage(boolean wide) {
         SetupFlow.Results now = setupResults(this, ShaderFiles.look(this) == ShaderTurn.Verdict.PREPARE);
         // (nobody has to know about it: it begins by itself. Only from the screen, which Android lets start such work)
-        if (SetupFlow.buildsByItself(now) && inFront) BuildService.beginInSetup(this);
-        SetupFlow.Step step = SetupFlow.now(now);
+        if (SetupFlow.buildsByItself(now) && inFront) {
+            BuildService.beginInSetup(this);
+            now = setupResults(this, now.shadersDue());
+        }
+        SetupFlow.Step step = SetupFlow.card(now);
         setupStep = step;
         if (step == SetupFlow.Step.SHADERS && inFront && !ShaderService.running() && !ShaderService.status().endedShort()) ShaderService.run(this);
         if (inFront) ConversionService.continueUnfinished(this); // (begun beside the shaders, while the App is in front, it goes on after them by itself)
-        return new SetupPage(this, step, wide, new StoragePane(this, storage, places, this::lookAnew), steam, download, new PreparePane(this::lookAnew), build,
+        return new SetupPage(this, now, wide, new StoragePane(this, storage, places, this::lookAnew), steam, download, new PreparePane(this::lookAnew), build,
                 then -> DeviceFacts.look(this, storage, then), this, this::lookAnew);
     }
 
     static SetupFlow.Results setupResults(Context c, boolean shadersDue) {
         boolean library = GameLibrary.find(new AppFolder(c.getFilesDir())).isPresent();
         return new SetupFlow.Results(welcomedMark(c).exists(), GameFiles.look(new DeviceStorage(c)), Steam.account(c).signedIn(), PrepareService.step(c).done(), library,
-                library && shadersDue);
+                library && shadersDue,
+                SetupFlow.Download.of(DownloadService.records(c), DownloadService.status().running(), DownloadService.status().stage()),
+                PrepareService.status().running() || GameBuild.wanted(BuildService.files(c)));
     }
 
     private static File welcomedMark(Context c) {

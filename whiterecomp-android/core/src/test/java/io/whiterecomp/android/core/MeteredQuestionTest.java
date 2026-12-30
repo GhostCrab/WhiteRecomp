@@ -84,6 +84,30 @@ class MeteredQuestionTest {
         assertFalse(run("a").mayDownload(500));
     }
 
+    /** Setup's Prepare runs beside the game's download: the game's question is for both. */
+    @Test
+    void theYesToTheGamesQuestionIsForWhatTheBuildNeedsToo() throws IOException {
+        MeteredYes game = new MeteredYes(dir.resolve("game.txt"), "game"), build = new MeteredYes(dir.resolve("build.txt"), "build");
+        MeteredQuestion both = new MeteredQuestion(() -> metered, MeteredQuestion.yesToBoth(game, build));
+        MeteredQuestion prepare = new MeteredQuestion(() -> metered, build);
+        assertTrue(prepare.mayDownload(100));
+        metered = true; // (in the middle of both)
+        assertFalse(both.mayDownload(600));
+        assertFalse(prepare.mayDownload(100));
+        assertTrue(both.unanswered());
+        both.yes();
+        assertFalse(both.unanswered());
+        assertTrue(prepare.mayDownload(100)); // (nobody asks for it)
+        assertEquals(OptionalLong.empty(), prepare.open());
+        assertTrue(new MeteredQuestion(() -> true, game).mayDownload(1));
+    }
+
+    @Test
+    void theGamesQuestionNamesWhatTheBuildNeeds() {
+        assertEquals("Download the game over this connection?", MeteredQuestion.ofTheGame(0));
+        assertEquals("Download the game and what its Build needs over this connection?", MeteredQuestion.ofTheGame(112_000_000));
+    }
+
     /** An answer can come as the question is taken back: a press on what was still on the screen. */
     @Test
     void aNoToAQuestionTakenBackEndsNothing() {

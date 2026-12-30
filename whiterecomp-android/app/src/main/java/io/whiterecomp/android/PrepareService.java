@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.os.SystemClock;
 import android.util.Log;
 import io.whiterecomp.android.core.mods.ModTurn;
+import io.whiterecomp.android.core.GameLibrary;
 import io.whiterecomp.android.core.MeteredQuestion;
 import io.whiterecomp.android.core.Prepare;
 import io.whiterecomp.android.core.build.GameBuild;
@@ -16,7 +17,7 @@ import java.nio.file.Path;
 
 /**
  * Setup's Prepare step (the core's Prepare) with the App out of sight and the screen off (WorkService). The setup page starts it
- * by itself when that step is due, together with the Build that follows it (BuildService), and reads how far it is from {@link #status}. What ended it early leaves the step due, so
+ * by itself when that step is due, or the game's download does once it fetches (DownloadService), together with the Build that follows it (BuildService), and reads how far it is from {@link #status}. What ended it early leaves the step due, so
  * the page starts it again; after a problem that it showed, the Player does, or an App started afresh. A rebuild for which something is
  * missing, as for a newer pinned release, begins with it too (BuildService).
  */
@@ -47,10 +48,28 @@ public final class PrepareService extends WorkService {
     }
 
     /** Does the step, unless that is happening already. */
-    static void run(Context context) {
+    static synchronized void run(Context context) {
         if (status.running() || BuildService.running(context) || ImportService.holds(ModTurn.Work.BUILD)) return; // (never under a Build: it reads what this would write over)
         status = new Status(true, null, 0, 0, "", false);
-        context.startForegroundService(new Intent(context, PrepareService.class));
+        try {
+            context.startForegroundService(new Intent(context, PrepareService.class));
+        } catch (IllegalStateException e) { // (begun by the game's download as the Player left the App: Android may start nothing then)
+            Log.w(LauncherActivity.TAG, "Prepare begins when the App is in front again", e);
+            status = IDLE;
+        }
+    }
+
+    /** How much of what the game's question about a metered connection is for is this step's: on the way to the first game library the two run side by side. */
+    static long bytesBesideTheDownload(Context context) {
+        return GameLibrary.find(new AppFolder(context.getFilesDir())).isPresent() ? 0 : step(context).bytesToCome();
+    }
+
+    /** The Player's no to that question is for this step too, whether it runs or waited for the answer. */
+    static void declineWithTheGame(Context context) {
+        if (bytesBesideTheDownload(context) == 0) return;
+        if (Metered.decline(Metered.What.PREPARE) || status.running()) return;
+        takeTheBuildBack(context);
+        status = DECLINED;
     }
 
     /** The same, unless something is wrong that the Player was told about. */
@@ -58,10 +77,10 @@ public final class PrepareService extends WorkService {
         if (!toldWhyNot(context)) run(context);
     }
 
-    /** After a no to a metered connection, another one is all that it takes. */
+    /** After a no to a metered connection, another one is all that it takes, or a yes to the game's next question. */
     static boolean toldWhyNot(Context context) {
         Status now = status;
-        return !now.problem().isEmpty() && !(now.declined() && !Metered.now(context));
+        return !now.problem().isEmpty() && !(now.declined() && (!Metered.now(context) || step(context).meteredYes().yes()));
     }
 
     public PrepareService() {
@@ -100,7 +119,7 @@ public final class PrepareService extends WorkService {
         } catch (StoppedException e) {
             Log.i(LauncherActivity.TAG, "Prepare was stopped");
             if (!metered.declined()) return IDLE;
-            takeTheBuildBack();
+            takeTheBuildBack(this);
             return DECLINED;
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "Prepare ended", e);
@@ -111,9 +130,9 @@ public final class PrepareService extends WorkService {
     }
 
     /** The one that waited for this: otherwise it would begin by itself on some other day. */
-    private void takeTheBuildBack() {
+    private static void takeTheBuildBack(Context context) {
         try {
-            GameBuild.unwant(BuildService.files(this));
+            GameBuild.unwant(BuildService.files(context));
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "that no Build is wanted can't be kept", e);
         }

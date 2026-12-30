@@ -82,7 +82,7 @@ class SetupWithCutscenesTest extends InEachLanguage {
         }
 
         SetupFlow.Results results() {
-            return new SetupFlow.Results(true, GameFiles.look(files.storage()), true, library, library, shadersDue);
+            return new SetupFlow.Results(true, GameFiles.look(files.storage()), true, library, library, shadersDue, SetupFlow.Download.NONE, false);
         }
 
         /** Whether the App goes on into the cutscenes by itself now (ConversionService.continueUnfinished). */
