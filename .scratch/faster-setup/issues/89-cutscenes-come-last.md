@@ -47,9 +47,7 @@
 
 **Open:** the test App is left on the Thor Max.
 
-**To decide:**
-- Making cutscenes smaller comes after setup and isn't on the bar. Should it be?
-- The bar opens Settings, Steam. B goes to Home from there, not back to setup.
+**Decided by the owner (2026-12-29):** as built. The bar shows the game's download alone, not the making of smaller cutscenes. It opens Settings, Steam, from where B goes to Home.
 
 **To reuse:** `GameDownload.onlyCutscenesLeft`. On the Nova, shaders were 4 % slower beside a download (8,686 combinations in 30 s against 9,033), and the download went from 5 to 4 MB/s.
 
