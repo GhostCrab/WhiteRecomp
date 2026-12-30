@@ -34,6 +34,6 @@ Seen on the Nova over Wi-Fi: seven cutscenes, 593 MB, with a break, a game in th
 
 **Not seen on a device:** the notification, the screen off, a low battery, too little room. The speed wasn't measured.
 
-**Open (owner):** the words, from `87-*.png`, and the program's name.
+**The owner decided (2026-12-29):** the words are fine, and the name Mod Sender stays.
 
 The full notes are in git: `git show 1ca9384:.scratch/cutscenes/issues/87-the-pc-program-sends-finished-cutscenes.md`.

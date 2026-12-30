@@ -1,6 +1,6 @@
 # Spec: Smaller cutscenes
 
-Status: ready-for-agent
+Status: resolved (tickets 80 to 88, 2026-12-29; 105 is in the backlog; the full runs of 86 and 88 were left out; all English ones in Good, made on the Thor Max by the owner: 65 minutes, 7.97 GB)
 
 Vocabulary: `GLOSSARY.md` (**Cutscene**, **Smaller cutscene**, **Build**, **Bundle**, **Runtime**, **Upstream**, **App storage**, **Player**). Decisions on record: ADR 0001 (nothing of Upstream's code in the App), ADR 0002 (hooks before patches, the touchpoints ledger). The owner's answers behind it, with the facts found: `decisions-2026-12-24.md` beside this file. It builds on v1's spec, `.scratch/whiterecomp-android/spec.md` (the download and Repair), on the shaders', `.scratch/shaders/spec.md` (the game's library at work without being played), and on the Mods', `.scratch/mods/spec.md` (the PC program).
 
@@ -120,7 +120,7 @@ With a PC I can have that done there instead. A small program converts the cutsc
   | **Good** | `rate=4500000`, `coarsest=26` | `--crf 20` | about 8 GB |
   | **Smallest** | `rate=2000000`, `coarsest=30` | `--crf 25` | about 5 GB |
 
-- **H.264 stays, not H.265.** Tried once (ticket 81): H.265 plays through the Runtime as it is on the Nova, not tried on the Thor Max, and saves about a quarter at the same look. An open decision there.
+- **H.264 stays, not H.265.** Tried once (ticket 81): H.265 plays through the Runtime as it is on the Nova, not tried on the Thor Max, and saves about a quarter at the same look. The owner decided for H.264 (2026-12-29).
 
 ### Converting on the handheld
 
@@ -147,7 +147,7 @@ With a PC I can have that done there instead. A small program converts the cutsc
 
 - **The choice** is in setup's Download step and, later, on a **Cutscenes** page in Settings, where "Include cutscenes" was on the Steam tab. Each row says what is downloaded and what stays.
 - **Default:** Smaller where it fits, else None. With Japanese voices, for which there is no Smaller, Original where it fits, else None (the owner, 2026-12-28).
-- **"I'll send them from my PC"** stands beside Smaller. Nothing is downloaded then, Home says that the cutscenes are awaited, and the choice can be taken back.
+- **"I'll send them from my PC"** stands beside Smaller. Nothing is downloaded then, Home says that the cutscenes are awaited, and the choice can be taken back. The quality isn't asked: it is Good (the owner, 2026-12-29).
 - **Home** has a line while cutscenes are missing: how many of how many are ready, or why it waits.
 - **Deleting is always asked about,** with the space it frees: None, the other language, and Make smaller, which also says that going back means a download.
 - **The voices option** says when that language's cutscenes aren't there and leads to the page.

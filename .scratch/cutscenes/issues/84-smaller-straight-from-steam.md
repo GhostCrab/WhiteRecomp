@@ -33,6 +33,6 @@ Seen on the Nova: `z020_us` and `z022_us` from the real Steam to playing, with W
 
 **Not seen on a device:** a game, a low battery or too little room during a download; a sign-in that Steam itself ended.
 
-**Open (owner):** the new words, from the pictures `84-*.png`.
+**The owner decided (2026-12-29):** the new words are fine.
 
 The full notes are in git: `git show 1ca9384:.scratch/cutscenes/issues/84-smaller-straight-from-steam.md`.

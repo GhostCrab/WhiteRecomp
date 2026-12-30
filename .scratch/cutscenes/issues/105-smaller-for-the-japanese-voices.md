@@ -8,7 +8,7 @@
 
 **Blocks:** None
 
-**Status:** ready-for-agent
+**Status:** backlog
 
 - [ ] Wherever a page, a question, setup, Home, a notification or the PC program treats Smaller as English only, it goes by the language of the voices. The sentence "Smaller cutscenes are there for the English voices only" goes
 - [ ] Setup picks the same for both: Smaller where it fits, else None. This replaces "Original where it fits" for Japanese voices, the owner's answer of the same evening
@@ -20,3 +20,7 @@
 - [ ] JVM tests: those of the English way that go by language run for both
 - [ ] On one handheld: one short Japanese file made smaller, and a peek at a Japanese cutscene that plays from its MP4
 - [ ] The spec says it: story 9, "Default", and the first line of "Out of Scope"
+
+## Comments
+
+Put off by the owner, 2026-12-29. Half built, its tests fail: uncommitted in the worktree `whiterecomp-wt-ticket-105` (branch `ticket-105`), which stays.

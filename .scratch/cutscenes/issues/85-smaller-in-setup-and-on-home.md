@@ -35,6 +35,6 @@ Seen on the Nova: a new Player's setup in the test App from Welcome to the notif
 
 **Not tried on a device:** a metered connection, too little space, Japanese voices in setup, Home on the Thor's wide screen.
 
-**Open (owner):** the new words, from `85-*.png`.
+**The owner decided (2026-12-29):** the new words are fine.
 
 The full notes are in git: `git show 1ca9384:.scratch/cutscenes/issues/85-smaller-in-setup-and-on-home.md`.
