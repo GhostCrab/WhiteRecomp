@@ -14,7 +14,6 @@ Tickets under `.scratch/<feature>/issues/` are worked one per session in a fixed
       - **The device check scripts are for a release, a new Upstream release, or when the owner asks** (`whiterecomp-android/device-checks/run.sh`). When a ticket changes what a script presses or reads, update the script and say in Comments that it hasn't been run. Write a new script only for what `run.sh` should cover from then on.
    3. Run the `mattpocock-skills:code-review` skill against `git diff --cached HEAD`, with the ticket as its spec:
       - Give the Spec reviewer the "Open decisions settled" sections of the resolved tickets this one builds on, as decisions already made.
-      - Give the Spec reviewer every claim you made that a case is unreachable, for it to check.
       - Tell both reviewers that the ticket's Comments and Status are written after the review, and to read each changed file as staged (`git show :path`): the working tree moves on while they read.
    4. Append a `## Comments` entry to the ticket listing:
       - what was built, with the tests added and the seam each sits at
@@ -45,7 +44,7 @@ When a spec's tickets are built side by side (`/implement-spec`), each ticket ge
 
 It also sets an hourly wake-up (`CronCreate`, recurring; it fires only while the session is idle), because a usage limit ends every agent and nothing else resumes the run: one stood still from 3:20 to 6:44, with a game open in a battle. Its prompt names the skill and its argument as the owner gave them, and says: "Continue this run where it stands: resume the agents that a limit cut off, with SendMessage, after looking at their worktrees and handhelds. Nothing to resume: end the turn. The run is finished: delete this wake-up and start nothing else." The orchestrator deletes it (`CronDelete`) before its closing summary.
 
-**What holds in every run,** so that the owner's prompt needs only what is special about this one (the spec, the models, files and reserved handhelds, claims to break):
+**What holds in every run,** so that the owner's prompt needs only what is special about this one (the spec, the models, files and reserved handhelds):
 
 - Only the named spec's tickets are built. What turns up beyond them is written down.
 - **These wait for the owner,** and the run goes on with the rest: what the backlog holds; publishing, tags, releases, contacting Upstream; whatever reaches Steam; whatever could lose Saves or game files; changes to the PC's setup (installs, firewall, services, a USB connection that adds a network adapter); restarting a handheld, a purchase, a sign-in, a download from Nexus.

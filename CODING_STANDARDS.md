@@ -7,6 +7,7 @@ Read at review time. Mechanical rules live in `scripts/check.sh` instead (forbid
 - **A function does what its name says.** A stub that returns its input unchanged, or a comment saying the real version comes later, is a defect.
 - **Ports are defined where they are used**, as a narrow interface in the module that consumes them, with an adapter over the concrete implementation.
 - **Prefactors fit their consumers.** A function built for a later ticket takes the types that ticket's module already holds (its ports), not only what today's caller has.
+- **A test earns its time:** it covers a decision or a failure that would cost a Player files or money, once.
 - **Tests check observable behaviour at the agreed seams**, never internal call order or private state. A test sits at the seam its ticket names:
   - **Seam 1, the App's core behind its ports**: JVM tests drive a core module through its public interface with fake ports, and check what it decides.
   - **Seam 2, the real device over adb, judged by what it produced**: adb scripts install, Build and launch, and check the outcome: the Build's output and the game library before the game runs, the Runtime's `ff13.log` once it does.
