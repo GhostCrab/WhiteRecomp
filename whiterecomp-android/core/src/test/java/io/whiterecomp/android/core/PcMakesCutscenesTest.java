@@ -57,7 +57,7 @@ class PcMakesCutscenesTest extends PcMakesCutscenesRig {
         assertEquals("BelowNormal", word(call, "priority"));
         assertEquals(here >= 4 ? here - 2 : Math.max(1, here - 1), has, call);
         assertEquals(has, Integer.parseInt(word(call, "threads")), call);
-        assertTrue(call.contains(" in=" + temp.resolve("WhiteRecompModSender")), call); // (never the game's folder, nor the one it was started from)
+        assertTrue(call.contains(" in=" + temp.toRealPath().resolve("WhiteRecompModSender")), call); // (never the game's folder, nor the one it was started from)
         assertTrue(record().trim().endsWith(" smallest"), record());
 
         assertEquals(0, make("--files", "z010_us", "--quality", "good").code());
