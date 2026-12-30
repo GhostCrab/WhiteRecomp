@@ -13,8 +13,8 @@ namespace ModSender
     static class Cutscenes
     {
         const string Folder = "FINAL FANTASY XIII";
-        /// What the names of the files with the English voices have after the number.
-        const string English = "_us";
+        /// The languages of the voices, by the names that the App uses for them, and what the names of their files have after the number.
+        static readonly string[][] Languages = { new string[] { "English", "_us" }, new string[] { "Japanese", "" } };
 
         /// The game's folder: the launcher's own setting, else where Steam has it, by the launcher's rules (its game.odin). Null when there is none.
         public static string Game(string data)
@@ -79,21 +79,29 @@ namespace ModSender
             return all;
         }
 
-        /// The game's English files of which there is at least one finished cutscene, in the story's order.
+        /// The game's files of which there is at least one finished cutscene, in the story's order.
         public static List<Mod> Finished(string game)
         {
             return All(game).FindAll(file => file.Files.Count > 0);
         }
 
-        /// The game's English files with cutscenes, in the story's order, each with all of its cutscenes (Scenes) and those that are finished
+        /// The game's files with cutscenes, in the story's order for one language after the other, each with all of its cutscenes (Scenes) and those that are finished
         /// (Files). What a conversion that was cut short left has other names (NAME.mp4.video.tmp.mp4) and isn't looked at; an MP4 that isn't
         /// whole counts as missing.
         public static List<Mod> All(string game)
         {
-            return All(game, English);
+            List<Mod> files = new List<Mod>();
+            foreach (string[] language in Languages) files.AddRange(All(game, language[0], language[1]));
+            return files;
         }
 
-        static List<Mod> All(string game, string voices)
+        /// Those that the App has said it wants the cutscenes of; an App that doesn't say it wants the English ones.
+        public static List<Mod> For(List<Mod> files, ICollection<string> voices)
+        {
+            return files.FindAll(file => voices.Count == 0 ? file.Voices == Languages[0][0] : voices.Contains(file.Voices));
+        }
+
+        static List<Mod> All(string game, string language, string voices)
         {
             List<Mod> files = new List<Mod>();
             string folder = Path.Combine(game, "white_data", "movie");
@@ -107,7 +115,7 @@ namespace ModSender
                 List<long[]> scenes = Scenes(original);
                 if (scenes.Count == 0) continue;
                 string word = name.Substring(0, name.IndexOf('.'));
-                Mod file = new Mod { Id = Int32.Parse(name.Substring(1, 3)), Word = word, Label = word, Folder = folder, IndexName = name + ".heads" };
+                Mod file = new Mod { Id = Int32.Parse(name.Substring(1, 3)), Word = word, Label = word, Voices = language, Folder = folder, IndexName = name + ".heads" };
                 StringBuilder index = new StringBuilder();
                 long length = new FileInfo(original).Length;
                 int broken = 0;

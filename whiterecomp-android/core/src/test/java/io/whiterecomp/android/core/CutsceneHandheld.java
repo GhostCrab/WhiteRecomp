@@ -16,7 +16,7 @@ import java.util.List;
 
 /** A handheld that waits for cutscenes from a PC: real files in a temporary folder, and what a test has it do meanwhile. */
 final class CutsceneHandheld implements PcReceiver.Host, ModImport.Device, PcCutscenes.Device {
-    static final CutsceneChoice FROM_PC = CutsceneChoice.NONE.sent();
+    static final CutsceneChoice FROM_PC = CutsceneChoice.NONE.sent(Language.ENGLISH);
 
     volatile Path game;
     final DownloadDevice records;
@@ -30,7 +30,7 @@ final class CutsceneHandheld implements PcReceiver.Host, ModImport.Device, PcCut
     final List<Boolean> wrong = Collections.synchronizedList(new ArrayList<>());
 
     /** @param top a folder for it, which isn't there yet; the game in it has these originals, and stand-ins for the others */
-    CutsceneHandheld(Path top, Original... originals) throws IOException {
+    CutsceneHandheld(Path top, Language language, Original... originals) throws IOException {
         Files.createDirectories(top);
         game = Files.createDirectory(top.resolve("FINAL FANTASY XIII"));
         records = new DownloadDevice(top);
@@ -39,7 +39,7 @@ final class CutsceneHandheld implements PcReceiver.Host, ModImport.Device, PcCut
         Files.createDirectories(game.resolve(GameFiles.PROGRAM).getParent());
         Files.write(game.resolve(GameFiles.PROGRAM), new byte[9]);
         MadeUpCutscenes.indexes(game);
-        wants(FROM_PC);
+        wants(CutsceneChoice.NONE.sent(language));
     }
 
     void wants(CutsceneChoice choice) {

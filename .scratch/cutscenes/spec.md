@@ -1,6 +1,6 @@
 # Spec: Smaller cutscenes
 
-Status: resolved (tickets 80 to 88, 2026-12-29; 105 is in the backlog; the full runs of 86 and 88 were left out; all English ones in Good, made on the Thor Max by the owner: 65 minutes, 7.97 GB)
+Status: resolved (tickets 80 to 88 and 105, 2026-12-29; the full runs of 86 and 88 were left out; all English ones in Good, made on the Thor Max by the owner: 65 minutes, 7.97 GB)
 
 Vocabulary: `GLOSSARY.md` (**Cutscene**, **Smaller cutscene**, **Build**, **Bundle**, **Runtime**, **Upstream**, **App storage**, **Player**). Decisions on record: ADR 0001 (nothing of Upstream's code in the App), ADR 0002 (hooks before patches, the touchpoints ledger). The owner's answers behind it, with the facts found: `decisions-2026-12-24.md` beside this file. It builds on v1's spec, `.scratch/whiterecomp-android/spec.md` (the download and Repair), on the shaders', `.scratch/shaders/spec.md` (the game's library at work without being played), and on the Mods', `.scratch/mods/spec.md` (the PC program).
 
@@ -14,10 +14,10 @@ The game's **cutscenes** are more than two thirds of its size: 43 GB beside 19 G
 
 Where the App asked "Include cutscenes" there are three choices:
 
-| Choice | What I get | Space, English |
+| Choice | What I get | Space, one language |
 |---|---|---|
 | **Original** | the game's own files, in the language of my voices | about 21 GB |
-| **Smaller** | the English cutscenes made anew, in the quality I pick | about 8 GB (Good) or 5 GB (Smallest) |
+| **Smaller** | the cutscenes in the language of my voices made anew, in the quality I pick | about 8 GB (Good) or 5 GB (Smallest) |
 | **None** | the game goes on where a cutscene would be | none |
 
 With **Smaller** the handheld does the work by itself after the **Build** and the shaders. It takes one file at a time: download, convert, check, delete the original. So it never needs the room for all of them. I can play meanwhile, and a cutscene that isn't ready is skipped.
@@ -36,7 +36,7 @@ With a PC I can have that done there instead. A small program converts the cutsc
 6. As a Player, I want the pictures of both levels to have been looked at on a handheld, so that neither is a bad choice.
 7. As a Player, I want only the cutscenes of my voice language to be downloaded, so that half of the 43 GB is never fetched.
 8. As a Player who wants both languages, I want to add the other one's originals, so that I can switch.
-9. As a Player with Japanese voices, I want to be told that Smaller is there for English only, so that I choose Original or None knowingly.
+9. As a Player with Japanese voices, I want the same choices as with English ones, so that my language costs me nothing. *(Before 2026-12-28: to be told that Smaller is there for English only. Ticket 105)*
 
 ### On the handheld
 
@@ -115,7 +115,7 @@ With a PC I can have that done there instead. A small program converts the cutsc
 - **Never larger than 1280x720.** All originals have that size, so the device's screen decides nothing.
 - **Two levels, Good and Smallest; Good is the default** (the owner, 2026-12-28, after the trial's clips). Each has an average rate, a bound on how coarse a picture may get, and a value for the PC that looks like it:
 
-  | Level | On the handheld (`smaller.c`'s request) | On the PC (Upstream's converter) | All English cutscenes |
+  | Level | On the handheld (`smaller.c`'s request) | On the PC (Upstream's converter) | All cutscenes of one language |
   |---|---|---|---|
   | **Good** | `rate=4500000`, `coarsest=26` | `--crf 20` | about 8 GB |
   | **Smallest** | `rate=2000000`, `coarsest=30` | `--crf 25` | about 5 GB |
@@ -146,7 +146,8 @@ With a PC I can have that done there instead. A small program converts the cutsc
 ### In the App
 
 - **The choice** is in setup's Download step and, later, on a **Cutscenes** page in Settings, where "Include cutscenes" was on the Steam tab. Each row says what is downloaded and what stays.
-- **Default:** Smaller where it fits, else None. With Japanese voices, for which there is no Smaller, Original where it fits, else None (the owner, 2026-12-28).
+- **Default:** Smaller where it fits, else None, in the language of the voices, English or Japanese (the owner, 2026-12-28).
+- **Each language is chosen by itself.** The choices are those of the voices, and what was chosen for the other language stays until the Player takes it away.
 - **"I'll send them from my PC"** stands beside Smaller. Nothing is downloaded then, Home says that the cutscenes are awaited, and the choice can be taken back. The quality isn't asked: it is Good (the owner, 2026-12-29).
 - **Home** has a line while cutscenes are missing: how many of how many are ready, or why it waits.
 - **Deleting is always asked about,** with the space it frees: None, the other language, and Make smaller, which also says that going back means a download.
@@ -160,7 +161,7 @@ With a PC I can have that done there instead. A small program converts the cutsc
 - **One cutscene at a time** goes into a folder of the program's own, is sent, and is deleted once the App has confirmed it. The game's folder is only read.
 - **MP4s that are there already** beside the game's cutscenes are offered first, with a word that their quality is Upstream's. Leftovers of a conversion that was cut short are not taken: each is checked as below.
 - **The App tells the program** which cutscenes it still needs and the chosen quality. The program sends the index with them, since the App has no original to make it from.
-- **The App takes only** the names of the game's own cutscenes with their two kinds of files, into their own place. It checks each as one of its own.
+- **The App takes only** the names of the game's own cutscenes, in the languages that it asked for, with their two kinds of files, into their own place. It checks each as one of its own.
 
 ## Testing Decisions
 
@@ -187,7 +188,6 @@ With a PC I can have that done there instead. A small program converts the cutsc
 
 ## Out of Scope
 
-- **Smaller Japanese cutscenes,** for now. The two languages differ by name alone in all that is described here, so that nothing has to be built anew for it.
 - **Larger or sharper pictures,** more frames, HD cutscenes from others, and the PS3's cutscenes.
 - **A size of picture that depends on the device's screen.**
 - **Converting while the game runs,** and converting a cutscene in the moment it is needed.
@@ -212,7 +212,7 @@ No limit is set on the time. If converting on the handheld doesn't work, the PC 
 **Settled while writing this, for the owner to look over:**
 
 1. The choice moves from Settings' Steam tab to a Cutscenes page of its own
-2. Smaller is the default only where it fits, and None where it doesn't. *(With Japanese voices it is Original where it fits: the owner, 2026-12-28)*
+2. Smaller is the default only where it fits, and None where it doesn't. With Japanese voices too *(the owner, 2026-12-28)*
 3. While the game runs, the originals' download waits too, not only the converting
 4. A cutscene that fails twice keeps its original, so that it still plays
 5. Existing downloads "with cutscenes" count as Original in both languages, so nothing is taken from those Players

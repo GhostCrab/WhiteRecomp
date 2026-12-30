@@ -11,6 +11,7 @@ import android.util.Log;
 import io.whiterecomp.android.core.mods.ModTurn;
 import io.whiterecomp.android.core.CutsceneChoice;
 import io.whiterecomp.android.core.CutsceneConversion;
+import io.whiterecomp.android.core.Cutscenes.Language;
 import io.whiterecomp.android.core.CutscenesPage;
 import io.whiterecomp.android.core.GameDownload;
 import io.whiterecomp.android.core.GameDownload.Stage;
@@ -333,8 +334,8 @@ public final class DownloadService extends WorkService {
         }
 
         @Override
-        public void smallerIsDamaged() throws IOException {
-            CutsceneConversion.repair(ConversionService.records(DownloadService.this), this);
+        public void smallerIsDamaged(Language language) throws IOException {
+            CutsceneConversion.repair(ConversionService.records(DownloadService.this), this, language);
         }
     }
 }

@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.util.Log;
 import android.widget.LinearLayout;
+import io.whiterecomp.android.core.CutsceneChoice;
 import io.whiterecomp.android.core.CutsceneConversion;
 import io.whiterecomp.android.core.Cutscenes;
 import io.whiterecomp.android.core.CutscenesPage;
@@ -69,7 +70,7 @@ final class CutscenesPane implements TabbedPage.Content {
         looks = false; // (what was pressed on the page before is forgotten)
         if (receives || ImportService.takesCutscenes()) {
             receives = true;
-            new ReceiveSection(activity, true).show(pane);
+            new ReceiveSection(activity, CutscenesPage.receives(GameDownload.last(DownloadService.records(activity)).map(GameDownload::cutscenes).orElse(CutsceneChoice.NONE))).show(pane);
             return;
         }
         // (one that runs is waited for, and one that isn't over can be given another choice)
@@ -103,7 +104,7 @@ final class CutscenesPane implements TabbedPage.Content {
             if (!problem.isEmpty()) Ui.below(pane, Ui.warning(activity, problem), 8);
         }
         // (what a Player who picked them comes for stands before the choices, which fill the Nova's screen: "Go on", or the way to their PC)
-        boolean smaller = page.chosen().smaller() != null;
+        boolean smaller = page.chosen().makesSmaller();
         showVoices(pane, page, !underWay);
         if (!underWay && page.chosen().fromPc()) Ui.below(pane, Ui.control(activity, 0, ReceiveSection.NAME, Ui.Kind.PRIMARY, this::receive), 12);
         if (!underWay && smaller) showSmaller(pane, page, making.problem());
@@ -147,7 +148,7 @@ final class CutscenesPane implements TabbedPage.Content {
     /** What can be made smaller, or what became of it. */
     private void showSmaller(LinearLayout pane, CutscenesPage page, String problem) {
         CutsceneConversion.Records records = ConversionService.records(activity);
-        Optional<String> givenUp = page.chosen().smaller() == null ? Optional.empty() : CutscenesPage.givenUp(CutsceneConversion.givenUp(records));
+        Optional<String> givenUp = !page.chosen().makesSmaller() ? Optional.empty() : CutscenesPage.givenUp(CutsceneConversion.givenUp(records));
         boolean paused = CutsceneConversion.paused(records);
         if (!problem.isEmpty()) Ui.below(pane, Ui.warning(activity, problem), 10);
         givenUp.ifPresent(names -> Ui.below(pane, Ui.warning(activity, names), 10));
@@ -170,7 +171,6 @@ final class CutscenesPane implements TabbedPage.Content {
         for (CutscenesPage.Row row : page.makeSmaller()) {
             Ui.below(pane, Ui.row(activity, row.label(), row.note(), "", () -> press(page, row.change())), 10);
         }
-        page.englishOnly().ifPresent(note -> Ui.below(pane, Ui.body(activity, note), 8));
     }
 
     private void goOn(LinearLayout pane, String label, Runnable what) {
@@ -194,7 +194,7 @@ final class CutscenesPane implements TabbedPage.Content {
 
     private void ask(CutscenesPage page, Change change) {
         DeviceCutscenes.ask(activity, page, change, () -> open.accept(LauncherPage.STEAM), () -> open.accept(LauncherPage.BUILD_NOW), () -> ConversionService.instead(activity, () -> {
-            if (page.makesSmaller(change)) act(() -> ConversionService.begin(activity, change, page.toDownload(change) > 0));
+            if (page.makesSmaller(change)) act(() -> ConversionService.begin(activity, change, page.fromSteam(change)));
             else if (page.awaits(change)) await(change);
             else begin(change);
         }));
@@ -209,7 +209,7 @@ final class CutscenesPane implements TabbedPage.Content {
     private void await(Change change) {
         boolean kept = false;
         try {
-            kept = PcCutscenes.await(DownloadService.records(activity), change.choice());
+            kept = PcCutscenes.await(DownloadService.records(activity), change.choice(), change.thenAsk());
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "the choice of cutscenes can't be kept", e); // (the download says so)
         }

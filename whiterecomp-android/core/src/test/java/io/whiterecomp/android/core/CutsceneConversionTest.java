@@ -38,17 +38,21 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.EnumSource;
 
+@ParameterizedClass(name = "{0}")
+@EnumSource(Language.class)
 @Timeout(120)
-class CutsceneConversionTest {
-    private static final CutsceneChoice ENGLISH = CutsceneChoice.original(Language.ENGLISH), SMALLER = ENGLISH.made(SmallerLevel.GOOD);
+class CutsceneConversionTest extends InEachLanguage {
+    private final CutsceneChoice ENGLISH = CutsceneChoice.original(language), SMALLER = ENGLISH.made(language, SmallerLevel.GOOD);
     /** One cutscene, three and five. */
-    private static final Original SHORT = english("020"), THREE = english("010"), FIVE = english("015");
+    private final Original SHORT = file("020"), THREE = file("010"), FIVE = file("015");
 
     @TempDir Path temp;
 
-    private static Original english(String number) {
-        return Cutscenes.ALL.stream().filter(f -> f.language() == Language.ENGLISH && f.number().equals(number)).findFirst().orElseThrow();
+    CutsceneConversionTest(Language language) {
+        super(language);
     }
 
     @AfterEach
@@ -57,7 +61,7 @@ class CutsceneConversionTest {
     }
 
     private World world(Original... originals) throws IOException {
-        return new World(temp, originals);
+        return new World(temp, language, originals);
     }
 
     /** What the converter does with a cutscene. */
@@ -104,9 +108,11 @@ class CutsceneConversionTest {
         volatile boolean alive;
 
         private final Path temp;
+        final Language language; // (of the cutscenes that are asked for)
 
-        World(Path temp, Original... originals) throws IOException {
+        World(Path temp, Language language, Original... originals) throws IOException {
             this.temp = temp;
+            this.language = language;
             Path top = Files.createTempDirectory(temp, "device");
             game = Files.createDirectory(top.resolve("FINAL FANTASY XIII"));
             files = new DownloadDevice(top);
@@ -118,7 +124,7 @@ class CutsceneConversionTest {
         }
 
         World asked() throws IOException {
-            assertTrue(CutsceneConversion.begin(this, files, SMALLER, false));
+            assertTrue(CutsceneConversion.begin(this, files, CutsceneChoice.original(language).made(language, SmallerLevel.GOOD), Set.of(), null));
             return this;
         }
 
@@ -331,7 +337,7 @@ class CutsceneConversionTest {
     void eachFileIsMadeWholeAndGivesItsOriginalBack() throws IOException {
         World w = world(SHORT, THREE).asked();
         w.run();
-        assertEquals(List.of("z010_us.win32.mp4", "z010_us.win32_118867312.mp4", "z010_us.win32_290475520.mp4", "z020_us.win32.mp4"), w.started);
+        assertEquals(in(List.of("z010_us.win32.mp4", "z010_us.win32_118867312.mp4", "z010_us.win32_290475520.mp4", "z020_us.win32.mp4")), w.started);
         assertEquals(State.SMALLER, w.state(THREE));
         assertEquals(State.SMALLER, w.state(SHORT));
         assertEquals(State.STAND_IN, w.state(FIVE)); // (nothing was there to make it from)
@@ -343,7 +349,7 @@ class CutsceneConversionTest {
         // (what is noted is what the file is: its size, and its SHA-256 by the shell's own word for "abc" below)
         byte[] mp4 = MadeUpMp4.of(CutsceneIndex.scenes(SHORT).get(0));
         String line = Files.readAllLines(w.game.resolve(SmallerCutscenes.RECORD)).get(3);
-        assertTrue(line.startsWith("z020_us.win32.mp4 " + mp4.length + " "), line);
+        assertTrue(line.startsWith(in("z020_us.win32.mp4 ") + mp4.length + " "), line);
         assertTrue(line.endsWith(" good"), line);
         assertEquals(64, line.split(" ")[2].length());
     }
@@ -354,11 +360,11 @@ class CutsceneConversionTest {
         List<Integer> there = new ArrayList<>();
         w.whileMaking = () -> {
             assertEquals(State.ORIGINAL, w.state(THREE));
-            there.add(Cutscenes.look(w.game).count(Language.ENGLISH).smaller());
+            there.add(Cutscenes.look(w.game).count(language).smaller());
         };
         w.run();
         assertEquals(Set.of(0, 1, 2), new HashSet<>(there));
-        assertEquals(new Cutscenes.Count(3, 0, 103), Cutscenes.look(w.game).count(Language.ENGLISH));
+        assertEquals(new Cutscenes.Count(3, 0, 103), Cutscenes.look(w.game).count(language));
     }
 
     /** The process ended: before the choice is kept, with one noted and not in its place, and with all of a file there beside its original. */
@@ -393,7 +399,7 @@ class CutsceneConversionTest {
     @Test
     void oneThatWasMadeAndNotNotedIsTaken() throws IOException {
         World w = world(SHORT).asked();
-        Files.write(w.game.resolve("white_data/movie/z020_us.win32.mp4.good.new"), MadeUpMp4.of(CutsceneIndex.scenes(SHORT).get(0)));
+        Files.write(w.game.resolve(in("white_data/movie/z020_us.win32.mp4.good.new")), MadeUpMp4.of(CutsceneIndex.scenes(SHORT).get(0)));
         w.run();
         assertEquals(List.of(), w.started);
         assertEquals(State.SMALLER, w.state(SHORT));
@@ -407,7 +413,7 @@ class CutsceneConversionTest {
         Files.write(SmallerCutscenes.of(THREE).get(0).in(w.game), new MadeUpMp4(12).bytes());
         w.run();
         assertEquals(3, w.started.size());
-        assertFalse(w.started.contains("z020_us.win32.mp4"));
+        assertFalse(w.started.contains(in("z020_us.win32.mp4")));
         w.everyOnePlays("at the end", SHORT, THREE);
     }
 
@@ -459,7 +465,7 @@ class CutsceneConversionTest {
         Path mp4 = SmallerCutscenes.of(SHORT).get(0).in(w.game);
         Files.write(mp4, Arrays.copyOf(Files.readAllBytes(mp4), 100));
         assertEquals(State.STAND_IN, w.state(SHORT));
-        assertEquals(new Cutscenes.Count(0, 0, 106), Cutscenes.look(w.game).count(Language.ENGLISH));
+        assertEquals(new Cutscenes.Count(0, 0, 106), Cutscenes.look(w.game).count(language));
     }
 
     // ---- failures
@@ -468,7 +474,7 @@ class CutsceneConversionTest {
     void oneThatFailsOnceIsTriedAgain() throws IOException {
         for (Does does : List.of(Does.SAYS_WHY, Does.ENDS_BY_ITSELF, Does.MAKES_TOO_FEW, Does.HANGS)) {
             World w = world(SHORT).asked();
-            w.does.put("z020_us.win32.mp4", List.of(does));
+            w.does.put(in("z020_us.win32.mp4"), List.of(does));
             w.run();
             assertEquals(2, w.started.size(), "" + does);
             assertEquals(State.SMALLER, w.state(SHORT), "" + does);
@@ -480,10 +486,10 @@ class CutsceneConversionTest {
     void oneThatFailsTwiceIsNamedAndKeepsItsOriginal() throws IOException {
         for (Does does : List.of(Does.SAYS_WHY, Does.ENDS_BY_ITSELF, Does.MAKES_TOO_FEW, Does.HANGS)) {
             World w = world(SHORT, THREE).asked();
-            w.does.put("z010_us.win32_118867312.mp4", List.of(does, does, does));
+            w.does.put(in("z010_us.win32_118867312.mp4"), List.of(does, does, does));
             w.run();
-            assertEquals(List.of("z010_us.win32.mp4", "z010_us.win32_118867312.mp4", "z010_us.win32_118867312.mp4", "z020_us.win32.mp4"), w.started, "" + does);
-            assertEquals(List.of("z010_us.win32_118867312.mp4"), CutsceneConversion.givenUp(w));
+            assertEquals(in(List.of("z010_us.win32.mp4", "z010_us.win32_118867312.mp4", "z010_us.win32_118867312.mp4", "z020_us.win32.mp4")), w.started, "" + does);
+            assertEquals(in(List.of("z010_us.win32_118867312.mp4")), CutsceneConversion.givenUp(w));
             assertEquals(State.ORIGINAL, w.state(THREE));
             assertEquals(State.SMALLER, w.state(SHORT));
             w.nothingIsLeftOver();
@@ -495,7 +501,7 @@ class CutsceneConversionTest {
             w.started.clear();
             assertTrue(CutsceneConversion.goesOn(w, w.files));
             w.run();
-            assertEquals(List.of("z010_us.win32_118867312.mp4", "z010_us.win32_290475520.mp4"), w.started);
+            assertEquals(in(List.of("z010_us.win32_118867312.mp4", "z010_us.win32_290475520.mp4")), w.started);
             assertEquals(State.SMALLER, w.state(THREE));
         }
     }
@@ -504,22 +510,22 @@ class CutsceneConversionTest {
     @Test
     void aFailureIsRememberedAcrossTheAppsEnd() throws IOException {
         World w = world(SHORT).asked();
-        w.does.put("z020_us.win32.mp4", List.of(Does.ENDS_BY_ITSELF, Does.ENDS_BY_ITSELF));
+        w.does.put(in("z020_us.win32.mp4"), List.of(Does.ENDS_BY_ITSELF, Does.ENDS_BY_ITSELF));
         w.whileMaking = () -> w.stopped = w.started.size() == 2;
         assertThrows(StoppedException.class, w::run);
         assertEquals(List.of(), CutsceneConversion.givenUp(w));
         w.stopped = false;
         w.whileMaking = () -> {};
-        w.does.put("z020_us.win32.mp4", List.of(Does.ENDS_BY_ITSELF));
+        w.does.put(in("z020_us.win32.mp4"), List.of(Does.ENDS_BY_ITSELF));
         w.run();
         assertEquals(3, w.started.size()); // (the one that was stopped is no failure)
-        assertEquals(List.of("z020_us.win32.mp4"), CutsceneConversion.givenUp(w));
+        assertEquals(in(List.of("z020_us.win32.mp4")), CutsceneConversion.givenUp(w));
     }
 
     @Test
     void whenAllFailItStopsAndSaysSo() throws IOException {
-        World w = world(SHORT, THREE, FIVE, english("022"), english("024")).asked();
-        for (Original file : List.of(SHORT, THREE, FIVE, english("022"), english("024"))) {
+        World w = world(SHORT, THREE, FIVE, file("022"), file("024")).asked();
+        for (Original file : List.of(SHORT, THREE, FIVE, file("022"), file("024"))) {
             for (Cutscene cutscene : SmallerCutscenes.of(file)) w.does.put(cutscene.name(), List.of(Does.SAYS_WHY, Does.SAYS_WHY));
         }
         String said = assertThrows(GameFilesException.class, w::run).getMessage();
@@ -536,7 +542,7 @@ class CutsceneConversionTest {
         Files.write(SHORT.in(w.game), bytes);
         w.run();
         assertArrayEquals(bytes, Files.readAllBytes(SHORT.in(w.game)));
-        assertEquals(List.of("z020_us.win32.mp4"), CutsceneConversion.givenUp(w));
+        assertEquals(in(List.of("z020_us.win32.mp4")), CutsceneConversion.givenUp(w));
     }
 
     // ---- what it waits for
@@ -572,7 +578,7 @@ class CutsceneConversionTest {
     @Test
     void aConverterThatPlayEndedIsNoFailure() throws IOException {
         World w = world(SHORT).asked();
-        w.does.put("z020_us.win32.mp4", List.of(Does.ENDS_BY_ITSELF));
+        w.does.put(in("z020_us.win32.mp4"), List.of(Does.ENDS_BY_ITSELF));
         w.whileMaking = () -> {
             if (w.started.size() == 1) w.alive = false;
             if (w.started.size() == 1) w.busy = "the game is running";
@@ -610,7 +616,7 @@ class CutsceneConversionTest {
         w.whileMaking = () -> w.batteryLow = w.started.size() == 1;
         int[] waited = {0};
         w.whilePaused = () -> {
-            assertEquals(1, Cutscenes.look(w.game).count(Language.ENGLISH).smaller()); // (the one in work came to its end)
+            assertEquals(1, Cutscenes.look(w.game).count(language).smaller()); // (the one in work came to its end)
             if (++waited[0] == 3) w.batteryLow = false;
         };
         w.run();
@@ -622,7 +628,7 @@ class CutsceneConversionTest {
     @Test
     void outOfSightItWaitsForTheApp() throws IOException {
         World w = world(SHORT).asked();
-        w.does.put("z020_us.win32.mp4", List.of(Does.CANT_START, Does.CANT_START));
+        w.does.put(in("z020_us.win32.mp4"), List.of(Does.CANT_START, Does.CANT_START));
         w.run();
         assertTrue(w.shown.stream().anyMatch(p -> p.line().equals("Waits: open WhiteRecomp to go on.")));
         assertEquals("done\n", w.record);
@@ -674,7 +680,7 @@ class CutsceneConversionTest {
             throw new AssertionError("begun without room");
         };
         assertThrows(GameFilesException.class, w::run);
-        assertEquals(List.of("z020_us.win32.mp4"), w.started);
+        assertEquals(in(List.of("z020_us.win32.mp4")), w.started);
         w.free = 700_000_000;
         w.whileMaking = () -> {};
         w.run();
@@ -685,7 +691,7 @@ class CutsceneConversionTest {
     @Test
     void aFullStorageIsNoFailureOfTheCutscene() throws IOException {
         World w = world(SHORT).asked();
-        w.does.put("z020_us.win32.mp4", List.of(Does.SAYS_WHY));
+        w.does.put(in("z020_us.win32.mp4"), List.of(Does.SAYS_WHY));
         w.whileMaking = () -> w.free = 1000;
         assertThrows(GameFilesException.class, w::run);
         assertEquals("", w.record);
@@ -717,20 +723,73 @@ class CutsceneConversionTest {
     void itIsNotBegunOverADownloadThatIsNotOver() throws IOException {
         World w = world(SHORT);
         w.files.record = "cutscenes=english\nstate=PAUSED\n";
-        assertFalse(CutsceneConversion.begin(w, w.files, SMALLER, false));
+        assertFalse(CutsceneConversion.begin(w, w.files, SMALLER, Set.of(), null));
         assertEquals("cutscenes=english\nstate=PAUSED\n", w.files.record);
     }
 
     @Test
-    void theJapaneseOnesStayAsTheyAre() throws IOException {
-        Original japanese = Cutscenes.ALL.stream().filter(f -> f.language() == Language.JAPANESE && f.number().equals("020")).findFirst().orElseThrow();
-        World w = world(SHORT, japanese);
-        assertTrue(CutsceneConversion.begin(w, w.files, CutsceneChoice.BOTH.made(SmallerLevel.GOOD), false));
+    void thoseOfTheOtherLanguageStayAsTheyAre() throws IOException {
+        Original other = file(language.other(), "020");
+        World w = world(SHORT, other);
+        assertTrue(CutsceneConversion.begin(w, w.files, CutsceneChoice.BOTH.made(language, SmallerLevel.GOOD), Set.of(), null));
         w.run();
         assertEquals(State.SMALLER, w.state(SHORT));
-        assertEquals(State.ORIGINAL, w.state(japanese));
-        assertEquals("cutscenes=japanese smaller:good\nstate=DONE\n", w.files.record);
-        assertEquals("English: 1 smaller, 0 original, 105 missing. Japanese: 0 smaller, 1 original, 105 missing.", Cutscenes.look(w.game).sentence());
+        assertEquals(State.ORIGINAL, w.state(other));
+        assertEquals(in("cutscenes=japanese smaller:good\nstate=DONE\n"), w.files.record);
+        String made = "1 smaller, 0 original, 105 missing.", stays = "0 smaller, 1 original, 105 missing.";
+        assertEquals("English: " + (language == Language.ENGLISH ? made : stays) + " Japanese: " + (language == Language.ENGLISH ? stays : made), Cutscenes.look(w.game).sentence());
+    }
+
+    /** Each language in its own quality, in the same work: the second one is asked for in the middle of it. */
+    @Test
+    void bothLanguagesAreMadeEachInItsQuality() throws IOException {
+        Original other = file(language.other(), "020");
+        World w = world(SHORT, THREE, other);
+        CutsceneChoice both = SMALLER.made(language.other(), SmallerLevel.SMALLEST);
+        w.whileMaking = () -> {
+            w.whileMaking = () -> {};
+            try {
+                assertTrue(CutsceneConversion.begin(w, w.files, both, Set.of(), null));
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        };
+        w.asked().run();
+        for (Original file : List.of(SHORT, THREE, other)) assertEquals(State.SMALLER, w.state(file), file.name());
+        String noted = Files.readString(w.game.resolve(SmallerCutscenes.RECORD));
+        for (String line : noted.split("\n")) {
+            assertEquals(line.startsWith(SmallerCutscenes.of(other).get(0).name()) ? "smallest" : "good", line.split(" ")[3], noted);
+        }
+        assertEquals(5, noted.split("\n").length);
+        assertEquals(5, w.shown.get(w.shown.size() - 1).all());
+        assertEquals(both, CutsceneChoice.parse(both.text()));
+        assertTrue(CutsceneConversion.done(w));
+    }
+
+    /** What failed in one language, and that it may be downloaded, isn't lost when the other one is begun; and nothing new is begun of it. */
+    @Test
+    void whatIsKnownOfOneLanguageStaysWhenTheOtherIsBegun() throws IOException {
+        Original other = file(language.other(), "020");
+        CutsceneChoice both = SMALLER.made(language.other(), SmallerLevel.GOOD);
+        String failed = "failed=" + SmallerCutscenes.of(SHORT).get(0).name() + " 2 the encoder stopped\n";
+        World w = world(SHORT, other).asked();
+        w.record = in("done\nfrom steam\n") + failed;
+        assertTrue(CutsceneConversion.begin(w, w.files, both, Set.of(), language));
+        assertEquals(in("from steam\n") + failed, w.record);
+        assertEquals(language, GameDownload.asksAbout(w.files).orElseThrow());
+        w.record = "done\n" + failed;
+        w.files.record = "cutscenes=" + SMALLER.text() + "\nstate=DONE\n";
+        assertTrue(CutsceneConversion.begin(w, w.files, both, Set.of(), null));
+        assertFalse(CutsceneConversion.downloads(w), "the first one's rest was never asked for");
+        w.run();
+        assertEquals(State.SMALLER, w.state(other));
+        assertEquals(State.ORIGINAL, w.state(SHORT));
+        assertEquals(List.of(SmallerCutscenes.of(other).get(0).name()), w.started);
+        assertEquals(1, w.shown.get(w.shown.size() - 1).all()); // (what is under way is counted, and not what was over)
+        assertTrue(w.record.contains(failed));
+        // (another quality of the first one tries it again)
+        assertTrue(CutsceneConversion.begin(w, w.files, both.made(language, SmallerLevel.SMALLEST), Set.of(), null));
+        assertEquals(List.of(), CutsceneConversion.givenUp(w));
     }
 
     /** Any other thread than the game's: everything is the world's but what a test changes. */

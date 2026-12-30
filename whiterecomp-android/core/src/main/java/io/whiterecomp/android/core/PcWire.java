@@ -41,7 +41,7 @@ import javax.crypto.spec.SecretKeySpec;
  * <p><b>Mods.</b> The PC offers all of them at once (OFFER), the App says how much of each file is here (PLAN), and the PC sends the rest of each:
  * FILE (a byte of Mod, u32 which file, u64 from where), DATA, and the App's FILEOK (1: its sum is right). MODDONE has the App add it (RESULT).
  *
- * <p><b>Cutscenes.</b> The App begins, with what is needed (NEEDS), lines of text: "quality WORD" (one of SmallerLevel's, or "any"), then
+ * <p><b>Cutscenes.</b> The App begins, with what is needed (NEEDS), lines of text: "quality WORD" (one of SmallerLevel's, or "any"), "voices LANGUAGE" for each whose cutscenes are wanted, then
  * "need NAME PLACE FRAMES" for each cutscene, by its MP4's name. The PC offers some of them (OFFER): a byte of length and the word of
  * their quality ("found" for what the App knows nothing about); a byte, how many of the game's files; for each a u16 of length and its
  * index's name, a u16 of length and the index, a byte, how many cutscenes, and for each a u16 of length and its MP4's name and a u64 of size. For

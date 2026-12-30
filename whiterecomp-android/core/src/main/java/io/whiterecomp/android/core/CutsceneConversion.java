@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.whiterecomp.android.core;
 
+import io.whiterecomp.android.core.Cutscenes.Language;
 import io.whiterecomp.android.core.Cutscenes.Original;
 import io.whiterecomp.android.core.SmallerCutscenes.Cutscene;
 import io.whiterecomp.android.core.fetch.StoppedException;
@@ -14,12 +15,14 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Makes the English cutscenes smaller that are there as originals, file by file: each cutscene of a file is made by the converter (the game's own
+ * Makes the cutscenes smaller that are there as originals, of each language for which the Player wants that, file by file: each cutscene of a file is made by the converter (the game's own
  * library, in a process of its own), checked and noted (SmallerCutscenes), and only when all of them are does the file's stand-in take the
  * original's place. Until then what isn't made plays from the original, so the game can be played at any time.
  *
@@ -31,7 +34,7 @@ import java.util.Map;
  * the last is being made, if there is room for both, so that there are never more than two. Those that were there before are used first. What
  * the download waits for doesn't hold up the making, and when it can't go on, what is there is made before that ends the work.
  *
- * <p>That they are wanted, and in which quality, is the choice in the download's record (CutsceneChoice). What is left to do is looked up in the
+ * <p>That they are wanted, in which languages and in which quality of each, is the choice in the download's record (CutsceneChoice). What is left to do is looked up in the
  * game's folder each time, so there is nothing to go wrong between a record of the work and the work: one that ends at any moment goes on with
  * the next {@link #run}, and what it costs is the cutscene that was being made. The record here says only whether the Player paused it, whether
  * it is over, which cutscenes failed, and whether the rest is to be downloaded.
@@ -190,7 +193,7 @@ public final class CutsceneConversion {
     private static final String PAUSED = "paused";
     private static final String DONE = "done";
     private static final String FAILED = "failed=";
-    /** The originals that aren't there come from Steam: the Player said yes to that. */
+    /** The originals that aren't there come from Steam: the Player said yes to that. A line for each language (CutsceneChoice.word). */
     private static final String FROM_STEAM = "from steam";
     private static final String METERED_YES = "metered=yes";
     /** Asked for in setup, and not begun yet: the shaders come first (SetupFlow.cutscenesBegin). */
@@ -203,20 +206,39 @@ public final class CutsceneConversion {
     /**
      * The Player wants the cutscenes smaller, by the choice given, and {@link #run} then does it.
      *
-     * @param fromSteam those too whose originals aren't there: they are downloaded
+     * @param fromSteam the languages of which those are made too whose originals aren't there: they are downloaded. A language whose choice stays
+     *     as it is keeps what was said of it before
+     * @param thenAsk as in GameDownload.change
      * @return false, with nothing changed, while a download isn't over
      */
-    public static boolean begin(Records records, GameDownload.Records downloads, CutsceneChoice choice, boolean fromSteam) throws IOException {
+    public static boolean begin(Records records, GameDownload.Records downloads, CutsceneChoice choice, Set<Language> fromSteam, Language thenAsk) throws IOException {
         if (GameDownload.unfinished(downloads).isPresent()) return false;
         String before = "";
         for (String line : records.conversion().split("\n")) if (!line.isEmpty() && !line.startsWith(WAS) && !line.startsWith(NOTHING_CHANGED)) before += WAS + line + "\n";
-        records.conversion(fromSteam ? FROM_STEAM + "\n" + NOTHING_CHANGED + GameDownload.chosen(downloads) + "\n" + before : ""); // (first: without the choice it says nothing)
-        return GameDownload.choose(downloads, choice);
+        String begun = begun(records, downloads, choice, fromSteam);
+        records.conversion(begun + (fromSteam.isEmpty() ? "" : NOTHING_CHANGED + GameDownload.chosen(downloads) + "\n" + before)); // (first: without the choice it says nothing)
+        return GameDownload.choose(downloads, choice, thenAsk);
+    }
+
+    /** What the record says at the beginning: the languages with a download, and what failed of one whose choice stays. */
+    private static String begun(Records records, GameDownload.Records downloads, CutsceneChoice choice, Set<Language> fromSteam) {
+        StringBuilder text = new StringBuilder();
+        Set<Language> stay = EnumSet.noneOf(Language.class);
+        choice.made().forEach((language, level) -> {
+            if (!fromSteam.contains(language) && wanted(downloads).smaller(language) == level) stay.add(language);
+            if (fromSteam.contains(language) || stay.contains(language) && downloads(records, language)) text.append(fromSteam(language)).append('\n');
+        });
+        if (fromSteam.isEmpty() && text.length() > 0 && has(records, METERED_YES)) text.append(METERED_YES).append('\n'); // (no more is downloaded than it was said to)
+        if (stay.equals(choice.made().keySet())) return text.toString(); // (only gone on with: all are tried again)
+        failures(records).forEach((name, failure) -> {
+            if (stay.contains(Language.ofFile(name))) text.append(line(name, failure));
+        });
+        return text.toString();
     }
 
     /** The same while the game's download isn't over: that takes the choice (GameDownload.change, or its begin), and this goes on after it. */
-    public static void beginAfterDownload(Records records, boolean fromSteam) throws IOException {
-        records.conversion(fromSteam ? FROM_STEAM + "\n" : "");
+    public static void beginAfterDownload(Records records, GameDownload.Records downloads, CutsceneChoice choice, Set<Language> fromSteam) throws IOException {
+        records.conversion(begun(records, downloads, choice, fromSteam));
     }
 
     /**
@@ -226,14 +248,16 @@ public final class CutsceneConversion {
      * @param fromSteam the originals that aren't there are downloaded for it
      */
     public static synchronized void beginInSetup(Records records, CutsceneChoice choice, boolean fromSteam) throws IOException {
-        if (choice.smaller() == null) return;
-        boolean yes = fromSteam && downloads(records) && has(records, METERED_YES); // (another quality costs no more)
-        records.conversion(AFTER_SHADERS + "\n" + (fromSteam ? FROM_STEAM + "\n" : "") + (yes ? METERED_YES + "\n" : ""));
+        if (!choice.makesSmaller()) return;
+        boolean yes = fromSteam && choice.made().keySet().stream().allMatch(language -> downloads(records, language)) && has(records, METERED_YES); // (another quality costs no more)
+        StringBuilder text = new StringBuilder(AFTER_SHADERS + "\n");
+        if (fromSteam) choice.made().keySet().forEach(language -> text.append(fromSteam(language)).append('\n'));
+        records.conversion(text + (yes ? METERED_YES + "\n" : ""));
     }
 
     /** What setup asked for is forgotten where the choice is another one by now: the Player picked again, or said no to a metered connection. */
     public static synchronized void forgetUnwanted(Records records, GameDownload.Records downloads) throws IOException {
-        if (wants(downloads) == null && has(records, AFTER_SHADERS)) records.conversion("");
+        if (!wants(downloads) && has(records, AFTER_SHADERS)) records.conversion("");
     }
 
     /** Whether it has yet to begin after setup's shaders. */
@@ -253,8 +277,8 @@ public final class CutsceneConversion {
      * @param game the game's folder, or where it will be
      */
     public static long toCome(Records records, GameDownload.Records downloads, Path game) {
-        if (wants(downloads) == null || !downloads(records) || done(records)) return 0;
-        return Cutscenes.look(game).toDownload(wants(downloads)).stream().mapToLong(file -> bytesLeft(game, file)).sum();
+        if (!wants(downloads) || !downloads(records) || done(records)) return 0;
+        return toDownload(records, Cutscenes.look(game), wanted(downloads)).stream().mapToLong(file -> bytesLeft(game, file)).sum();
     }
 
     /** The yes to that question: for the game's download, and for these. */
@@ -269,14 +293,29 @@ public final class CutsceneConversion {
             @Override
             public void keepYes() throws IOException {
                 ofGame.keepYes();
-                if (wants(downloads) != null && downloads(records)) meteredYes(records).keepYes();
+                if (wants(downloads) && downloads(records)) meteredYes(records).keepYes();
             }
         };
     }
 
-    /** Whether the originals that aren't there are downloaded for it. */
+    /** Whether the originals that aren't there are downloaded for it, of any language. */
     public static boolean downloads(Records records) {
-        return has(records, FROM_STEAM);
+        return Arrays.stream(Language.values()).anyMatch(language -> downloads(records, language));
+    }
+
+    private static boolean downloads(Records records, Language language) {
+        return has(records, fromSteam(language));
+    }
+
+    private static String fromSteam(Language language) {
+        return CutsceneChoice.word(FROM_STEAM, language);
+    }
+
+    /** The files whose originals are to come from Steam. */
+    private static List<Original> toDownload(Records records, Cutscenes there, CutsceneChoice choice) {
+        List<Original> files = there.toDownload(choice);
+        files.removeIf(file -> !downloads(records, file.language()));
+        return files;
     }
 
     /** The Player's yes to a metered connection, for all that is still to come. */
@@ -319,7 +358,7 @@ public final class CutsceneConversion {
 
     /** Whether {@link #run} has something to go on with by itself. Reads no more than the two records. */
     public static boolean goesOn(Records records, GameDownload.Records downloads) {
-        return wants(downloads) != null && !has(records, PAUSED) && !has(records, DONE);
+        return wants(downloads) && !has(records, PAUSED) && !has(records, DONE);
     }
 
     public static boolean paused(Records records) {
@@ -339,11 +378,13 @@ public final class CutsceneConversion {
     /**
      * A repair of the game found one that was made and isn't whole any more (GameDownload): it is made again, by itself, with its original from
      * Steam. Called before that one is taken away. What was paused stays paused; without a wish for smaller ones made here nothing is.
+     *
+     * @param language the one of that cutscene
      */
-    public static synchronized void repair(Records records, GameDownload.Records downloads) throws IOException {
-        if (wants(downloads) == null || downloads(records) && !done(records)) return;
-        StringBuilder text = new StringBuilder(FROM_STEAM + "\n");
-        for (String line : records.conversion().split("\n")) if (!line.isEmpty() && !line.equals(DONE) && !line.equals(FROM_STEAM)) text.append(line).append('\n');
+    public static synchronized void repair(Records records, GameDownload.Records downloads, Language language) throws IOException {
+        if (wanted(downloads).smaller(language) == null || downloads(records, language) && !done(records)) return;
+        StringBuilder text = new StringBuilder(fromSteam(language) + "\n");
+        for (String line : records.conversion().split("\n")) if (!line.isEmpty() && !line.equals(DONE) && !line.equals(fromSteam(language))) text.append(line).append('\n');
         records.conversion(text.toString());
     }
 
@@ -358,8 +399,13 @@ public final class CutsceneConversion {
 
     private record Failure(int times, String why) {}
 
-    private static SmallerLevel wants(GameDownload.Records downloads) {
-        return GameDownload.last(downloads).map(d -> d.cutscenes().smaller()).orElse(null);
+    private static CutsceneChoice wanted(GameDownload.Records downloads) {
+        return GameDownload.last(downloads).map(GameDownload::cutscenes).orElse(CutsceneChoice.NONE);
+    }
+
+    /** Whether any are to be made. */
+    private static boolean wants(GameDownload.Records downloads) {
+        return wanted(downloads).makesSmaller();
     }
 
     private static boolean has(Records records, String word) {
@@ -375,20 +421,24 @@ public final class CutsceneConversion {
         return all;
     }
 
+    private static String line(String name, Failure failure) {
+        return FAILED + name + " " + failure.times() + " " + failure.why() + "\n";
+    }
+
     /** (the download's thread and the Player's yes write it too) */
     private static synchronized void keep(Records records, String state, Map<String, Failure> failures) throws IOException {
         StringBuilder text = new StringBuilder(state.isEmpty() ? "" : state + "\n");
-        if (has(records, FROM_STEAM)) text.append(FROM_STEAM).append('\n');
+        for (Language language : Language.values()) if (downloads(records, language)) text.append(fromSteam(language)).append('\n');
         if (has(records, METERED_YES) && !state.equals(DONE)) text.append(METERED_YES).append('\n'); // (the yes counts to the end)
-        failures.forEach((name, failure) -> text.append(FAILED).append(name).append(' ').append(failure.times()).append(' ').append(failure.why()).append('\n'));
+        failures.forEach((name, failure) -> text.append(line(name, failure)));
         records.conversion(text.toString());
     }
 
     // ---- the space
 
     /** How much has to be free in the game's place before the next file is begun: for the one that takes least. 0 when nothing is left to make. */
-    static long needed(Cutscenes there, SmallerLevel level) {
-        return originals(there).stream().mapToLong(file -> needed(there, file, level)).min().orElse(0);
+    static long needed(Cutscenes there, CutsceneChoice choice) {
+        return originals(there, choice).stream().mapToLong(file -> needed(there, file, level(choice, file))).min().orElse(0);
     }
 
     /** The original gives its room back only once all that is made of it is there. */
@@ -409,12 +459,12 @@ public final class CutsceneConversion {
      *
      * <p>Should all come out larger than usual, the look before each file ({@link #needed}) finds that, and the work stops there.
      */
-    static long neededWithDownload(Cutscenes there, SmallerLevel level) {
-        List<Original> toDownload = there.toDownload(level);
-        long back = originals(there).stream().mapToLong(file -> file.bytes() - more(there, file, level)).sum();
-        long result = toDownload.stream().mapToLong(file -> more(there, file, level)).sum();
-        long beside = toDownload.stream().mapToLong(file -> file.bytes() + most(there, file, level) - more(there, file, level)).max().orElse(0);
-        return Math.max(needed(there, level), result + beside + StorageChoice.MARGIN_BYTES - Math.max(0, back));
+    static long neededWithDownload(Cutscenes there, CutsceneChoice choice) {
+        List<Original> toDownload = there.toDownload(choice);
+        long back = originals(there, choice).stream().mapToLong(file -> file.bytes() - more(there, file, level(choice, file))).sum();
+        long result = toDownload.stream().mapToLong(file -> more(there, file, level(choice, file))).sum();
+        long beside = toDownload.stream().mapToLong(file -> file.bytes() + most(there, file, level(choice, file)) - more(there, file, level(choice, file))).max().orElse(0);
+        return Math.max(needed(there, choice), result + beside + StorageChoice.MARGIN_BYTES - Math.max(0, back));
     }
 
     /** How much more the file's smaller ones usually take in the end than now. */
@@ -432,10 +482,15 @@ public final class CutsceneConversion {
         return "Making the next cutscenes smaller needs " + StorageChoice.needed(needed) + " free in the game's place, and there are " + StorageChoice.size(free) + ".";
     }
 
-    private static List<Original> originals(Cutscenes there) {
+    private static SmallerLevel level(CutsceneChoice choice, Original file) {
+        return choice.smaller(file.language());
+    }
+
+    /** Those that are there and are to be made smaller. */
+    private static List<Original> originals(Cutscenes there, CutsceneChoice choice) {
         List<Original> files = new ArrayList<>();
         there.there().forEach((file, state) -> {
-            if (file.language() == SmallerCutscenes.LANGUAGE && state == Cutscenes.State.ORIGINAL) files.add(file);
+            if (level(choice, file) != null && state == Cutscenes.State.ORIGINAL) files.add(file);
         });
         return files;
     }
@@ -455,6 +510,7 @@ public final class CutsceneConversion {
     private final Shown shown;
     private Path game;
     private Cutscenes there;
+    private Set<Language> counted; // (the languages of which this run says how far it is: null until it has looked)
     private Progress far = new Progress(Stage.MAKING, null, 0, 0, 0, 0, null, null, false); // (what is there, by the last look)
     private CutsceneDownload download; // (null while there is none)
     private IOException problem; // (why nothing more is downloaded in this run)
@@ -488,8 +544,8 @@ public final class CutsceneConversion {
         boolean tidy = false;
         while (true) {
             if (device.stopped()) throw new StoppedException();
-            SmallerLevel level = wants(device.downloads());
-            if (level == null) return; // (another choice was made meanwhile)
+            CutsceneChoice choice = wanted(device.downloads());
+            if (!choice.makesSmaller()) return; // (another choice was made meanwhile)
             lookAtTheDownload(); // (before the folder: what it brought is seen there)
             if (waits()) continue;
             game = device.game();
@@ -497,28 +553,29 @@ public final class CutsceneConversion {
             if (game == null) throw new GameFilesException("The game's files can't be reached now. Look at Storage in Settings.");
             if (afterShaders(device)) keep(device, "", failures(device)); // (it has begun: from here on it goes on whatever the shaders do)
             there = Cutscenes.look(game);
-            if (!tidy) tidy = tidy(level);
-            boolean fromSteam = downloads(device);
-            far = far(there, fromSteam, level);
-            List<Original> left = originals(there);
-            List<Original> toCome = fromSteam ? there.toDownload(level) : new ArrayList<>();
+            if (!tidy) tidy = tidy(choice);
+            List<Original> left = originals(there, choice);
+            List<Original> toCome = toDownload(device, there, choice);
             List<String> givenUp = givenUp(device);
             for (List<Original> files : Arrays.asList(left, toCome)) {
                 files.removeIf(file -> SmallerCutscenes.of(file).stream().anyMatch(cutscene -> givenUp.contains(cutscene.name())));
             }
+            count(left, toCome, choice);
+            far = far(choice);
             if (left.isEmpty() && toCome.isEmpty()) {
                 keep(device, DONE, failures(device));
                 return;
             }
             String why = converter.whyNot();
             if (why != null) throw new GameFilesException(why);
-            if (download == null && problem == null && left.size() <= 1) download(left, toCome, level);
+            if (download == null && problem == null && left.size() <= 1) download(left, toCome, choice);
             if (left.isEmpty()) {
                 if (download == null) throw problem;
                 waitForTheDownload();
                 continue;
             }
-            Original file = thatFits(left, level);
+            Original file = thatFits(left, choice);
+            SmallerLevel level = level(choice, file);
             List<Cutscene> missing = missing(there, file, level);
             if (missing.isEmpty()) replace(file, level);
             else make(missing.get(0), level);
@@ -531,9 +588,10 @@ public final class CutsceneConversion {
      *
      * @return whether that is done; it waits for whatever is in the way
      */
-    private boolean tidy(SmallerLevel level) throws IOException {
+    private boolean tidy(CutsceneChoice choice) throws IOException {
         for (Map.Entry<Original, Cutscenes.State> file : there.there().entrySet()) {
-            if (!there.smaller().hasAll(file.getKey(), level)) continue;
+            SmallerLevel level = level(choice, file.getKey());
+            if (level == null || !there.smaller().hasAll(file.getKey(), level)) continue;
             boolean done = device.unlessBusy(() -> {
                 for (Cutscene cutscene : SmallerCutscenes.of(file.getKey())) SmallerCutscenes.deleteHalfMade(game, cutscene);
                 Path part = DepotPlan.part(file.getKey().in(game));
@@ -558,15 +616,15 @@ public final class CutsceneConversion {
      *
      * @param left the one that is there, or none
      */
-    private void download(List<Original> left, List<Original> toCome, SmallerLevel level) throws IOException {
+    private void download(List<Original> left, List<Original> toCome, CutsceneChoice choice) throws IOException {
         if (toCome.isEmpty()) return;
         toCome.sort(Comparator.comparing(file -> bytesLeft(game, file) == file.bytes())); // (it keeps the order otherwise)
-        long making = left.stream().mapToLong(file -> most(there, file, level)).sum();
+        long making = left.stream().mapToLong(file -> most(there, file, level(choice, file))).sum();
         long free = device.freeBytes(game);
         long rest = toCome.stream().mapToLong(file -> bytesLeft(game, file)).sum();
         long least = Long.MAX_VALUE;
         for (Original file : toCome) {
-            long needed = making + bytesLeft(game, file) + needed(there, file, level);
+            long needed = making + bytesLeft(game, file) + needed(there, file, level(choice, file));
             if (free < 0 || free >= needed) {
                 download = new CutsceneDownload(device, steam, account, game, file, rest - bytesLeft(game, file));
                 return;
@@ -594,12 +652,12 @@ public final class CutsceneConversion {
     }
 
     /** The first in the story's order that there is room for: each one that is done gives room for a larger one. */
-    private Original thatFits(List<Original> left, SmallerLevel level) throws IOException {
+    private Original thatFits(List<Original> left, CutsceneChoice choice) throws IOException {
         long free = device.freeBytes(game);
         for (Original file : left) {
-            if (free < 0 || free >= needed(there, file, level)) return file;
+            if (free < 0 || free >= needed(there, file, level(choice, file))) return file;
         }
-        throw new GameFilesException(noSpace(left.stream().mapToLong(file -> needed(there, file, level)).min().orElse(0), free));
+        throw new GameFilesException(noSpace(left.stream().mapToLong(file -> needed(there, file, level(choice, file))).min().orElse(0), free));
     }
 
     private void make(Cutscene cutscene, SmallerLevel level) throws IOException {
@@ -708,7 +766,7 @@ public final class CutsceneConversion {
         boolean[] gone = {true};
         device.unlessBusy(() -> {
             // (one was taken away meanwhile: it is made again; or the Player wants something else by now)
-            if (!Cutscenes.look(game).smaller().hasAll(file, level) || wants(device.downloads()) != level) return;
+            if (!Cutscenes.look(game).smaller().hasAll(file, level) || level(wanted(device.downloads()), file) != level) return;
             device.smallerAreThere();
             gone[0] = Cutscenes.putStandIn(game, file);
         });
@@ -720,18 +778,27 @@ public final class CutsceneConversion {
                 download == null ? null : download.far(), problem == null ? null : GameDownload.problem(problem), far.fromAnother()));
     }
 
-    private static Progress far(Cutscenes there, boolean fromSteam, SmallerLevel level) {
+    /** Counts those with something left to do, one that is asked for later too; all that are wanted when nothing is. One that was made before this isn't counted again. */
+    private void count(List<Original> left, List<Original> toCome, CutsceneChoice choice) {
+        Set<Language> languages = EnumSet.noneOf(Language.class);
+        for (List<Original> files : Arrays.asList(left, toCome)) files.forEach(file -> languages.add(file.language()));
+        if (counted == null) counted = EnumSet.noneOf(Language.class);
+        counted.addAll(counted.isEmpty() && languages.isEmpty() ? choice.made().keySet() : languages);
+    }
+
+    private Progress far(CutsceneChoice choice) {
         int ready = 0;
         int all = 0;
         long frames = 0;
         long allFrames = 0;
         boolean fromAnother = false;
         for (Map.Entry<Original, Cutscenes.State> file : there.there().entrySet()) {
-            if (file.getKey().language() != SmallerCutscenes.LANGUAGE) continue;
+            SmallerLevel level = level(choice, file.getKey());
+            if (level == null || !counted.contains(file.getKey().language())) continue;
             for (Cutscene cutscene : SmallerCutscenes.of(file.getKey())) {
                 boolean has = there.smaller().has(cutscene, level);
                 fromAnother |= !has && there.smaller().has(cutscene);
-                if (!has && file.getValue() != Cutscenes.State.ORIGINAL && !fromSteam) continue; // (nothing is there to make it from)
+                if (!has && file.getValue() != Cutscenes.State.ORIGINAL && !downloads(device, file.getKey().language())) continue; // (nothing is there to make it from)
                 all++;
                 allFrames += cutscene.scene().frames();
                 if (has) ready++;

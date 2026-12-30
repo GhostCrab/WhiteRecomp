@@ -51,8 +51,8 @@ namespace ModSender
         public long Free = -1;
 
         readonly Tools tools;
-        readonly List<Mod> files;
-        readonly int all; // (the cutscenes in them)
+        List<Mod> files; // (once the App has said for which voices: those alone)
+        int all; // (the cutscenes in them)
         readonly object gate = new object(); // (guards what follows)
         readonly List<Piece> pieces = new List<Piece>(); // (in the order in which they are made)
         Workshop workshop;
@@ -69,7 +69,6 @@ namespace ModSender
         {
             this.tools = tools;
             this.files = files;
-            foreach (Mod file in files) all += file.Scenes.Count;
         }
 
         /// From any thread. What is on its way ends at once.
@@ -163,15 +162,15 @@ namespace ModSender
 
         // ---- for the connection (Send.cs)
 
-        /// The App has said what it needs, as "NAME PLACE PICTURES", and in which quality.
-        public void Needs(ICollection<string> needs, string quality)
+        /// The App has said what it needs, as "NAME PLACE PICTURES", in which quality, and for which voices.
+        public void Needs(ICollection<string> needs, string quality, ICollection<string> voices)
         {
             lock (gate)
             {
                 lost = false;
                 handheldWaits = "";
                 wanted = Quality.Of(quality);
-                if (!told) Begin(needs);
+                if (!told) Begin(needs, voices);
                 foreach (Piece piece in pieces)
                 {
                     bool there = !needs.Contains(Line(piece.Scene));
@@ -186,13 +185,23 @@ namespace ModSender
             Show();
         }
 
+        /// That nothing of what was picked is for the voices that the App wants.
+        public static string NoneFor(ICollection<string> voices)
+        {
+            return "The handheld wants the cutscenes with " + (voices.Count == 0 ? "English" : String.Join(" and ", new List<string>(voices).ToArray())) + " voices, and there are none here to send.";
+        }
+
         static string Line(ModFile scene)
         {
             return scene.Name + " " + scene.Place + " " + scene.Frames;
         }
 
-        void Begin(ICollection<string> needs)
+        void Begin(ICollection<string> needs, ICollection<string> voices)
         {
+            files = Cutscenes.For(files, voices);
+            all = 0;
+            foreach (Mod file in files) all += file.Scenes.Count;
+            if (all == 0) throw new SendFailed(NoneFor(voices));
             HashSet<string> names = new HashSet<string>();
             foreach (string need in needs) names.Add(need.Substring(0, need.IndexOf(' ') < 0 ? need.Length : need.IndexOf(' ')));
             List<Piece> toMake = new List<Piece>();

@@ -32,8 +32,6 @@ import java.util.Map;
  * notes it, which is over in a moment. Until then it lies beside its place as {@link Cutscene#made}, which nothing takes for a cutscene.
  */
 public final class SmallerCutscenes {
-    /** The only language that they are there for. */
-    static final Language LANGUAGE = Language.ENGLISH;
     static final String RECORD = Cutscenes.FOLDER + "smaller-cutscenes.txt";
     /** The converter's own ending for one that it writes (game-hooks/smaller.c). */
     private static final String MAKING = ".making";
@@ -88,7 +86,7 @@ public final class SmallerCutscenes {
         this.game = game;
         this.noted = noted;
         for (Original file : noted.isEmpty() ? Collections.<Original>emptyList() : Cutscenes.ALL) {
-            for (Cutscene cutscene : file.language() == LANGUAGE ? of(file) : Collections.<Cutscene>emptyList()) {
+            for (Cutscene cutscene : of(file)) {
                 Checked found = noted.get(cutscene.name());
                 if (found != null && cutscene.in(game).toFile().length() == found.bytes()) there.put(cutscene.name(), found);
             }
@@ -135,11 +133,11 @@ public final class SmallerCutscenes {
 
     /** Whether all of the file's are. */
     boolean hasAll(Original file) {
-        return file.language() == LANGUAGE && of(file).stream().allMatch(this::has);
+        return of(file).stream().allMatch(this::has);
     }
 
     boolean hasAll(Original file, SmallerLevel level) {
-        return file.language() == LANGUAGE && of(file).stream().allMatch(cutscene -> has(cutscene, level));
+        return of(file).stream().allMatch(cutscene -> has(cutscene, level));
     }
 
     /** How large those of the file are together. */
@@ -152,9 +150,9 @@ public final class SmallerCutscenes {
         return has(cutscene) ? noted.get(cutscene.name()).bytes() : 0;
     }
 
-    /** The quality of any of them, by the record. */
-    SmallerLevel level() {
-        return SmallerLevel.of(noted.values().stream().map(Checked::level).filter(word -> !word.equals(FOUND)).findFirst().orElse(""));
+    /** The quality of any of that language's, by the record. */
+    SmallerLevel level(Language language) {
+        return SmallerLevel.of(noted.values().stream().filter(one -> Language.ofFile(one.name()) == language).map(Checked::level).filter(word -> !word.equals(FOUND)).findFirst().orElse(""));
     }
 
     // ---- one more

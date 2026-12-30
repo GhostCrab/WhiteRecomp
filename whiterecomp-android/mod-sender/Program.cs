@@ -7,7 +7,7 @@
 //   --list             what is finished there
 //   --find [ADDRESSES] the handhelds that are waiting on this PC's networks, or among these addresses
 //   --to ADDRESS --code CODE [--mods textures,hd_models,sculpt]   sends, all finished ones without --mods
-//   --cutscenes        with --list or --to: the finished English cutscenes in place of the Mods
+//   --cutscenes        with --list or --to: the finished cutscenes in place of the Mods. Only those of the voices that the handheld wants are sent
 //   --game FOLDER      the game's folder (else the launcher's setting, or where Steam has it)
 //   --files z016_us,z020_us   only those of these files of the game
 //   --make             with --cutscenes --to: makes those that the handheld needs and that aren't finished, and sends each as it is ready. The

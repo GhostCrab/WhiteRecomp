@@ -8,19 +8,26 @@
 
 **Blocks:** None
 
-**Status:** backlog
+**Status:** resolved
 
-- [ ] Wherever a page, a question, setup, Home, a notification or the PC program treats Smaller as English only, it goes by the language of the voices. The sentence "Smaller cutscenes are there for the English voices only" goes
-- [ ] Setup picks the same for both: Smaller where it fits, else None. This replaces "Original where it fits" for Japanese voices, the owner's answer of the same evening
-- [ ] The Japanese files are converted, checked, repaired, moved and deleted as the English ones, by `CutsceneIndex`'s numbers for them
-- [ ] Voices changed: the other language's smaller cutscenes can be got and removed as its originals can, and what the choice says for one language isn't lost for the other
-- [ ] The PC program finds, converts and sends the Japanese ones where the App asks for them, and the App takes only the names of the language that it asked for
-- [ ] A Player who has the App already meets no new default, and nothing is downloaded or deleted without a press
-- [ ] The sizes and times that the pages name are right for Japanese too: the lengths are taken from `CutsceneIndex`, and the rate is looked at with one short Japanese cutscene
-- [ ] JVM tests: those of the English way that go by language run for both
-- [ ] On one handheld: one short Japanese file made smaller, and a peek at a Japanese cutscene that plays from its MP4
-- [ ] The spec says it: story 9, "Default", and the first line of "Out of Scope"
+- [x] Wherever a page, a question, setup, Home, a notification or the PC program treats Smaller as English only, it goes by the language of the voices. The sentence "Smaller cutscenes are there for the English voices only" goes
+- [x] Setup picks the same for both: Smaller where it fits, else None. This replaces "Original where it fits" for Japanese voices, the owner's answer of the same evening
+- [x] The Japanese files are converted, checked, repaired, moved and deleted as the English ones, by `CutsceneIndex`'s numbers for them
+- [x] Voices changed: the other language's smaller cutscenes can be got and removed as its originals can, and what the choice says for one language isn't lost for the other
+- [x] The PC program finds, converts and sends the Japanese ones where the App asks for them, and the App takes only the names of the language that it asked for
+- [x] A Player who has the App already meets no new default, and nothing is downloaded or deleted without a press
+- [x] The sizes and times that the pages name are right for Japanese too: the lengths are taken from `CutsceneIndex`, and the rate is looked at with one short Japanese cutscene
+- [x] JVM tests: those of the English way that go by language run for both *(the page, Home's line, the conversion and setup; the slower ones run in English, with Japanese tests of their own: the owner, 2026-12-29)*
+- [x] On one handheld: one short Japanese file made smaller, and a peek at a Japanese cutscene that plays from its MP4
+- [x] The spec says it: story 9, "Default", and the first line of "Out of Scope"
 
 ## Comments
 
-Put off by the owner, 2026-12-29. Half built, its tests fail: uncommitted in the worktree `whiterecomp-wt-ticket-105` (branch `ticket-105`), which stays.
+**Seen on the Nova, 2026-12-29:** the page with Japanese voices; `z020` made on the PC and sent over Wi-Fi; `z000` made on the Nova in 66 s (274 MB became 103 MB, the rate the pages assume) and playing in the game from its MP4.
+
+**Open:** all Japanese ones in one go, and their download from Steam: never run. A release needs the new Mod Sender beside the new App: an older one knows no Japanese cutscenes.
+
+**Decided without asking:**
+- "Japanese cutscenes too" (or English) gets them the way the voices' own are: originals, smaller in the same quality, or from the PC
+- A PC makes all in one quality: that of the first language with something missing
+- After a change of voices, the question whether the other language's can go also comes with smaller ones

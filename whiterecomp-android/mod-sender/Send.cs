@@ -631,8 +631,9 @@ namespace ModSender
                 Follow();
                 Watch();
                 string quality;
-                HashSet<string> needed = Needed(out quality);
-                making.Needs(needed, quality);
+                List<string> voices;
+                HashSet<string> needed = Needed(out quality, out voices);
+                making.Needs(needed, quality, voices);
                 while (!making.Finished)
                 {
                     Listen();
@@ -650,14 +651,16 @@ namespace ModSender
             });
         }
 
-        /// The App's first words: what it needs, each "NAME PLACE PICTURES", and in which quality.
-        HashSet<string> Needed(out string quality)
+        /// The App's first words: what it needs, each "NAME PLACE PICTURES", in which quality, and for which voices.
+        HashSet<string> Needed(out string quality, out List<string> voices)
         {
+            voices = new List<string>();
             HashSet<string> needed = new HashSet<string>();
             quality = "";
             foreach (string line in Encoding.UTF8.GetString(Expect(Needs)).Split('\n'))
             {
                 if (line.StartsWith("need ", StringComparison.Ordinal)) needed.Add(line.Substring(5));
+                if (line.StartsWith("voices ", StringComparison.Ordinal)) voices.Add(line.Substring(7));
                 if (line.StartsWith("quality ", StringComparison.Ordinal)) quality = line.Substring(8);
             }
             return needed;
@@ -666,7 +669,12 @@ namespace ModSender
         List<string> Send(List<Mod> files, out bool all)
         {
             string quality;
-            HashSet<string> needed = Needed(out quality);
+            List<string> voices;
+            HashSet<string> needed = Needed(out quality, out voices);
+            int others = files.Count;
+            files = ModSender.Cutscenes.For(files, voices);
+            others -= files.Count;
+            if (files.Count == 0) throw new SendFailed(Making.NoneFor(voices));
             List<Mod> offered = new List<Mod>();
             int there = 0, foreign = 0;
             foreach (Mod file in files)
@@ -683,6 +691,7 @@ namespace ModSender
             List<string> words = new List<string>();
             all = foreign == 0;
             if (foreign > 0) words.Add("Not sent: " + foreign + " that are of another edition of the game than the one on the handheld.");
+            if (others > 0) words.Add("Those of the other voices weren\u2019t sent: the handheld wants the ones with " + files[0].Voices + " voices.");
             if (there > 0) words.Add(there == 1 ? "1 cutscene was on the handheld already." : there + " cutscenes were on the handheld already.");
             List<string> not = new List<string>();
             if (offered.Count > 0) Offered(offered, "found", words, not);

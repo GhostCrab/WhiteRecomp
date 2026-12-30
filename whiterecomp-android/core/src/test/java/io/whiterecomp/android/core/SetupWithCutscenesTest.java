@@ -26,18 +26,25 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.EnumSource;
 
+@ParameterizedClass(name = "{0}")
+@EnumSource(Language.class)
 @Timeout(120)
-class SetupWithCutscenesTest {
-    private static final CutsceneChoice ENGLISH = CutsceneChoice.original(Language.ENGLISH), SMALLER = CutsceneChoice.NONE.made(SmallerLevel.GOOD);
-    private static final FakeDepot DEPOT = new FakeDepot().withJapanese().withEnglish(); // (making it takes longer than a test)
-    private static final long ORIGINALS = DEPOT.files().stream().filter(Cutscenes::is).filter(f -> Cutscenes.language(f) == Language.ENGLISH).mapToLong(f -> f.size()).sum();
+class SetupWithCutscenesTest extends InEachLanguage {
+    private final CutsceneChoice ORIGINAL = CutsceneChoice.original(language), SMALLER = CutsceneChoice.NONE.made(language, SmallerLevel.GOOD);
+    private final FakeDepot DEPOT = FakeDepot.withAll(language);
+    private final long ORIGINALS = DEPOT.files().stream().filter(Cutscenes::is).filter(f -> Cutscenes.language(f) == language).mapToLong(f -> f.size()).sum();
 
     @TempDir Path temp;
 
+    SetupWithCutscenesTest(Language language) {
+        super(language);
+    }
+
     @BeforeEach
-    void aSteamWithoutFaults() {
-        DEPOT.fault = (chunk, whole) -> whole;
+    void aSteamThatNothingWasFetchedFrom() {
         DEPOT.fetched.clear();
     }
 
@@ -52,7 +59,7 @@ class SetupWithCutscenesTest {
         boolean shadersDue = true;
 
         World() throws IOException {
-            super(temp);
+            super(temp, SetupWithCutscenesTest.this.language);
             Folders.delete(game);
             Files.createDirectory(game);
             steam.depot = DEPOT;
@@ -62,7 +69,7 @@ class SetupWithCutscenesTest {
 
         /** The press in setup's Download step, as DownloadPane does it. */
         World press(CutsceneChoice choice) throws IOException {
-            CutscenesPage.Change change = CutscenesPage.inSetup(Cutscenes.look(game), choice, Language.ENGLISH).goingOn();
+            CutscenesPage.Change change = CutscenesPage.inSetup(Cutscenes.look(game), choice, language).goingOn();
             CutsceneConversion.beginInSetup(this, choice, true);
             if (change.delete().isEmpty() && !GameDownload.unfinished(files).isPresent()) GameDownload.begin(files, choice);
             else GameDownload.change(files, choice, change.delete(), null);
@@ -84,12 +91,12 @@ class SetupWithCutscenesTest {
         }
 
         Cutscenes.Count count() {
-            return Cutscenes.look(game).count(Language.ENGLISH);
+            return Cutscenes.look(game).count(language);
         }
 
         String line() {
             CutscenesLine.Work nothing = new CutscenesLine.Work(false, null, "");
-            return CutscenesLine.of(Cutscenes.look(game), files, this, nothing, nothing, Language.ENGLISH).map(CutscenesLine::text).orElse("");
+            return CutscenesLine.of(Cutscenes.look(game), files, this, nothing, nothing, language).map(CutscenesLine::text).orElse("");
         }
     }
 
@@ -107,7 +114,7 @@ class SetupWithCutscenesTest {
         w.download();
         assertEquals(0, fetchedOfCutscenes()); // (a stand-in is a file's first piece)
         for (Cutscenes.Original file : Cutscenes.ALL) {
-            if (file.language() == Language.JAPANESE && !file.number().equals("000")) continue; // (this Steam has one of those)
+            if (file.language() == language.other() && !file.number().equals("000")) continue; // (this Steam has one of those)
             assertEquals(4096, Files.size(file.in(w.game)), file.name());
             assertTrue(Files.exists(w.game.resolve(file.name() + ".heads")), "no index of " + file.name());
         }
@@ -122,7 +129,7 @@ class SetupWithCutscenesTest {
         assertTrue(w.goesOnIntoThem());
         w.run();
         assertEquals(new Cutscenes.Count(106, 0, 0), w.count());
-        assertEquals("done\nfrom steam\n", w.record);
+        assertEquals(in("done\nfrom steam\n"), w.record);
         assertEquals("", w.line());
         assertFalse(w.goesOnIntoThem());
     }
@@ -144,7 +151,7 @@ class SetupWithCutscenesTest {
 
     @Test
     void withNoneOrOriginalsSetupEndsWithTheShaders() throws IOException {
-        for (CutsceneChoice choice : List.of(CutsceneChoice.NONE, ENGLISH)) {
+        for (CutsceneChoice choice : List.of(CutsceneChoice.NONE, ORIGINAL)) {
             World w = new World().press(choice);
             w.download();
             w.library = true;
@@ -168,7 +175,7 @@ class SetupWithCutscenesTest {
         w.library = true;
         w.shadersDue = false;
         assertFalse(w.goesOnIntoThem());
-        World to = new World().press(ENGLISH);
+        World to = new World().press(ORIGINAL);
         to.press(SMALLER);
         to.download();
         assertEquals(new Cutscenes.Count(0, 0, 106), to.count());
@@ -183,7 +190,8 @@ class SetupWithCutscenesTest {
         class Killed extends Error {
             private static final long serialVersionUID = 1L;
         }
-        for (CutsceneChoice before : new CutsceneChoice[] {null, CutsceneChoice.NONE, ENGLISH, CutsceneChoice.NONE.made(SmallerLevel.SMALLEST)}) {
+        CutsceneChoice[] all = {null, CutsceneChoice.NONE, ORIGINAL, CutsceneChoice.NONE.made(language, SmallerLevel.SMALLEST)};
+        for (CutsceneChoice before : language == Language.ENGLISH ? all : new CutsceneChoice[] {ORIGINAL}) { // (each takes a second)
             int cuts = 0;
             for (int at = 0; ; at++, cuts++) {
                 World w = new World();
@@ -205,7 +213,7 @@ class SetupWithCutscenesTest {
                 w.files.before = () -> {};
                 Optional<GameDownload> now = GameDownload.last(w.files);
                 assertTrue(now.equals(was) || now.get().cutscenes().equals(SMALLER), "cut off at " + at + ": " + w.files.record);
-                boolean smaller = now.isPresent() && now.get().cutscenes().smaller() != null;
+                boolean smaller = now.isPresent() && now.get().cutscenes().makesSmaller();
                 if (smaller) assertTrue(CutsceneConversion.downloads(w) && CutsceneConversion.goesOn(w, w.files), "cut off at " + at + ": they would never come");
                 if (!cut) break;
             }
@@ -233,8 +241,8 @@ class SetupWithCutscenesTest {
         w.download();
         long game = DEPOT.files().stream().filter(f -> !Cutscenes.is(f)).mapToLong(f -> f.size()).sum() + 19 * 4096; // (and a stand-in for each cutscene of this Steam)
         // (the core knows how large the originals really are, and this Steam's are small)
-        assertEquals(List.of(game + Cutscenes.bytes(Language.ENGLISH)), asked);
-        assertTrue(ORIGINALS < Cutscenes.bytes(Language.ENGLISH));
+        assertEquals(List.of(game + Cutscenes.bytes(language)), asked);
+        assertTrue(ORIGINALS < Cutscenes.bytes(language));
         w.run();
         assertEquals(106, w.count().smaller());
     }
@@ -248,7 +256,7 @@ class SetupWithCutscenesTest {
         w.press(SMALLER);
         assertFalse(CutsceneConversion.meteredYes(w, w.files).yes());
         CutsceneConversion.meteredYes(w, w.files).keepYes();
-        w.press(CutsceneChoice.NONE.made(SmallerLevel.SMALLEST)); // (as much to download)
+        w.press(CutsceneChoice.NONE.made(language, SmallerLevel.SMALLEST)); // (as much to download)
         assertTrue(CutsceneConversion.meteredYes(w, w.files).yes());
         assertTrue(CutsceneConversion.meteredYes(w).yes());
     }
@@ -270,12 +278,12 @@ class SetupWithCutscenesTest {
     @Test
     void onlyWhatIsToComeIsCounted() throws IOException {
         World w = new World().press(SMALLER);
-        assertEquals(Cutscenes.bytes(Language.ENGLISH), CutsceneConversion.toCome(w, w.files, w.game));
+        assertEquals(Cutscenes.bytes(language), CutsceneConversion.toCome(w, w.files, w.game));
         w.record = "";
         assertEquals(0, CutsceneConversion.toCome(w, w.files, w.game));
-        w.record = "done\nfrom steam\n";
+        w.record = in("done\nfrom steam\n");
         assertEquals(0, CutsceneConversion.toCome(w, w.files, w.game));
-        w.press(ENGLISH);
+        w.press(ORIGINAL);
         assertEquals(0, CutsceneConversion.toCome(w, w.files, w.game));
     }
 }

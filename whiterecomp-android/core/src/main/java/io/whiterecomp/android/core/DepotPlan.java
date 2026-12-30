@@ -53,7 +53,7 @@ public record DepotPlan(List<Item> items, long total, long need) {
 
         /** Whether a smaller one is to be made from it (CutsceneConversion). */
         private boolean madeFrom(DepotFile file) {
-            return cutscenes.smaller() != null && Cutscenes.language(file) == SmallerCutscenes.LANGUAGE;
+            return cutscenes.smaller(Cutscenes.language(file)) != null;
         }
 
         /** Whether what is there under the file's name stays without being read. */

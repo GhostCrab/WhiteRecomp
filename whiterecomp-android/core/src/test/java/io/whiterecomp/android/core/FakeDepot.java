@@ -58,12 +58,17 @@ final class FakeDepot implements SteamPort.Depot {
         return this;
     }
 
-    /** Every English original, 1 chunk and a little more each, but for z000's 3: real ones have as few as 44. */
-    FakeDepot withEnglish() {
-        for (Cutscenes.Original original : Cutscenes.ALL) {
-            if (original.language() == Cutscenes.Language.ENGLISH && !contents.containsKey(original.name())) add(original.name(), MadeUpCutscenes.file(9 + files.size(), CHUNK + 1000));
-        }
-        return this;
+    private static final Map<Cutscenes.Language, FakeDepot> WITH_ALL = new HashMap<>(); // (making one takes longer than a test)
+
+    /** The same one each time, with every original of that language, 1 chunk and a little more each, and one of the other: real ones have as few as 44. */
+    static synchronized FakeDepot withAll(Cutscenes.Language language) {
+        return WITH_ALL.computeIfAbsent(language, l -> {
+            FakeDepot depot = new FakeDepot().withJapanese();
+            for (Cutscenes.Original original : Cutscenes.ALL) {
+                if (original.language() == l && !depot.contents.containsKey(original.name())) depot.with(original);
+            }
+            return depot;
+        });
     }
 
     /** Those originals alone, beside z000's English one. */

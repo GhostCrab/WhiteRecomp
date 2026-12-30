@@ -66,17 +66,18 @@ class PcCutscenesTest extends PcCutscenesRig {
         try (PcClient pc = client()) {
             List<String> needs = pc.needs();
             assertEquals("quality any", needs.get(0));
-            assertEquals(107, needs.size());
-            assertEquals("need z000_us.win32.mp4 16 5160", needs.get(1));
+            assertEquals(108, needs.size());
+            assertEquals("voices English", needs.get(1));
+            assertEquals("need z000_us.win32.mp4 16 5160", needs.get(2));
             assertTrue(needs.contains("need z016_us.win32_183886044.mp4 183886044 6480"), needs.toString());
             pc.cutscenes(sent(THREE, 2));
         }
         until(() -> !world.ended.isEmpty());
-        world.wants(CutsceneChoice.NONE.made(SmallerLevel.SMALLEST));
+        world.wants(CutsceneChoice.NONE.made(Language.ENGLISH, SmallerLevel.SMALLEST));
         try (PcClient pc = client()) {
             List<String> needs = pc.needs();
             assertEquals("quality smallest", needs.get(0));
-            assertEquals(106, needs.size());
+            assertEquals(107, needs.size());
             assertFalse(needs.stream().anyMatch(line -> line.contains(three.get(1).name())));
             pc.offerCutscenes(sent(THREE, 2)); // (offered all the same)
             assertThrows(PcClient.Said.class, pc::verdict);
@@ -394,7 +395,7 @@ class PcCutscenesTest extends PcCutscenesRig {
     void oneInTheQualityThatWasPickedOnThePcIsNotMadeAnew() throws Exception {
         for (SmallerLevel here : SmallerLevel.values()) {
             CutsceneHandheld w = world("picked " + here.word(), SHORT);
-            w.wants(CutsceneChoice.NONE.made(here));
+            w.wants(CutsceneChoice.NONE.made(Language.ENGLISH, here));
             PcCutscenes session = new PcCutscenes(w, () -> {});
             byte[] content = sent(SHORT).cutscenes.values().iterator().next();
             session.offer(ByteBuffer.wrap(PcClient.offerOf("good", sent(SHORT))));
@@ -416,10 +417,10 @@ class PcCutscenesTest extends PcCutscenesRig {
         Cutscene cutscene = SmallerCutscenes.of(SHORT).get(0);
         Path made = Files.write(cutscene.made(w.game, SmallerLevel.GOOD), MadeUpMp4.of(cutscene.scene()));
         SmallerCutscenes.put(w.game, cutscene, made, SmallerCutscenes.check(cutscene, made, "good", n -> {}));
-        w.wants(CutsceneChoice.NONE.made(SmallerLevel.SMALLEST));
+        w.wants(CutsceneChoice.NONE.made(Language.ENGLISH, SmallerLevel.SMALLEST));
         new PcCutscenes(w, () -> {}).settle();
         assertEquals(State.ORIGINAL, w.state(SHORT));
-        w.wants(CutsceneChoice.NONE.made(SmallerLevel.GOOD));
+        w.wants(CutsceneChoice.NONE.made(Language.ENGLISH, SmallerLevel.GOOD));
         new PcCutscenes(w, () -> {}).settle();
         assertEquals(State.SMALLER, w.state(SHORT));
     }

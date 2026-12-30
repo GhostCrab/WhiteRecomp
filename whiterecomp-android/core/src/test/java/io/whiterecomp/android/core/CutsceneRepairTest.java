@@ -92,9 +92,9 @@ class CutsceneRepairTest extends CutsceneWayBackRig {
         for (Original file : Cutscenes.ALL) if (file.language() == Language.JAPANESE && !file.number().equals("000")) MadeUpCutscenes.original(file.in(w.game));
         CutscenesPage page = w.page(Language.JAPANESE);
         assertTrue(page.notInTheVoices().isPresent());
-        w.press(page, page.gettingThem());
+        w.press(page, page.choices().get(0).change());
         w.goOn();
-        assertEquals(JAPANESE.made(SmallerLevel.GOOD), w.choice());
+        assertEquals(JAPANESE.made(Language.ENGLISH, SmallerLevel.GOOD), w.choice());
         assertEquals(new Cutscenes.Count(106, 0, 0), w.count());
         CutscenesPage after = w.page(Language.JAPANESE);
         Change go = after.afterwards(GameDownload.asksAbout(w.files)).orElseThrow();
@@ -107,6 +107,53 @@ class CutsceneRepairTest extends CutsceneWayBackRig {
         assertTrue(Cutscenes.look(w.game).complete(Language.JAPANESE));
         assertFalse(w.files.toldOfSmaller);
         assertFalse(CutsceneConversion.goesOn(w, w.files));
+    }
+
+    /** All Japanese ones are smaller too but for z000, which has a cutscene and comes from Steam. */
+    private static void japaneseButOne(World w) throws IOException {
+        StringBuilder noted = new StringBuilder(Files.readString(w.game.resolve(SmallerCutscenes.RECORD)));
+        for (Original file : Cutscenes.ALL) {
+            if (file.language() == Language.ENGLISH || file.number().equals("000")) continue;
+            for (Cutscene cutscene : SmallerCutscenes.of(file)) {
+                Files.write(cutscene.in(w.game), new byte[9]);
+                noted.append(cutscene.name()).append(" 9 ").append("0".repeat(64)).append(" found\n");
+            }
+        }
+        Files.writeString(w.game.resolve(SmallerCutscenes.RECORD), noted);
+    }
+
+    /** The new voices' come smaller as the old ones' did; those stay and play, and are asked about at the end. */
+    @Test
+    void theOtherVoicesComeSmallerToo() throws IOException {
+        World w = new World();
+        japaneseButOne(w);
+        CutscenesPage page = w.page(Language.JAPANESE);
+        w.press(page, page.gettingThem());
+        w.goOn();
+        CutsceneChoice both = GOOD.made(Language.JAPANESE, SmallerLevel.GOOD);
+        Cutscenes.Count all = new Cutscenes.Count(106, 0, 0);
+        assertEquals(both, w.choice());
+        assertEquals(all, w.count());
+        assertEquals(all, Cutscenes.look(w.game).count(Language.JAPANESE));
+        assertEquals(List.of("z000.win32.mp4"), w.started);
+        CutscenesPage after = w.page(Language.JAPANESE);
+        Change go = after.afterwards(GameDownload.asksAbout(w.files)).orElseThrow();
+        assertEquals(Set.of(Language.ENGLISH), go.delete());
+        w.press(after, go);
+        w.goOn();
+        assertEquals(both.without(Language.ENGLISH), w.choice());
+        assertEquals(new Cutscenes.Count(0, 0, 106), w.count());
+        assertEquals(all, Cutscenes.look(w.game).count(Language.JAPANESE));
+    }
+
+    /** A repair has only the language made again that has a damaged one. */
+    @Test
+    void aRepairAsksSteamForTheDamagedLanguageAlone() throws IOException {
+        World w = new World();
+        w.files.record = "cutscenes=" + GOOD.made(Language.JAPANESE, SmallerLevel.GOOD).text() + "\nstate=DONE\n";
+        w.record = "done\n";
+        CutsceneConversion.repair(w, w.files, Language.JAPANESE);
+        assertEquals("from steam-japanese\n", w.record);
     }
 
     // ---- a repair
@@ -201,7 +248,7 @@ class CutsceneRepairTest extends CutsceneWayBackRig {
         repair(sent);
         sent.goOn();
         assertEquals(0, FILES.stream().mapToInt(sent::fetched).sum());
-        assertEquals("104 of 106 have come from your PC.", CutscenesPage.awaited(Cutscenes.look(sent.game), sent.choice()).get());
+        assertEquals("104 of 106 have come from your PC.", CutscenesPage.awaited(Cutscenes.look(sent.game), Language.ENGLISH).get());
     }
 
     /** The record is gone and the cutscenes aren't: they are looked at, and nothing is downloaded for them. */

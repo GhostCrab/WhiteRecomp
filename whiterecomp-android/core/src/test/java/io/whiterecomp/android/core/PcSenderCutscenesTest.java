@@ -75,7 +75,7 @@ class PcSenderCutscenesTest {
         Files.write(movies.resolve("z010_1_us.win32.wmp"), "WMP\0Ver:0.01\0\0\0\0".getBytes(StandardCharsets.US_ASCII)); // (a placeholder of the game's)
         for (Cutscene cutscene : SmallerCutscenes.of(THREE)) Files.write(movies.resolve(cutscene.name()), MadeUpMp4.of(cutscene.scene()));
         Files.write(movies.resolve("z020_us.win32.mp4"), MadeUpMp4.of(CutsceneIndex.scenes(SHORT).get(0)));
-        handheld = new CutsceneHandheld(dir.resolve("handheld"), THREE);
+        handheld = new CutsceneHandheld(dir.resolve("handheld"), Language.ENGLISH, THREE);
         PcReceiver.playsMs = 0;
         receiver = PcReceiver.open(handheld, InetAddress.getLoopbackAddress(), 0);
     }
@@ -240,6 +240,25 @@ class PcSenderCutscenesTest {
         assertEquals(State.SMALLER, handheld.state(THREE));
     }
 
+    /** The game on the PC has both, and what is finished of the other language isn't asked for. */
+    @Test
+    void onlyThoseOfTheVoicesThatTheHandheldWantsGo() throws Exception {
+        Original japanese = InEachLanguage.file(Language.JAPANESE, "020");
+        original(japanese);
+        Files.write(movies.resolve(SmallerCutscenes.of(japanese).get(0).name()), MadeUpMp4.of(CutsceneIndex.scenes(japanese).get(0)));
+
+        ModSender.Ran none = run(send("--files", japanese.label()));
+        assertEquals(1, none.code(), none.said());
+        assertTrue(none.said().contains("The handheld wants the cutscenes with English voices, and there are none here to send."), none.said());
+
+        handheld.wants(CutsceneChoice.NONE.sent(Language.JAPANESE));
+        ModSender.Ran theirs = run(send());
+        assertEquals(0, theirs.code(), theirs.said());
+        assertTrue(theirs.said().contains("Those of the other voices weren\u2019t sent: the handheld wants the ones with Japanese voices."), theirs.said());
+        assertEquals(State.SMALLER, handheld.state(japanese));
+        assertEquals(State.ORIGINAL, handheld.state(THREE));
+    }
+
     // ---- what doesn't go
 
     @Test
@@ -291,7 +310,7 @@ class PcSenderCutscenesTest {
                 out.write(PcWire.hmac(key, PcWire.ascii("wr server"), hello, answer));
                 PcWire.In from = new PcWire.In(in, PcWire.hmac(key, PcWire.ascii("wr keys c"), hello, answer));
                 PcWire.Out to = new PcWire.Out(out, PcWire.hmac(key, PcWire.ascii("wr keys s"), hello, answer));
-                to.write(PcWire.NEEDS, "quality any\nneed z020_us.win32.mp4 16 848\n".getBytes(StandardCharsets.US_ASCII));
+                to.write(PcWire.NEEDS, "quality any\nvoices English\nneed z020_us.win32.mp4 16 848\n".getBytes(StandardCharsets.US_ASCII));
                 while (from.read(1 << 20).type() != PcWire.FILE) {} // (its offer, and signs of life)
                 to.write(PcWire.HERE, new byte[8]);
                 long end = System.currentTimeMillis() + 15_000;

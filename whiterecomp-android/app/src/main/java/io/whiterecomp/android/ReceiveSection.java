@@ -24,15 +24,15 @@ final class ReceiveSection implements ModSection {
     private static final String NEW_CODE = "New code", DELETE = "Delete what arrived";
 
     private final Activity activity;
-    private final boolean cutscenes; // (the tab it is opened from: it waits for both kinds)
+    private final String about; // (what the tab it is opened from is for: it waits for both kinds)
     private LinearLayout content;
     private String shown = ""; // (what the page was drawn for: it is drawn anew when that changes)
     private ProgressMeter meter;
     private volatile long arrived; // (bytes that came and aren't in use; read on a thread of its own)
 
-    ReceiveSection(Activity activity, boolean cutscenes) {
+    ReceiveSection(Activity activity, String about) {
         this.activity = activity;
-        this.cutscenes = cutscenes;
+        this.about = about;
     }
 
     @Override
@@ -118,8 +118,7 @@ final class ReceiveSection implements ModSection {
         content.removeAllViews();
         meter = null;
         Ui.below(content, Ui.heading(activity, NAME), 0);
-        Ui.below(content, Ui.body(activity, cutscenes ? "For the English cutscenes that your PC makes smaller."
-                : "For the mods made on your PC: HD Textures, HD Models+ and Body Sculpting."), 6);
+        Ui.below(content, Ui.body(activity, about), 6);
         View control = null;
         if (transferring) {
             LinearLayout box = Ui.below(content, Ui.inset(activity), 12);

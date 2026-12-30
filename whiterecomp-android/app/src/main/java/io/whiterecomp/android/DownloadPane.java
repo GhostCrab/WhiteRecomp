@@ -72,7 +72,6 @@ final class DownloadPane {
             picked = new CutscenesPage.Pick(change.choice(), page.spoken());
             changed.run();
         });
-        page.englishOnly().ifPresent(note -> Ui.below(pane, Ui.body(activity, note), 8));
         Ui.below(pane, Ui.body(activity, page.withTheGame()), 8);
         add(pane, Ui.control(activity, R.drawable.ic_download, unfinished.isPresent() ? "Continue" : "Download", Ui.Kind.PRIMARY,
                 () -> goOnInSetup(page, unfinished, game)), 14);
@@ -159,7 +158,7 @@ final class DownloadPane {
     private Optional<Cutscenes> beginningWords(LinearLayout pane, DownloadService.Status now, GameFiles game, boolean there) {
         View heading = Ui.below(pane, Ui.heading(activity, there ? "Repair the game" : "Download the game"), 0);
         Optional<Cutscenes> cutscenes = game.state().placed() ? DeviceCutscenes.there(heading, game.folder(), changed) : Optional.empty();
-        boolean smaller = there && cutscenes.isPresent() && DeviceCutscenes.wanted(activity, cutscenes.get()).smaller() != null;
+        boolean smaller = there && cutscenes.isPresent() && DeviceCutscenes.wanted(activity, cutscenes.get()).makesSmaller();
         Ui.below(pane, Ui.body(activity, there ? "Checks every file against Steam's and downloads only what is damaged or missing." + (smaller ? " A damaged smaller cutscene is made again." : "")
                 : "It goes on while you use other apps and with the screen off. You can pause it at any time. The game goes here: " + game.folder()), 6);
         if (!now.problem().isEmpty()) Ui.below(pane, Ui.warning(activity, now.problem()), 8);

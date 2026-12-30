@@ -108,8 +108,8 @@ class StorageChoiceTest {
     @Test
     void smallerCutscenesAreCountedWithTheLargestOriginalBesideThem(@TempDir Path game) throws IOException {
         String card = FakeStorage.CARD + "/FINAL FANTASY XIII";
-        CutsceneChoice smaller = CutsceneChoice.NONE.made(SmallerLevel.GOOD);
-        long needed = 19_500_000_000L + CutsceneConversion.neededWithDownload(NOTHING, SmallerLevel.GOOD);
+        CutsceneChoice smaller = CutsceneChoice.NONE.made(Cutscenes.Language.ENGLISH, SmallerLevel.GOOD);
+        long needed = 19_500_000_000L + CutsceneConversion.neededWithDownload(NOTHING, smaller);
         device.free.put(FakeStorage.CARD, needed);
         assertEquals(Optional.empty(), StorageChoice.tooLittle(device, card, smaller, 0, NOTHING));
         device.free.put(FakeStorage.CARD, needed - 1);
@@ -117,7 +117,7 @@ class StorageChoiceTest {
         // (over a game of 19.5 GB that has all originals, only the first file's smaller ones need room)
         MadeUpCutscenes.originals(game, Cutscenes.Language.ENGLISH);
         Cutscenes originals = Cutscenes.look(game);
-        device.free.put(FakeStorage.CARD, CutsceneConversion.needed(originals, SmallerLevel.GOOD));
+        device.free.put(FakeStorage.CARD, CutsceneConversion.needed(originals, smaller));
         assertEquals(Optional.empty(), StorageChoice.tooLittle(device, card, smaller, 19_500_000_000L + Cutscenes.bytes(Cutscenes.Language.ENGLISH), originals));
     }
 

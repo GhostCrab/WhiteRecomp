@@ -20,6 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -51,6 +52,11 @@ public record Cutscenes(Map<Original, State> there, SmallerCutscenes smaller) {
 
         public Language other() {
             return this == ENGLISH ? JAPANESE : ENGLISH;
+        }
+
+        /** The one of a cutscene's file, an original or a smaller one, by its name. */
+        static Language ofFile(String fileName) {
+            return fileName.toLowerCase(Locale.ROOT).contains(ENGLISH.mark + ".") ? ENGLISH : JAPANESE;
         }
 
         /**
@@ -197,13 +203,18 @@ public record Cutscenes(Map<Original, State> there, SmallerCutscenes smaller) {
     }
 
     public Count count(Language language) {
+        return count(l -> l == language);
+    }
+
+    /** Of these languages together. */
+    Count count(Predicate<Language> languages) {
         int made = 0;
         int original = 0;
         int missing = 0;
         for (Map.Entry<Original, State> file : there.entrySet()) {
-            if (file.getKey().language() != language) continue;
+            if (!languages.test(file.getKey().language())) continue;
             for (SmallerCutscenes.Cutscene cutscene : SmallerCutscenes.of(file.getKey())) {
-                if (language == SmallerCutscenes.LANGUAGE && smaller.has(cutscene)) made++;
+                if (smaller.has(cutscene)) made++;
                 else if (file.getValue() == State.ORIGINAL) original++;
                 else missing++;
             }
@@ -224,9 +235,9 @@ public record Cutscenes(Map<Original, State> there, SmallerCutscenes smaller) {
         return there.keySet().stream().filter(file -> file.language() == language).mapToLong(smaller::bytes).sum();
     }
 
-    /** The English files of which there is neither the original nor every smaller one in that quality: their originals have to come from Steam. */
-    List<Original> toDownload(SmallerLevel level) {
-        return there.entrySet().stream().filter(e -> e.getKey().language() == SmallerCutscenes.LANGUAGE && e.getValue() != State.ORIGINAL && !smaller.hasAll(e.getKey(), level))
+    /** The files to be made smaller of which there is neither the original nor every smaller one in the quality chosen: their originals have to come from Steam. */
+    List<Original> toDownload(CutsceneChoice choice) {
+        return there.entrySet().stream().filter(e -> choice.smaller(e.getKey().language()) != null && e.getValue() != State.ORIGINAL && !smaller.hasAll(e.getKey(), choice.smaller(e.getKey().language())))
                 .map(Map.Entry::getKey).collect(Collectors.toList());
     }
 
@@ -263,7 +274,9 @@ public record Cutscenes(Map<Original, State> there, SmallerCutscenes smaller) {
     CutsceneChoice asChoice() {
         Set<Language> whole = present();
         whole.removeIf(language -> there.entrySet().stream().anyMatch(e -> e.getKey().language() == language && e.getValue() == State.STAND_IN));
-        return new CutsceneChoice(whole, anySmaller() ? smaller.level() : null);
+        CutsceneChoice choice = new CutsceneChoice(whole);
+        for (Language language : Language.values()) if (anySmaller(language)) choice = choice.made(language, smaller.level(language));
+        return choice;
     }
 
     // ---- Steam's files
@@ -276,7 +289,7 @@ public record Cutscenes(Map<Original, State> there, SmallerCutscenes smaller) {
 
     /** The language of a file that {@link #is} one. */
     static Language language(DepotFile file) {
-        return file.name().toLowerCase(Locale.ROOT).endsWith(Language.ENGLISH.mark + ENDING) ? Language.ENGLISH : Language.JAPANESE;
+        return Language.ofFile(file.name());
     }
 
     /** The file of {@link #ALL} with that name; empty for one that the App doesn't know. */

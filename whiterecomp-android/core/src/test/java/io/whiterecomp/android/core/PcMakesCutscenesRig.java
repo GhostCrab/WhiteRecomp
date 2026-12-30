@@ -159,7 +159,7 @@ abstract class PcMakesCutscenesRig {
             for (Cutscene cutscene : SmallerCutscenes.of(file)) Files.write(told.resolve("mp4s").resolve(cutscene.name()), MadeUpMp4.of(cutscene.scene()));
         }
         temp = Files.createDirectory(dir.resolve("temporary files"));
-        handheld = new CutsceneHandheld(dir.resolve("handheld"), THREE);
+        handheld = new CutsceneHandheld(dir.resolve("handheld"), Language.ENGLISH, THREE);
         PcReceiver.playsMs = 0;
         receiver = PcReceiver.open(handheld, InetAddress.getLoopbackAddress(), 0);
         cable = new Cable(receiver.port());

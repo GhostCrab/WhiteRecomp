@@ -4,11 +4,13 @@
 // (PcMakesCutscenesRig.) The last test takes the real tools and the real game, where WHITERECOMP_CUTSCENE_TOOLS names a launcher's data folder with copies of them.
 package io.whiterecomp.android.core;
 
+import io.whiterecomp.android.core.Cutscenes.Original;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import io.whiterecomp.android.core.Cutscenes.Language;
 import io.whiterecomp.android.core.Cutscenes.State;
 import io.whiterecomp.android.core.SmallerCutscenes.Cutscene;
 import io.whiterecomp.android.core.files.Folders;
@@ -44,9 +46,28 @@ class PcMakesCutscenesTest extends PcMakesCutscenesRig {
         assertEquals(3, calls().size());
     }
 
+    /** The game on this PC has both languages, and the handheld says which it wants: only those are made and counted. */
+    @Test
+    void onlyThoseOfTheVoicesThatTheHandheldWantsAreMade() throws Exception {
+        Original japanese = InEachLanguage.file(Language.JAPANESE, "020");
+        PcGame.original(movies, japanese);
+        Cutscene one = SmallerCutscenes.of(japanese).get(0);
+        Files.write(told.resolve("mp4s").resolve(one.name()), MadeUpMp4.of(one.scene()));
+        handheld.wants(CutsceneChoice.NONE.sent(Language.JAPANESE));
+
+        ModSender.Ran ran = make();
+
+        assertEquals(0, ran.code(), ran.said());
+        assertTrue(ran.said().contains("1 of 1 cutscenes are on the handheld."), ran.said());
+        assertEquals(State.SMALLER, handheld.state(japanese));
+        assertEquals(State.ORIGINAL, handheld.state(THREE));
+        assertEquals(1, calls().size());
+        nothingIsLeft();
+    }
+
     @Test
     void theQualityIsTheHandheldsUnlessAnotherIsPickedAndTheComputerGoesFirst() throws Exception {
-        handheld.wants(CutsceneChoice.NONE.made(SmallerLevel.SMALLEST));
+        handheld.wants(CutsceneChoice.NONE.made(Language.ENGLISH, SmallerLevel.SMALLEST));
         ModSender.Ran ran = make("--files", "z020_us", "--anew");
         assertEquals(0, ran.code(), ran.said());
         assertTrue(ran.said().contains("Quality: Smallest"), ran.said());
@@ -106,7 +127,7 @@ class PcMakesCutscenesTest extends PcMakesCutscenesRig {
             game = Paths.get(real);
             String before = Folders.walk(game).stream().map(f -> f + " " + f.toFile().length() + " " + f.toFile().lastModified()).sorted().reduce("", (a, b) -> a + b + "\n");
             for (SmallerLevel level : SmallerLevel.values()) {
-                handheld.wants(CutsceneChoice.NONE.made(level));
+                handheld.wants(CutsceneChoice.NONE.made(Language.ENGLISH, level));
                 Files.deleteIfExists(SmallerCutscenes.of(SHORT).get(0).in(handheld.game));
                 Files.deleteIfExists(handheld.game.resolve(SmallerCutscenes.RECORD));
                 ModSender.Ran ran = make("--files", "z020_us", "--anew");

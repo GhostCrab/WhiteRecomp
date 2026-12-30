@@ -37,7 +37,7 @@ class PcCutscenesHeldTest extends PcCutscenesRig {
         assertTrue(receiver.waitsForReturn());
 
         try (PcClient pc = client()) {
-            assertEquals(106, pc.needs().size()); // (the quality, and 105 that aren't here)
+            assertEquals(107, pc.needs().size()); // (the quality, the voices, and 105 that aren't here)
             assertFalse(receiver.waitsForReturn());
             pc.cutscenes(sent(THREE));
         }

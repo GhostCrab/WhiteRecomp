@@ -2,6 +2,7 @@
 package io.whiterecomp.android.core;
 
 import io.whiterecomp.android.core.CutsceneIndex.Scene;
+import io.whiterecomp.android.core.Cutscenes.Language;
 import io.whiterecomp.android.core.Cutscenes.Original;
 import io.whiterecomp.android.core.Cutscenes.State;
 import io.whiterecomp.android.core.SmallerCutscenes.Cutscene;
@@ -19,13 +20,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
- * The smaller English cutscenes that a PC sends (PcReceiver has the connection, PcWire what goes over it): what this game still needs, what of an
+ * The smaller cutscenes that a PC sends, of each language for which the Player wants smaller ones (PcReceiver has the connection, PcWire what goes over it): what this game still needs, what of an
  * offer is taken, and each one checked, noted and put in its place like one that was made here (SmallerCutscenes).
  *
  * <p>What the PC says is only ever looked up: a name counts when it is, letter for letter, one of those that the App has for the game's own
- * English cutscenes and that is still missing, and every path here is built from the App's own table. The index that comes along is compared with the App's
+ * cutscenes in such a language and that is still missing, and every path here is built from the App's own table. The index that comes along is compared with the App's
  * (CutsceneIndex) and thrown away: it says whether the PC has the same edition of the game. The one beside the stand-in is the App's.
  *
  * <p>What is on its way lies in {@code received/cutscenes} in the movie folder (PcInbox), where the Runtime doesn't look, and on the storage of its
@@ -71,7 +73,7 @@ public final class PcCutscenes {
     private final PcInbox inbox;
     private final Set<String> stay = new HashSet<>(); // (originals that couldn't be replaced: said once, and not tried again)
     private List<Coming> offered = Collections.emptyList();
-    private String level = SmallerCutscenes.FOUND;
+    private String quality = "";
     private int taken;
     private final List<String> refused = new ArrayList<>();
     private long done;
@@ -93,32 +95,42 @@ public final class PcCutscenes {
     }
 
     /**
-     * The Player has the English ones sent from a PC. Nothing else is needed for it over a game that is there.
+     * The Player has those of a language sent from a PC. Nothing else is needed for it over a game that is there.
      *
+     * @param thenAsk as in GameDownload.change
      * @return false, with nothing changed, while a download isn't over, which then has to be given the choice (GameDownload.change)
      */
-    public static boolean await(GameDownload.Records downloads, CutsceneChoice choice) throws IOException {
-        return GameDownload.choose(downloads, choice);
+    public static boolean await(GameDownload.Records downloads, CutsceneChoice choice, Language thenAsk) throws IOException {
+        return GameDownload.choose(downloads, choice, thenAsk);
     }
 
     // ---- what is needed
+
+    /** The game's files of the languages whose cutscenes are to be smaller: the only ones that anything is asked for or taken of. */
+    private static List<Original> files(CutsceneChoice choice) {
+        return Cutscenes.ALL.stream().filter(file -> choice.wantsSmaller(file.language())).collect(Collectors.toList());
+    }
 
     /** Those that aren't there, by their MP4s' names, in the story's order. */
     private Map<String, Cutscene> needed() {
         SmallerCutscenes there = SmallerCutscenes.look(game);
         Map<String, Cutscene> needed = new LinkedHashMap<>();
-        for (Original file : Cutscenes.ALL) {
-            if (file.language() != SmallerCutscenes.LANGUAGE) continue;
+        for (Original file : files(device.choice())) {
             for (Cutscene cutscene : SmallerCutscenes.of(file)) if (!there.has(cutscene)) needed.put(cutscene.name(), cutscene);
         }
         return needed;
     }
 
-    /** What the PC is told: the quality that is wanted, and a line for each cutscene that is needed. */
+    /** What the PC is told: the quality that is wanted, the voices, and a line for each cutscene that is needed. */
     String needs() {
-        SmallerLevel wanted = device.choice().smaller();
-        StringBuilder text = new StringBuilder("quality " + (wanted == null ? "any" : wanted.word()) + "\n");
-        needed().forEach((name, cutscene) -> text.append("need ").append(name).append(' ').append(cutscene.scene().place()).append(' ').append(cutscene.scene().frames()).append('\n'));
+        CutsceneChoice choice = device.choice();
+        Map<String, Cutscene> needed = needed();
+        // (it makes all in one quality: that of the first language with one of which something is missing)
+        List<SmallerLevel> levels = needed.values().stream().map(cutscene -> choice.smaller(cutscene.file().language())).filter(level -> level != null).collect(Collectors.toList());
+        levels.addAll(choice.made().values());
+        StringBuilder text = new StringBuilder("quality " + (levels.isEmpty() ? "any" : levels.get(0).word()) + "\n");
+        for (Language language : Language.values()) if (choice.wantsSmaller(language)) text.append("voices ").append(language.label).append('\n');
+        needed.forEach((name, cutscene) -> text.append("need ").append(name).append(' ').append(cutscene.scene().place()).append(' ').append(cutscene.scene().frames()).append('\n'));
         return text.toString();
     }
 
@@ -132,10 +144,10 @@ public final class PcCutscenes {
     void offer(ByteBuffer said) throws IOException {
         offered = Collections.emptyList();
         done = total = 0;
-        String quality = text(said, said.get() & 0xff);
+        String offeredIn = text(said, said.get() & 0xff);
         Map<String, Cutscene> needed = needed();
         Map<String, Original> indexes = new HashMap<>();
-        for (Original file : Cutscenes.ALL) if (file.language() == SmallerCutscenes.LANGUAGE) indexes.put(CutsceneIndex.path(file.in(game)).getFileName().toString(), file);
+        for (Original file : files(device.choice())) indexes.put(CutsceneIndex.path(file.in(game)).getFileName().toString(), file);
         List<Coming> coming = new ArrayList<>();
         int files = said.get() & 0xff;
         if (files == 0 || files > indexes.size()) throw new IOException("an offer of " + files);
@@ -161,14 +173,16 @@ public final class PcCutscenes {
         if (said.hasRemaining()) throw new IOException("more than an offer");
         room(coming);
         offered = coming;
-        // (in another quality than the one chosen here the Player wanted it so on the PC: with that quality's name it would be made anew from Steam)
-        SmallerLevel chosen = device.choice().smaller();
-        level = known(quality) && (chosen == null || chosen.word().equals(quality)) ? quality : SmallerCutscenes.FOUND;
+        quality = offeredIn;
         total = coming.stream().mapToLong(Coming::size).sum();
     }
 
-    private static boolean known(String quality) {
-        return SmallerLevel.of(quality).word().equals(quality);
+    /** What is noted as the quality of a cutscene that the PC has offered. */
+    private String level(Cutscene cutscene) {
+        boolean known = SmallerLevel.of(quality).word().equals(quality);
+        // (in another quality than the one chosen here the Player wanted it so on the PC: with that quality's name it would be made anew from Steam)
+        SmallerLevel chosen = device.choice().smaller(cutscene.file().language());
+        return known && (chosen == null || chosen.word().equals(quality)) ? quality : SmallerCutscenes.FOUND;
     }
 
     private static PcReceiver.Refused notOurs() {
@@ -253,7 +267,7 @@ public final class PcCutscenes {
         /** It is whole: checked, and in its place. @return why it isn't taken; null when it is */
         String take() throws IOException {
             if (whole()) done += have;
-            return PcCutscenes.this.take(coming.cutscene(), inbox.files().resolve(file.name()), file.sum(), level);
+            return PcCutscenes.this.take(coming.cutscene(), inbox.files().resolve(file.name()), file.sum(), level(coming.cutscene()));
         }
     }
 
@@ -281,7 +295,7 @@ public final class PcCutscenes {
     /** "12 of 106 are here"; asked between every two pieces, so it is counted only when one has come. */
     String here() {
         if (here == null) {
-            Cutscenes.Count n = Cutscenes.look(game).count(SmallerCutscenes.LANGUAGE);
+            Cutscenes.Count n = Cutscenes.look(game).count(device.choice()::wantsSmaller);
             here = n.smaller() + " of " + n.all() + " are here";
         }
         return here;
@@ -345,8 +359,8 @@ public final class PcCutscenes {
 
     /** @return false when the original can't be replaced */
     private static boolean standIn(Device device, Path game, Original file) throws IOException {
-        if (!device.choice().wantsSmaller() || !replaceable(game, file)) return true;
-        SmallerLevel made = device.choice().smaller();
+        if (!device.choice().wantsSmaller(file.language()) || !replaceable(game, file)) return true;
+        SmallerLevel made = device.choice().smaller(file.language());
         if (made != null && !SmallerCutscenes.look(game).hasAll(file, made)) return true; // (it is there to be made in the other quality: CutsceneConversion)
         device.smallerAreThere();
         return Cutscenes.putStandIn(game, file);
@@ -364,7 +378,7 @@ public final class PcCutscenes {
             if (cutscene == null) Folders.deleteFile(mp4);
             else take(cutscene, mp4, PcInbox.sum(mp4), SmallerCutscenes.FOUND);
         }
-        for (Original file : Cutscenes.ALL) if (file.language() == SmallerCutscenes.LANGUAGE) replace(file);
+        for (Original file : files(device.choice())) replace(file);
         taken = 0; // (they came the last time)
     }
 
@@ -379,7 +393,7 @@ public final class PcCutscenes {
         if (game == null || !device.choice().fromPc()) return 0;
         int[] gone = {0};
         for (Original file : Cutscenes.ALL) {
-            if (file.language() != SmallerCutscenes.LANGUAGE || !replaceable(game, file)) continue;
+            if (!device.choice().fromPc(file.language()) || !replaceable(game, file)) continue;
             device.flush();
             device.unlessGameRuns(() -> {
                 if (standIn(device, game, file) && !replaceable(game, file)) gone[0]++;
@@ -404,7 +418,7 @@ public final class PcCutscenes {
     /** What came of it, for the Player. @param before how many came before the connection broke off */
     String said(int before) {
         int taken = before + this.taken;
-        Cutscenes.Count n = Cutscenes.look(game).count(SmallerCutscenes.LANGUAGE);
+        Cutscenes.Count n = Cutscenes.look(game).count(device.choice()::wantsSmaller);
         List<String> said = new ArrayList<>();
         if (taken > 0) said.add(taken == 1 ? "1 cutscene has come and is checked." : taken + " cutscenes have come and are checked.");
         said.add(n.smaller() == n.all() ? "All " + n.all() + " are here." : n.smaller() + " of " + n.all() + " are here.");

@@ -185,10 +185,10 @@ class CutsceneChangeTest {
 
     @Test
     void awaitedFromAPcNothingIsDownloadedAndNoOriginalGoes() throws IOException {
-        CutsceneChoice sent = CutsceneChoice.NONE.sent();
+        CutsceneChoice sent = CutsceneChoice.NONE.sent(Language.ENGLISH);
         for (CutsceneChoice from : CHOICES) {
             World w = new World().with(from);
-            assertTrue(PcCutscenes.await(w.device, sent));
+            assertTrue(PcCutscenes.await(w.device, sent, null));
             assertEquals(new GameDownload(sent, State.DONE), GameDownload.last(w.device).get());
             assertEquals(from.originals().contains(Language.ENGLISH), w.whole(Language.ENGLISH), from.text());
             GameDownload.begin(w.device, sent); // (a repair)
@@ -201,7 +201,7 @@ class CutsceneChangeTest {
         setup.everyStandInHasItsIndex("in setup");
         GameDownload.begin(setup.device, sent);
         String unfinished = setup.device.record;
-        assertFalse(PcCutscenes.await(setup.device, CutsceneChoice.NONE));
+        assertFalse(PcCutscenes.await(setup.device, CutsceneChoice.NONE, null));
         assertEquals(unfinished, setup.device.record);
     }
 
@@ -213,7 +213,7 @@ class CutsceneChangeTest {
         SmallerCutscenes.Cutscene first = SmallerCutscenes.of(Cutscenes.ALL.get(0)).get(0);
         Path mp4 = Files.write(w.game.resolve("one.mp4"), MadeUpMp4.of(first.scene()));
         SmallerCutscenes.put(w.game, first, mp4, SmallerCutscenes.check(first, mp4, SmallerCutscenes.FOUND, n -> {}));
-        assertTrue(GameDownload.choose(w.device, CutsceneChoice.NONE.made(SmallerLevel.GOOD)));
+        assertTrue(GameDownload.choose(w.device, CutsceneChoice.NONE.made(Language.ENGLISH, SmallerLevel.GOOD), null));
         assertTrue(Cutscenes.look(w.game).smaller().has(first, SmallerLevel.GOOD));
         assertEquals(1, Cutscenes.look(w.game).count(Language.ENGLISH).smaller());
         w.change(CutsceneChoice.NONE);
@@ -332,7 +332,7 @@ class CutsceneChangeTest {
     /** None, and smaller ones after all before its turn came: they are made from the originals, or those play until the PC has sent them. */
     @Test
     void originalsThatSmallerOnesAreWantedOfStay() throws IOException {
-        for (CutsceneChoice smaller : List.of(CutsceneChoice.NONE.made(SmallerLevel.GOOD), CutsceneChoice.NONE.sent())) {
+        for (CutsceneChoice smaller : List.of(CutsceneChoice.NONE.made(Language.ENGLISH, SmallerLevel.GOOD), CutsceneChoice.NONE.sent(Language.ENGLISH))) {
             World w = full(Language.ENGLISH, Language.JAPANESE);
             w.change(CutsceneChoice.NONE);
             w.device.stopped = true;
@@ -560,7 +560,7 @@ class CutsceneChangeTest {
         byte[] zone = Files.readAllBytes(w.game.resolve(FakeDepot.ZONE));
         zone[5] ^= 1;
         Files.write(w.game.resolve(FakeDepot.ZONE), zone);
-        GameDownload.begin(w.device, ENGLISH.made(SmallerLevel.GOOD));
+        GameDownload.begin(w.device, ENGLISH.made(Language.ENGLISH, SmallerLevel.GOOD));
         w.run();
         assertTrue(w.whole(Language.ENGLISH));
         assertEquals(1, w.depot.fetched.size());
@@ -571,12 +571,12 @@ class CutsceneChangeTest {
     @Test
     void theOtherLanguageComesAndGoesBesideSmallerOnes() throws IOException {
         World w = smaller();
-        GameDownload.change(w.device, JAPANESE.made(SmallerLevel.GOOD), Set.of(), null);
+        GameDownload.change(w.device, JAPANESE.made(Language.ENGLISH, SmallerLevel.GOOD), Set.of(), null);
         w.run();
         assertTrue(w.whole(Language.JAPANESE));
         assertEquals("0 chunks", w.fetched(Language.ENGLISH));
         assertTrue(w.device.toldOfSmaller);
-        GameDownload.change(w.device, CutsceneChoice.NONE.made(SmallerLevel.GOOD), Set.of(Language.JAPANESE), null);
+        GameDownload.change(w.device, CutsceneChoice.NONE.made(Language.ENGLISH, SmallerLevel.GOOD), Set.of(Language.JAPANESE), null);
         w.run();
         assertTrue(w.standIn(Language.JAPANESE));
         assertEquals(Cutscenes.State.SMALLER, Cutscenes.look(w.game).there().get(Cutscenes.ALL.get(0)));
@@ -587,7 +587,7 @@ class CutsceneChangeTest {
     void smallerOnesWithoutARecordCountAsWanted() throws IOException {
         World w = smaller();
         w.device.record = "";
-        assertEquals(CutsceneChoice.NONE.made(SmallerLevel.GOOD), CutscenesPage.wantedBy(GameDownload.last(w.device), Cutscenes.look(w.game)));
+        assertEquals(CutsceneChoice.NONE.made(Language.ENGLISH, SmallerLevel.GOOD), CutscenesPage.wantedBy(GameDownload.last(w.device), Cutscenes.look(w.game)));
     }
 
     // ---- records of the App before this

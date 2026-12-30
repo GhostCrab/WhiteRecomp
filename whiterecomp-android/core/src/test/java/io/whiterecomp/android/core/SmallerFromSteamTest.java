@@ -46,10 +46,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 @Timeout(120)
 class SmallerFromSteamTest {
-    private static final CutsceneChoice SMALLER = CutsceneChoice.original(Language.ENGLISH).made(SmallerLevel.GOOD);
+    private static final CutsceneChoice SMALLER = CutsceneChoice.original(Language.ENGLISH).made(Language.ENGLISH, SmallerLevel.GOOD);
     /** One cutscene (46 MB), three (605 MB), one (149 MB) and five (579 MB). */
     private static final Original SHORT = english("020"), THREE = english("010"), ONE = english("022"), FIVE = english("015");
-    private static final FakeDepot DEPOT = new FakeDepot().withEnglish(); // (making it takes longer than a test)
+    private static final FakeDepot DEPOT = FakeDepot.withAll(Language.ENGLISH); // (making it takes longer than a test)
 
     @TempDir Path temp;
 
@@ -93,7 +93,7 @@ class SmallerFromSteamTest {
         volatile long leastFree = Long.MAX_VALUE;
 
         World(Original... left) throws IOException {
-            super(temp);
+            super(temp, Language.ENGLISH);
             this.left = Arrays.asList(left);
             steam.depot = DEPOT;
             files.record = "cutscenes=no\nstate=DONE\n";
@@ -109,7 +109,7 @@ class SmallerFromSteamTest {
         }
 
         World pressed() throws IOException {
-            assertTrue(CutsceneConversion.begin(this, files, SMALLER, true));
+            assertTrue(CutsceneConversion.begin(this, files, SMALLER, Set.of(Language.ENGLISH), null));
             return this;
         }
 
@@ -212,7 +212,7 @@ class SmallerFromSteamTest {
     @Test
     void theRoomThatIsAskedForIsEnoughForAll() throws IOException {
         World w = new World(SIX);
-        w.room = CutsceneConversion.neededWithDownload(Cutscenes.look(w.game), SmallerLevel.GOOD);
+        w.room = CutsceneConversion.neededWithDownload(Cutscenes.look(w.game), SMALLER);
         w.pressed().run();
         assertEquals(new Cutscenes.Count(106, 0, 0), Cutscenes.look(w.game).count(Language.ENGLISH));
         assertEquals(38, w.started.size());
@@ -225,7 +225,7 @@ class SmallerFromSteamTest {
     void largerOnesThanUsualStopItCleanlyBeforeAFile() throws IOException {
         sizes = 1.4;
         World w = new World(SIX);
-        w.room = CutsceneConversion.neededWithDownload(Cutscenes.look(w.game), SmallerLevel.GOOD);
+        w.room = CutsceneConversion.neededWithDownload(Cutscenes.look(w.game), SMALLER);
         w.pressed();
         String said = assertThrows(GameFilesException.class, w::run).getMessage();
         assertTrue(said.startsWith("The next original and what is made of it need "), said);
@@ -353,7 +353,7 @@ class SmallerFromSteamTest {
             w.run();
         }
         assertEquals(State.ORIGINAL, w.state(SHORT));
-        assertTrue(CutsceneConversion.begin(w, w.files, SMALLER, false));
+        assertTrue(CutsceneConversion.begin(w, w.files, SMALLER, Set.of(), null));
         w.run();
         assertEquals(State.SMALLER, w.state(SHORT));
         assertEquals(State.STAND_IN, w.state(ONE));
@@ -703,9 +703,9 @@ class SmallerFromSteamTest {
     void overAnUnfinishedDownloadItBeginsAfterIt() throws IOException {
         World w = new World(SHORT);
         w.files.record = "cutscenes=english\nstate=PAUSED\ncutscenes alone=yes\n";
-        assertFalse(CutsceneConversion.begin(w, w.files, SMALLER, true));
+        assertFalse(CutsceneConversion.begin(w, w.files, SMALLER, Set.of(Language.ENGLISH), null));
         assertEquals("", w.record);
-        CutsceneConversion.beginAfterDownload(w, true);
+        CutsceneConversion.beginAfterDownload(w, w.files, SMALLER, Set.of(Language.ENGLISH));
         GameDownload.change(w.files, SMALLER, Set.of(), null);
         w.files.run(w.steam, w.account, (stage, done, total) -> {});
         assertEquals(0, w.steam.opened); // (there was nothing left that takes Steam)

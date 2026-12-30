@@ -23,17 +23,18 @@ public record CutscenesLine(String text) {
 
     /**
      * @param conversion the work on smaller ones, and {@code download} the game's download, which gets originals
-     * @param spoken the language of the game's voices
+     * @param spoken the language of the game's voices: it is about those where any of them are wanted, else about the others
      */
     public static Optional<CutscenesLine> of(Cutscenes there, GameDownload.Records downloads, CutsceneConversion.Records records, Work conversion, Work download, Language spoken) {
         Optional<GameDownload> last = GameDownload.last(downloads);
         if (!last.isPresent()) return Optional.empty();
         CutsceneChoice wanted = last.get().cutscenes();
-        if (wanted.fromPc()) return CutscenesPage.awaited(there, wanted).map(CutscenesLine::new);
-        if (wanted.smaller() != null) return line(there, SmallerCutscenes.LANGUAGE, whyNotYet(records, conversion));
-        if (wanted.originals().isEmpty() || last.get().state() == GameDownload.State.DONE) return Optional.empty();
+        Language language = wanted.wants(spoken) ? spoken : spoken.other();
+        if (wanted.fromPc(language)) return CutscenesPage.awaited(there, language).map(CutscenesLine::new);
+        if (wanted.smaller(language) != null) return line(there, language, whyNotYet(records, conversion));
+        if (!wanted.originals().contains(language) || last.get().state() == GameDownload.State.DONE) return Optional.empty();
         String why = !download.problem().isEmpty() ? download.problem() : last.get().state() == GameDownload.State.PAUSED ? "The download of the others is paused." : GOES_ON;
-        return line(there, wanted.originals().contains(spoken) ? spoken : spoken.other(), why);
+        return line(there, language, why);
     }
 
     private static Optional<CutscenesLine> line(Cutscenes there, Language language, String why) {

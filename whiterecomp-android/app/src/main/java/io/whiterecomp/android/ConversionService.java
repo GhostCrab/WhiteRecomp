@@ -10,10 +10,12 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
+import io.whiterecomp.android.core.CutsceneChoice;
 import io.whiterecomp.android.core.CutsceneConversion;
 import io.whiterecomp.android.core.CutsceneConversion.Progress;
 import io.whiterecomp.android.core.CutsceneConversion.Stage;
 import io.whiterecomp.android.core.Cutscenes;
+import io.whiterecomp.android.core.Cutscenes.Language;
 import io.whiterecomp.android.core.CutscenesNotice;
 import io.whiterecomp.android.core.CutscenesPage;
 import io.whiterecomp.android.core.GameDownload;
@@ -30,6 +32,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Set;
 
 /**
  * Makes the game's cutscenes smaller (the core's CutsceneConversion) with the App out of sight and the screen off (WorkService), one after the
@@ -102,14 +105,14 @@ public final class ConversionService extends WorkService {
     /**
      * The Player has said yes to it (DeviceCutscenes.ask).
      *
-     * @param fromSteam the originals that aren't there are downloaded
+     * @param fromSteam the languages whose originals that aren't there are downloaded
      */
-    static void begin(Context c, CutscenesPage.Change change, boolean fromSteam) {
+    static void begin(Context c, CutscenesPage.Change change, Set<Language> fromSteam) {
         act(c, () -> {
             if (!GameDownload.unfinished(DownloadService.records(c)).isPresent()) {
-                return CutsceneConversion.begin(records(c), DownloadService.records(c), change.choice(), fromSteam);
+                return CutsceneConversion.begin(records(c), DownloadService.records(c), change.choice(), fromSteam, change.thenAsk());
             }
-            CutsceneConversion.beginAfterDownload(records(c), fromSteam);
+            CutsceneConversion.beginAfterDownload(records(c), DownloadService.records(c), change.choice(), fromSteam);
             DownloadService.change(c, change); // (it runs from here on, and this waits for it)
             return true;
         });
@@ -260,7 +263,7 @@ public final class ConversionService extends WorkService {
     private void tell(Status ended) {
         GameFiles game = GameFiles.look(new DeviceStorage(this));
         Cutscenes there = Cutscenes.look(game.state() == GameFiles.State.THERE ? Paths.get(game.folder()) : null);
-        CutscenesNotice.of(records(this), there, ended.problem(), ended.signedOut(), GameProcess.appInFront(this)).ifPresent(
+        CutscenesNotice.of(records(this), there, GameDownload.last(DownloadService.records(this)).map(GameDownload::cutscenes).orElse(CutsceneChoice.NONE), ended.problem(), ended.signedOut(), GameProcess.appInFront(this)).ifPresent(
                 notice -> Notifications.tell(this, NOTICE, NOTICE_CHANNEL, "Making cutscenes is over", notice.title(), notice.text(), notice.page()));
     }
 

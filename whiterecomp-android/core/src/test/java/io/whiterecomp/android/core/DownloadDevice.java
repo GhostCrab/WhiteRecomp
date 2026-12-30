@@ -126,9 +126,9 @@ final class DownloadDevice implements GameDownload.Device {
     }
 
     @Override
-    public void smallerIsDamaged() throws IOException {
+    public void smallerIsDamaged(Cutscenes.Language language) throws IOException {
         before.run();
-        if (conversion != null) CutsceneConversion.repair(conversion, this);
+        if (conversion != null) CutsceneConversion.repair(conversion, this, language);
     }
 
     @Override

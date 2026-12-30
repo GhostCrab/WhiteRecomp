@@ -112,8 +112,8 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
          */
         void cutscenesAreThere(boolean smaller) throws IOException;
 
-        /** A smaller cutscene that was made isn't whole any more, and is about to be taken away: it has to be made again (CutsceneConversion.repair). */
-        void smallerIsDamaged() throws IOException;
+        /** A smaller cutscene of that language that was made isn't whole any more, and is about to be taken away: it has to be made again (CutsceneConversion.repair). */
+        void smallerIsDamaged(Language language) throws IOException;
     }
 
     /** Told how far it is, by many threads: bytes read while CHECKING, bytes of the game that are there while DOWNLOADING. */
@@ -152,18 +152,23 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
      */
     public static void change(Records records, CutsceneChoice cutscenes, Set<Language> delete, Language thenAsk) throws IOException {
         boolean alone = !unfinished(records).isPresent() || !extra(records, ALONE).isEmpty();
-        begin(records, cutscenes, delete, (alone ? ALONE + "\n" : "") + (thenAsk == null ? "" : ASK + CutsceneChoice.names(EnumSet.of(thenAsk)) + "\n"));
+        begin(records, cutscenes, delete, (alone ? ALONE + "\n" : "") + (thenAsk == null ? "" : askLater(thenAsk)));
+    }
+
+    private static String askLater(Language language) {
+        return ASK + CutsceneChoice.names(EnumSet.of(language)) + "\n";
     }
 
     /**
      * Another choice over a game that is there, for which nothing is downloaded or deleted here: the cutscenes are made smaller
      * (CutsceneConversion). From then on a repair goes by it.
      *
+     * @param thenAsk as in {@link #change}; with null, a question that is still due stays so
      * @return false, with nothing changed, while a download isn't over
      */
-    static boolean choose(Records records, CutsceneChoice cutscenes) throws IOException {
+    static boolean choose(Records records, CutsceneChoice cutscenes, Language thenAsk) throws IOException {
         if (unfinished(records).isPresent()) return false;
-        new GameDownload(cutscenes, State.DONE).keep(records, "");
+        new GameDownload(cutscenes, State.DONE).keep(records, thenAsk == null ? extra(records, ASK) : askLater(thenAsk));
         return true;
     }
 
@@ -183,11 +188,11 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         Set<Language> all = deleting(records); // (what an earlier change hasn't come to goes too, unless it is wanted again)
         all.addAll(delete);
         all.removeAll(cutscenes.originals());
-        if (cutscenes.wantsSmaller()) all.remove(SmallerCutscenes.LANGUAGE); // (its originals are what the smaller ones are made from, and play until then)
+        all.removeIf(cutscenes::wantsSmaller); // (its originals are what the smaller ones are made from, and play until then)
         String kept;
         if (now.isPresent()) {
             CutsceneChoice before = now.get().cutscenes();
-            boolean moreThanBefore = !before.originals().containsAll(cutscenes.originals()) || cutscenes.smaller() != null && before.smaller() == null; // (the yes was to less)
+            boolean moreThanBefore = !before.originals().containsAll(cutscenes.originals()) || !before.made().keySet().containsAll(cutscenes.made().keySet()); // (the yes was to less)
             kept = extra(records, NOTHING_CHANGED) + (moreThanBefore ? "" : extra(records, METERED_YES));
         } else {
             records.clearChecked();
@@ -342,6 +347,7 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         Path folder = folder(device);
         SmallerCutscenes there = SmallerCutscenes.look(folder);
         List<SmallerCutscenes.Cutscene> all = there.toCheck();
+        all.removeIf(cutscene -> !cutscenes.wantsSmaller(cutscene.file().language()));
         long total = all.stream().mapToLong(cutscene -> cutscene.in(folder).toFile().length()).sum();
         long[] read = {0};
         Set<String> checked = new HashSet<>(Arrays.asList(device.checked().split("\n")));
@@ -368,7 +374,7 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
                 while (!device.unlessGameRuns(() -> SmallerCutscenes.put(folder, cutscene, mp4, found))) waitForTheGamesEnd(device, progress);
             } else if (there.damaged(cutscene, far)) {
                 changesBegin(device);
-                device.smallerIsDamaged(); // (first: cut short after it, nothing is found to do)
+                device.smallerIsDamaged(cutscene.file().language()); // (first: cut short after it, nothing is found to do)
                 while (!device.unlessGameRuns(() -> SmallerCutscenes.forget(folder, cutscene))) waitForTheGamesEnd(device, progress);
             } else {
                 device.addChecked(line);
@@ -405,8 +411,8 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
                 })) waitForTheGamesEnd(device, progress);
             }
             if (!gone[0]) return true; // (the plan sees to those)
-            // (what a PC had sent of one that isn't whole)
-            while (delete.contains(SmallerCutscenes.LANGUAGE) && !device.unlessGameRuns(() -> PcCutscenes.discard(folder))) waitForTheGamesEnd(device, progress);
+            // (what a PC had sent of one that isn't whole, unless it may be one of the other language's, which is wanted)
+            while (!cutscenes.wantsSmaller() && !device.unlessGameRuns(() -> PcCutscenes.discard(folder))) waitForTheGamesEnd(device, progress);
             device.flush();
             keep(device, extra(device, METERED_YES) + extra(device, ALONE) + extra(device, ASK));
         }

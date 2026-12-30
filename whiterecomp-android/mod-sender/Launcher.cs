@@ -30,7 +30,7 @@ namespace ModSender
     {
         public int Id;
         public string Word, Label, Folder, About = "";
-        public string Voices = ""; // (the language they were made for; empty where it doesn't matter)
+        public string Voices = ""; // (the language they were made for, or are of; empty where it doesn't matter)
         public List<ModFile> Files = new List<ModFile>();
         // (of one of the game's files with cutscenes, Cutscenes.cs: Files are the finished ones, Scenes all of them, each with the game's file
         // as its Path and as its Size how much of that it takes, 0 where the original isn't there any more)

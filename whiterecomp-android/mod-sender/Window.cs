@@ -240,7 +240,7 @@ namespace ModSender
             look.Lit(qualities[1], picked == Quality.Good);
             look.Lit(qualities[2], picked == Quality.Smallest);
             wants.Text = Where() + "The quality of those that are made here. " + (handhelds != null ? "The handheld wants " + handhelds.Label + ". " : "")
-                + (transfer != null ? "Another choice counts from the next one on." : "All together take about 7 GB in Good and 4 GB in Smallest."
+                + (transfer != null ? "Another choice counts from the next one on." : "All of one language together take about 7 GB in Good and 4 GB in Smallest."
                     + (handhelds == null ? " Where none is chosen on the handheld, it is Good." : ""));
         }
 
@@ -308,9 +308,19 @@ namespace ModSender
         /// Those that the game on this PC has, with how many of them aren't finished; null when there are none to make.
         ModRow ToMake(List<Mod> all)
         {
-            int missing = 0;
-            foreach (Mod file in all) missing += file.Scenes.Count - file.Files.Count;
-            return missing == 0 ? null : new ModRow(look, Missing, missing + (missing == 1 ? " isn\u2019t" : " aren\u2019t") + " finished here. Each is sent and deleted on this PC again");
+            // (which language the handheld wants is known once it is connected)
+            Dictionary<string, int> missing = new Dictionary<string, int>();
+            foreach (Mod file in all)
+            {
+                int now = file.Scenes.Count - file.Files.Count, before;
+                missing.TryGetValue(file.Voices, out before);
+                if (now > 0) missing[file.Voices] = before + now;
+            }
+            if (missing.Count == 0) return null;
+            List<string> words = new List<string>();
+            foreach (KeyValuePair<string, int> one in missing) words.Add(one.Value + " " + one.Key);
+            bool single = missing.Count == 1 && words[0].StartsWith("1 ", StringComparison.Ordinal);
+            return new ModRow(look, Missing, String.Join(" and ", words.ToArray()) + (single ? " one isn\u2019t" : " ones aren\u2019t") + " finished here. Those that the handheld wants are made, sent and deleted on this PC again");
         }
 
         /// The page's list, and why it is empty.
@@ -327,7 +337,7 @@ namespace ModSender
             string from = Game();
             data.Text = from == null ? "" : "What the handheld has already isn\u2019t sent. Finished ones have the quality of WhiteRecomp for Windows. From " + Short(from);
             empty = from == null ? "The game wasn't found on this PC. Press \"Choose folder\" and pick its folder, FINAL FANTASY XIII."
-                : "The game on this PC has no English cutscenes.";
+                : "The game on this PC has no cutscenes.";
             return from == null ? new List<Mod>() : Cutscenes.All(from);
         }
 

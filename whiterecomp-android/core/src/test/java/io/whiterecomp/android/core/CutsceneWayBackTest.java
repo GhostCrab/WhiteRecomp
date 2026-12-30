@@ -234,7 +234,7 @@ class CutsceneWayBackTest extends CutsceneWayBackRig {
         }
         for (String line : Files.readAllLines(w.game.resolve(SmallerCutscenes.RECORD))) if (line.endsWith(" found")) noted.append(line).append('\n');
         Files.writeString(w.game.resolve(SmallerCutscenes.RECORD), noted);
-        w.room = w.used() + CutsceneConversion.neededWithDownload(Cutscenes.look(w.game), SmallerLevel.SMALLEST);
+        w.room = w.used() + CutsceneConversion.neededWithDownload(Cutscenes.look(w.game), SMALLEST);
         w.press("Smaller: Smallest").goOn();
         assertEquals(Set.of("smallest"), w.qualities());
         assertTrue(w.least > 0, "it ran out of room by " + -w.least);

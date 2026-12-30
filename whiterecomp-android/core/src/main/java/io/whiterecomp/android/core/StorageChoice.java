@@ -118,14 +118,15 @@ public final class StorageChoice {
         return new Place(kind, name, folder, free, room, GameFiles.needsAccess(device, folder), GameFiles.gameIn(device, folder));
     }
 
-    /** What smaller cutscenes take of a place with nothing in it, in the quality that takes least: with the largest original, while they are made. */
+    /** What the smaller cutscenes of one language take of a place with nothing in it, in the quality that takes least: with the largest original, while they are made. */
     static long smallerBytes() {
         Cutscenes nothing = Cutscenes.look(null);
-        return Arrays.stream(SmallerLevel.values()).mapToLong(level -> smallerBytes(nothing, level)).min().getAsLong();
+        return Arrays.stream(SmallerLevel.values()).mapToLong(level -> Arrays.stream(Cutscenes.Language.values())
+                .mapToLong(language -> smallerBytes(nothing, CutsceneChoice.NONE.made(language, level))).max().getAsLong()).min().getAsLong();
     }
 
-    private static long smallerBytes(Cutscenes there, SmallerLevel level) {
-        return CutsceneConversion.neededWithDownload(there, level) - MARGIN_BYTES; // (which is counted once for all)
+    private static long smallerBytes(Cutscenes there, CutsceneChoice choice) {
+        return CutsceneConversion.neededWithDownload(there, choice) - MARGIN_BYTES; // (which is counted once for all)
     }
 
     private static long needed(Device device, String folder) {
@@ -148,8 +149,8 @@ public final class StorageChoice {
     public static Optional<String> tooLittle(Device device, String folder, CutsceneChoice cutscenes, long bytes, Cutscenes there) {
         long free = device.freeBytes(folder);
         long needed = needed(device, folder) + cutscenes.originals().stream().mapToLong(Cutscenes::bytes).sum() - bytes;
-        // (what is there of the English ones is counted by what is still to be made of them, and gives its room back)
-        if (cutscenes.smaller() != null) needed += smallerBytes(there, cutscenes.smaller()) + there.bytesThere(SmallerCutscenes.LANGUAGE) + there.bytesSmaller(SmallerCutscenes.LANGUAGE);
+        // (what is there of the languages that are made smaller is counted by what is still to be made of them, and gives its room back)
+        if (cutscenes.makesSmaller()) needed += smallerBytes(there, cutscenes) + cutscenes.made().keySet().stream().mapToLong(language -> there.bytesThere(language) + there.bytesSmaller(language)).sum();
         return free < 0 || free >= needed ? Optional.empty()
                 : Optional.of("The game takes " + needed(needed) + " more in its place with this choice, what the Build needs there included. There are " + size(free) + " free.");
     }

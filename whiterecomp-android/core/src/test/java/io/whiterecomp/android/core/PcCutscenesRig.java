@@ -37,7 +37,7 @@ abstract class PcCutscenesRig {
     }
 
     CutsceneHandheld world(String name, Original... originals) throws IOException {
-        return new CutsceneHandheld(temp.resolve(name), originals);
+        return new CutsceneHandheld(temp.resolve(name), Language.ENGLISH, originals);
     }
 
     @BeforeEach

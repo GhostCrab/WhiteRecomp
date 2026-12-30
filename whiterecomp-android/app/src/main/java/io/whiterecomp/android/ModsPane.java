@@ -36,6 +36,7 @@ final class ModsPane implements TabbedPage.Content {
     static final String UNREADABLE = "It can't be read now: this device's storage can't be reached.";
 
     private static final String ADD = "Add a mod", CANCEL = "Cancel";
+    private static final String FROM_A_PC = "For the mods made on your PC: HD Textures, HD Models+ and Body Sculpting.";
 
     private final Activity activity;
     private final RuntimeConfigFile file;
@@ -139,7 +140,7 @@ final class ModsPane implements TabbedPage.Content {
             for (Mod mod : mods.in(group)) row(mod);
             if (group == Mod.Group.PC) {
                 Ui.below(pane, named(ReceiveSection.NAME, Ui.leads(Ui.row(activity, ReceiveSection.NAME, "Brings these over your network.", "",
-                        () -> open(new ReceiveSection(activity, false))), R.drawable.ic_chevron)), 8);
+                        () -> open(new ReceiveSection(activity, FROM_A_PC))), R.drawable.ic_chevron)), 8);
             }
         }
         Ui.chain(controls);
@@ -149,7 +150,7 @@ final class ModsPane implements TabbedPage.Content {
     /** "Receive from a PC", opened from that Mod's page, to which B goes back then. */
     private void receiveFrom(Mod mod) {
         int list = listScroll;
-        open(new ReceiveSection(activity, false));
+        open(new ReceiveSection(activity, FROM_A_PC));
         listScroll = list;
         receivesFor = mod;
     }

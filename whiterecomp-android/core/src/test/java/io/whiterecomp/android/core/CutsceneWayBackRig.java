@@ -29,7 +29,7 @@ import org.junit.jupiter.api.io.TempDir;
 @Timeout(240)
 abstract class CutsceneWayBackRig {
     static final CutsceneChoice ENGLISH = CutsceneChoice.original(Language.ENGLISH), JAPANESE = CutsceneChoice.original(Language.JAPANESE);
-    static final CutsceneChoice GOOD = CutsceneChoice.NONE.made(SmallerLevel.GOOD), SMALLEST = CutsceneChoice.NONE.made(SmallerLevel.SMALLEST);
+    static final CutsceneChoice GOOD = CutsceneChoice.NONE.made(Language.ENGLISH, SmallerLevel.GOOD), SMALLEST = CutsceneChoice.NONE.made(Language.ENGLISH, SmallerLevel.SMALLEST);
     /** One cutscene, and three. They and z000 are all the English originals that this Steam has. */
     static final Original FIRST = english("000"), SHORT = english("020"), THREE = english("010");
     static final List<Original> FILES = List.of(FIRST, SHORT, THREE);
@@ -55,7 +55,7 @@ abstract class CutsceneWayBackRig {
     /** All English ones are smaller: those of FILES made here in the good quality, the others by somebody else, 9 bytes each. */
     class World extends CutsceneConversionTest.World {
         World() throws IOException {
-            super(temp);
+            super(temp, Language.ENGLISH);
             steam.depot = DEPOT;
             files.conversion = this;
             files.record = "cutscenes=smaller:good\nstate=DONE\n";
@@ -97,10 +97,10 @@ abstract class CutsceneWayBackRig {
             if (!page.makesSmaller(change)) {
                 GameDownload.change(files, change.choice(), change.delete(), change.thenAsk());
             } else if (GameDownload.unfinished(files).isPresent()) {
-                CutsceneConversion.beginAfterDownload(this, page.toDownload(change) > 0);
+                CutsceneConversion.beginAfterDownload(this, files, change.choice(), page.fromSteam(change));
                 GameDownload.change(files, change.choice(), change.delete(), change.thenAsk());
             } else {
-                assertTrue(CutsceneConversion.begin(this, files, change.choice(), page.toDownload(change) > 0));
+                assertTrue(CutsceneConversion.begin(this, files, change.choice(), page.fromSteam(change), change.thenAsk()));
             }
         }
 
