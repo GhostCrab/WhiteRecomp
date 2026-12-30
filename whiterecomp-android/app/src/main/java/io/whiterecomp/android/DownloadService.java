@@ -105,7 +105,7 @@ public final class DownloadService extends WorkService {
             return;
         }
         try {
-            if (GameMove.unfinished(new MoveRecord(context)).isPresent()) {
+            if (MoveService.status().running() || GameMove.unfinished(new MoveRecord(context)).isPresent()) {
                 status = Status.ended("The game's files are being moved to another place. Try again when that is over.", false);
                 return;
             }
@@ -140,7 +140,7 @@ public final class DownloadService extends WorkService {
         if (!Steam.account(context).signedIn() && (GameDownload.deleting(records(context)).isEmpty() || !status.problem().isEmpty())) return;
         if (!status.problem().isEmpty() && !status.signedOut()) return; // (whoever is signed in again wants it to go on)
         try {
-            if (GameMove.unfinished(new MoveRecord(context)).isPresent()) return;
+            if (MoveService.status().running() || GameMove.unfinished(new MoveRecord(context)).isPresent()) return;
         } catch (IOException e) {
             return;
         }

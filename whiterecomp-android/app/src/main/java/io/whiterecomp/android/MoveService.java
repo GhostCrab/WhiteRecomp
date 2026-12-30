@@ -34,6 +34,16 @@ public final class MoveService extends WorkService {
         return status;
     }
 
+    /** A move is about to be begun, which can take some seconds: from here on nothing else begins that needs the game's files to stay. */
+    static void begins() {
+        status = new Status(true, 0, 0, "");
+    }
+
+    /** It isn't after all. */
+    static void beginsNot() {
+        status = IDLE;
+    }
+
     /** Starts the move whose record GameMove.begin left, or goes on with it. */
     static void run(Context context) {
         status = new Status(true, 0, 0, "");

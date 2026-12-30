@@ -5,9 +5,12 @@ import io.whiterecomp.android.core.Cutscenes.Language;
 import io.whiterecomp.android.core.Cutscenes.Original;
 import io.whiterecomp.android.core.files.Folders;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -129,7 +132,10 @@ public final class CutsceneIndex {
         Files.createDirectories(index.getParent());
         Path part = DepotPlan.part(index);
         Folders.before.run();
-        Files.write(part, text(file).getBytes(StandardCharsets.US_ASCII)); // (one that a power cut left empty is made anew: completeAll)
+        try (FileChannel out = FileChannel.open(part, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+            for (ByteBuffer bytes = ByteBuffer.wrap(text(file).getBytes(StandardCharsets.US_ASCII)); bytes.hasRemaining(); ) out.write(bytes);
+            out.force(true); // (on the storage itself, before the stand-in that needs it: a power cut would leave an empty one)
+        }
         Folders.move(part, index);
     }
 

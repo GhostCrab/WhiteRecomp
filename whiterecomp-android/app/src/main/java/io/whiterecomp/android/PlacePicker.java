@@ -4,6 +4,7 @@ package io.whiterecomp.android;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -87,6 +88,7 @@ final class PlacePicker {
 
     /** The files can't go anywhere while they are being written: the Player is told so. */
     private boolean downloads() {
+        if (MoveService.status().running()) return true; // (it was begun just now, and the page shows it in a moment)
         if (ImportService.toldToWait(activity, ModTurn.Work.GAME_FILES)) return true; // (a Mod goes to the storage where the game is)
         if (!DownloadService.status().running()) return false;
         tell("The game is being downloaded or repaired now. Pause that on the Steam page first.");
@@ -191,15 +193,37 @@ final class PlacePicker {
     }
 
     private void move(GameFiles from, StorageChoice.Place to) {
-        // (asked again at "Move": the question may have been up while a mod was begun)
-        if (ImportService.toldToWait(activity, ModTurn.Work.GAME_FILES)) return;
+        // (asked again at "Move": the question may have been up while a mod or a download was begun)
+        if (downloads()) return;
+        MoveService.begins();
+        Context app = activity.getApplicationContext();
+        new Thread(() -> { // (the converter may take some seconds to end, and the files are counted)
+            String wrong = "";
+            try {
+                ConversionService.beside(app, () -> GameMove.begin(new MoveRecord(app), from.folder(), to.folder()));
+            } catch (IOException e) {
+                wrong = e.getMessage();
+            } catch (RuntimeException e) { // (else it would be about to begin for ever)
+                Log.e(LauncherActivity.TAG, "the move can't be begun", e);
+                wrong = "Something went wrong. Try again.";
+            }
+            String why = wrong;
+            activity.runOnUiThread(() -> begun(app, why));
+        }, "move-begins").start();
+    }
+
+    /** @param wrong why it wasn't; empty when it was */
+    private void begun(Context app, String wrong) {
         try {
-            ConversionService.beside(activity, () -> GameMove.begin(new MoveRecord(activity), from.folder(), to.folder()));
-            MoveService.run(activity);
-            changed.run();
-        } catch (IOException e) {
-            tell(e.getMessage());
+            if (wrong.isEmpty()) MoveService.run(app);
+            else MoveService.beginsNot();
+        } catch (IllegalStateException e) { // (the Player left the App meanwhile, and Android starts nothing then)
+            Log.w(LauncherActivity.TAG, "the move goes on when the App is in front again", e);
+            MoveService.beginsNot();
         }
+        if (activity.isDestroyed()) return;
+        if (wrong.isEmpty()) changed.run();
+        else tell(wrong);
     }
 
     private void change(GameFiles from, StorageChoice.Place to) {

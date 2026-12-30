@@ -89,7 +89,7 @@ A change to the game's own data or pictures that somebody else made or a seed de
 _Avoid_: patch, booster (a switch of the **Runtime**'s that makes the game easier), hack
 
 **Mod Sender**:
-The fork's small program for Windows that finds the **Mods** and the **Smaller cutscenes** which **Upstream**'s Launcher finished on a PC and sends them to the **App** ("Receive from a PC").
+The fork's small program for Windows that finds the **Mods** and the **Smaller cutscenes** which **Upstream**'s Launcher finished on a PC and sends them to the **App** ("Receive from a PC"). It can make the missing **Smaller cutscenes** itself, with that Launcher's converter and FFmpeg.
 _Avoid_: PC launcher, uploader, companion (the **Companion** is the second screen)
 
 **Cutscene**:

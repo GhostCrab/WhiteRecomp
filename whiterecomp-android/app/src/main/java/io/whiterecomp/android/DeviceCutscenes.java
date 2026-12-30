@@ -4,6 +4,7 @@ package io.whiterecomp.android;
 import android.app.Activity;
 import android.content.Context;
 import android.util.Log;
+import android.view.View;
 import io.whiterecomp.android.core.CutsceneChoice;
 import io.whiterecomp.android.core.CutsceneIndex;
 import io.whiterecomp.android.core.Cutscenes;
@@ -22,6 +23,7 @@ import java.nio.file.Paths;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 /**
  * The core's CutscenesPage over this device: the game's folder, the download's record and the voices in ff13.cfg. And the questions
@@ -35,9 +37,47 @@ final class DeviceCutscenes {
         return Language.spoken(new RuntimeConfigFile(context.getExternalFilesDir(null), () -> false), game);
     }
 
-    /** What the Player wants of a game that is there. */
+    /** What the Player wants of a game that is there. Looks at the files: not on the screen's thread. */
     static CutsceneChoice wanted(Context context, DeviceStorage storage) {
-        return CutscenesPage.wantedBy(GameDownload.last(DownloadService.records(context)), Cutscenes.look(Paths.get(GameFiles.look(storage).folder())));
+        return wanted(context, Cutscenes.look(Paths.get(GameFiles.look(storage).folder())));
+    }
+
+    static CutsceneChoice wanted(Context context, Cutscenes there) {
+        return CutscenesPage.wantedBy(GameDownload.last(DownloadService.records(context)), there);
+    }
+
+    private record Look(String folder, Cutscenes there) {}
+
+    private static volatile Look kept;
+
+    /** What is there of the cutscenes in that folder, as the last look had it; empty before the first. */
+    static Optional<Cutscenes> known(String folder) {
+        Look last = kept;
+        return last != null && last.folder.equals(folder) ? Optional.of(last.there) : Optional.empty();
+    }
+
+    /**
+     * The same, and another look begins, on a thread of
+     * its own, for the 142 files took the screen's some 60 ms.
+     *
+     * @param on a view of the page that is drawn from this
+     * @param changed called on the screen's thread when that look found something else, and the page is still there: to draw it anew
+     */
+    static Optional<Cutscenes> there(View on, String folder, Runnable changed) {
+        Optional<Cutscenes> drawn = known(folder);
+        LOOKS.execute(() -> {
+            Cutscenes now = look(folder);
+            if (!drawn.equals(Optional.of(now))) on.post(() -> {
+                if (on.isAttachedToWindow()) changed.run();
+            });
+        });
+        return drawn;
+    }
+
+    private static Cutscenes look(String folder) {
+        Cutscenes now = Cutscenes.look(Paths.get(folder));
+        kept = new Look(folder, now);
+        return now;
     }
 
     private static volatile String looked = ""; // (the game library that was last looked at, and whether it can)
@@ -116,15 +156,23 @@ final class DeviceCutscenes {
         }
     }
 
-    /** Empty while the game isn't there, or can't be reached. */
-    static Optional<CutscenesPage> page(Context context) {
-        DeviceStorage storage = new DeviceStorage(context);
-        GameFiles game = GameFiles.look(storage);
-        if (game.state() != GameFiles.State.THERE) return Optional.empty();
-        Path folder = Paths.get(game.folder());
-        Cutscenes there = Cutscenes.look(folder);
+    /** The page as it is now, for a press or a row: given on the screen's thread once the files were looked at on another, unless the page is gone. */
+    static void pageNow(View on, Consumer<Optional<CutscenesPage>> then) {
+        Context app = on.getContext().getApplicationContext();
+        LOOKS.execute(() -> {
+            GameFiles game = GameFiles.look(new DeviceStorage(app));
+            Optional<CutscenesPage> page = game.state() == GameFiles.State.THERE ? page(app, game.folder(), look(game.folder())) : Optional.empty();
+            on.post(() -> {
+                if (on.isAttachedToWindow()) then.accept(page);
+            });
+        });
+    }
+
+    /** @param there what is there in that folder, which has the game; empty when the options can't be read */
+    static Optional<CutscenesPage> page(Context context, String game, Cutscenes there) {
+        Path folder = Paths.get(game);
         try {
-            return Optional.of(CutscenesPage.of(there, CutscenesPage.wantedBy(GameDownload.last(DownloadService.records(context)), there), spoken(context, folder), Language.of(folder)));
+            return Optional.of(CutscenesPage.of(there, wanted(context, there), spoken(context, folder), Language.of(folder)));
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "the voices' language can't be read", e);
             return Optional.empty();
@@ -152,6 +200,7 @@ final class DeviceCutscenes {
             libraryMakesSmaller(context); // (for the page, which can't wait for it)
             GameFiles game = GameFiles.look(new DeviceStorage(context));
             try {
+                if (game.state() == GameFiles.State.THERE) look(game.folder()); // (so that the pages have it when they are opened)
                 if (game.state() != GameFiles.State.THERE || GameMove.unfinished(new MoveRecord(context)).isPresent()) return;
                 GameProcess.unlessRuns(context, () -> {
                     int missing = CutsceneIndex.completeAll(Paths.get(game.folder()));

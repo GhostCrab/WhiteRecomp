@@ -17,7 +17,6 @@ import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.GameMove;
 import io.whiterecomp.android.core.StorageChoice;
 import java.io.IOException;
-import java.nio.file.Paths;
 import java.util.Optional;
 
 /**
@@ -58,16 +57,16 @@ final class DownloadPane {
             show(pane);
             return first;
         }
+        Optional<Cutscenes> there = unfinished.isPresent() ? DeviceCutscenes.there(unfinishedWords(pane, now, false), game.folder(), changed) : beginningWords(pane, now, game, false);
+        if (!there.isPresent()) return null; // (it is drawn once they were looked at, in a moment)
         CutscenesPage page;
         try {
-            page = pageInSetup(game);
+            page = pageInSetup(game, there.get());
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "the voices' language can't be read", e);
-            Ui.below(pane, Ui.body(activity, "This device's storage can't be reached now."), 0);
+            Ui.below(pane, Ui.body(activity, "This device's storage can't be reached now."), 6);
             return null;
         }
-        if (unfinished.isPresent()) unfinishedWords(pane, now, false);
-        else beginningWords(pane, now, game, false);
         Ui.below(pane, Ui.section(activity, "Cutscenes"), 14);
         CutsceneRows.show(pane, page, change -> {
             picked = new CutscenesPage.Pick(change.choice(), page.spoken());
@@ -81,9 +80,8 @@ final class DownloadPane {
     }
 
     /** What the Player has picked so far, or what is picked for them. */
-    private CutscenesPage pageInSetup(GameFiles game) throws IOException {
+    private CutscenesPage pageInSetup(GameFiles game, Cutscenes there) throws IOException {
         Language spoken = DeviceCutscenes.spoken(activity, null);
-        Cutscenes there = Cutscenes.look(Paths.get(game.folder()));
         // (until the Player picks it goes by the place, which they can change)
         CutsceneChoice pick = CutscenesPage.pickedInSetup(picked, GameDownload.last(DownloadService.records(activity)), storage, game.folder(), GameMove.bytesIn(game.folder()), there, spoken);
         return CutscenesPage.inSetup(there, pick, spoken);
@@ -134,13 +132,13 @@ final class DownloadPane {
 
     private void showBeginning(LinearLayout pane, GameFiles game) {
         boolean there = game.state() == GameFiles.State.THERE;
-        beginningWords(pane, DownloadService.status(), game, there);
-        if (!game.state().placed()) return;
+        Optional<Cutscenes> cutscenes = beginningWords(pane, DownloadService.status(), game, there);
+        if (!cutscenes.isPresent()) return;
         CutscenesPage page = null; // (of a game that isn't there: setup's Download step under another roof)
         CutsceneChoice wanted;
         try {
-            if (!there) page = pageInSetup(game);
-            wanted = there ? DeviceCutscenes.wanted(activity, storage) : page.chosen();
+            if (!there) page = pageInSetup(game, cutscenes.get());
+            wanted = there ? DeviceCutscenes.wanted(activity, cutscenes.get()) : page.chosen();
         } catch (IOException e) {
             Log.w(LauncherActivity.TAG, "the choice of cutscenes can't be read", e);
             return;
@@ -157,19 +155,24 @@ final class DownloadPane {
         }), 14);
     }
 
-    private void beginningWords(LinearLayout pane, DownloadService.Status now, GameFiles game, boolean there) {
-        Ui.below(pane, Ui.heading(activity, there ? "Repair the game" : "Download the game"), 0);
-        boolean smaller = there && DeviceCutscenes.wanted(activity, storage).smaller() != null;
+    /** Gives the cutscenes that are there; empty without a place for the game, or while they are looked at for the first time. */
+    private Optional<Cutscenes> beginningWords(LinearLayout pane, DownloadService.Status now, GameFiles game, boolean there) {
+        View heading = Ui.below(pane, Ui.heading(activity, there ? "Repair the game" : "Download the game"), 0);
+        Optional<Cutscenes> cutscenes = game.state().placed() ? DeviceCutscenes.there(heading, game.folder(), changed) : Optional.empty();
+        boolean smaller = there && cutscenes.isPresent() && DeviceCutscenes.wanted(activity, cutscenes.get()).smaller() != null;
         Ui.below(pane, Ui.body(activity, there ? "Checks every file against Steam's and downloads only what is damaged or missing." + (smaller ? " A damaged smaller cutscene is made again." : "")
                 : "It goes on while you use other apps and with the screen off. You can pause it at any time. The game goes here: " + game.folder()), 6);
         if (!now.problem().isEmpty()) Ui.below(pane, Ui.warning(activity, now.problem()), 8);
+        return cutscenes;
     }
 
-    private void unfinishedWords(LinearLayout pane, DownloadService.Status now, boolean there) {
+    /** Gives its heading. */
+    private View unfinishedWords(LinearLayout pane, DownloadService.Status now, boolean there) {
         String what = cutscenesAlone() ? "The change of the cutscenes " : there ? "The repair " : "The download ";
-        Ui.below(pane, Ui.heading(activity, what + (now.problem().isEmpty() ? "is paused" : "stopped")), 0);
+        View heading = Ui.below(pane, Ui.heading(activity, what + (now.problem().isEmpty() ? "is paused" : "stopped")), 0);
         if (!now.problem().isEmpty()) Ui.below(pane, Ui.warning(activity, now.problem()), 6);
         Ui.below(pane, Ui.body(activity, there ? "It goes on where it was." : "What is downloaded already stays."), 6);
+        return heading;
     }
 
     private boolean cutscenesAlone() {

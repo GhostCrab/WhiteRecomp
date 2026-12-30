@@ -12,6 +12,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import io.whiterecomp.android.core.BuildOptions;
 import io.whiterecomp.android.core.CutscenesPage;
+import io.whiterecomp.android.core.GameFiles;
 import io.whiterecomp.android.core.LauncherPage;
 import io.whiterecomp.android.core.MetricsDisplay;
 import io.whiterecomp.android.core.Option;
@@ -223,11 +224,23 @@ final class OptionsPane implements TabbedPage.Content {
 
     /** Below the voices: that their cutscenes aren't there, where the Player wants some. In Settings a press leads to the page that gets them. */
     private void addCutscenes() {
-        Optional<CutscenesPage> page = DeviceCutscenes.page(activity);
+        GameFiles game = GameFiles.look(new DeviceStorage(activity));
+        if (game.state() != GameFiles.State.THERE) return;
+        LinearLayout place = Ui.below(pane, Ui.column(activity), 0);
+        DeviceCutscenes.there(place, game.folder(), () -> showCutscenes(place, game.folder()));
+        showCutscenes(place, game.folder());
+    }
+
+    /** Again when another look found something else: the options round it stay as they are. */
+    private void showCutscenes(LinearLayout place, String game) {
+        place.removeAllViews();
+        Optional<CutscenesPage> page = DeviceCutscenes.known(game).flatMap(there -> DeviceCutscenes.page(activity, game, there));
         Optional<String> note = page.flatMap(CutscenesPage::notInTheVoices);
         if (!note.isPresent()) return;
-        if (open == null) Ui.below(pane, Ui.warning(activity, note.get()), 6);
-        else Ui.below(pane, Ui.leads(Ui.row(activity, page.get().getThem(), note.get(), "", () -> open.accept(LauncherPage.CUTSCENES)), R.drawable.ic_chevron), 8);
+        // (the gap stands above it here: the first row of a column has none)
+        place.setPadding(0, Ui.dp(activity, open == null ? 6 : 8), 0, 0);
+        if (open == null) Ui.below(place, Ui.warning(activity, note.get()), 0);
+        else Ui.below(place, Ui.leads(Ui.row(activity, page.get().getThem(), note.get(), "", () -> open.accept(LauncherPage.CUTSCENES)), R.drawable.ic_chevron), 0);
     }
 
     private LinearLayout row(Option option, String note, String value, boolean locked) {

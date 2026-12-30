@@ -59,7 +59,7 @@ namespace ModSender
         Transfer transfer;
         Quality wanted;
         bool told, stopped, lost;
-        string noRoom, handheldWaits = "", said = "";
+        string ends, handheldWaits = "", said = "";
         int needed, foreign;
         long pictures, made; // (of the one that is made now, and of those before it)
         readonly Stopwatch makes = new Stopwatch(); // (runs while one is made)
@@ -230,7 +230,7 @@ namespace ModSender
             {
                 Piece ready = pieces.Find(piece => piece.Is == Piece.State.Ready);
                 if (ready == null && !Finished) Monitor.Wait(gate, 1000);
-                if (noRoom != null) throw new SendFailed(noRoom);
+                if (ends != null) throw new SendFailed(ends);
                 return ready;
             }
         }
@@ -259,7 +259,21 @@ namespace ModSender
 
         // ---- making
 
+        /// Its thread. What nobody expected ends the work with a word: uncaught, it would end the whole program without one.
         void Make()
+        {
+            try { MakeAll(); }
+            catch (Exception e)
+            {
+                lock (gate)
+                {
+                    ends = "Making the cutscenes failed: " + e.Message.TrimEnd('.') + ". Press Start, and it goes on from there.";
+                    Monitor.PulseAll(gate);
+                }
+            }
+        }
+
+        void MakeAll()
         {
             while (true)
             {
@@ -269,13 +283,13 @@ namespace ModSender
                 {
                     while (true)
                     {
-                        if (stopped || noRoom != null) return;
+                        if (stopped || ends != null) return;
                         next = pieces.FindAll(piece => piece.Mine).Count < MostReady ? pieces.Find(piece => piece.Is == Piece.State.Waiting) : null;
                         if (next != null)
                         {
                             string none = NoRoom(Room(next.Scene));
                             if (none == null) break;
-                            if (!pieces.Exists(piece => piece.Mine)) noRoom = none; // (else one that goes gives its space back)
+                            if (!pieces.Exists(piece => piece.Mine)) ends = none; // (else one that goes gives its space back)
                         }
                         Monitor.Wait(gate, 1000);
                     }

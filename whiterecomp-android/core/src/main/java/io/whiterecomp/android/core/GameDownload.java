@@ -183,6 +183,7 @@ public record GameDownload(CutsceneChoice cutscenes, State state) {
         Set<Language> all = deleting(records); // (what an earlier change hasn't come to goes too, unless it is wanted again)
         all.addAll(delete);
         all.removeAll(cutscenes.originals());
+        if (cutscenes.wantsSmaller()) all.remove(SmallerCutscenes.LANGUAGE); // (its originals are what the smaller ones are made from, and play until then)
         String kept;
         if (now.isPresent()) {
             CutsceneChoice before = now.get().cutscenes();

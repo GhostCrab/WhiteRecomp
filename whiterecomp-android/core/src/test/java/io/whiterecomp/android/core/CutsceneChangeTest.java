@@ -329,6 +329,22 @@ class CutsceneChangeTest {
         assertTrue(Cutscenes.look(w.game).complete(Language.JAPANESE));
     }
 
+    /** None, and smaller ones after all before its turn came: they are made from the originals, or those play until the PC has sent them. */
+    @Test
+    void originalsThatSmallerOnesAreWantedOfStay() throws IOException {
+        for (CutsceneChoice smaller : List.of(CutsceneChoice.NONE.made(SmallerLevel.GOOD), CutsceneChoice.NONE.sent())) {
+            World w = full(Language.ENGLISH, Language.JAPANESE);
+            w.change(CutsceneChoice.NONE);
+            w.device.stopped = true;
+            assertThrows(StoppedException.class, w::run);
+            w.device.stopped = false;
+            GameDownload.change(w.device, smaller, Set.of(), null);
+            w.run();
+            assertTrue(Cutscenes.look(w.game).complete(Language.ENGLISH), smaller.text());
+            assertEquals(Set.of(Language.ENGLISH), Cutscenes.look(w.game).present(), smaller.text());
+        }
+    }
+
     // ---- what is downloaded
 
     @Test

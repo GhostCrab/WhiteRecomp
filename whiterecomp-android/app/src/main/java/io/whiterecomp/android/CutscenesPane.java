@@ -6,6 +6,7 @@ import android.app.Dialog;
 import android.util.Log;
 import android.widget.LinearLayout;
 import io.whiterecomp.android.core.CutsceneConversion;
+import io.whiterecomp.android.core.Cutscenes;
 import io.whiterecomp.android.core.CutscenesPage;
 import io.whiterecomp.android.core.CutscenesPage.Change;
 import io.whiterecomp.android.core.GameDownload;
@@ -30,6 +31,7 @@ final class CutscenesPane implements TabbedPage.Content {
     private final Consumer<LauncherPage> open;
     private Dialog asking; // (the question about the voices before)
     private LinearLayout pane;
+    private boolean looks; // (a press waits for the look at what is there)
     private boolean receives; // ("Receive from a PC" is what the tab shows, until B)
 
     /**
@@ -64,6 +66,7 @@ final class CutscenesPane implements TabbedPage.Content {
     @Override
     public void show(LinearLayout pane) {
         this.pane = pane;
+        looks = false; // (what was pressed on the page before is forgotten)
         if (receives || ImportService.takesCutscenes()) {
             receives = true;
             new ReceiveSection(activity, true).show(pane);
@@ -74,10 +77,16 @@ final class CutscenesPane implements TabbedPage.Content {
         if (DownloadService.status().running()) return;
         if (underWay) Ui.below(pane, Ui.section(activity, "Or another choice"), 18);
         else Ui.below(pane, Ui.heading(activity, "Cutscenes"), 0);
-        Optional<CutscenesPage> found = DeviceCutscenes.page(activity);
+        GameFiles game = GameFiles.look(storage);
+        if (game.state() != GameFiles.State.THERE) {
+            Ui.below(pane, Ui.body(activity, "The game isn't on this device yet. Setup asks about its cutscenes."), 6);
+            return;
+        }
+        Optional<Cutscenes> there = DeviceCutscenes.there(pane.getChildAt(0), game.folder(), changed);
+        if (!there.isPresent()) return; // (it is drawn once they were looked at, in a moment)
+        Optional<CutscenesPage> found = DeviceCutscenes.page(activity, game.folder(), there.get());
         if (!found.isPresent()) {
-            Ui.below(pane, Ui.body(activity, GameFiles.look(storage).state() == GameFiles.State.THERE ? "The options can't be read now: this device's storage can't be reached."
-                    : "The game isn't on this device yet. Setup asks about its cutscenes."), 6);
+            Ui.below(pane, Ui.body(activity, "The options can't be read now: this device's storage can't be reached."), 6);
             return;
         }
         CutscenesPage page = found.get();
@@ -175,7 +184,15 @@ final class CutscenesPane implements TabbedPage.Content {
 
     private void press(CutscenesPage drawn, Change change) {
         // (while they are being made the page stands for minutes: the question goes by what is there now)
-        CutscenesPage page = DeviceCutscenes.page(activity).orElse(drawn);
+        if (looks) return; // (pressed twice)
+        looks = true;
+        DeviceCutscenes.pageNow(pane.getChildAt(0), now -> {
+            looks = false;
+            ask(now.orElse(drawn), change);
+        });
+    }
+
+    private void ask(CutscenesPage page, Change change) {
         DeviceCutscenes.ask(activity, page, change, () -> open.accept(LauncherPage.STEAM), () -> open.accept(LauncherPage.BUILD_NOW), () -> ConversionService.instead(activity, () -> {
             if (page.makesSmaller(change)) act(() -> ConversionService.begin(activity, change, page.toDownload(change) > 0));
             else if (page.awaits(change)) await(change);
