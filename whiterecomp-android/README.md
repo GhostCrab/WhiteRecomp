@@ -84,7 +84,7 @@ The same build without a key, which Android doesn't install:
 
 ## The Mod Sender (the PC's program)
 
-`mod-sender\build.cmd` builds it with the C# compiler that comes with Windows, into `mod-sender/build/`. It is unsigned: a downloaded copy makes SmartScreen ask ("More info", then "Run anyway"). It never listens, and only reads the launcher's and the game's folders. The cutscenes that Convert Movies hasn't made smaller it can make itself, with the launcher's converter and its encoder (`mod-sender/Tools.cs` finds and runs both), in `%TEMP%\WhiteRecompModSender`. Its arguments are in `mod-sender/Program.cs`, what it says to the App in `PcWire.java`. Publishing it is the owner's decision.
+`mod-sender\build.cmd` builds it with the C# compiler that comes with Windows, into `mod-sender/build/`. A release names its version: `build.cmd FOLDER 0.1.0-beta.3`. It is unsigned: a downloaded copy makes SmartScreen ask ("More info", then "Run anyway"). It never listens, and only reads the launcher's and the game's folders. The cutscenes that Convert Movies hasn't made smaller it can make itself, with the launcher's converter and its encoder (`mod-sender/Tools.cs` finds and runs both), in `%TEMP%\WhiteRecompModSender`. Its arguments are in `mod-sender/Program.cs`, what it says to the App in `PcWire.java`.
 
 ## PC commands
 
